@@ -296,6 +296,11 @@ internal sealed class Coder : Agent
             if (PreloadedTools?.Contains("coding_tools", StringComparer.OrdinalIgnoreCase) == true)
                 ToolFactories.LoadGroup("coding_tools", parent);
         }
+        // Project tools don't need a bound root (they are how one gets bound). Loading them up front keeps the tool list
+        // the same for the whole turn: a group fetched mid-turn changes the tool block at the top of the prompt, and the
+        // server then has to read the whole conversation in again (on the Studio's Deep server, ~100 s at 20k tokens).
+        if (PreloadedTools?.Contains("project_tools", StringComparer.OrdinalIgnoreCase) == true)
+            ToolFactories.LoadGroup("project_tools", parent);
 
         // Files edited this turn — the build-error owner tag + "did anything change". Populated by the edit
         // tools via AfterTool (works for both the local wrappers and the client's forwarded edit tools).

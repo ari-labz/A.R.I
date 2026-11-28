@@ -6345,6 +6345,12 @@ function buildSettingsFields(body, draft) {
     cacheRamRow.innerHTML = `<span class="srv-field-label">Prompt cache (RAM)</span><div style="display:flex;align-items:center;gap:8px;"><input type="number" class="vs-input" style="width:100px;font-size:13px;text-align:center;" value="${draft.cacheRamMib ?? 0}" min="0" step="256" placeholder="0"><span style="font-size:12px;color:var(--text-dim);">MiB</span></div>`;
     cacheRamRow.querySelector('input').addEventListener('input', e => draft.cacheRamMib = parseInt(e.target.value, 10) || 0);
 
+    const ubatchRow = agEl('div', '', '');
+    ubatchRow.className = 'srv-field-row';
+    ubatchRow.title = 'How many prompt tokens are read in per pass. 2048 suits big graphics cards; Apple Silicon is usually as fast or faster at 512–1024.';
+    ubatchRow.innerHTML = `<span class="srv-field-label">Prompt read batch</span><select class="vs-input" style="width:100px;font-size:13px;">${[256, 512, 1024, 2048, 4096].map(n => `<option value="${n}" ${n === (draft.ubatch ?? 2048) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    ubatchRow.querySelector('select').addEventListener('change', e => draft.ubatch = parseInt(e.target.value, 10));
+
     const modelRow = agEl('div', '', '');
     modelRow.className = 'srv-field-row';
     modelRow.innerHTML = '<span class="srv-field-label">Startup model</span><select class="vs-input" style="width:100%;font-size:13px;"></select>';
@@ -6358,7 +6364,7 @@ function buildSettingsFields(body, draft) {
     bootRow.innerHTML = `<span style="font-size:13px;color:var(--text);">Auto-start on boot</span>`;
     bootRow.append(buildToggle(!!draft.autoStart, on => draft.autoStart = on));
 
-    body.append(nameRow, portRow, ctxRow, unifiedRow, kvRow, cacheRamRow, modelRow, bootRow);
+    body.append(nameRow, portRow, ctxRow, unifiedRow, kvRow, cacheRamRow, ubatchRow, modelRow, bootRow);
 }
 
 function buildSlotsFields(body, draft, onChange) {

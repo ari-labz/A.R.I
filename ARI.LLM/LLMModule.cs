@@ -1899,7 +1899,7 @@ public class LLMModule : ILLMModule, IDisposable
         string reply;
         try
         {
-            reply = await graphPipeline.ExecuteAsync(scratch, scratchKey, prompt, "reminder", context, onDelta: null, cts);
+            reply = await graphPipeline.ExecuteAsync(scratch, scratchKey, ReminderBrief(prompt, title), "reminder", context, onDelta: null, cts);
         }
         finally
         {
@@ -1919,6 +1919,14 @@ public class LLMModule : ILLMModule, IDisposable
         }
         CreateProactiveDialogueThread(reply, title, context);
     }
+
+    /// <summary>A reminder's text is a note left earlier, often written as a to-do ("ask him whether…"). On its own it reads
+    /// as a job to carry out, so every fired reminder says what it is and what this turn is for: a message to the owner.</summary>
+    internal static string ReminderBrief(string note, string title) =>
+        $"A reminder you set earlier is due now (\"{title}\"). Your note for this moment:\n\n{note.Trim()}\n\n" +
+        "Write the message to send to the owner now, in your own voice. Say what the note says to say and ask what it says to ask. " +
+        "The note is about this message: don't carry out a task it describes (contacting someone, looking something up, " +
+        "changing anything) unless it plainly tells you to do that now. Reply with the message itself, never a tool call written as text.";
 
     private static readonly Regex ReminderThreadTag = new(@"\n?\[from thread: (?<key>[^\]\s]+)\]", RegexOptions.Compiled);
     internal static string TagReminderThread(string? context, string threadKey) => (context ?? "").TrimEnd() + $"\n[from thread: {threadKey}]";

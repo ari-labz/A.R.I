@@ -32,7 +32,7 @@ internal sealed class SwitchPipeline : Tool
                 properties = new
                 {
                     pipeline = new { type = "string", @enum = new[] { "code" }, description = "The pipeline to move to." },
-                    brief    = new { type = "string", description = "One or two sentences: what the user wants done, plus anything from this conversation the coder needs." },
+                    brief    = new { type = "string", description = "An instruction for the coder, who won't see this conversation: what to do, written as a task (\"Fix the login bug in X and show the diff\"), plus every fact from this conversation it needs. Not a summary of the chat." },
                 },
                 required = new[] { "pipeline" },
             }

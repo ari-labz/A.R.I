@@ -91,7 +91,7 @@ internal sealed class CreateReminder : Tool
         function = new
         {
             name        = "create_reminder",
-            description = "Schedule a reminder. When trigger_time arrives, ARI runs `prompt` through a real turn (briefed by `context`) and reaches out to the owner — it is not a canned message, so write `prompt` as an instruction to your future self, not as the final text to say. Call get_time FIRST, always — trigger_time is almost always relative to right now (\"at 6pm\", \"in an hour\", \"tomorrow morning\"), and a wrong date here means the reminder either never fires or fires immediately. A trigger_time in the past is rejected.",
+            description = "Schedule a reminder. When trigger_time arrives, ARI runs `prompt` through a real turn (briefed by `context`) and reaches out to the owner — it is not a canned message, so write `prompt` as a complete instruction for whoever handles it then (your future self, with none of this conversation in front of it): who to message, what to say or ask, and anything to do first. Never a bare to-do or a third-person note (\"he wants to talk about X\") — say what the message must do (\"Tell the owner it's time to talk about X and ask if now works\"). Call get_time FIRST, always — trigger_time is almost always relative to right now (\"at 6pm\", \"in an hour\", \"tomorrow morning\"), and a wrong date here means the reminder either never fires or fires immediately. A trigger_time in the past is rejected.",
             parameters  = new
             {
                 type       = "object",
@@ -99,8 +99,8 @@ internal sealed class CreateReminder : Tool
                 {
                     title        = new { type = "string", description = "Short name for the reminder, e.g. \"Check the post\"." },
                     trigger_time = new { type = "string", description = "ISO date/time this reminder fires." },
-                    prompt       = new { type = "string", description = "Instruction to your future self for what to say/do when this fires, e.g. \"Remind the user about the thing they asked to be reminded of.\"" },
-                    context      = new { type = "string", description = "Optional private briefing to have on hand when it fires — background the owner doesn't need to see verbatim." },
+                    prompt       = new { type = "string", description = "A complete instruction for the turn that runs when this fires, which won't see this conversation: what to tell or ask the owner, in so many words, and anything to do first. E.g. \"Tell the owner it's 5pm and time for the call they planned; ask if they're ready.\" Not a to-do or a note about them." },
+                    context      = new { type = "string", description = "Optional background the next turn needs to do it well (why it matters, what was agreed), written for that turn, not for the owner." },
                     notes        = new { type = "string", description = "Optional free-text detail, not shown to the owner." },
                     repeat          = new { type = "string", @enum = new[] { "none", "daily", "weekly", "monthly", "yearly" }, description = "How this repeats. 'none' (default) never repeats." },
                     repeat_interval = new { type = "integer", description = "Repeat every N units of `repeat` (e.g. 2 with 'weekly' = every 2 weeks). Defaults to 1." },

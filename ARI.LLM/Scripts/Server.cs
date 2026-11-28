@@ -175,6 +175,11 @@ public class Server : IDisposable
     [JsonPropertyName("cacheRamMib")]
     public int CacheRamMib { get; set; } = 8192;
 
+    /// <summary>Physical batch size for reading a prompt in (-ub). 2048 suits big discrete GPUs; Apple Silicon usually reads
+    /// prompts as fast or faster at 512–1024, so a Mac server can set it lower. The logical batch (-b) stays at 4096.</summary>
+    [JsonPropertyName("ubatch")]
+    public int UBatch { get; set; } = 2048;
+
     /// <summary>MTP drafting: most tokens to draft per step (--spec-draft-n-max). Only used for MTP models. 0 turns MTP off for this
     /// server even when the model file has an MTP head (some models carry one that doesn't work, and drafting with two slots can crash
     /// llama-server).</summary>
@@ -584,7 +589,7 @@ public class Server : IDisposable
             // 4096 OOMs the Metal backend MID-PREFILL (kIOGPUCommandBufferCallbackErrorOutOfMemory) even
             // with the KV pool at 160k, and a mid-prefill OOM wedges llama-server until it is restarted —
             // the startup V-quant ladder cannot catch it because boot succeeds.
-            "-b 4096 -ub 2048",
+            $"-b 4096 -ub {Math.Clamp(UBatch, 64, 4096)}",
             $"--cache-type-k {kvQuantK} --cache-type-v {kvQuantV}",
             $"-c {ContextSize}",
             // Checkpoint + host-cache caps (see CtxCheckpoints/CacheRamMib). On the hybrid-SSM models

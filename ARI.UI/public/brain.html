@@ -50,7 +50,14 @@ canvas{display:block;cursor:grab;touch-action:none}
 #right .body{line-height:1.6;color:var(--sky);white-space:pre-wrap}
 #rclose{position:absolute;top:12px;right:12px;width:26px;height:26px;border-radius:8px;border:0;background:transparent;color:var(--mist);cursor:pointer;font-size:16px}
 #stats{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;bottom:18px;font:11px var(--body);color:var(--mist)}
+/* desktop app: the window has no title bar, so a strip along the top drags it; panels sit below the strip and always take the click */
+#drag{display:none}
+body.desktop #drag{display:block;position:fixed;top:0;left:0;right:0;height:40px;z-index:1;-webkit-app-region:drag;app-region:drag}
+body.desktop #left,body.desktop #right{top:48px}
+body.desktop .tab{top:48px}
+#left,#right,.tab,.bar,button,a,input,select{-webkit-app-region:no-drag;app-region:no-drag}
 </style></head><body>
+<div id="drag"></div><script>if (/Electron/.test(navigator.userAgent) || window.electronBridge) document.body.classList.add("desktop");</script>
 <button class="tab open" id="ltab" title="Hide search">‹</button>
 <aside id="left"><a id="back" href="/">‹ Back to A.R.I</a><div id="rework"><button id="rw-open" title="Ask Engram to re-file the brain into small linked notes">Reshape brain…</button><div class="ask" id="rw-ask" hidden><span>Engram re-files every note into small, linked notes and groups them into themes while ARI is idle. Facts are moved word for word, never rewritten, and every step is a git commit you can undo.</span><div class="row"><button id="rw-go">Start</button><button id="rw-no">Cancel</button></div></div><span id="rw-msg"></span></div><input id="q" type="search" placeholder="Search notes and clusters" autocomplete="off"><div id="count"></div><div id="results"></div></aside>
 <aside id="right"><button id="rclose" title="Close">×</button><div id="rbody"></div></aside>

@@ -21,7 +21,7 @@ internal sealed class SpawnAgent(Thread parent) : Tool
                 properties = new
                 {
                     title   = new { type = "string", description = "A short name for the task, e.g. \"Python version\"." },
-                    prompt  = new { type = "string", description = "What to do and what to report back." },
+                    prompt  = new { type = "string", description = "A complete instruction for the worker, who sees nothing of this conversation: what to do, the facts it needs, and exactly what to report back." },
                     context = new { type = "string", description = "Everything it needs to know from this conversation: relevant facts, who's asking, constraints. It can't see this conversation." },
                     tools   = new { type = "array", items = new { type = "string" }, description = "Tool names to give it, from those loaded here. Omit for read-only lookups." },
                     where   = new { type = "string", description = $"Optional: which server runs it. {SubagentManager.ServerList?.Invoke() ?? ""} Pick a small fast model for quick lookups and a big one for hard thinking. It takes whichever slot there is free. Omit for the usual one." },
