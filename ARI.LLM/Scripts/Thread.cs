@@ -600,6 +600,10 @@ public class Thread
     // carries the active→inactive (and unread→dormant) countdown; dormantTimer carries inactive→dormant,
     // dormant→delete, and the delete-retry poll.
 
+    /// <summary>This object is being replaced by a converted copy under the same key (a pipeline switch): stop its
+    /// timers so it can't fade to inactive or dormant, and run Engram or a deletion, for a conversation it no longer holds.</summary>
+    internal void Retire() => DisposeTimers();
+
     private void DisposeTimers()
     {
         inactivityTimer?.Dispose(); inactivityTimer = null;

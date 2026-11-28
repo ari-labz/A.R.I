@@ -1145,10 +1145,19 @@ export default function App() {
                 const pending = last?.type === "ariResponse" && last.isStreaming && !last.content && !(last.blocks?.length)
                 return pending ? [...prev.slice(0, -1), msg, last] : [...prev, msg]
             })
-            const res = await apiFetch(`/api/v1/threads/${key}/interjections`, {
+            const interject = () => apiFetch(`/api/v1/threads/${key}/interjections`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ text: prompt, clientId }),
             }).catch(() => null)
+            let res = await interject()
+            // Refused while the server still has the turn running (a hand-off between agents, or a step that hasn't
+            // started yet): keep the message and try again for a little while rather than dropping it.
+            for (let tries = 0; res?.status === 409 && tries < 13; tries++) {
+                const busy = await apiFetch(`/api/v1/threads/${key}`).then(r => r.ok ? r.json() : null).catch(() => null)
+                if (!busy?.isProcessing) break
+                await new Promise(r => setTimeout(r, 1500))
+                res = await interject()
+            }
             // 409 = the turn finished between keypress and send, or she hasn't started it yet (she is waiting on memory); fall through to a normal
             // new message. That send adds the message and a fresh reply bubble itself, so take back the copy shown above and the old pending
             // bubble, or the message would appear twice with a stale "Reading" left behind.

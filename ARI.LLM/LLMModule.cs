@@ -715,6 +715,10 @@ public class LLMModule : ILLMModule, IDisposable
         converted.IsAdminChat    = existing.IsAdminChat;
         converted.GraphId        = existing.GraphId;
         converted.Ct             = existing.Ct;
+        // Whose conversation it is and who Ari is in it carry over too, or the sidebar files it under "No owner".
+        converted.OwnerId        = existing.OwnerId;
+        converted.PersonaId      = existing.PersonaId;
+        existing.Retire();
         return converted;
     }
 
@@ -1506,6 +1510,9 @@ public class LLMModule : ILLMModule, IDisposable
             case "Code":
             {
                 Thread codeThread = Recategorise(ThreadPipeline.Code, threadKey, platformContext);
+        // The reply carries on, so the conversation is still replying: a message sent now folds into the Coder's turn
+        // instead of being refused as if Ari were idle.
+        codeThread.OnUserSend();
                 return await (codePipeline ?? (Pipeline)graphPipeline!).ExecuteAsync(codeThread, threadKey, prompt, username, platformContext, onDelta, cts, messageAttachments, localPath);
             }
             case "Speech":
@@ -1545,8 +1552,12 @@ public class LLMModule : ILLMModule, IDisposable
         processingThreads[threadKey] = cts;
         NotifyWatchers(threadKey);
 
-        string task = "[Handed off from the conversation side — take over the user's request above and carry it out." +
-                      (string.IsNullOrWhiteSpace(brief) ? "" : $" Context from the hand-off: {brief.Trim()}") + "]";
+        // A switch asked for on its own ("move me to code") carries no task: without saying so the Coder deliberates
+        // for minutes over what it is meant to do. Tell it plainly to check for a task and, if none, just say it's here.
+        string task = "[Handed off from the conversation side." +
+                      (string.IsNullOrWhiteSpace(brief) ? "" : $" The hand-off says: {brief.Trim()}") +
+                      " If the user asked for something concrete, do it. If they only asked to be moved here, don't plan or" +
+                      " investigate: say in a line or two that you're here and ask what they want to work on.]";
         return await codePipeline.ExecuteAsync(codeThread, threadKey, task, username, platformContext, onDelta, cts,
             localPath: localPath, internalPrompt: true);
     }
