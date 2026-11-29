@@ -295,7 +295,7 @@ public static class SessionRecorder
             // list changes, so this is the number to keep down (see PromptBudget).
             int systemChars = roles.Length > 0 && roles[0] == "system" ? sizes[0] : 0;
             int toolChars   = toolSchemas is null ? 0 : JsonSerializer.Serialize(toolSchemas).Length;
-            if (step == 0) PromptBudget.Check(run.Agent, systemChars, toolChars, toolSchemas?.Length ?? 0);
+            if (run.PreviousDigests is null) PromptBudget.Check(run.Agent, systemChars, toolChars, toolSchemas?.Length ?? 0);   // first request of the run
 
             int? divergedAt = FirstDifference(run.PreviousDigests, digests);
             run.PreviousDigests = digests;
