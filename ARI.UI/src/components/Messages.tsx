@@ -1,6 +1,7 @@
 import ReviewTimeline, { reviewStepsOf } from "./ReviewTimeline"
 import { BrainIcon } from "./ThreadIcons"
 import { Fragment, useEffect, useRef, useState, useCallback } from "react"
+import { createPortal } from "react-dom"
 import type { ThreadItem, Attachment } from "../hooks/useThreads"
 import { setBubbleMd, setBubbleBlocks, ensureImageLightbox } from "../hooks/useMarkdown"
 import type { ContentBlock } from "../hooks/useThreads"
@@ -259,7 +260,7 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
     parts:     PartFeedback[]
     onChange:  (timestamp: string, excerpt: string, part: PartFeedback | null) => void
 }) {
-    const [pick, setPick] = useState<{ text: string; top: number } | null>(null)
+    const [pick, setPick] = useState<{ text: string; top: number; left: number } | null>(null)
     const [busy, setBusy] = useState(false)
 
     // Tint the rated parts. One highlight per vote, shared by every reply on screen, so each reply adds its own ranges by key.
@@ -289,12 +290,17 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
                 const r = sel.getRangeAt(0), bubble = host.querySelector(".bubble")
                 const text = norm(sel.toString())
                 if (!bubble || !bubble.contains(r.commonAncestorContainer) || text.length < 2) { setPick(null); return }
-                const rect = r.getBoundingClientRect(), hr = host.getBoundingClientRect()
-                setPick({ text: text.slice(0, 2000), top: rect.top - hr.top + rect.height / 2 })
+                // Drawn fixed on the page (a portal), so no scrolling or clipped container can hide it: in the margin right of the
+                // reply, or at the window's edge when there's no room there.
+                const rect = r.getBoundingClientRect(), br = bubble.getBoundingClientRect()
+                setPick({ text: text.slice(0, 2000), top: rect.top + rect.height / 2, left: Math.min(br.right + 12, window.innerWidth - 52) })
             }, 200)
         }
+        // Its position is fixed to the window, so scrolling the chat would leave it behind: hide it until the next selection.
+        const onScroll = () => setPick(null)
         document.addEventListener("selectionchange", onSel)
-        return () => { clearTimeout(t); document.removeEventListener("selectionchange", onSel) }
+        window.addEventListener("scroll", onScroll, true)
+        return () => { clearTimeout(t); document.removeEventListener("selectionchange", onSel); window.removeEventListener("scroll", onScroll, true) }
     }, [hostRef])
 
     const existing = pick ? parts.find(p => p.excerpt === pick.text) : undefined
@@ -319,15 +325,15 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
     }, [threadKey, pick, busy, existing, item.timestamp, msgIndex, onChange])
 
     if (!pick) return null
-    return (
-        <div className="part-rate" style={{ top: pick.top }} role="toolbar" aria-label="Rate the selected text"
+    return createPortal(
+        <div className="part-rate" style={{ top: pick.top, left: pick.left }} role="toolbar" aria-label="Rate the selected text"
              onMouseDown={e => e.preventDefault() /* keep the selection while clicking */}>
             <button className={`part-rate-up${existing?.vote === "up" ? " on" : ""}`} disabled={busy}
                     title={existing?.vote === "up" ? "Liked: click to undo" : "Like this part"} onClick={() => rate("up")}><ThumbIcon /></button>
             <button className={`part-rate-down${existing?.vote === "down" ? " on" : ""}`} disabled={busy}
                     title={existing?.vote === "down" ? "Disliked: click to undo" : "Dislike this part"} onClick={() => rate("down")}><ThumbIcon down /></button>
-        </div>
-    )
+        </div>,
+        document.body)
 }
 
 function ThumbIcon({ down }: { down?: boolean }) {
