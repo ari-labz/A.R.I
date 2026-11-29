@@ -56,6 +56,7 @@ internal static class ToolFactories
         ["edit_file"]      = t => Fs(t) is { } fs ? new EditFile(fs)      : null,
         ["edit_files"]     = t => Fs(t) is { } fs ? new EditFiles(fs)     : null,
         ["write_file"]     = t => Fs(t) is { } fs ? new WriteFile(fs)     : null,
+        ["revert_edits"]   = t => t.Internal ? null : new RevertEdits(t),
 
         ["build_project"] = t => t is { FilesystemRoot: { } r, IsRemoteProject: false } ? new BuildProjectTool(t, r) : null,
         ["code_rule"]     = _ => new CodeRuleTool(),

@@ -1213,6 +1213,15 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         return Ok();
     }
 
+    /// <summary>Undo Ari's file changes from her last reply that changed files (or the last <c>replies</c> such replies).</summary>
+    [HttpPost("{id}/edits/revert")]
+    public IActionResult RevertEdits([FromRoute(Name = "id")] string threadKey, [FromQuery] int replies = 1)
+    {
+        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        string? summary = Llm.RevertEdits(threadKey, replies);
+        return summary is null ? NotFound() : Ok(new { summary });
+    }
+
     /// <summary>Mid-turn message = "stop and read this, then continue". The turn keeps running; the message is
     /// folded into Ari's current chain of thought. Returns 409 if the thread isn't streaming (send normally).</summary>
     [HttpPost("{id}/interjections")]

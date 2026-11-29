@@ -506,6 +506,7 @@ internal sealed class ServerFileSystem : FileSystem
                 return $"Refused: this edit would leave {relPath} with unbalanced braces ({open1} `{{` vs {close1} `}}`) — it was balanced before, so a brace was dropped or added and the file would not compile. Nothing was written. Check the braces in your new_string: add a COMPLETE block with matching `{{` and `}}` (use insert_after to add a whole method/class), and don't replace or omit an existing brace line.";
 
             gate?.TakeSnapshot(absPath, content);
+            gate?.History?.Before(absPath);
             gate?.InvalidateReads(absPath);   // line numbers shifted — recorded read ranges are stale
             await WriteWithRetry(absPath, buf.Replace("\n", nl));
 
@@ -606,6 +607,7 @@ internal sealed class ServerFileSystem : FileSystem
             string? abs = Resolve(relPath);
             if (abs is null)         return Task.FromResult("Access denied: path traversal is not allowed.");
             if (!File.Exists(abs))   return Task.FromResult($"File not found: {relPath}");
+            gate?.History?.Before(abs);
             File.Delete(abs);
             return Task.FromResult($"Deleted {relPath}.");
         }
@@ -627,6 +629,8 @@ internal sealed class ServerFileSystem : FileSystem
             if (File.Exists(absDst))              return Task.FromResult($"Destination already exists: {dst}. Choose a different name or delete it first.");
             string? dir = Path.GetDirectoryName(absDst);
             if (dir is not null) Directory.CreateDirectory(dir);
+            gate?.History?.Before(absSrc);
+            gate?.History?.Before(absDst);
             File.Move(absSrc, absDst);
             return Task.FromResult($"Moved {src} → {dst}.");
         }
@@ -652,6 +656,7 @@ internal sealed class ServerFileSystem : FileSystem
             // Snapshot the pre-write content so RevertFile can undo it (parity with Edit) — matters for the
             // coding pipeline; the memory agents revert via git instead.
             if (existed) gate?.TakeSnapshot(abs, await ReadWithRetry(abs));
+            gate?.History?.Before(abs);
             gate?.InvalidateReads(abs);   // content changed — recorded read ranges are stale
             await WriteWithRetry(abs, content);
             // "Successfully wrote" is the exact phrase Coder.ToolLoop keys on to register a write — keep it.

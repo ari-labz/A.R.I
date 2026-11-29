@@ -65,6 +65,7 @@ internal abstract class Pipeline
         // any sub-thread — records under one exchange id, so the fan-out reassembles from its separate
         // files later. The scope is async-local, so concurrent threads never share one.
         using IDisposable? exchange = SessionRecorder.BeginExchange(threadKey, username, prompt);
+        thread.Edits.BeginTurn();   // this reply's file changes undo as one step
 
         try
         {

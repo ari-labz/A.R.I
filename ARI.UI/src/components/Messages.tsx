@@ -519,6 +519,9 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
                 <div className="msg-footer">
                     <div className="msg-time">{t}</div>
                     {item.content && <SpeakButton content={item.content} />}
+                    {item.content && !isInternal && activeThread && /<!--ari-tool-done:(edit_file|edit_files|write_file|delete_file|move_file):/.test(item.content) && (
+                        <UndoEditsButton threadKey={activeThread} />
+                    )}
                     {item.content && !isInternal && (
                         <FeedbackButtons
                             threadKey={activeThread}
@@ -532,6 +535,24 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
             )}
         </div>
     )
+}
+
+// Puts back the files Ari changed in her last reply that changed files (POST /threads/{id}/edits/revert), and says what it did.
+function UndoEditsButton({ threadKey }: { threadKey: string }) {
+    const [state, setState] = useState<"idle" | "asking" | "working" | string>("idle")
+    if (state === "idle")
+        return <button className="msg-action" title="Put back the files Ari changed in her last reply that changed files" onClick={() => setState("asking")}>Undo file changes</button>
+    if (state === "asking")
+        return <span className="msg-action-confirm">Undo her last file changes?{" "}
+            <button className="msg-action" onClick={async () => {
+                setState("working")
+                const r = await apiFetch(`/api/v1/threads/${encodeURIComponent(threadKey)}/edits/revert`, { method: "POST" }).catch(() => null)
+                const j = r?.ok ? await r.json().catch(() => null) : null
+                setState(j?.summary ?? "Couldn't undo the changes.")
+            }}>Undo</button>{" "}
+            <button className="msg-action" onClick={() => setState("idle")}>Cancel</button></span>
+    if (state === "working") return <span className="msg-action-confirm">Undoing…</span>
+    return <span className="msg-action-confirm">{state}</span>
 }
 
 function RecallNotes({ raw }: { raw: string }) {

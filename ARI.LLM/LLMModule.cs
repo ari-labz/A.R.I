@@ -2139,6 +2139,10 @@ public class LLMModule : ILLMModule, IDisposable
     /// thought (mid-think, or at the next tool-round boundary). The agent adds it to the history when it folds it in,
     /// so the transcript shows what she'd done by then; returns false if the thread isn't currently streaming
     /// (nothing to interject into — the caller should send a normal message instead).</summary>
+    /// <summary>Undoes the file changes from Ari's last reply that changed files in this conversation. Null when there is no such thread.</summary>
+    public string? RevertEdits(string threadKey, int replies = 1)
+        => threads.TryGetValue(threadKey, out Thread? thread) ? thread.Edits.RevertLast(replies, excludeCurrent: IsThreadProcessing(threadKey)) : null;
+
     public bool Interject(string threadKey, string username, string text, List<Attachment> attachments, string? clientId = null)
     {
         if (string.IsNullOrWhiteSpace(text) && attachments.Count == 0) return false;

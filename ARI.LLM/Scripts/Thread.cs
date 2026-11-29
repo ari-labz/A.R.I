@@ -209,7 +209,10 @@ public class Thread
     // Created on first use: a chat that isn't a Code thread had none, so its reads were never recorded and edit_file
     // refused every file with "read it first", however often she had.
     private FileSnapshots? snapshots;
-    internal FileSnapshots? Snapshots     { get => snapshots ??= new FileSnapshots(); set => snapshots = value; }
+    internal FileSnapshots? Snapshots     { get => snapshots ??= new FileSnapshots { History = Internal ? null : Edits }; set => snapshots = value; }
+    private EditHistory? edits;
+    /// <summary>Undo for this conversation's file changes, grouped by reply (revert_edits).</summary>
+    internal EditHistory Edits => edits ??= new EditHistory(System.IO.Path.Combine(ARI.Common.Paths.ServerDir("EditHistory"), threadKey));
     internal bool     IsBrainVault { get; set; }
     internal bool     IsRemoteProject { get; set; }
     /// <summary>A desktop app has joined this conversation at some point. From then on its commands belong on that machine,
@@ -697,6 +700,7 @@ public class Thread
     /// <see cref="Deleted"/> (registry removal + client broadcast) only once the sweep has completed.</summary>
     internal void Delete()
     {
+        edits?.Delete();
         if (State == ThreadState.Deleted) return;
 
         if (!EngramProcessed && HasUserMessages && !Internal)

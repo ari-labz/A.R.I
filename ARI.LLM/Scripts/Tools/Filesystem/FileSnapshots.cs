@@ -9,6 +9,9 @@ internal sealed class FileSnapshots
 {
     private readonly Dictionary<string, string> snapshots = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The conversation's lasting undo history; every file tool records the old version here before changing a file.</summary>
+    internal EditHistory? History { get; init; }
+
     // preview_file must precede read_file (keeps context lean — the model sees the line count + a
     // large-file warning before committing to a ranged read). Tracks which files were previewed this
     // session so read_file can refuse a blind read. Shared across the architect and its Coders.
