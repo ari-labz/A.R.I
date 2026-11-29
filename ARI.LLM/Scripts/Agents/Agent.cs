@@ -621,6 +621,7 @@ public abstract class Agent
 
         // ── Counters ─────────────────────────────────────────────────────────
         internal int ToolCallCount;
+        internal readonly Dictionary<string, int> CallCounts = new(StringComparer.Ordinal);   // TurnLimits bookkeeping
         // Searching and reading are budgeted apart — see the research gate in ExecuteTools.
         internal int  ProductiveSearches;    // searches that actually returned something usable
         internal int  PagesRead;             // page reads (fetch_page) this turn
@@ -2046,6 +2047,8 @@ public abstract class Agent
                 guard = OnToolCall(thread, turn.ToolTurn, call.Name, call.Id, argsJson);
             if (guard is null && OnToolCallPipeline is not null)
                 guard = OnToolCallPipeline(thread, call.Name, argsJson);
+            if (guard is null && toolFound)
+                guard = TurnLimits.Check(turn.CallCounts, call.Name, argsJson);
 
             if (guard is not null)
             {
