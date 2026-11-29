@@ -56,6 +56,8 @@ internal static class SubagentManager
         internal required DateTime                Started;
         internal bool                             Delivered;
         internal bool                             Cancelled;
+        internal string?                          Worktree;   // isolated: its own git worktree, until merged or discarded
+        internal string?                          Branch;
 
         internal bool Finished => Task.IsCompleted;
 
@@ -66,7 +68,7 @@ internal static class SubagentManager
             if (Cancelled)         return $"{name} was cancelled.";
             if (Task.IsFaulted || Task.IsCanceled)
                 return $"{name} failed: {(Task.IsCanceled ? $"ran past its {MaxRunTime.TotalMinutes:0}-minute limit" : Task.Exception?.GetBaseException().Message)}";
-            return $"{name} finished:\n{Task.Result.Trim()}";
+            return $"{name} finished:\n{Task.Result.Trim()}" + (Worktree is not null ? $"\n\nIt worked in its own copy of the project (branch {Branch}). Use merge_agent_work to bring its changes in (the owner approves), or discard_agent_work." : "");
         }
     }
 
@@ -86,7 +88,13 @@ internal static class SubagentManager
     /// <summary>Starts a subagent on its own internal thread with a title, a task prompt and optional context (it
     /// starts with a blank memory, so context carries whatever it needs from this conversation). Returns the run,
     /// or an error message.</summary>
-    internal static (Run? Run, string Message) Spawn(Thread parent, string title, string task, string? context, IReadOnlyList<string>? toolNames, string? where = null, string? instructions = null)
+    internal static Run? Find(Thread parent, int id)
+    {
+        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state)) return null;
+        lock (state) return state.Runs.FirstOrDefault(r => r.Id == id);
+    }
+
+    internal static (Run? Run, string Message) Spawn(Thread parent, string title, string task, string? context, IReadOnlyList<string>? toolNames, string? where = null, string? instructions = null, bool isolated = false)
     {
         if (Agent is not { } agent) return (null, "Subagents aren't configured on this server.");
         if (!string.IsNullOrWhiteSpace(where) || !string.IsNullOrWhiteSpace(instructions))
@@ -108,7 +116,17 @@ internal static class SubagentManager
         }
 
         Thread child = new Thread(ThreadPipeline.Dialogue, $"subagent:{parent.Key}:{id}") { Internal = true };
-        (List<string> given, List<string> refused) = InheritTools(parent, child, toolNames);
+        string? worktree = null, branch = null;
+        List<string> given, refused;
+        if (isolated)
+        {
+            if (parent.FilesystemRoot is not { } root) return (null, "isolated needs a project bound to this conversation.");
+            (worktree, branch, string? error) = AgentWorktrees.Create(root, parent.Key, id).GetAwaiter().GetResult();
+            if (error is not null) return (null, error);
+            child.FilesystemRoot = worktree;
+            (given, refused) = InheritTools(parent, child, toolNames, rebuildIn: child);
+        }
+        else (given, refused) = InheritTools(parent, child, toolNames);
 
         CancellationTokenSource cts = new(MaxRunTime);
         Run run = new()
@@ -117,7 +135,13 @@ internal static class SubagentManager
             Title   = title,
             Cts     = cts,
             Started = DateTime.Now,
-            Task    = System.Threading.Tasks.Task.Run(() => agent.RunTask(child, title, task, context, cts.Token)),
+            Task    = System.Threading.Tasks.Task.Run(async () =>
+            {
+                string report = await agent.RunTask(child, title, task, context, cts.Token);
+                return worktree is null ? report : report + "\n\n" + await AgentWorktrees.Summarise(worktree, branch!);
+            }),
+            Worktree = worktree,
+            Branch   = branch,
         };
         lock (state) state.Runs.Add(run);
         // A result nobody is waiting for wakes the parent if it's idle by then.
@@ -135,13 +159,20 @@ internal static class SubagentManager
 
     /// <summary>Copies the allowed tools from the parent's live tool table onto the child. A subagent can never
     /// hold a tool its parent doesn't currently have.</summary>
-    private static (List<string> Given, List<string> Refused) InheritTools(Thread parent, Thread child, IReadOnlyList<string>? requested)
+    private static (List<string> Given, List<string> Refused) InheritTools(Thread parent, Thread child, IReadOnlyList<string>? requested, Thread? rebuildIn = null)
     {
         bool explicitList = requested is { Count: > 0 };
         IEnumerable<string> wanted = explicitList ? requested! : DefaultToolsNow;
         List<string> given = new(), refused = new();
         foreach (string name in wanted.Distinct(StringComparer.Ordinal))
         {
+            if (rebuildIn is not null && AgentWorktrees.NotInWorktree.Contains(name)) { refused.Add(name + " (runs in the main folder, not the agent's copy)"); continue; }
+            if (rebuildIn is not null && AgentWorktrees.Rebuilt.Contains(name) && !NeverInherited.Contains(name))
+            {
+                if (ToolFactories.TryBuild(name, rebuildIn, out Tool built)) { built.Register(child); given.Add(name); }
+                else if (explicitList) refused.Add(name);
+                continue;
+            }
             if (!NeverInherited.Contains(name) && parent.tools.TryGetValue(name, out var entry))
             {
                 child.tools[name] = entry;

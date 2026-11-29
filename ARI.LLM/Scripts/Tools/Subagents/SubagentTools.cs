@@ -25,6 +25,7 @@ internal sealed class SpawnAgent(Thread parent) : Tool
                     context = new { type = "string", description = "Everything it needs to know from this conversation: relevant facts, who's asking, constraints. It can't see this conversation." },
                     tools   = new { type = "array", items = new { type = "string" }, description = "Tool names to give it, from those loaded here. Omit for read-only lookups." },
                     where   = new { type = "string", description = $"Optional: which server runs it. {SubagentManager.ServerList?.Invoke() ?? ""} Pick a small fast model for quick lookups and a big one for hard thinking. It takes whichever slot there is free. Omit for the usual one." },
+                    isolated = new { type = "boolean", description = "true to have it work in its own copy of the project (a git worktree on its own branch), so its edits can't clash with yours or another agent's. Its changes come back only when you merge them with merge_agent_work. Needs a git project; it gets file and git tools there, not shell." },
                     instructions = new { type = "string", description = "Optional: who this worker is and how it should work, in your words (e.g. \"You are a strict code reviewer: list every bug, no praise.\"). Replaces its usual instructions; the task still goes in prompt." }
                 },
                 required = new[] { "title", "prompt" }
@@ -37,6 +38,7 @@ internal sealed class SpawnAgent(Thread parent) : Tool
         string title = "", task = "";
         string? context = null, where = null, instructions = null;
         List<string>? tools = null;
+        bool isolated = false;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -45,12 +47,13 @@ internal sealed class SpawnAgent(Thread parent) : Tool
             context = doc.RootElement.TryGetProperty("context", out JsonElement cx) ? cx.GetString() : null;
             where   = doc.RootElement.TryGetProperty("where",   out JsonElement wh) ? wh.GetString() : null;
             instructions = doc.RootElement.TryGetProperty("instructions", out JsonElement ins) ? ins.GetString() : null;
+            isolated = doc.RootElement.TryGetProperty("isolated", out JsonElement iso) && iso.ValueKind == JsonValueKind.True;
             if (doc.RootElement.TryGetProperty("tools", out JsonElement t) && t.ValueKind == JsonValueKind.Array)
                 tools = t.EnumerateArray().Select(e => e.GetString() ?? "").Where(s => s.Length > 0).ToList();
         }
         catch (JsonException) { return Task.FromResult<ToolResult>("[Error: arguments weren't valid JSON]"); }
 
-        (SubagentManager.Run? run, string message) = SubagentManager.Spawn(parent, title, task, context, tools, where, instructions);
+        (SubagentManager.Run? run, string message) = SubagentManager.Spawn(parent, title, task, context, tools, where, instructions, isolated);
         return Task.FromResult<ToolResult>(run is null ? $"[Error: {message}]" : message);
     }
 

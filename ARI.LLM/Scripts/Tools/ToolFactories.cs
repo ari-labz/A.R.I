@@ -104,6 +104,8 @@ internal static class ToolFactories
         ["spawn_agent"]    = t => SubagentManager.AvailableFor(t) ? new SpawnAgent(t)   : null,
         ["wait_for_agent"] = t => SubagentManager.AvailableFor(t) ? new WaitForAgent(t) : null,
         ["cancel_agent"]   = t => SubagentManager.AvailableFor(t) ? new CancelAgent(t)  : null,
+        ["merge_agent_work"]   = t => SubagentManager.AvailableFor(t) && t.FilesystemRoot is not null ? new AgentWorkTool(t, merge: true)  : null,
+        ["discard_agent_work"] = t => SubagentManager.AvailableFor(t) && t.FilesystemRoot is not null ? new AgentWorkTool(t, merge: false) : null,
 
         // Tools written in the [Tool]/[Param] style: the same shape a custom tool has, so each can be read and forked in the Tools tab.
         ["shell"]          = t => With<Shell>(t),
