@@ -1354,6 +1354,14 @@ body.cp-win32 #cp-win-controls { display: flex; }
       <div class="vs-section" style="margin-top:24px;">
         <div class="vs-section-title">MCP servers</div>
         <p style="color:var(--text-dim);font-size:13px;margin:0 0 12px;">Tool servers other AI apps share. Each one listed here is started by ARI, and its tools become Ari's (for you only), named mcp_&lt;server&gt;_&lt;tool&gt;. Example: <code>{"servers":[{"name":"files","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","/path"]}]}</code></p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;font-size:13px;">
+          <span style="color:var(--text-dim);">Add a common one:</span>
+          <button class="vs-btn" type="button" data-mcp-preset="google-calendar">Google Calendar</button>
+          <button class="vs-btn" type="button" data-mcp-preset="gmail">Gmail</button>
+          <button class="vs-btn" type="button" data-mcp-preset="caldav">CalDAV calendar</button>
+          <button class="vs-btn" type="button" data-mcp-preset="email">Email (IMAP/SMTP)</button>
+        </div>
+        <p id="mcp-preset-note" style="color:var(--text-dim);font-size:12px;margin:0 0 8px;"></p>
         <textarea id="mcp-config" class="vs-input" spellcheck="false" style="width:100%;min-height:160px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;"></textarea>
         <div style="display:flex;align-items:center;gap:12px;margin-top:8px;flex-wrap:wrap;">
           <button class="vs-btn-primary" id="mcp-save-btn" type="button">Save and restart servers</button>
@@ -6047,6 +6055,28 @@ function renderMcpServers(list) {
 async function loadMcp() {
     try { const r = await cpFetch('/api/v1/admin/mcp'); if (!r.ok) return; const d = await r.json(); document.getElementById('mcp-config').value = d.config; renderMcpServers(d.servers); } catch {}
 }
+// Well-used community servers, pinned to a checked version so an update can't change what runs. Adding one only fills the box;
+// nothing starts until Save. Fill in the placeholders first.
+const MCP_PRESETS = {
+    'google-calendar': { entry: { name: 'gcal', command: 'npx', args: ['-y', '@cocal/google-calendar-mcp@2.8.1'], env: { GOOGLE_OAUTH_CREDENTIALS: '/path/to/gcp-oauth.keys.json' } },
+        note: 'Google Calendar: make an OAuth client (Desktop app) in Google Cloud, download its JSON and put its path in GOOGLE_OAUTH_CREDENTIALS. The first start opens a browser to sign in.' },
+    'gmail': { entry: { name: 'gmail', command: 'npx', args: ['-y', '@gongrzhe/server-gmail-autoauth-mcp@1.1.11'] },
+        note: 'Gmail: put your Google OAuth client JSON at ~/.gmail-mcp/gcp-oauth.keys.json and run "npx @gongrzhe/server-gmail-autoauth-mcp@1.1.11 auth" once in a terminal to sign in.' },
+    'caldav': { entry: { name: 'caldav', command: 'npx', args: ['-y', 'caldav-mcp@0.15.0'], env: { CALDAV_BASE_URL: 'https://caldav.example.com', CALDAV_USERNAME: 'you', CALDAV_PASSWORD: 'app-password' } },
+        note: 'CalDAV (iCloud, Fastmail, Nextcloud and others): use an app-specific password, not your main one.' },
+    'email': { entry: { name: 'mail', command: 'npx', args: ['-y', 'mcp-mail-server@2.1.3'], env: { IMAP_HOST: 'imap.example.com', IMAP_PORT: '993', IMAP_SECURE: 'true', SMTP_HOST: 'smtp.example.com', SMTP_PORT: '465', SMTP_SECURE: 'true', EMAIL_USER: 'you@example.com', EMAIL_PASS: 'app-password' } },
+        note: 'Any IMAP/SMTP mailbox: use an app-specific password. Ari can then read and send mail, so sending still goes through her usual checks.' },
+};
+document.querySelectorAll('[data-mcp-preset]').forEach(btn => btn.addEventListener('click', () => {
+    const preset = MCP_PRESETS[btn.dataset.mcpPreset];
+    const box = document.getElementById('mcp-config');
+    let cfg; try { cfg = JSON.parse(box.value || '{"servers":[]}'); } catch { document.getElementById('mcp-preset-note').textContent = 'The box above isn\'t valid JSON yet, so nothing was added.'; return; }
+    cfg.servers = cfg.servers || [];
+    if (!cfg.servers.some(x => x.name === preset.entry.name)) cfg.servers.push(preset.entry);
+    box.value = JSON.stringify(cfg, null, 2);
+    document.getElementById('mcp-preset-note').textContent = preset.note + ' Then press Save.';
+}));
+
 document.getElementById('mcp-save-btn').addEventListener('click', async () => {
     const st = document.getElementById('mcp-status'); st.textContent = 'Starting…';
     const r = await cpFetch('/api/v1/admin/mcp', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: document.getElementById('mcp-config').value }) });
