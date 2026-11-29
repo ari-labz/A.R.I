@@ -2026,6 +2026,7 @@ public abstract class Agent
 
         bool productiveBatch   = false;
         bool batchRevealedCard = false;
+        HashSet<string> editedThisBatch = new(StringComparer.OrdinalIgnoreCase);
         turn.ReadingWebResults = turn.PendingCalls.Values.Any(c => WebRoles.IsWeb(c.Name));
 
         foreach ((int callIndex, (string Id, string Name, StringBuilder Args) call) in turn.PendingCalls)
@@ -2244,6 +2245,9 @@ public abstract class Agent
                 if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
             }
 
+            if (call.Name is "edit_file" or "edit_files" or "write_file" && !ToolCallParser.IsError(result) && !result.StartsWith("No change", StringComparison.Ordinal))
+                foreach (string p in EditedPaths(argsJson)) editedThisBatch.Add(p);
+
             turn.Trace.Add(new TraceStep { Kind = "tool_result", Name = call.Name, Text = result });
             SessionRecorder.ToolResult(turn.Rec, turn.RecStep, call.Id, call.Name, result);
             // Guard nags and errors don't count as progress — only real content/mutations do.
@@ -2284,6 +2288,27 @@ public abstract class Agent
                 parts.Add(new { type = "image_url", image_url = new { url = $"data:{img.MediaType};base64,{Convert.ToBase64String(img.Bytes)}" } });
             turn.Messages.Add(new { role = "user", content = (object)parts });
             turn.PendingImages.Clear();
+        }
+
+        // ── Check what she just changed ──────────────────────────────────────────
+        // In a bound project (not a scratchpad or the Brain), the changed files are compiled/parsed the quick way and any errors are
+        // handed back now, so she fixes them rather than assuming the edit was right.
+        if (editedThisBatch.Count > 0 && thread.FilesystemRoot is { } editRoot && !thread.IsBrainVault
+            && !editRoot.StartsWith(ARI.Common.Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (string p in editedThisBatch) thread.TouchedFiles.Add(p);
+            List<string> abs = editedThisBatch.Select(p => Path.GetFullPath(Path.Combine(editRoot, p)))
+                                              .Where(p => p.StartsWith(editRoot, StringComparison.OrdinalIgnoreCase)).ToList();
+            try
+            {
+                if (await EditChecks.Run(abs, editRoot, thread.Ct) is { } found)
+                {
+                    turn.Messages.Add(new { role = "user", content = found });
+                    Shared.Logger.LogInformation("[{Agent}] ({Thread}) edit check: {Found}", Name, thread.Key, found.Length > 200 ? found[..200] + "…" : found);
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { Shared.Logger.LogDebug("[{Agent}] edit check failed: {Err}", Name, ex.Message); }
         }
 
         // ── Research confidence gate ─────────────────────────────────────────────
@@ -2335,6 +2360,22 @@ public abstract class Agent
             if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
             turn.IsStreaming = false;
         }
+    }
+
+    /// <summary>The file paths an edit_file / write_file / edit_files call names.</summary>
+    private static IEnumerable<string> EditedPaths(string argsJson)
+    {
+        List<string> paths = new();
+        try
+        {
+            using JsonDocument d = JsonDocument.Parse(argsJson);
+            if (d.RootElement.TryGetProperty("path", out JsonElement p) && p.GetString() is { Length: > 0 } one) paths.Add(one.Trim('"', '\'', ' '));
+            if (d.RootElement.TryGetProperty("files", out JsonElement fs) && fs.ValueKind == JsonValueKind.Array)
+                foreach (JsonElement f in fs.EnumerateArray())
+                    if (f.ValueKind == JsonValueKind.Object && f.TryGetProperty("path", out JsonElement fp) && fp.GetString() is { Length: > 0 } each) paths.Add(each.Trim('"', '\'', ' '));
+        }
+        catch { }
+        return paths;
     }
 
     private void Degrade(Turn turn)
