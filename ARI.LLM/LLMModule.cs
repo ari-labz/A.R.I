@@ -639,8 +639,9 @@ public class LLMModule : ILLMModule, IDisposable
         // Persist a plain-text transcript to ChatHistory after every completed exchange.
         if (type is not ThreadPipeline.Dream)
             thread.ExchangeCompleted += (_, _) => ChatHistoryLogger.Write(thread);
-        // Persistent Threads: keep a full snapshot after every exchange (a no-op unless the setting is on).
-        if (type is ThreadPipeline.Dialogue)
+        // Persistent Threads: keep a full snapshot after every exchange (a no-op unless the setting is on). Code threads too: a chat
+        // handed to the Coder, or started on a code project, is rebuilt as a Code thread and was never saved after that.
+        if (type is ThreadPipeline.Dialogue or ThreadPipeline.Code)
             thread.ExchangeCompleted += (_, _) => PersistedThreads.Save(thread);
         // Engram (or a mark-processed no-op) fires on entry to dormant — the single gate before deletion.
         thread.BecameDormant    += () => OnThreadDormant(thread);
@@ -2009,7 +2010,10 @@ public class LLMModule : ILLMModule, IDisposable
         if (threads.TryGetValue(key, out Thread? live)) return live;
         if (!PersistedThreadsSetting.Enabled || !PersistedThreads.Exists(key)) return null;
 
-        Thread thread = GetOrCreateThread(ThreadPipeline.Dialogue, key);
+        // Reopen on the pipeline it was saved on, so a coding conversation comes back to the Coder.
+        ThreadPipeline pipeline = Enum.TryParse(PersistedThreads.ReadMeta(key)?.Pipeline, out ThreadPipeline saved)
+                                  && saved is ThreadPipeline.Code && codeArchitect is not null ? ThreadPipeline.Code : ThreadPipeline.Dialogue;
+        Thread thread = GetOrCreateThread(pipeline, key);
         if (!PersistedThreads.Restore(key, thread)) { threads.TryRemove(key, out _); return null; }
         engram?.MarkHistoryRestored(key, PersistedThreads.ReadMeta(key)?.EngramSwept ?? Engram.ConversationCount(thread));
         Broadcast(new AppEvent("threadUpdated", key));

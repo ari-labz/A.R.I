@@ -14,7 +14,7 @@ namespace ARI.LLM;
 /// on) has the same history, the same context window and the same owner.
 ///
 /// This is deliberately not the UI's thread JSON, which leaves out the reasoning, the tool trace the model's context is
-/// rebuilt from, hidden items and attachment bodies. Dialogue threads only for now.
+/// rebuilt from, hidden items and attachment bodies. Dialogue and Code threads.
 /// </summary>
 internal static class PersistedThreads
 {
