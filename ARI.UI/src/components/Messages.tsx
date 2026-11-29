@@ -172,21 +172,33 @@ interface Feedback {
     note: string
 }
 
-/** Ratings for the open thread, keyed by the rated response's timestamp. */
+interface PartFeedback { id: string; vote: Vote; excerpt: string }
+
+/** Ratings for the open thread: whole-reply ratings keyed by the response's timestamp, part ratings (selected text) listed per
+ *  timestamp, and whether rating is switched on at all. */
 function useFeedback(threadKey: string | null) {
     const [byTimestamp, setByTimestamp] = useState<Record<string, Feedback>>({})
+    const [parts, setParts]             = useState<Record<string, PartFeedback[]>>({})
+    const [enabled, setEnabled]         = useState(true)
 
     useEffect(() => {
-        setByTimestamp({})
+        apiFetch("/api/v1/feedback/enabled").then(r => r.ok ? r.json() : null).then(j => { if (j) setEnabled(j.enabled !== false) }).catch(() => {})
+    }, [threadKey])
+
+    useEffect(() => {
+        setByTimestamp({}); setParts({})
         if (!threadKey) return
         let cancelled = false
         apiFetch(`/api/v1/threads/${encodeURIComponent(threadKey)}/feedback`)
             .then(r => r.ok ? r.json() : [])
-            .then((rows: { id: string; vote: Vote; note: string; responseTimestamp: string }[]) => {
+            .then((rows: { id: string; vote: Vote; note: string; excerpt?: string | null; responseTimestamp: string }[]) => {
                 if (cancelled) return
-                const map: Record<string, Feedback> = {}
-                for (const r of rows) map[r.responseTimestamp] = { id: r.id, vote: r.vote, note: r.note }
-                setByTimestamp(map)
+                const map: Record<string, Feedback> = {}, pm: Record<string, PartFeedback[]> = {}
+                for (const r of rows) {
+                    if (r.excerpt) (pm[r.responseTimestamp] ??= []).push({ id: r.id, vote: r.vote, excerpt: r.excerpt })
+                    else map[r.responseTimestamp] = { id: r.id, vote: r.vote, note: r.note }
+                }
+                setByTimestamp(map); setParts(pm)
             })
             .catch(() => {})
         return () => { cancelled = true }
@@ -201,7 +213,121 @@ function useFeedback(threadKey: string | null) {
         })
     }, [])
 
-    return { byTimestamp, set }
+    const setPart = useCallback((timestamp: string, excerpt: string, part: PartFeedback | null) => {
+        setParts(prev => {
+            const list = (prev[timestamp] ?? []).filter(p => p.excerpt !== excerpt)
+            return { ...prev, [timestamp]: part ? [...list, part] : list }
+        })
+    }, [])
+
+    return { byTimestamp, set, parts, setPart, enabled }
+}
+
+// ── Rating part of a reply ────────────────────────────────────────────────────
+// Select words in a finished reply and thumbs appear in the gutter beside that line (the text itself is never covered). A rated part
+// is tinted with the CSS Highlight API, which paints over the text without touching the reply's HTML.
+
+const norm = (t: string) => t.replace(/\s+/g, " ").trim()
+
+/** Ranges in el covering text, matched with whitespace collapsed, so it survives line breaks and list items. */
+function findRanges(el: HTMLElement, text: string): Range[] {
+    const nodes: Text[] = []
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text)
+    let flat = ""; const map: { node: Text; offset: number }[] = []
+    for (const n of nodes) for (let k = 0; k < n.data.length; k++) {
+        const ch = /\s/.test(n.data[k]) ? " " : n.data[k]
+        if (ch === " " && flat.endsWith(" ")) continue
+        flat += ch; map.push({ node: n, offset: k })
+    }
+    const want = norm(text); const out: Range[] = []
+    if (!want) return out
+    let at = flat.indexOf(want)
+    while (at >= 0) {
+        const a = map[at], b = map[at + want.length - 1]
+        const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset + 1); out.push(r)
+        at = flat.indexOf(want, at + want.length)
+    }
+    return out
+}
+
+function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
+    hostRef:   React.RefObject<HTMLDivElement | null>
+    threadKey: string | null
+    item:      ThreadItem
+    msgIndex:  number
+    parts:     PartFeedback[]
+    onChange:  (timestamp: string, excerpt: string, part: PartFeedback | null) => void
+}) {
+    const [pick, setPick] = useState<{ text: string; top: number } | null>(null)
+    const [busy, setBusy] = useState(false)
+
+    // Tint the rated parts. One highlight per vote, shared by every reply on screen, so each reply adds its own ranges by key.
+    useEffect(() => {
+        const host = hostRef.current
+        const reg = (globalThis as unknown as { CSS?: { highlights?: Map<string, { add(r: Range): void; delete(r: Range): boolean }> } }).CSS?.highlights
+        const HL = (globalThis as unknown as { Highlight?: new () => { add(r: Range): void; delete(r: Range): boolean } }).Highlight
+        if (!host || !reg || !HL) return
+        const bubble = host.querySelector<HTMLElement>(".bubble") ?? host
+        const added: [string, Range][] = []
+        for (const p of parts) for (const r of findRanges(bubble, p.excerpt)) {
+            const name = p.vote === "up" ? "ari-part-up" : "ari-part-down"
+            if (!reg.has(name)) reg.set(name, new HL())
+            reg.get(name)!.add(r); added.push([name, r])
+        }
+        return () => { for (const [name, r] of added) reg.get(name)?.delete(r) }
+    }, [hostRef, parts, item.content])
+
+    // Show the thumbs when a selection inside this reply settles.
+    useEffect(() => {
+        let t: ReturnType<typeof setTimeout>
+        const onSel = () => {
+            clearTimeout(t)
+            t = setTimeout(() => {
+                const host = hostRef.current, sel = window.getSelection()
+                if (!host || !sel || sel.isCollapsed || !sel.rangeCount) { setPick(null); return }
+                const r = sel.getRangeAt(0), bubble = host.querySelector(".bubble")
+                const text = norm(sel.toString())
+                if (!bubble || !bubble.contains(r.commonAncestorContainer) || text.length < 2) { setPick(null); return }
+                const rect = r.getBoundingClientRect(), hr = host.getBoundingClientRect()
+                setPick({ text: text.slice(0, 2000), top: rect.top - hr.top + rect.height / 2 })
+            }, 200)
+        }
+        document.addEventListener("selectionchange", onSel)
+        return () => { clearTimeout(t); document.removeEventListener("selectionchange", onSel) }
+    }, [hostRef])
+
+    const existing = pick ? parts.find(p => p.excerpt === pick.text) : undefined
+
+    const rate = useCallback(async (vote: Vote) => {
+        if (!threadKey || !pick || busy) return
+        setBusy(true)
+        try {
+            if (existing && existing.vote === vote) {
+                await apiFetch(`/api/v1/feedback/${existing.id}`, { method: "DELETE" })
+                onChange(item.timestamp, pick.text, null)
+            } else {
+                const res = await apiFetch("/api/v1/feedback", {
+                    method: "POST", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ threadKey, messageIndex: msgIndex, timestamp: item.timestamp, vote, excerpt: pick.text }),
+                })
+                if (res.ok) { const saved = await res.json(); onChange(item.timestamp, pick.text, { id: saved.id, vote, excerpt: pick.text }) }
+            }
+            window.getSelection()?.removeAllRanges(); setPick(null)
+        } catch { /* a lost rating isn't worth interrupting the conversation for */ }
+        finally { setBusy(false) }
+    }, [threadKey, pick, busy, existing, item.timestamp, msgIndex, onChange])
+
+    if (!pick) return null
+    return (
+        <div className="part-rate" style={{ top: pick.top }} role="toolbar" aria-label="Rate the selected text"
+             onMouseDown={e => e.preventDefault() /* keep the selection while clicking */}>
+            <button className={`part-rate-up${existing?.vote === "up" ? " on" : ""}`} disabled={busy}
+                    title={existing?.vote === "up" ? "Liked: click to undo" : "Like this part"} onClick={() => rate("up")}><ThumbIcon /></button>
+            <button className={`part-rate-down${existing?.vote === "down" ? " on" : ""}`} disabled={busy}
+                    title={existing?.vote === "down" ? "Disliked: click to undo" : "Dislike this part"} onClick={() => rate("down")}><ThumbIcon down /></button>
+        </div>
+    )
 }
 
 function ThumbIcon({ down }: { down?: boolean }) {
@@ -410,7 +536,7 @@ function UserMessage({ item, activeThread }: { item: ThreadItem; activeThread: s
     )
 }
 
-function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, activeThread, feedback, onFeedbackChange }: {
+function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, activeThread, feedback, onFeedbackChange, parts, onPartChange, feedbackOn }: {
     item: ThreadItem
     isInternal: boolean
     agentName: string | null
@@ -419,8 +545,12 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
     activeThread: string | null
     feedback?: Feedback
     onFeedbackChange: (timestamp: string, feedback: Feedback | null) => void
+    parts: PartFeedback[]
+    onPartChange: (timestamp: string, excerpt: string, part: PartFeedback | null) => void
+    feedbackOn: boolean
 }) {
     const aiName = useAssistantName()
+    const rowRef = useRef<HTMLDivElement>(null)
     const streaming = item.isStreaming ?? false
     const t = formatTime(item.timestamp)
     const senderLabel = isInternal ? (agentName ?? "Agent") : aiName
@@ -500,7 +630,7 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
         }
     }
     return (
-        <div className="msg-row assistant">
+        <div className="msg-row assistant" ref={rowRef}>
             <div className="sender">{senderLabel}</div>
             {(item.content || (item.blocks && item.blocks.length > 0)) &&
                 <MdBubble content={item.content} blocks={item.blocks} baseClass="bubble" msgIndex={msgIndex} />}
@@ -512,6 +642,9 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
                 </div>
             )}
             {thoughtEl}
+            {feedbackOn && !streaming && !isInternal && item.content && (
+                <PartRating hostRef={rowRef} threadKey={activeThread} item={item} msgIndex={msgIndex} parts={parts} onChange={onPartChange} />
+            )}
             {!streaming && item.truncated && (
                 <div className="truncated-notice">Reply hit the length limit and was cut off here.</div>
             )}
@@ -522,7 +655,7 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
                     {item.content && !isInternal && activeThread && /<!--ari-tool-done:(edit_file|edit_files|write_file|delete_file|move_file):/.test(item.content) && (
                         <UndoEditsButton threadKey={activeThread} />
                     )}
-                    {item.content && !isInternal && (
+                    {item.content && !isInternal && feedbackOn && (
                         <FeedbackButtons
                             threadKey={activeThread}
                             item={item}
@@ -828,7 +961,7 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
     // Reset to bottom-follow when switching threads.
     useEffect(() => { stick.current = true }, [activeThread])
 
-    const { byTimestamp: feedback, set: setFeedback } = useFeedback(activeThread)
+    const { byTimestamp: feedback, set: setFeedback, parts: partFeedback, setPart, enabled: feedbackOn } = useFeedback(activeThread)
 
     // One card per stretch of remembering, anchored at the number of items there were when it began. Saves that follow each other with
     // nothing in between reuse the same card, so a burst of "remember" calls doesn't stack up several.
@@ -968,7 +1101,8 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
                 return <Fragment key={u.key}>
                     <AriResponse item={merged} isInternal={isInternal} agentName={agentName} msgIndex={u.key}
                                  threadStatus={isLast ? threadStatus : undefined} activeThread={activeThread}
-                                 feedback={feedback[merged.timestamp]} onFeedbackChange={setFeedback} />
+                                 feedback={feedback[merged.timestamp]} onFeedbackChange={setFeedback}
+                                 parts={partFeedback[merged.timestamp] ?? []} onPartChange={setPart} feedbackOn={feedbackOn} />
                     {review && <ReviewTimeline steps={review} />}
                 </Fragment>
             })()}</Fragment>)}

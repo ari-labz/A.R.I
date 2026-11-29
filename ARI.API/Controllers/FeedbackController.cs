@@ -31,6 +31,7 @@ public class FeedbackController : ControllerBase
     public IActionResult Rate([FromBody] RateRequest req)
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (!FeedbackSetting.Enabled) return StatusCode(403, new { error = "Feedback is switched off in the control panel." });
 
         string vote = (req.Vote ?? "").Trim().ToLowerInvariant();
         if (vote != "up" && vote != "down") return BadRequest("vote must be 'up' or 'down'.");
@@ -53,12 +54,17 @@ public class FeedbackController : ControllerBase
         // future finetune would be trained against.
         string text = response.ContextText ?? response.ContentText;
         if (string.IsNullOrWhiteSpace(text)) return BadRequest("That response has no text to rate.");
+        // A part rating: the selected text, whitespace collapsed. It comes from the rendered reply, so markdown symbols may differ from the
+        // raw text; it is kept as the user saw it.
+        string? excerpt = string.IsNullOrWhiteSpace(req.Excerpt) ? null : System.Text.RegularExpressions.Regex.Replace(req.Excerpt.Trim(), @"\s+", " ");
+        if (excerpt is { Length: > 2000 }) return BadRequest("Select a shorter part to rate (2000 characters at most).");
 
         ResponseFeedback saved = FeedbackStore.Save(new ResponseFeedback
         {
             Id                = Guid.NewGuid().ToString("N"),
             Vote              = vote,
             Note              = (req.Note ?? "").Trim(),
+            Excerpt           = excerpt,
             CreatedAt         = DateTime.Now,
             UpdatedAt         = DateTime.Now,
             ThreadKey         = thread.Key,
@@ -71,6 +77,10 @@ public class FeedbackController : ControllerBase
 
         return Ok(saved);
     }
+
+    /// <summary>Whether ratings are switched on, for the chat UI to show or hide the thumbs and the select-to-rate pop-up.</summary>
+    [HttpGet("enabled")]
+    public IActionResult Enabled() => Ok(new { enabled = FeedbackSetting.Enabled });
 
     /// <summary>Ratings already recorded in a thread, so the chat UI can light up the right thumb on load.</summary>
     [HttpGet("~/api/v1/threads/{id}/feedback")]
@@ -85,6 +95,7 @@ public class FeedbackController : ControllerBase
             id                = f.Id,
             vote              = f.Vote,
             note              = f.Note,
+            excerpt           = f.Excerpt,
             responseTimestamp = f.ResponseTimestamp,
         }).ToList();
 
@@ -197,5 +208,5 @@ public class FeedbackController : ControllerBase
     }
 }
 
-public record RateRequest(string ThreadKey, int MessageIndex, string? Timestamp, string? Vote, string? Note);
+public record RateRequest(string ThreadKey, int MessageIndex, string? Timestamp, string? Vote, string? Note, string? Excerpt = null);
 public record EditRequest(string? Vote, string? Note);
