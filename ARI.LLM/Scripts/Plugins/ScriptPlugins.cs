@@ -381,7 +381,18 @@ public static class ScriptPlugins
         foreach (Type t in tools)
         {
             ToolAttribute attr = t.GetCustomAttribute<ToolAttribute>()!;
-            object schema = ToolParams.Schema(attr.Name, attr.Description, ToolParams.Describe(t));
+            List<ToolParams.Param> ps = ToolParams.Describe(t);
+            object fixedSchema = ToolParams.Schema(attr.Name, attr.Description, ps);
+            // A tool may add live text to its description (DescriptionExtra); the schema is rebuilt only when that text changes.
+            string? lastExtra = null; object lastSchema = fixedSchema;
+            Func<object> schema = () =>
+            {
+                string? extra = null;
+                try { extra = (Activator.CreateInstance(t) as Tool)?.DescriptionExtra; } catch { }
+                if (string.IsNullOrWhiteSpace(extra)) return fixedSchema;
+                if (extra != lastExtra) { lastExtra = extra; lastSchema = ToolParams.Schema(attr.Name, attr.Description + " " + extra.Trim(), ps); }
+                return lastSchema;
+            };
             int timeout = Math.Clamp(attr.TimeoutSeconds, 1, 3600);
             plugin.ProvidedTools.Add(new ProvidedTool(attr.Name, attr.Description, thread => new PluginToolHost(attr.Name, t, schema, attr.Access, timeout, thread, attr.Card), attr.Card, Pinned: attr.Pinned));
         }
@@ -389,10 +400,10 @@ public static class ScriptPlugins
     }
 
     /// <summary>What gets registered on a thread for a plugin's tool: it makes a fresh instance of the tool's class for every call, so calls never share fields.</summary>
-    private sealed class PluginToolHost(string name, Type type, object schema, ToolAccess access, int timeoutSeconds, Thread thread, string? card = null) : Tool
+    private sealed class PluginToolHost(string name, Type type, Func<object> schema, ToolAccess access, int timeoutSeconds, Thread thread, string? card = null) : Tool
     {
         internal override string Name => name;
-        internal override object Schema => schema;
+        internal override object Schema => schema();
         internal override ToolAccess Access => access;
         internal override Func<string, string>? Display => card == WebRoles.SearchCard ? args => WebSearching.Starting(name, args) : null;
 
