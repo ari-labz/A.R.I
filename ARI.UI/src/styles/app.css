@@ -638,7 +638,8 @@ button, a, input, select, textarea, label, [role="button"] {
 }
 
 #btn-safety-toggle {
-    position: absolute; top: 8px; right: 10px;
+    /* In the row under the input, under the send button: right of the brain (#thinking-effort sits at right: 44px). */
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 3;
     background: transparent; border: none; cursor: pointer; padding: 4px; border-radius: 6px;
     color: var(--col-btn-safety-toggle-colour); display: flex; align-items: center;
     transition: color .12s, background .12s;
