@@ -86,7 +86,7 @@ internal sealed class ToolSearch : Tool
         ["terminal"] = new[] { "shell" }, ["command"] = new[] { "shell" }, ["bash"] = new[] { "shell" }, ["install"] = new[] { "shell" },
         ["remember"] = new[] { "memory" }, ["recall"] = new[] { "memory" }, ["reminder"] = new[] { "calendar" }, ["schedule"] = new[] { "calendar" }, ["event"] = new[] { "calendar" },
         ["pull"] = new[] { "github" }, ["issue"] = new[] { "github" }, ["repo"] = new[] { "git" }, ["commit"] = new[] { "git" }, ["voice"] = new[] { "discord" },
-        ["background"] = new[] { "jobs" }, ["cancel"] = new[] { "jobs" }, ["playbook"] = new[] { "skill" },
+        ["background"] = new[] { "jobs" }, ["cancel"] = new[] { "jobs" }, ["playbook"] = new[] { "skill" }, ["import"] = new[] { "import_skill" }, ["skill.md"] = new[] { "import_skill" },
         ["3d"] = new[] { "preview_model" }, ["model"] = new[] { "preview_model" }, ["mesh"] = new[] { "preview_model" }, ["glb"] = new[] { "preview_model" }, ["gltf"] = new[] { "preview_model" },
         ["obj"] = new[] { "preview_model" }, ["stl"] = new[] { "preview_model" }, ["fbx"] = new[] { "preview_model" },
         ["animation"] = new[] { "preview_animation" }, ["animate"] = new[] { "preview_animation" }, ["frame"] = new[] { "preview_animation", "video_frames" }, ["motion"] = new[] { "preview_animation" },

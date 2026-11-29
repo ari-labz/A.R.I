@@ -121,6 +121,7 @@ internal static class ToolFactories
         ["read_skill"]     = t => With<ReadSkill>(t),
         ["write_skill"]    = t => With<WriteSkill>(t),
         ["delete_skill"]   = t => With<DeleteSkill>(t),
+        ["import_skill"]   = t => With<ImportSkill>(t),
         ["tool_docs"]      = t => With<ToolDocs>(t),
         ["write_tool"]     = t => With<WriteTool>(t),
         ["test_tool"]      = t => With<TestTool>(t),
@@ -253,7 +254,7 @@ internal static class ToolFactories
         "code_rule",       // changes the rules every future code review holds the Coder to
         // Run code, read other people's conversations, or change what Ari can do: the owner only.
         "shell", "shell_job", "run_code", "http_request", "download_file", "ssh", "list_chats", "read_chat", "search_chats",
-        "browser", "list_skills", "read_skill", "write_skill", "delete_skill",
+        "browser", "list_skills", "read_skill", "write_skill", "delete_skill", "import_skill",
         "tool_docs", "write_tool", "test_tool", "read_tool", "list_my_tools", "delete_tool",
         "plugin_docs", "write_plugin", "test_plugin", "read_plugin", "list_my_plugins", "delete_plugin",
     };
