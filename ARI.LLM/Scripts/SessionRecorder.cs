@@ -291,6 +291,12 @@ public static class SessionRecorder
                 roles[i]   = messages[i].GetType().GetProperty("role")?.GetValue(messages[i]) as string ?? "?";
             }
 
+            // Prompt weight: what the fixed part of every request costs. A small local model re-reads all of it whenever the tool
+            // list changes, so this is the number to keep down (see PromptBudget).
+            int systemChars = roles.Length > 0 && roles[0] == "system" ? sizes[0] : 0;
+            int toolChars   = toolSchemas is null ? 0 : JsonSerializer.Serialize(toolSchemas).Length;
+            if (step == 0) PromptBudget.Check(run.Agent, systemChars, toolChars, toolSchemas?.Length ?? 0);
+
             int? divergedAt = FirstDifference(run.PreviousDigests, digests);
             run.PreviousDigests = digests;
 
@@ -301,6 +307,8 @@ public static class SessionRecorder
                 ["dynamic_injected"] = dynamicInjected,
                 ["tools"]            = toolSchemas is null ? null : ToolNames(toolSchemas),
                 ["bytes"]            = json.Length,
+                ["system_tokens"]    = systemChars / 4,
+                ["tool_schema_tokens"] = toolChars / 4,
                 ["msg_count"]        = messages.Count,
                 ["msg_roles"]        = roles,
                 ["msg_sizes"]        = sizes,
