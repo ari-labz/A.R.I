@@ -26,6 +26,11 @@ function renderFileMarkers(s: string): string {
         const name = path.split("/").pop() || path
         const ext  = (name.includes(".") ? name.split(".").pop()! : "file").toUpperCase().slice(0, 4)
         const href = `/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(path)}`
+        // A delivered picture is shown as one (same card as present_image), still downloadable from the lightbox (#258).
+        if (/\.(png|jpe?g|gif|webp)$/i.test(name))
+            return `\n\n<div class="tool-card tool-card--image" data-image-src="${escHtml(href)}" data-image-name="${escHtml(name)}">`
+                 + `<img class="tool-card-image-thumb" src="${escHtml(href)}" alt="${escHtml(name)}" />`
+                 + `<span>${escHtml(name)}</span></div>\n\n`
         return `\n\n<a class="file-card file-card--download" href="${href}" download="${escHtml(name)}" title="Download ${escHtml(name)}">`
              + `<span class="file-card-icon">${escHtml(ext)}</span>`
              + `<span class="file-card-name">${escHtml(name)}</span>`
