@@ -94,7 +94,9 @@ internal static class ToolParams
         if (IsList(t))
         {
             Type elem = t.IsArray ? t.GetElementType()! : t.GetGenericArguments()[0];
-            string[] parts = text.Split(new[] { ',', '\n' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            // A list is described to the model as comma-separated text, but models often send a JSON array as text ("[\"a.png\"]").
+            // Read that as the array it is, or the brackets and quotes end up inside the first value.
+            string[] parts = JsonArrayText(text) ?? text.Split(new[] { ',', '\n' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             Array arr = Array.CreateInstance(elem, parts.Length);
             for (int i = 0; i < parts.Length; i++) arr.SetValue(One(p.Name, parts[i], elem), i);
             if (t.IsArray) return arr;
@@ -102,6 +104,20 @@ internal static class ToolParams
             return t.IsAssignableFrom(list.GetType()) ? list : throw new ToolArgException($"'{p.Name}' can't be filled from text.");
         }
         return One(p.Name, text, t);
+    }
+
+    private static string[]? JsonArrayText(string text)
+    {
+        string t = text.Trim();
+        if (!t.StartsWith('[') || !t.EndsWith(']')) return null;
+        try
+        {
+            using JsonDocument d = JsonDocument.Parse(t);
+            return d.RootElement.EnumerateArray()
+                .Select(e => (e.ValueKind == JsonValueKind.String ? e.GetString() : e.GetRawText())?.Trim() ?? "")
+                .Where(x => x.Length > 0).ToArray();
+        }
+        catch (JsonException) { return null; }
     }
 
     private static object? One(string name, string raw, Type type)
