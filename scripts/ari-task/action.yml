@@ -1,0 +1,30 @@
+# GitHub Action: hand a task to your own ARI and get her reply back, e.g. on a new issue.
+# ARI must be reachable from the runner: a self-hosted runner on the same machine or network, or ARI behind your own tunnel.
+# GitHub's own runners have no GPU and none of your models, so ARI itself never runs on them.
+name: Ask ARI
+description: Send a task to a self-hosted ARI and return her reply.
+inputs:
+  task:       { description: "What Ari should do.", required: true }
+  ari-url:    { description: "Your ARI's address.", required: true }
+  ari-token:  { description: "A personal token (store it as a secret).", required: true }
+  project-id: { description: "Project to bind the conversation to.", required: false }
+  pipeline:   { description: "dialogue or code.", required: false }
+outputs:
+  reply: { description: "Ari's final reply.", value: "${{ steps.run.outputs.reply }}" }
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        ARI_URL: ${{ inputs.ari-url }}
+        ARI_TOKEN: ${{ inputs.ari-token }}
+        TASK: ${{ inputs.task }}
+        PROJECT: ${{ inputs.project-id }}
+        PIPELINE: ${{ inputs.pipeline }}
+      run: |
+        args=()
+        [ -n "$PROJECT" ] && args+=(--project "$PROJECT")
+        [ -n "$PIPELINE" ] && args+=(--pipeline "$PIPELINE")
+        reply="$(printf '%s' "$TASK" | node "$GITHUB_ACTION_PATH/ari-task.mjs" "${args[@]}")"
+        { echo "reply<<ARI_EOF"; echo "$reply"; echo "ARI_EOF"; } >> "$GITHUB_OUTPUT"
