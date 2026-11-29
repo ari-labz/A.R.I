@@ -1212,6 +1212,22 @@ export default function App() {
             setActiveThread(key)
             attachWatch(key)   // a thread created by sending is watched too, not only one opened from the list
             activeProjectRef.current = selectedProject
+            // Files picked before the conversation existed go up now, before the message, so it carries them.
+            const heldMsg = heldMessageFilesRef.current, heldThread = heldThreadFilesRef.current
+            heldMessageFilesRef.current = []; heldThreadFilesRef.current = []
+            for (const file of heldMsg) {
+                const fd = new FormData(); fd.append("file", file)
+                const res = await apiFetch(`/api/v1/threads/${key}/messageAttachments`, { method: "POST", body: fd }).catch(() => null)
+                if (!res?.ok) showToast(`Could not attach ${file.name}.`)
+            }
+            for (const file of heldThread) {
+                const fd = new FormData(); fd.append("file", file)
+                const res = await apiFetch(`/api/v1/threads/${key}/files`, { method: "POST", body: fd }).catch(() => null)
+                if (!res?.ok) showToast(`Could not attach ${file.name}.`)
+            }
+            if (heldThread.length) void refreshThreadAttach(key)
+            // Follow what the server made it (a picked Code pipeline or a code project), so dark mode shows from the start.
+            setCodeMode(newIsCode)
             loadThreads()
             if (selectedProject) {
                 // Flip code mode on now if the server made it a code thread, so the dark-mode overlay animates
@@ -1472,10 +1488,20 @@ export default function App() {
         (window as unknown as { __ariApprovePlan?: () => void }).__ariApprovePlan = () => send("[approve-plan]")
     }, [send])
 
+    // Files picked before the conversation exists are held here, not uploaded: which pipeline and server the conversation runs on
+    // isn't known until the first message is sent. send() creates the conversation, then uploads these, then sends.
+    const heldMessageFilesRef = useRef<File[]>([])
+    const heldThreadFilesRef  = useRef<File[]>([])
+
     // ── upload thread attachment ──────────────────────────
     const uploadThreadFiles = useCallback(async (files: File[]) => {
         let key = activeThreadRef.current
-        if (!key) { key = await createThread(); setActiveThread(key); attachWatch(key); activate() }
+        if (!key) {
+            // No conversation yet: hold the files until the first message creates it.
+            heldThreadFilesRef.current = [...heldThreadFilesRef.current.filter(h => !files.some(f => f.name === h.name)), ...files]
+            showToast(`${files.length === 1 ? files[0].name : `${files.length} files`} will be added when you send your first message.`)
+            return files.map(f => f.name)
+        }
 
         const succeeded: string[] = []
         for (const file of files) {
@@ -1497,7 +1523,17 @@ export default function App() {
     // ── upload message attachment ─────────────────────────
     const uploadMessageFiles = useCallback(async (files: File[]) => {
         let key = activeThreadRef.current
-        if (!key) { key = await createThread(); setActiveThread(key); attachWatch(key) }
+        if (!key) {
+            // No conversation yet: show them as attached and upload them when the first message creates the conversation.
+            heldMessageFilesRef.current = [...heldMessageFilesRef.current.filter(h => !files.some(f => f.name === h.name)), ...files]
+            const held = await Promise.all(files.map(async f => {
+                const isImage = f.type.startsWith("image/")
+                const content = isImage ? await new Promise<string | null>(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] ?? null); r.onerror = () => res(null); r.readAsDataURL(f) }) : null
+                return { name: f.name, isImage, mimeType: f.type || null, content, uploading: false } as PendingAttachment
+            }))
+            setPendingAttach(prev => [...prev.filter(a => !files.some(f => f.name === a.name)), ...held])
+            return
+        }
 
         const uploading = files.map(f => ({
             name: f.name, isImage: false, mimeType: null, content: null, uploading: true,
@@ -1527,7 +1563,11 @@ export default function App() {
     // idOrName: attachments carry a server Id once uploaded; a still-promoted (non-image) text file
     // never gets one and is never staged server-side either, so falling back to name-match is safe.
     const removeMessageAttachment = useCallback(async (idOrName: string) => {
-        if (!activeThreadRef.current) return
+        if (!activeThreadRef.current) {
+            heldMessageFilesRef.current = heldMessageFilesRef.current.filter(f => f.name !== idOrName)
+            setPendingAttach(prev => prev.filter(a => (a.id ?? a.name) !== idOrName))
+            return
+        }
         await apiFetch(`/api/v1/threads/${activeThreadRef.current}/messageAttachments/${encodeURIComponent(idOrName)}`, { method: "DELETE" })
         setPendingAttach(prev => prev.filter(a => (a.id ?? a.name) !== idOrName))
     }, [])
