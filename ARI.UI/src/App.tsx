@@ -1000,6 +1000,10 @@ export default function App() {
         // Fetch the thread (state + history) via the new polling endpoint
         const detail = await fetchThread(key).catch(() => null)
         setSpeechMode(detail?.pipeline === "speech")
+        // The server knows whether it's a Code conversation, even when the caller didn't (restoring the last chat, a notification) or the
+        // conversation was handed to the Coder after the sidebar list was loaded.
+        if (detail && typeof (detail as { isCodeMode?: boolean }).isCodeMode === "boolean" && activeThreadRef.current === key)
+            setCodeMode((detail as { isCodeMode?: boolean }).isCodeMode!)
         const hist = detail?.history ?? await loadHistory(key, internal).catch(() => [])
         setItems(hist)
         activate(hist.length > 0)

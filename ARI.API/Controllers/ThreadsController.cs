@@ -414,6 +414,8 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             key           = threadKey,
             state         = expired ? "expired" : thread.State.ToString().ToLowerInvariant(),
             pipeline      = thread.GraphId ?? thread.Pipeline.ToString().ToLowerInvariant(),
+            // The graph name above survives a hand-off to the Coder, so it can't tell a Code conversation apart; this can.
+            isCodeMode    = thread.Pipeline == ARI.LLM.ThreadPipeline.Code,
             isInternal    = thread.Internal,
             isProcessing  = !expired && Llm.IsThreadProcessing(threadKey),
             lastMessageAt = thread.LastMessageAt,
