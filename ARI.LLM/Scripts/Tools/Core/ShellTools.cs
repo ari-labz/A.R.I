@@ -124,9 +124,21 @@ public class Jobs : Tool
     [Param("Which job, as the list names it: e.g. \"write_pdf #2\" or \"shell #1\". A bare number works when it is unambiguous. Not needed for list.", Optional = true)]
     public string Id;
 
+    /// <summary>A running job is waited on for up to half a minute before answering, so asking again and again doesn't spend a step each time.</summary>
+    private async Task<string> StatusOf(AsyncToolJobs.Job tool)
+    {
+        for (int waited = 0; tool.State == "running" && waited < 60 && !Cancelled.IsCancellationRequested; waited++)
+            await Task.Delay(500, Cancelled).ContinueWith(_ => { });
+        return $"{tool.Summary}\n" + (tool.State == "running"
+            ? "Still running. Its result will reach you on its own when it finishes: rather than asking again, do something else or end your reply."
+            : $"Result:\n{tool.Result}");
+    }
+
     private static string ShellLine(ShellJobs.Job j) => $"shell #{j.Id}: {(j.Running ? "running" : $"finished (exit {j.Process.ExitCode})")} since {j.Started:HH:mm:ss} · {(j.Command.Length > 70 ? j.Command[..70] + "…" : j.Command)}";
 
-    public override Task<string> Run()
+    public override async Task<string> Run() => await RunJobs();
+
+    private Task<string> RunJobs()
     {
         string key = CallThread?.Key ?? "";
         List<AsyncToolJobs.Job> tools = AsyncToolJobs.For(key);
@@ -144,7 +156,7 @@ public class Jobs : Tool
         if (tool is not null)
         {
             if (Action == "cancel") return Task.FromResult(AsyncToolJobs.Cancel(tool));
-            return Task.FromResult($"{tool.Summary}\n" + (tool.State == "running" ? "Still running; its result will reach you when it finishes." : $"Result:\n{tool.Result}"));
+            return StatusOf(tool);
         }
         string digits = new(id.Where(char.IsDigit).ToArray());
         if (int.TryParse(digits, out int n) && ShellJobs.Get(n) is { } shell)

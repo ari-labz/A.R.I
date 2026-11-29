@@ -33,7 +33,7 @@ public class ToolDocs : Tool
         - Each [Param] field is something you fill in when you call it. Everything you send is text; ARI converts it to the field's type (int, double, bool, enum, List<string>...). A parameter is required unless it has Optional = true or a nullable type.
         - Run() returns a string: that is what you read back. Throw or return a clear message when something goes wrong.
         - Optional methods to override: OnValidate() (return a message to refuse the call), OnStart(), OnComplete(result), OnError(exception), OnCancel().
-        - Helpers inside the class: Http (an HttpClient), Cancelled (a token), IsAdmin, ConversationId, DataFolder (a folder just for this tool), WorkingFolder, Log("text").
+        - Helpers inside the class: Http (an HttpClient), Cancelled (a token), IsAdmin, ConversationId, DataFolder (a folder just for this tool), WorkingFolder, ScratchpadFolder (where files go that present_image can show), ReturnImage(bytes, "image/png", note) (hand Ari a picture as the result so she sees it herself), Log("text").
         - A fresh object is made for every call, so use static fields for anything that must persist.
         - [Tool(..., Async = true)] makes it run in the background: you carry on and are handed the result when it finishes.
         - One tool per file. Helper classes and enums in the same file are fine. System, Linq, IO, Net.Http, Text, Text.Json, Regex and Tasks need no using lines.

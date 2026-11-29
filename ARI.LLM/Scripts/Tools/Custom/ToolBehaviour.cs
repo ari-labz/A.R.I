@@ -54,6 +54,30 @@ public abstract partial class Tool
         }
     }
 
+    private (byte[] Bytes, string MediaType)? returnedImage;
+
+    /// <summary>Hands Ari a picture as this call's result, so she sees it herself (the owner doesn't, until something shows it to them).
+    /// Return the text you want alongside it from Run as usual; this returns <paramref name="note"/> so you can write
+    /// <c>return ReturnImage(bytes, "image/png", "Saved as x.png");</c>.</summary>
+    protected string ReturnImage(byte[] bytes, string mediaType = "image/png", string note = "")
+    {
+        returnedImage = (bytes, mediaType);
+        return note;
+    }
+
+    /// <summary>The conversation's scratchpad: where files go that Ari can show with present_image or send as attachments. Made on first use.</summary>
+    protected string ScratchpadFolder
+    {
+        get
+        {
+            if (CallThread is null) return Directory.GetCurrentDirectory();
+            string dir = Paths.ScratchpadDir(CallThread.Key);
+            Directory.CreateDirectory(dir);
+            CallThread.FilesystemRoot ??= dir;
+            return dir;
+        }
+    }
+
     /// <summary>Writes to ARI's system log.</summary>
     protected void Log(string message) => Shared.Logger.LogInformation("[CustomTool {Tool}] {Message}", GetType().Name, message);
 
@@ -95,7 +119,9 @@ public abstract partial class Tool
             ToolParams.Bind(this, argsJson);
             if (OnValidate() is { } refusal) return refusal;
             OnStart();
-            return OnComplete(await Run() ?? "");
+            string text = OnComplete(await Run() ?? "");
+            // A tool that called ReturnImage hands Ari the picture itself, with its text alongside.
+            return returnedImage is { } image ? ToolResult.AsImage(image.Bytes, image.MediaType, visionNote: text) : text;
         }
         catch (ToolArgException e) { return $"[Error: {e.Message}]"; }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

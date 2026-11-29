@@ -311,8 +311,11 @@ internal static class AsyncToolJobs
             {
                 ToolResult result = await tool.Execute(argsJson).WaitAsync(MaxRunTime, job.Cancel.Token);
                 result = tool.PostRun(thread, argsJson, result);
-                text = result.Kind == ToolResult.ContentKind.Text
-                    ? result.Text
+                // A picture can't be attached to a report that arrives later, so a tool that saved one says where (its vision note)
+                // and she opens it to look.
+                text = result.Kind == ToolResult.ContentKind.Text ? result.Text
+                    : result.Kind == ToolResult.ContentKind.Image && result.VisionNote.Length > 0
+                        ? result.VisionNote + "\n(The picture isn't attached to this report: open the saved file with read_file to look at it.)"
                     : "it produced something that isn't text, which can't be handed over after the fact";
                 job.State = "finished";
             }

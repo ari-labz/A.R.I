@@ -136,8 +136,12 @@ internal static class ToolFactories
         ["browser"]        = t => new BrowserTool(t),
 
         ["generate_image"] = t => Modules.ImageGen?.IsReady == true ? new GenerateImage(t) : null,
-        ["present_image"]  = t => Modules.ImageGen?.IsReady == true ? new PresentImage(t)  : null,
+        ["present_image"]  = t => ImagesAvailable ? new PresentImage(t)  : null,
     };
+
+    /// <summary>Whether Ari can make pictures right now: the ImageGen module is ready, or a running plugin brings generate_image.</summary>
+    internal static bool ImagesAvailable =>
+        Modules.ImageGen?.IsReady == true || (PluginTools.Find("generate_image") is { } owned && PluginTools.IsAvailable(owned.Plugin));
 
     private static Tool With<T>(Thread t) where T : Tool, new() => new T { CallThread = t };
 
@@ -202,7 +206,11 @@ internal static class ToolFactories
     internal static IEnumerable<string> AllNames() => _factories.Keys.Concat(CustomTools.Names).Concat(PluginTools.Names).Concat(McpTools.Names).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>True for a tool ARI itself ships, not one a plugin brought.</summary>
-    internal static bool IsCoreBuiltIn(string name) => _factories.ContainsKey(name);
+    internal static bool IsCoreBuiltIn(string name) => _factories.ContainsKey(name) && !PluginReplaceable.Contains(name);
+
+    /// <summary>Built-in tools a plugin may bring its own version of. While that plugin runs, its version is the one Ari gets
+    /// (TryBuild asks plugins first). generate_image: the ComfyUI plugin replaces the ImageGen module's.</summary>
+    private static readonly HashSet<string> PluginReplaceable = new(StringComparer.OrdinalIgnoreCase) { "generate_image" };
 
     internal static bool IsBuiltIn(string name) => _factories.ContainsKey(name) || PluginTools.IsProvided(name);
 

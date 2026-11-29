@@ -603,7 +603,7 @@ public class LLMModule : ILLMModule, IDisposable
         if (!isChannel && type is ThreadPipeline.Dialogue or ThreadPipeline.Code)
             ToolFactories.LoadGroup("persona_tools", thread);
         // Image/video generation tools are always hot when the module is ready — no request_tools hop.
-        if (Modules.ImageGen?.IsReady == true && type is ThreadPipeline.Dialogue or ThreadPipeline.Speech)
+        if (ToolFactories.ImagesAvailable && type is ThreadPipeline.Dialogue or ThreadPipeline.Speech)
             ToolFactories.LoadGroup("image_tools", thread);
         // Voice hands anything slow to a subagent; loading spawn_agent mid-turn would change the tool list and
         // re-read the prompt, so it's there from the start.
@@ -1013,7 +1013,9 @@ public class LLMModule : ILLMModule, IDisposable
         // A chat's tool list includes the image tools once image generation is ready, and the tool list is part of the
         // shared prefix — so wait for it (bounded) or the warm prefix won't match a real chat's.
         // The module may not even be registered yet at this point, so wait for "ready" rather than "not unready".
-        for (int waited = 0; Modules.ImageGen?.IsReady != true && waited < 120; waited += 2)
+        // A plugin's image tools only appear once plugins have started, so wait for either. With neither installed this
+        // waits the full two minutes, as before.
+        for (int waited = 0; !ToolFactories.ImagesAvailable && waited < 120; waited += 2)
             await Task.Delay(2000);
         await Task.Delay(2000);   // let anything else that comes up with it settle
         await Warm(textingAgent, ThreadPipeline.Dialogue, WarmupKeyPrefix + "chat");
