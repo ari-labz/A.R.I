@@ -31,6 +31,10 @@ public abstract partial class Tool
     /// <summary>Called when the call is stopped part-way, so you can clean up.</summary>
     public virtual void OnCancel() { }
 
+    /// <summary>Text added to the end of this tool's description each time Ari's tool list is built, for things that change while
+    /// ARI runs (for example which models are installed). Keep it short and stable: when it changes, the model re-reads its prompt.</summary>
+    public virtual string? DescriptionExtra => null;
+
     /// <summary>For web requests. Shared by all tools.</summary>
     protected static HttpClient Http { get; } = new() { Timeout = TimeSpan.FromSeconds(100) };
 

@@ -182,18 +182,6 @@ export default function InputArea({
                 const tag = (e.target as HTMLElement).tagName
                 if (tag !== "SELECT" && tag !== "BUTTON" && tag !== "INPUT") textareaRef.current?.focus()
             }}>
-                {codeMode && (
-                    <button
-                        id="btn-safety-toggle"
-                        className={safetyMode ? "active" : ""}
-                        title={safetyMode ? "Safety on — ARI will not modify files" : "Safety off — ARI can modify files"}
-                        onClick={e => { e.stopPropagation(); onToggleSafety() }}
-                    >
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill={safetyMode ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                        </svg>
-                    </button>
-                )}
                 {/* pre-send attachment chips */}
                 <div id="msg-attach-preview">
                     {pendingAttach.map(a => (
@@ -298,6 +286,19 @@ export default function InputArea({
                 <div id="input-hint-row">
                     <p id="input-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line</p>
                     <ThinkingEffort serverReady={serverReady} codeMode={codeMode} />
+                    {/* Under the input, right of the brain: inside the box a long prompt's scroll bar covered it (#255). */}
+                    {codeMode && (
+                        <button
+                            id="btn-safety-toggle"
+                            className={safetyMode ? "active" : ""}
+                            title={safetyMode ? "Safety on — ARI will not modify files" : "Safety off — ARI can modify files"}
+                            onClick={e => { e.stopPropagation(); onToggleSafety() }}
+                        >
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill={safetyMode ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                            </svg>
+                        </button>
+                    )}
                 </div>
             )}
         </div>

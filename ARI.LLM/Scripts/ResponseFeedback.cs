@@ -25,6 +25,10 @@ public sealed record ResponseFeedback
     /// arrives after, if at all.</summary>
     public string Note { get; set; } = "";
 
+    /// <summary>The part of the response this rating is about, when the user selected text and rated just that. Null rates the
+    /// whole response. One response can carry one whole rating and any number of part ratings.</summary>
+    public string? Excerpt { get; init; }
+
     public required DateTime CreatedAt { get; init; }
     public DateTime          UpdatedAt { get; set; }
 
@@ -102,7 +106,8 @@ public static class FeedbackStore
         {
             List<ResponseFeedback> all = LoadUnlocked();
             int existing = all.FindIndex(f => f.ThreadKey == feedback.ThreadKey
-                                           && f.ResponseTimestamp == feedback.ResponseTimestamp);
+                                           && f.ResponseTimestamp == feedback.ResponseTimestamp
+                                           && f.Excerpt == feedback.Excerpt);
 
             if (existing < 0)
             {

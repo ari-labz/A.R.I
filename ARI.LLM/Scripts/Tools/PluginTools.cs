@@ -47,5 +47,15 @@ internal static class PluginTools
 
     /// <summary>Each plugin's tools as a group, named after the plugin, for the tool list.</summary>
     internal static Dictionary<string, ToolGroupDef> Groups() =>
-        Providers().ToDictionary(x => x.Plugin.Id + "_tools", x => new ToolGroupDef(x.Provider.ToolsDescription, x.Provider.Tools.Select(t => t.Name).ToArray()), StringComparer.OrdinalIgnoreCase);
+        Providers().ToDictionary(x => x.Plugin.Id + "_tools", x => new ToolGroupDef(x.Provider.ToolsDescription, WithCompanions(x.Provider.Tools.Select(t => t.Name)).ToArray()), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Core tools a plugin's tool needs beside it. A plugin that makes pictures (generate_image) is no use without present_image to
+    /// show them; without it loaded, Ari fell back to sending pictures as downloads (#258).</summary>
+    private static IEnumerable<string> WithCompanions(IEnumerable<string> names)
+    {
+        List<string> list = names.ToList();
+        if (list.Contains("generate_image", StringComparer.OrdinalIgnoreCase) && !list.Contains("present_image", StringComparer.OrdinalIgnoreCase))
+            list.Add("present_image");
+        return list;
+    }
 }

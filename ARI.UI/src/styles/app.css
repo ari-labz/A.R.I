@@ -638,7 +638,8 @@ button, a, input, select, textarea, label, [role="button"] {
 }
 
 #btn-safety-toggle {
-    position: absolute; top: 8px; right: 10px;
+    /* In the row under the input, under the send button: right of the brain (#thinking-effort sits at right: 44px). */
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 3;
     background: transparent; border: none; cursor: pointer; padding: 4px; border-radius: 6px;
     color: var(--col-btn-safety-toggle-colour); display: flex; align-items: center;
     transition: color .12s, background .12s;
@@ -1930,3 +1931,14 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .msg-action { background: none; border: none; padding: 0 4px; font: inherit; font-size: 12px; color: var(--col-msg-time-colour); opacity: .9; cursor: pointer; }
 .msg-action:hover { opacity: 1; text-decoration: underline; }
 .msg-action-confirm { font-size: 12px; opacity: .85; }
+
+/* Rating part of a reply: thumbs in the right-hand gutter beside the selected line; rated parts tinted (CSS Highlight API). */
+.msg-row.assistant { position: relative; }
+.part-rate { position: absolute; right: -46px; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; gap: 4px;
+  padding: 4px; border-radius: 10px; background: var(--col-input-wrap-colour, #fff); border: 1px solid var(--border, rgba(0,0,0,.12)); box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.part-rate button { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 7px; background: none; cursor: pointer; color: var(--col-msg-time-colour); }
+.part-rate .part-rate-up:hover, .part-rate .part-rate-up.on { color: #2F8A63; background: rgba(47,138,99,.14); }
+.part-rate .part-rate-down:hover, .part-rate .part-rate-down.on { color: #C0503F; background: rgba(192,80,63,.14); }
+@media (max-width: 860px) { .part-rate { right: 0; } }
+::highlight(ari-part-up)   { background-color: rgba(47,138,99,.22); text-decoration: underline 2px rgba(47,138,99,.9); }
+::highlight(ari-part-down) { background-color: rgba(192,80,63,.20); text-decoration: underline 2px rgba(192,80,63,.9); }

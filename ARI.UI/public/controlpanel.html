@@ -298,6 +298,8 @@ body.cp-win32 #cp-win-controls { display: flex; }
 .fb-delete { background: none; border: none; color: var(--text-dim); font-size: 17px; line-height: 1; cursor: pointer; padding: 0 2px; opacity: .5; }
 .fb-delete:hover { opacity: 1; color: var(--col-fb-delete-hover-colour); }
 
+.fb-excerpt { font-size: 13.5px; line-height: 1.5; margin-bottom: 8px; padding: 6px 10px; border-radius: 6px; background: var(--col-fb-turn-colour); font-weight: 500; }
+.fb-excerpt::before { content: "Rated part: "; font-weight: 400; color: var(--text-dim); }
 .fb-response { font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow-y: auto; }
 .fb-context { margin-top: 10px; }
 .fb-context summary { font-size: 12px; color: var(--text-dim); cursor: pointer; user-select: none; }
@@ -1140,8 +1142,16 @@ body.cp-win32 #cp-win-controls { display: flex; }
         <div class="vs-section-title">Response Feedback</div>
         <p style="color:var(--text-dim);font-size:13px;margin:0 0 14px;">
           Every response you rated in chat, with the turns that led up to it and your note on why. This
-          accumulates into a dataset of what Ari should and shouldn't sound like.
+          accumulates into a dataset of what Ari should and shouldn't sound like. A rating on a selected part of a reply
+          shows that part highlighted above the reply.
         </p>
+        <div style="display:flex;align-items:flex-start;gap:16px;padding:12px 16px;border:1px solid var(--border);border-radius:10px;margin-bottom:14px;">
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:14px;font-weight:600;margin-bottom:2px;">Let people rate replies</div>
+            <div style="font-size:13px;color:var(--text-dim);line-height:1.45;">On: the thumbs under each reply, and selecting text in a reply to rate just that part. Off hides both; ratings already saved stay here.</div>
+          </div>
+          <div id="fb-enabled-toggle" style="display:flex;align-items:center;padding-top:2px;"></div>
+        </div>
         <div class="fb-toolbar">
           <div class="fb-filters">
             <button class="fb-filter active" data-fbfilter="" type="button">All <span id="fb-count-all">0</span></button>
@@ -4418,6 +4428,8 @@ document.getElementById('rw-save').addEventListener('click', async () => {
 let fbFilter = '';
 
 async function loadFeedback() {
+    const fbSlot = document.getElementById('fb-enabled-toggle');
+    if (fbSlot) cpGetSettings().then(st => { fbSlot.innerHTML = ''; fbSlot.appendChild(buildToggle(st.feedbackEnabled !== false, on => cpPatchSettings({ feedbackEnabled: on }))); }).catch(() => {});
     const list   = document.getElementById('fb-list');
     const status = document.getElementById('fb-status');
     list.innerHTML = '<span style="color:var(--text-dim);font-size:13px;">Loading…</span>';
@@ -4459,7 +4471,8 @@ function fbRow(fb) {
             <span class="fb-when">${escHtml(when)}</span>
             <button class="fb-delete" type="button" title="Remove from dataset">&times;</button>
         </div>
-        <div class="fb-response">${escHtml(fb.response)}</div>
+        ${fb.excerpt ? `<div class="fb-excerpt">${escHtml(fb.excerpt)}</div>` : ''}
+        <div class="fb-response"${fb.excerpt ? ' style="opacity:.7"' : ''}>${escHtml(fb.response)}</div>
         ${ctx ? `<details class="fb-context"><summary>What led up to it (${fb.context.length} turns)</summary>${ctx}</details>` : ''}
         <div class="fb-note-row">
             <textarea class="fb-note" placeholder="${fb.vote === 'up' ? 'What worked here?' : 'What was wrong with it?'}">${escHtml(fb.note || '')}</textarea>

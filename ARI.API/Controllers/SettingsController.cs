@@ -30,6 +30,7 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
         int? EngramTurns,
         int? ReasoningEffort,
         bool? PersistedThreadsEnabled,
+        bool? FeedbackEnabled,
         bool? EngramOthers,
         bool? DevMode,
         LoggingSettings? Logging);
@@ -68,6 +69,7 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
         if (patch.SafeModePrompt is not null) SafeModePromptStore.Set(patch.SafeModePrompt);
         if (patch.Persona        is not null) PersonaStore.Set(patch.Persona);
         if (patch.PersistedThreadsEnabled is { } persisted) PersistedThreadsSetting.Set(persisted);
+        if (patch.FeedbackEnabled is { } feedbackOn) FeedbackSetting.Set(feedbackOn);
         if (patch.DevMode is { } dev) Llm?.SetDevMode(dev);
         if (patch.EngramOthers is { } others) EngramOthersSetting.Set(others);
         if (patch.ReasoningEffort is { } effort) ReasoningEffortStore.Step = effort;
@@ -97,6 +99,8 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
             reasoningEffort = ReasoningEffortStore.Step,
             // Whether closed conversations are kept so they can be reopened later. The saved ones are at /admin/persistedThreads.
             persistedThreadsEnabled = PersistedThreadsSetting.Enabled,
+            // Whether replies can be rated (thumbs and select-to-rate). Anyone signed in can read it at /feedback/enabled.
+            feedbackEnabled = FeedbackSetting.Enabled,
             // Whether Engram may remember conversations that are not the Master's own: server channels, DMs with other people, guests.
             engramOthers = EngramOthersSetting.Enabled,
             // Engram writes to a throwaway copy of the brain while this is on; switch it from the control panel header or Ctrl+Shift+D.
