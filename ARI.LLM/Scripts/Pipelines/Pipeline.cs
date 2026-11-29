@@ -80,6 +80,13 @@ internal abstract class Pipeline
         finally
         {
             liveCalls.TryRemove(threadKey, out _);
+            // A message sent while she was busy but before any agent started (recall, summarising) is queued; if no agent picked it up,
+            // keep it in the chat so the next turn reads it.
+            while (thread.Interjections.TryDequeue(out (string User, string Text, List<Attachment> Attachments, string? ClientId) late))
+            {
+                thread.History.Add(new Prompt { AuthorName = late.User, Text = late.Text, ClientId = late.ClientId, Attachments = late.Attachments.Count > 0 ? late.Attachments : null });
+                SessionRecorder.ChatLine(thread, threadKey, late.User, late.Text, late.Attachments, "while ARI was replying");
+            }
             thread.ClearMessageAttachments();
             processingThreads.TryRemove(new KeyValuePair<string, CancellationTokenSource>(threadKey, cts));
             cts.Dispose();

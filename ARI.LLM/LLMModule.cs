@@ -2143,7 +2143,9 @@ public class LLMModule : ILLMModule, IDisposable
     {
         if (string.IsNullOrWhiteSpace(text) && attachments.Count == 0) return false;
         if (!threads.TryGetValue(threadKey, out Thread? thread)) return false;
-        if (thread.State != ThreadState.Streaming) return false;
+        // Busy counts from the moment the message is received, not only once she is writing: while she recalls memory or reads the
+        // conversation the message waits in the queue and the agent folds it in at its first step.
+        if (thread.State != ThreadState.Streaming && !IsThreadProcessing(threadKey)) return false;
 
         // The message reaches the chat when the agent folds it in, at the point in her reply where it landed.
         thread.Interject(username, text, attachments, clientId);
