@@ -141,6 +141,17 @@ internal static class ShellGate
     /// <summary>Null when the command may run; otherwise the message to give Ari. allowListed is false for things that
     /// aren't shell command lines (code to run, an SSH host): those are asked about as a whole, once, every time.</summary>
     internal static async Task<string?> Approve(Thread? thread, string title, string command, bool allowListed = true, string? codeKey = null)
+        => (await Decide(thread, title, command, allowListed, codeKey)).Refusal;
+
+    /// <summary>As Approve, and also whether the owner approved this exact run when asked. A run nobody looked at goes in the sandbox.</summary>
+    internal static async Task<(string? Refusal, bool Asked)> Decide(Thread? thread, string title, string command, bool allowListed = true, string? codeKey = null)
+    {
+        bool asked = false;
+        string? refusal = await DecideCore(thread, title, command, allowListed, codeKey, () => asked = true);
+        return (refusal, asked);
+    }
+
+    private static async Task<string?> DecideCore(Thread? thread, string title, string command, bool allowListed, string? codeKey, Action onAsked)
     {
         if (thread is null || !thread.IsAdminChat) return "Only the owner, chatting in the app, can run commands.";
         if (AutoApprove) return null;
@@ -153,11 +164,14 @@ internal static class ShellGate
                 CommandSegment segment = new(command, codeKey, CommandTier.Allowable, null, ThreadScoped: true);
                 ApprovalDecision decision = await ToolApprovals.DecideAsync(thread, title, command, segment);
                 if (decision == ApprovalDecision.Deny) return denied;
+                onAsked();
                 if (decision == ApprovalDecision.Always)
                     ARI.Common.ThreadCommandAllowlist.Add(thread.Key, codeKey);
                 return null;
             }
-            return await ToolApprovals.DecideAsync(thread, title, command) == ApprovalDecision.Deny ? denied : null;
+            if (await ToolApprovals.DecideAsync(thread, title, command) == ApprovalDecision.Deny) return denied;
+            onAsked();
+            return null;
         }
 
         // Every command in the line that isn't read-only or already allowed is asked about on its own; one denial stops
@@ -172,6 +186,7 @@ internal static class ShellGate
             CommandSegment segment = threadOnly ? found with { ThreadScoped = true } : found;
             ApprovalDecision decision = await ToolApprovals.DecideAsync(thread, title, command, segment);
             if (decision == ApprovalDecision.Deny) return denied;
+            onAsked();
             if (decision != ApprovalDecision.Always) continue;
             if (threadOnly) ARI.Common.ThreadCommandAllowlist.Add(thread.Key, threadKey);
             else if (segment is { Tier: CommandTier.Allowable, Key: { } key } && CommandPolicy.StorableKey(key))

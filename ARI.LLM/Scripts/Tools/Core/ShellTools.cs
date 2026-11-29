@@ -33,16 +33,20 @@ public class Shell : Tool
     {
         string cwd = string.IsNullOrWhiteSpace(Cwd) ? WorkingFolder : Path.IsPathRooted(Cwd) ? Cwd : Path.Combine(WorkingFolder, Cwd);
         if (!Directory.Exists(cwd)) return $"[Error: the folder {cwd} doesn't exist.]";
-        if (await ShellGate.Approve(CallThread, "Run a command", Command) is { } refusal) return refusal;
+        (string? refusal, bool asked) = await ShellGate.Decide(CallThread, "Run a command", Command);
+        if (refusal is not null) return refusal;
 
         System.Diagnostics.ProcessStartInfo psi = ProcessRunner.ShellInfo(Command, cwd);
+        bool fenced = !asked && ShellSandbox.Available;
+        if (fenced) ShellSandbox.Wrap(psi, CallThread);
         if (Background)
         {
             ShellJobs.Job job = ShellJobs.Start(psi, Command, CallThread?.Key, NotifyWhen);
             return $"Started job {job.Id} in the background. Check on it or stop it with the jobs tool (id \"shell #{job.Id}\").";
         }
         ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
-        return ProcessRunner.Format(r);
+        string output = ProcessRunner.Format(r);
+        return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.RefusedNote : output;
     }
 }
 
@@ -90,7 +94,9 @@ public class RunCode : Tool
 
     public override async Task<string> Run()
     {
-        if (await ShellGate.Approve(CallThread, $"Run {Language} code", Code, allowListed: false, codeKey: Language) is { } refusal) return refusal;
+        (string? refusal, bool asked) = await ShellGate.Decide(CallThread, $"Run {Language} code", Code, allowListed: false, codeKey: Language);
+        if (refusal is not null) return refusal;
+        bool fenced = !asked && ShellSandbox.Available;
 
         (string exe, string ext) = Language switch
         {
@@ -106,8 +112,10 @@ public class RunCode : Tool
         {
             System.Diagnostics.ProcessStartInfo psi = ProcessRunner.Prepare(new System.Diagnostics.ProcessStartInfo(exe), WorkingFolder);
             psi.ArgumentList.Add(file);
+            if (fenced) ShellSandbox.Wrap(psi, CallThread);
             ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
-            return ProcessRunner.Format(r);
+            string output = ProcessRunner.Format(r);
+            return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.RefusedNote : output;
         }
         catch (System.ComponentModel.Win32Exception) { return $"[Error: {exe} isn't installed on this machine, so {Language} can't run.]"; }
         finally { try { File.Delete(file); } catch { } }
