@@ -1196,6 +1196,9 @@ export default function App() {
         let newIsCode = false
         if (needsNew) {
             let made: { key: string; isCodeMode: boolean }
+            // Code picked in the input bar: go dark now, while the conversation is being made, not when the first reply arrives (#257).
+            // A project that runs as Code is only known once the server answers; setCodeMode(newIsCode) below covers that.
+            if (selectedPipeline?.toLowerCase() === "code") setCodeMode(true)
             try {
                 made = await createThreadWithMode(selectedProject, selectedPipeline)
                 if (!made.key) throw new Error("no thread")
