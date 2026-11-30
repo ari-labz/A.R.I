@@ -29,6 +29,7 @@ public abstract class Agent
     public bool    Think                  { get; set; }
     /// <summary>When set, overrides the global ReasoningEffortStore level for this agent's requests.</summary>
     public string? ReasoningEffortOverride { get; init; }
+    /// <summary>Thinking tokens allowed per step before she is told to act; 0 = no limit. Set in Agents.json.</summary>
     public int BudgetThinking { get; init; }
     // Resolved to Slot (and id_slot) at bind time. Empty = the agent belongs to its server and each turn takes a free slot there.
     public string? SlotName { get; set; }
@@ -85,15 +86,10 @@ public abstract class Agent
     private static readonly TimeSpan SEND_LOCK_TIMEOUT = TimeSpan.FromSeconds(90);
     private const double CONTEXT_CHAR_MULTIPLIER = 3.5;
 
-    // TEMPORARILY OFF (2026-09-26) — thinking budgets (ARI's steer/hard-cut AND the server-side
-    // thinking_budget_tokens cap) were added to stop "no wait, actually…" overthinking loops. Since Qwen 3.8's
-    // reasoning_effort dial, that job looks covered: the Coder runs with no budget and never ran away (max ~1.2k
-    // thinking tokens over 5 days), while Dialogue's 512-token cap cut 1 in 3 replies short and once looped ~35
-    // times over 24 minutes (every cutoff restarted the thought) until the context window filled. Testing: run
-    // with budgets off across low/medium/high effort, then check DTI for the longest thinking lengths. If none
-    // spiral, remove budgets for good; if some do, re-enable as a large safety net set just above normal max.
-    // static readonly rather than const so the disabled branches don't raise unreachable-code warnings.
-    private static readonly bool THINKING_LIMITS_ENABLED = false;
+    // Thinking budgets live in Agents.json: BudgetThinking per agent, in tokens per step (a tool call starts a fresh
+    // step). Above 0, ARI steers her to act when it runs out and llama.cpp caps it (thinking_budget_tokens); 0 = no
+    // limit for that agent. History: a 512-token Dialogue cap once cut replies short and looped as each cutoff
+    // restarted the thought, so keep budgets well above normal thinking length (check DTI before lowering them).
     /// <summary>Thought in one step past which she is stopped, whatever the budgets say (also capped at a third of the slot).</summary>
     private const int    RUNAWAY_THINK_TOKENS  = 16000;
     private const string RUNAWAY_STEER_MESSAGE =
@@ -802,7 +798,7 @@ public abstract class Agent
         // The whole dial — multiplier and wire field — only touches models that support reasoning_effort,
         // so a stale "High" can't inflate a non-supporting model's cap with no steering to match it.
         double effortMult = Server?.ActiveModel?.SupportsReasoningEffort == true ? ReasoningEffortStore.Multiplier : 1.0;
-        turn.ThinkBudget = Think && THINKING_LIMITS_ENABLED ? (int)Math.Round(baseThinkBudget * effortMult) : 0;
+        turn.ThinkBudget = Think && baseThinkBudget > 0 ? (int)Math.Round(baseThinkBudget * effortMult) : 0;
         turn.RespBudget  = opts.MaxTokensOverride != 0 ? opts.MaxTokensOverride : BudgetResponse;
         // The two budgets are deliberately NOT summed into a single wire limit. Thinking is capped
         // server-side by thinking_budget_tokens; the reply then gets its own full RespBudget, counted
@@ -2691,7 +2687,7 @@ public abstract class Agent
             body["thinking"]        = false;
             enableThinking          = false;
         }
-        else if (THINKING_LIMITS_ENABLED && (BudgetThinking > 0 || thinkingBudgetOverride > 0))
+        else if (BudgetThinking > 0 || thinkingBudgetOverride > 0)
         {
             // thinkBudget is already scaled by the reasoning-effort multiplier (see StartTurn); use it so the
             // server cap matches ARI's own steer/cut. Fall back to raw budgets only if it wasn't threaded.

@@ -997,8 +997,16 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
         return () => el.removeEventListener("scroll", onScroll)
     }, [])
 
+    // Scroll only the message list. scrollIntoView also scrolls every container above it, including #messages-wrap, which is
+    // overflow: hidden but still scrollable by code: each streaming update nudged it ~10px and layout pulled it back, so the
+    // whole chat shook while Ari was reading or writing.
     useEffect(() => {
-        if (stick.current) bottomRef.current?.scrollIntoView({ behavior: "instant" })
+        const el = messagesEl.current
+        if (!stick.current || !el) return
+        const bottom = el.scrollHeight - el.clientHeight
+        if (Math.abs(el.scrollTop - bottom) > 1) el.scrollTop = bottom
+        const wrap = el.parentElement
+        if (wrap && wrap.scrollTop !== 0) wrap.scrollTop = 0
     }, [items, processing])
 
     // Persona-edit cards are rendered as plain HTML inside the bubble, so their buttons are picked up by
