@@ -16,34 +16,28 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     private const int EXTRACT_MAX_TOKENS = 6000;
     private const double EXTRACT_TEMPERATURE = 0.3;
-    // A day-log entry covers every topic of a long conversation; at 300 tokens entries were cut off mid-sentence.
+    // A day-log entry covers every topic of a long conversation; 300 tokens cut entries off mid-sentence.
     private const int LOG_SUMMARY_MAX_TOKENS = 800;
     private const int OVERSIZED_BLOCK_CHARS = 600;
 
-    // Each Stage-3 call now places exactly one entity in its own short-lived thread, so there's no
-    // multi-entity turn left to keep open — this and the ceiling below fall back to MemoryAgent's
-    // defaults (single-commit-per-turn, 8-call breaker), which fit a one-note, one-tool call cleanly.
-    // The old override existed because Engram used to recon a whole entity SET (find/search/read many
-    // notes) before writing any of them inside one giant turn — that turn shape is gone.
+    // Each Stage-3 call places one entity in its own thread, so there's no multi-entity confusion.
 
     [JsonIgnore] internal Dialogue?    dialogue       { get; set; }
     [JsonIgnore] internal Context?     context        { get; set; }
     [JsonIgnore] internal string       PersistentDir  { get; set; } = string.Empty;
 
-    // Completed exchanges (a message from the user and the reply) an active thread accumulates before an interval sweep; 0 disables it.
     public int TurnsBeforeSweep { get; set; } = 10;
 
     private readonly Dictionary<string, DateTime> lastRun = new();
     private readonly Dictionary<string, int> lastHistoryCount = new();
     private readonly ConcurrentDictionary<string, int> exchangeCounts = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>A thread restored from disk (Persistent Threads): sweeps start after the messages Engram had already swept when it was saved.</summary>
+    // Sweeps start after the messages Engram had already swept.
     internal void MarkHistoryRestored(string threadKey, int sweptCount) { lock (lastRun) lastHistoryCount[threadKey] = sweptCount; }
 
-    /// <summary>How many of the thread's messages (the user's and ARI's replies) Engram has swept so far. Saved with a persisted thread.</summary>
+    // Saved with the thread so a restore doesn't re-sweep.
     internal int SweptCount(string threadKey) { lock (lastRun) return lastHistoryCount.TryGetValue(threadKey, out int c) ? c : 0; }
 
-    /// <summary>The messages a sweep reads: the user's and ARI's replies, nothing else in the history. The sweep mark counts these.</summary>
     internal static int ConversationCount(Thread thread) => ConversationCount(thread.History);
     internal static int ConversationCount(IEnumerable<ThreadItem> items) => items.Count(i => i is LLM.Prompt or Response);
     private readonly SemaphoreSlim engramLock = new(1, 1);
@@ -52,7 +46,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     private readonly HashSet<string> pendingQueue = new(StringComparer.OrdinalIgnoreCase);
     private readonly HttpClient httpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    // Per-thread count of exchanges since the thread was last swept, for any reason. Reset when a sweep starts.
+    // Reset when a sweep starts.
     internal bool ShouldIntervalSweep(string threadKey)
     {
         if (TurnsBeforeSweep <= 0)
@@ -67,10 +61,9 @@ internal partial class Engram : MemoryAgent, IDisposable
 
     internal bool IsSweeping(string threadKey) => sweepingThreads.ContainsKey(threadKey);
 
-    /// <summary>Saving something right now, from a full sweep or from the chat's quick "remember" saves. Drives the "adding to memory" notice.</summary>
     internal bool IsSaving(string threadKey) => IsSweeping(threadKey) || reflexDraining.ContainsKey(threadKey);
 
-    // Engram never follows the chat's effort dial: at xhigh it wanders for thousands of tokens on a simple save.
+    // At xhigh it wanders for thousands of tokens on a simple save.
     public Engram() { ReasoningEffortOverride = "medium"; }
 
     internal static Engram? Current { get; private set; }
@@ -82,9 +75,6 @@ internal partial class Engram : MemoryAgent, IDisposable
         this.context  = context;
         this.threads  = threads;
 
-        // Engram now runs solely on a thread's transition to dormant (wired via Thread.BecameDormant in
-        // LLMModule). The old inactivity buffer/drain is gone — it could be starved indefinitely by an
-        // unanswered proactive thread sitting idle. Deletion cleanup only.
         dialogue.ThreadDeleted += threadKey =>
         {
             lastRun.Remove(threadKey);
@@ -100,8 +90,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     ///     Model server outage backoff
     /// ##########################
-    // Each failed answer doubles the pause before any sweep tries again (30 s, 1 min, 2 min … capped at 30 min);
-    // the first answer after an outage clears it. The outage is logged once when it starts and once when it ends.
+    // Each failure doubles the pause before the next sweep, so a down server isn't hammered.
     private static readonly TimeSpan backoffFirst = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan backoffMax = TimeSpan.FromMinutes(30);
     private int serverFailures;
@@ -165,16 +154,11 @@ internal partial class Engram : MemoryAgent, IDisposable
         httpClient.Dispose();
     }
 
-    /// <summary>Sweeps a thread into memory. <paramref name="force"/> (manual close) bypasses the disabled
-    /// gate and waits for the sweep lock rather than skipping. On a completed run — including a "nothing to
-    /// store" classification — the thread's <see cref="Thread.EngramProcessed"/> flag is set, which is what
-    /// releases it for deletion. If the run can't start (disabled, or a concurrent sweep holds the lock) the
-    /// flag is left untouched so the caller's delete-retry poll tries again.</summary>
-    /// <summary>A thread Engram may remember: the Master's own conversations, and with the "remember other people" setting on, everyone else's too.</summary>
+    // force (manual close) bypasses the disabled gate and waits.
     internal static bool MaySweep(Thread thread) =>
         !thread.Internal && thread.HasUserMessages && (UserSettings.EngramOthers.Enabled || (thread.HasMemoryAccess && thread.OwnerId is not null));
 
-    /// <summary>Copy of a live history: a reply may append to it while a parallel sweep reads.</summary>
+    // A reply may append to the live history while a parallel sweep reads.
     private static List<ThreadItem> SnapshotHistory(Thread t)
     {
         for (int i = 0; i < 5; i++)
@@ -182,20 +166,11 @@ internal partial class Engram : MemoryAgent, IDisposable
         return new List<ThreadItem>();
     }
 
-    /// <param name="saved">A conversation that isn't live (a queued snapshot, or a Persistent Threads save), swept in place of the live thread with this key.</param>
-    /// <param name="from">For a queued snapshot: how many of its messages earlier snapshots already hold. Only the rest is swept, and the
-    /// sweep mark is left alone (taking the snapshot already moved it).</param>
-    /// <returns>True when the sweep finished (including "nothing to store"); false when it couldn't run or the model didn't answer.</returns>
     internal async Task<bool> RunEngram(string threadKey, string trigger, bool force = false, Thread? saved = null, int? from = null)
     {
-        // In DevMode Engram still runs in full: the brain it writes to is a throwaway copy (see LLMModule.PrepareDevSandbox), so nothing it does is kept.
+        // In DevMode the brain it writes to is a throwaway copy.
 
-        // Guild threads don't reach the brain unless "remember other people" is switched on. A Discord server is multi-party: anyone whitelisted can
-        // speak into the transcript, and a sweep treats every line as material to store — so a guest's
-        // provocation becomes a durable note about a third party, and guarded mode cannot help because it
-        // filters recall, not writes. Master-only filtering is not a substitute: the misfiled note that
-        // prompted this gate was built from the Master's own messages, misread by pronoun resolution.
-        // Force-proof like the DevMode gate above — a manual close must not be a way around it either.
+        // Guild threads reach the brain only when remember other people is on.
         Thread? sweptThread = saved ?? threads.GetValueOrDefault(threadKey);
         (ThreadMedium medium, bool shared) = sweptThread is not null ? (sweptThread.Medium, sweptThread.InSharedChannel) : Channels.PlaceOf(threadKey);
         if (medium == ThreadMedium.Channel && shared && !UserSettings.EngramOthers.Enabled)
@@ -206,8 +181,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             return true;
         }
 
-        // Same for a DM conversation ARI opened with someone other than the owner (discord_dm_user): what they say
-        // is theirs, not material for the owner's brain. Only the owner's own direct chat has an owner.
+        // What someone else says in a DM ARI opened is theirs, not the owner's.
         if (!UserSettings.EngramOthers.Enabled && sweptThread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null } dmThread)
         {
             dmThread.EngramProcessed = true;
@@ -226,8 +200,6 @@ internal partial class Engram : MemoryAgent, IDisposable
         sweepingThreads[threadKey] = 0;
         exchangeCounts[threadKey] = 0;
 
-        // --- Session record: the sweep's non-LLM decisions. The placement thread's own LLM traffic is
-        //     recorded by the agent itself; these are the facts around it that explain the run. ---
         string  placementKey = "";
         string  transcriptSeen = "";
         string  outcome        = "incomplete (unexpected exit)";
@@ -243,8 +215,6 @@ internal partial class Engram : MemoryAgent, IDisposable
             List<ThreadItem> conversationItems = allItems.Where(i => i is LLM.Prompt or Response).ToList();
             snapshotCount = conversationItems.Count;
 
-            // A code thread is swept with its own prompts: what was done and decided, filed on the project's note —
-            // never the code itself (the repo and git already hold that).
             bool    code    = dialogueThread?.Pipeline == ThreadPipeline.Code;
             string? project = code ? ProjectNameFor(dialogueThread!) : null;
 
@@ -253,8 +223,7 @@ internal partial class Engram : MemoryAgent, IDisposable
 
             Shared.Logger.LogInformation("[Engram] [{ThreadKey}] sweep triggered (trigger: {Trigger})", threadKey, trigger);
 
-            // No user messages — ARI-only thread (proactive, internal monologue, etc.). Nothing to
-            // store: the user said nothing and there is no interaction to remember.
+            // An ARI-only thread has nothing from the user to store.
             if (!conversationItems.OfType<Prompt>().Any())
             {
                 outcome   = "skipped — no user messages (ARI-only thread)";
@@ -264,7 +233,6 @@ internal partial class Engram : MemoryAgent, IDisposable
                 return processed;
             }
 
-            // --- Classify: is there anything worth remembering? ---
             transcriptSeen = BuildTranscript(recentItems, code);
             if (string.IsNullOrWhiteSpace(transcriptSeen))
             {
@@ -273,9 +241,9 @@ internal partial class Engram : MemoryAgent, IDisposable
                 return processed;
             }
 
-            // recentItems is only what's new since lastHistoryCount — a 2nd+ sweep never re-reads the full transcript.
+            // A second sweep never re-reads the full transcript.
             string transcript = transcriptSeen.Length > 0 ? transcriptSeen : BuildTranscript(recentItems, code);
-            // A queued snapshot is older than the live conversation, so it must not rebuild the live context summary.
+            // A queued snapshot is older than the live conversation, so it must not rebuild the live summary.
             if (context is not null && from is null) await context.RebuildFromTranscript(threadKey, transcript);
             string contextSummary = context?.GetContext(threadKey) ?? string.Empty;
             string speaker = conversationItems.OfType<Prompt>().Select(p => p.AuthorName)
@@ -283,11 +251,7 @@ internal partial class Engram : MemoryAgent, IDisposable
                 ?? ReadStoredUserName()
                 ?? "the user";
 
-            // --- Stage 2: extract everything worth storing, regardless of whether it's already known —
-            //     Stage 3 (not this step) is what checks the vault and decides new/duplicate/updated. One
-            //     tool-free call, so it can't wander; the excerpt it captures per entity is what keeps
-            //     Stage 3 faithful to what was actually said without needing one continuous thread. ---
-            // While the model server is down, sweeps wait out a growing pause instead of each hitting it again at once.
+            // Stage 2 extracts everything, known or not; Stage 3 decides what is new.
             if (ServerDownUntil(out TimeSpan wait))
             {
                 outcome = $"waiting — the model server is down; next try in {wait.TotalSeconds:0}s";
@@ -298,8 +262,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             List<ExtractedEntity>? extracted = await ExtractAsync(transcript, contextSummary, code, project);
             NoteServerAnswer(extracted is not null);
 
-            // The model server couldn't answer (stopped, restarting, out of memory). That is not "nothing to remember":
-            // these messages stay unswept and the thread stays unprocessed, so the delete gate's retry sweeps them again.
+            // A server that couldn't answer is not nothing to remember.
             if (extracted is null)
             {
                 outcome = "failed — the model server didn't answer; the messages stay unswept for the next try";
@@ -308,19 +271,14 @@ internal partial class Engram : MemoryAgent, IDisposable
             }
             List<ExtractedEntity> entities = extracted;
 
-            // The conversation's own date — not "today", since Engram can run well after the fact.
-            // Stage 3 is told this explicitly so it never has to guess or invent one.
+            // Engram can run well after the fact, so the conversation's own date is used, not today.
             DateTime logStart = recentItems.Count > 0 ? recentItems[0].Timestamp : DateTime.Now;
             DateTime logEnd   = recentItems.Count > 0 ? recentItems[^1].Timestamp : DateTime.Now;
             string   conversationDate = logStart.ToString("yyyy-MM-dd");
 
-            // --- Stage 3: save everything from this conversation in one call. Each entity's note is
-            //     still resolved by exact match beforehand and the write tool is still confined to that
-            //     pre-resolved set of paths — one call now covers the whole sweep's entities instead of
-            //     one call per entity, but no entity can still reach a note it wasn't resolved against. ---
             (int commits, int blocked) = await SaveAllAsync(threadKey, entities, speaker, conversationDate, code, project, source: saved);
 
-            // A short linked summary of what was concluded; falls back to a linked entity list if the summary call fails.
+            // Falls back to a linked entity list if the summary can't be made.
             if (entities.Count > 0)
             {
                 string logLine = code
@@ -338,14 +296,13 @@ internal partial class Engram : MemoryAgent, IDisposable
                 else
                     AppendToConversationLog(logStart, logLine, logStart, logEnd);
             }
-            // After the day-log entry, so the links it adds are checked too.
             if (!code && entities.Count > 0)
                 CleanLinks();
 
             if (from is null)
             {
                 MarkSwept(threadKey, conversationItems.Count);
-                // The saved copy (Persistent Threads) records it too, so the next start doesn't sweep these messages again.
+                // So the next start doesn't sweep these messages again.
                 PersistedThreads.SetEngramSwept(threadKey, conversationItems.Count);
             }
             committed    = commits;
@@ -370,8 +327,7 @@ internal partial class Engram : MemoryAgent, IDisposable
                 ["processed"]           = processed,
             });
 
-            // The invariant latch: a completed sweep (or a "nothing to store") releases the thread for deletion — unless the conversation
-            // carried on while the sweep read its snapshot, in which case the newer messages still need a sweep of their own.
+            // A completed sweep, or nothing to store, releases the thread for deletion.
             if (processed && sweptThread is not null && ConversationCount(SnapshotHistory(sweptThread)) <= snapshotCount)
                 sweptThread.EngramProcessed = true;
 
@@ -387,14 +343,10 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     ///     The memory queue
     /// ##########################
-    // A sweep never runs while she's talking. Every trigger (every few exchanges, near compaction, dormant, closed) writes a snapshot of
-    // the conversation into the queue at once and the conversation carries on; LLMModule works through the queue, oldest first, only
-    // once she is idle. A snapshot holds the conversation so far and how many of its messages earlier snapshots already hold, so each
-    // is swept only for what is new. The queue is on disk: a restart keeps it, and a closed thread can go once its last snapshot is taken.
+    // A sweep never runs while she's talking.
 
     private static string QueueDir => Paths.ServerDir(Shared.DevMode ? "MemoryQueue.devrun" : "MemoryQueue");
 
-    /// <summary>Why this conversation must never reach the brain, or null when it may.</summary>
     private static string? NeverSwept(Thread thread)
     {
         if (UserSettings.EngramOthers.Enabled)
@@ -405,8 +357,6 @@ internal partial class Engram : MemoryAgent, IDisposable
         return null;
     }
 
-    /// <summary>Queues a snapshot of everything said since the last one. Once the snapshot holds the whole conversation the thread is
-    /// released for deletion. Returns false when there was nothing new to queue.</summary>
     internal bool TakeSnapshot(Thread thread, string trigger)
     {
         string? never = NeverSwept(thread);
@@ -443,8 +393,6 @@ internal partial class Engram : MemoryAgent, IDisposable
         }
     }
 
-    /// <summary>True while anything is waiting to go into the brain: a sweep or quick save running now, a conversation waiting
-    /// for Engram to be switched back on, or a queued snapshot not yet swept. An update waits for this to clear.</summary>
     internal bool HasWork
     {
         get
@@ -454,11 +402,9 @@ internal partial class Engram : MemoryAgent, IDisposable
         }
     }
 
-    /// <summary>The queued snapshots, oldest first.</summary>
     internal static List<string> QueuedSnapshots() =>
         Directory.EnumerateFiles(QueueDir, "*.jsonl").Order(StringComparer.Ordinal).ToList();
 
-    /// <summary>The conversation key and trigger a queued snapshot was taken for.</summary>
     internal static (string Key, string Trigger) SnapshotInfo(string file)
     {
         string[] parts = Path.GetFileNameWithoutExtension(file).Split('_', 3);
@@ -466,7 +412,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         return (PersistedThreads.ReadSnapshotMeta(file)?.Key ?? (parts.Length > 2 ? parts[2] : file), trigger);
     }
 
-    /// <summary>Sweeps one queued snapshot and removes it once done. One that fails (the model didn't answer) stays for the next try.</summary>
+    // One that fails stays first in line.
     internal async Task<bool> SweepSnapshot(string file)
     {
         PersistedThreads.Meta? meta = PersistedThreads.ReadSnapshotMeta(file);
@@ -489,7 +435,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         try { File.Delete(file); } catch (Exception ex) { Shared.Logger.LogWarning("[Engram] could not remove snapshot {File}: {Err}", Path.GetFileName(file), ex.Message); }
     }
 
-    /// <summary>Moves the sweep mark forward. Only a sweep that got its extraction back calls this, so a failed one is tried again.</summary>
+    // Only a sweep that got its extraction back calls this, so a failed one is retried.
     private void MarkSwept(string threadKey, int conversationCount)
     {
         lock (lastRun)
@@ -499,12 +445,12 @@ internal partial class Engram : MemoryAgent, IDisposable
         }
     }
 
-    // Test-only: runs Extract like RunEngram, then stops — never touches Save or writes anything.
     internal async Task<List<(string Entity, bool IsNew, string Excerpt, bool Sensitive)>> DebugExtractOnly(string threadKey)
     {
         List<ThreadItem> allItems = threads.TryGetValue(threadKey, out Thread? dialogueThread) ? SnapshotHistory(dialogueThread) : new List<ThreadItem>();
         List<ThreadItem> conversationItems = allItems.Where(i => i is LLM.Prompt or Response).ToList();
-        List<ThreadItem> recentItems = conversationItems;   // treat as a fresh, first-ever sweep
+        // Treated as a fresh, first-ever sweep.
+        List<ThreadItem> recentItems = conversationItems;
 
         string transcript = BuildTranscript(recentItems);
         string contextSummary = context?.GetContext(threadKey) ?? string.Empty;
@@ -517,19 +463,13 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     ///     Stage 2: extract
     /// ##########################
-    // Entity is always the plain subject name, never an invented compound title — that's what let two notes about the same subject drift apart and never resolve to each other.
+    // An invented compound title once let two notes split one person.
     private readonly record struct ExtractedEntity(string Entity, bool IsNew, string Excerpt, bool Sensitive,
         string Kind = "entity", string Theme = "", string Involves = "", string Date = "", bool Correction = false, string Thought = "", int Retries = 0);
 
-    /// <summary>One tool-free completion over the whole transcript: every entity worth remembering,
-    /// regardless of whether it's already in the vault (Stage 3 checks that), each with the actual
-    /// transcript lines it came from — not a paraphrase, so Stage 3 has real material to work from
-    /// without needing to share a thread with this call.</summary>
-    // A small model told to list everything in a long message summarises instead. Reading it a few paragraphs at a time
-    // keeps each answer short and complete, so nothing in the middle is skipped.
     private const int EXTRACT_CHUNK_CHARS = 1600;
 
-    // Null when the model server didn't answer for any part of the transcript: the caller must not treat that as "nothing to remember".
+    // The caller must not treat null as nothing to remember.
     private async Task<List<ExtractedEntity>?> ExtractAsync(string transcript, string contextSummary, bool code = false, string? project = null)
     {
         if (code || transcript.Length <= EXTRACT_CHUNK_CHARS)
@@ -546,7 +486,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             else failed = true;
             chunk.Clear();
         }
-        // A chunk that starts mid-message would lose who is speaking, and the model then takes the most-named person for the speaker.
+        // A chunk starting mid-message would lose who is speaking.
         string label = "";
         foreach (string paragraph in transcript.Split("\n\n"))
         {
@@ -612,9 +552,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         }
     }
 
-    // The model may wrap the array in prose or a fenced code block despite instructions — pull out the
-    // first [...] span rather than requiring the whole completion to be pure JSON. If the answer was cut off
-    // (token cap) or is otherwise not valid JSON, keep every object that did complete instead of losing all of them.
+    // The model may wrap the array in prose or a fenced block despite instructions.
     private static List<ExtractedEntity> ParseExtracted(string content)
     {
         int start = content.IndexOf('[');
@@ -669,11 +607,9 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     ///     Stage 3: save
     /// ##########################
-    // One resolved entity ready for the Save call: its allowed write name(s)/prefix and the
-    // existing-content block describing what (if anything) is already there.
     private readonly record struct ResolvedEntity(string Entity, string ExistingBlock, HashSet<string> AllowedNames, string AllowedPrefix);
 
-    // Resolves one entity's note by exact match, never fuzzy search — a fuzzy match once let a write land on an unrelated note.
+    // Exact match only: a fuzzy match once let a write land on the wrong note.
     private static ResolvedEntity ResolveEntity(ExtractedEntity entity)
     {
         Note? note = Brain.GetNote(entity.Entity);
@@ -685,7 +621,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         return new ResolvedEntity(entity.Entity, block, new HashSet<string>(StringComparer.OrdinalIgnoreCase), note?.Name ?? "");
     }
 
-    // Saves every entity in one call; edit_memory is confined to each entity's own pre-resolved name/prefix (see ResolveEntity).
+    // edit_memory is confined to each entity's own pre-resolved names.
     private Thread EngramThread(string threadKey)
     {
         Thread Make(Thread? parent, string key)
@@ -697,7 +633,6 @@ internal partial class Engram : MemoryAgent, IDisposable
             t.FilesystemRoot = Brain.VaultRoot;
             t.IsBrainVault   = true;
             t.Ct             = CancellationToken.None;
-            // Look before writing: find, read and follow links; then add to a note, make a new one, correct, delete, merge or relink. Each write commits itself.
             new SearchBrain().Register(t);
             new RecallMemory().Register(t);
             new Neighbours().Register(t);
@@ -717,16 +652,17 @@ internal partial class Engram : MemoryAgent, IDisposable
         if (entities.Count == 0)
             return (0, 0);
 
-        Brain.Index();   // pick up any commits made just before this sweep started
+        // Picks up any commits made just before this sweep started.
+        Brain.Index();
         List<ResolvedEntity> resolved = entities.Select(ResolveEntity).ToList();
 
         StringBuilder   entityBlocks    = new();
-        // Entities resolving to the same note share one block, so the note gets one combined edit and one commit.
+        // So the note gets one combined edit and one commit.
         IEnumerable<IGrouping<string, int>> byNote = Enumerable.Range(0, resolved.Count)
             .GroupBy(i => resolved[i].AllowedPrefix.Length > 0 ? resolved[i].AllowedPrefix : resolved[i].Entity, StringComparer.OrdinalIgnoreCase);
         foreach (IGrouping<string, int> group in byNote)
         {
-            // Prefer a sensitive member's block so its marking instruction isn't lost in the merge.
+            // So its marking instruction isn't lost in the merge.
             ResolvedEntity r = resolved[group.OrderByDescending(i => entities[i].Sensitive).First()];
             string excerpts = string.Join("\n\n", group.Select(i => entities[i].Excerpt).Distinct());
             string header   = string.Join(" / ", group.Select(i => entities[i].Entity).Distinct(StringComparer.OrdinalIgnoreCase));
@@ -740,8 +676,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             entityBlocks.Append($"### {header}\n{meta}{note}{groupHint}\n{r.ExistingBlock}\n\nWhat was said (speaker: {speaker}):\n{excerpts}\n\n");
         }
 
-        // One Engram thread per conversation, kept under the chat like Recall's: it remembers what it read and decided across sweeps and
-        // reflexes, instead of a new thread being born for every save. Only one run uses it at a time.
+        // It remembers what it read across sweeps of the same chat.
         Thread mini = EngramThread(threadKey);
         await mini.RunLock.WaitAsync();
         try
@@ -757,7 +692,6 @@ internal partial class Engram : MemoryAgent, IDisposable
             : ResolveTemplate("SaveTask", "",
                 ("entities", entityBlocks.ToString().TrimEnd()),
                 ("date",     conversationDate));
-        // A quick save leads with the conversation and treats the noted facts as the headline of what to change; a sweep keeps them first and adds the source after.
         if (!code) task = reflex
             ? RecentConversation(threadKey, true) + "\n\nHEADLINE: the chat noted these facts as what changed in the conversation above. Change only this, writing from the conversation, not from the headline's wording.\n\n" + task
             : task + RecentConversation(threadKey, false, source);
@@ -768,7 +702,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             OnDelta  = async _ => { Notify?.Invoke(mini.Key); await Task.CompletedTask; },
         });
 
-        // Pairs each tool_call to its next same-name tool_result so one turn covering several entities still reports per-note outcomes.
+        // So one turn covering several entities still pairs correctly.
         List<TraceStep> trace = mini.History.Skip(historyBefore).OfType<Response>().SelectMany(r => r.Trace ?? Enumerable.Empty<TraceStep>()).ToList();
         int commits = 0, blocked = 0;
         for (int i = 0; i < trace.Count; i++)
@@ -809,8 +743,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     private static string NoMd(string path) => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
 
-    /// <summary>After a sweep: a link to a note that doesn't exist is kept (it marks what the brain is missing); a misspelt one is pointed at
-    /// the note it meant, a name linked from two or more notes gets a topic note of its own, and plain mentions of notes become links.</summary>
+    // A link to a missing note is kept: it marks what the brain is missing.
     private static void CleanLinks() { Shape("Link up notes after a conversation"); MaybeQueueCurate(); }
     /// ##########################
 
@@ -818,8 +751,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     ///     Reflex: one fact, one note, right now
     /// ##########################
-    /// <summary>The quick path: a correction, or "remember this". It changes just that one note, without reading a conversation. Runs
-    /// alongside the reply, so the chat never waits for it.</summary>
+    // Changes just that one note, without a full sweep.
     internal override string OnToolResult(Thread thread, ToolTurnState state, string toolName, string argsJson, string result)
     {
         string text = base.OnToolResult(thread, state, toolName, argsJson, result);
@@ -830,14 +762,13 @@ internal partial class Engram : MemoryAgent, IDisposable
         return text;
     }
 
-    // Reads and edits as it goes: far more than the walk's eight calls before the breaker.
+    // Far more than the walk's eight calls before the breaker.
     internal override int? EpochToolCeiling => 40;
 
     private readonly ConcurrentDictionary<string, List<ExtractedEntity>> reflexQueue = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> reflexDraining = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Several facts said in one breath ("remember this" six times for one message) are collected for a moment and saved in one pass,
-    /// so Engram sees them all together instead of queueing a pass for each.</summary>
+    // Several facts said in one breath are saved together.
     internal Task Remember(string threadKey, string about, string fact, bool correction)
     {
         if (!IsEnabled)
@@ -856,7 +787,8 @@ internal partial class Engram : MemoryAgent, IDisposable
         {
             while (true)
             {
-                await Task.Delay(2500);   // let the rest of a burst arrive
+                // Lets the rest of a burst arrive.
+                await Task.Delay(2500);
                 List<ExtractedEntity> batch;
                 lock (queue) { batch = queue.ToList(); queue.Clear(); }
                 if (batch.Count == 0)
@@ -869,7 +801,7 @@ internal partial class Engram : MemoryAgent, IDisposable
                 }
                 catch (Exception ex)
                 {
-                    // The model server can fail for a moment (out of memory, restarting). Keep the facts and try again rather than lose them.
+                    // The server can fail for a moment, so the facts are kept and retried.
                     Shared.Logger.LogWarning("[Engram] reflex failed ({Error}); will retry.", ex.Message);
                     bool giveUp = batch.All(b => b.Retries >= 3);
                     if (!giveUp) { lock (queue) queue.AddRange(batch.Select(b => b with { Retries = b.Retries + 1 })); await Task.Delay(20000); }
@@ -883,8 +815,7 @@ internal partial class Engram : MemoryAgent, IDisposable
 
     private const int SOURCE_ITEMS = 10, SOURCE_CHARS = 9000;
 
-    /// <summary>The last few turns, word for word. The facts above are someone's summary of them (the chat's notes, or the extraction), and a summary can
-    /// be wrong, so Engram checks every fact against what was actually said and writes from that.</summary>
+    // The facts above are a summary, so the raw turns go with them.
     private string RecentConversation(string threadKey, bool leading, Thread? source = null)
     {
         if ((source ?? threads.GetValueOrDefault(threadKey)) is not { } chat) return "";
@@ -905,8 +836,6 @@ internal partial class Engram : MemoryAgent, IDisposable
     private static readonly HashSet<string> roleWords = new(StringComparer.OrdinalIgnoreCase)
         { "partner", "boyfriend", "girlfriend", "brother", "sister", "mum", "mom", "dad", "mother", "father", "friend", "wife", "husband", "boss", "colleague", "manager", "son", "daughter", "parents", "family" };
 
-    /// <summary>What a reflex save is about: the person's own name for "me/Master/the user", the name as given otherwise. A role instead of a name
-    /// ("partner"), or several things at once, comes back as guidance for the model to fix and call again.</summary>
     internal (string? Name, string? Error) ResolveAbout(string threadKey, string about)
     {
         string a = about.Trim();
@@ -926,8 +855,6 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     private int sweepingSaved;
 
-    /// <summary>Queues the saved conversations (Persistent Threads) that still hold messages no snapshot reached — saved by an older
-    /// ARI, before the memory queue. Runs once the model is up.</summary>
     internal void QueueUnsweptSaved()
     {
         if (Interlocked.Exchange(ref sweepingSaved, 1) == 1)
@@ -938,7 +865,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             {
                 if (meta.EngramSwept is not int swept || meta.Messages is not int messages || swept >= messages)
                     continue;
-                // reopened: its own sweeps cover it
+                // Reopened, so its own sweeps cover it.
                 if (threads.ContainsKey(meta.Key))
                     continue;
                 Thread saved = new(ThreadPipeline.Dialogue, meta.Key);
@@ -958,11 +885,8 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// ##########################
     ///     Code threads
     /// ##########################
-    /// <summary>The brain note a code thread's decisions and status are filed on: <c>Projects/{name}</c>, the note
-    /// the project service creates when a project is made. Empty when the thread has no project.</summary>
     private static string ProjectNoteName(string? project) => string.IsNullOrWhiteSpace(project) ? "" : $"Projects/{project.Trim()}";
 
-    /// <summary>The project a code thread is working on — the bound project's name, else its folder's name.</summary>
     private static string? ProjectNameFor(Thread thread)
     {
         if (!string.IsNullOrWhiteSpace(thread.ProjectName))
@@ -1028,8 +952,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         }
     }
 
-    /// <summary>A summary cut off by the token cap ends mid-sentence. Keeps the whole lines before the cut, and the finished
-    /// sentences of the line it stopped in.</summary>
+    // Keeps the whole lines before the cut.
     private static string TrimToLastComplete(string text)
     {
         string t = text.TrimEnd();
@@ -1042,9 +965,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         return (finished.Length > 0 ? (head.Length > 0 ? head + "\n" : "") + finished : head).TrimEnd();
     }
 
-    // Each entry carries the actual time range of that conversation (first message → last message),
-    // rather than one undifferentiated blob per day — several separate conversations on the same day
-    // stay distinguishable.
+    // The real time range, so a late sweep doesn't stamp the wrong time.
     private static void AppendToConversationLog(DateTime day, string summary, DateTime start, DateTime end, string label = "Conversation")
     {
         string noteName = Brain.DailyNoteName(day);
@@ -1074,7 +995,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         GitCommitBrain($"Conversation log: {label.ToLowerInvariant()} — {day:yyyy-MM-dd}", touched);
     }
 
-    // The year and month hubs a daily note hangs from; created on first use so the note is never orphaned.
+    // Created on first use so the note is never orphaned.
     private static IEnumerable<string> EnsureConversationHubs(DateTime day, string stamp)
     {
         string yearNote  = $"Conversations/{day.Year}";
@@ -1097,7 +1018,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         }
     }
 
-    // relativePath scopes the commit to exactly the touched file — `git add -A` would sweep in unrelated dirty state.
+    // git add -A would sweep in unrelated changes.
     private static void GitCommitBrain(string message, IEnumerable<string> relativePaths)
     {
         try
@@ -1132,8 +1053,7 @@ internal partial class Engram : MemoryAgent, IDisposable
 
     private const int CODE_TURN_MAX_CHARS = 2500;
 
-    // Code threads are full of fenced code, diffs and long plan payloads. Engram records what was done and decided,
-    // never the code itself, so the model is shown the prose only: fences collapse to a marker and each turn is capped.
+    // Engram records what was done, not the code itself.
     private static readonly System.Text.RegularExpressions.Regex codeFence =
         new("```.*?```", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -1143,8 +1063,6 @@ internal partial class Engram : MemoryAgent, IDisposable
         return prose.Length <= CODE_TURN_MAX_CHARS ? prose : prose[..CODE_TURN_MAX_CHARS] + " […]";
     }
 
-    // A voice turn carries notes for the reply on their own lines ("[Voice: the speech recogniser wasn't sure of ...]"). They are
-    // instructions to ARI, not something the person said. A turn the recogniser marked as badly garbled is mostly guesswork.
     private static readonly System.Text.RegularExpressions.Regex voiceNote =
         new(@"^\[Voice: .*$\n?", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
     private const string GARBLED_NOTE = "[Voice: this came through badly garbled";
@@ -1161,10 +1079,9 @@ internal partial class Engram : MemoryAgent, IDisposable
                     if (u.Text.Contains(GARBLED_NOTE, StringComparison.Ordinal))
                         break;
                     string text = voiceNote.Replace(u.Text, "").Trim();
-                    // A pasted or attached text file is part of what the person said: without it a message with only an attachment is empty.
+                    // Without it a message with only an attachment reads as empty.
                     string attached = string.Join("\n\n", (u.Attachments ?? new()).Where(a => !a.IsImage && !string.IsNullOrWhiteSpace(a.Content)).Select(a => a.Content.Trim()));
                     string said = string.IsNullOrWhiteSpace(attached) ? text : $"{attached}\n\n{text}".Trim();
-                    // A message that arrived twice (a resend) is said once.
                     if (said.Length > 0 && lastSaid.TryGetValue(u.AuthorName ?? "", out string? previous) && previous == said)
                         break;
                     lastSaid[u.AuthorName ?? ""] = said;
