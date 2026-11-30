@@ -3,65 +3,68 @@ using System.Text.RegularExpressions;
 
 namespace ARI.Common;
 
-/// <summary>
-/// What the AI is called, set in the control panel (Customisation → Branding) and kept in AppDataRoot/Server/AssistantName.json.
-/// <see cref="Name"/> is how she's written ("A.R.I" by default); <see cref="SpokenName"/> is how it's said ("Ari"), for
-/// the voice wake word. Prompts say <c>{AI}</c> wherever they mean her, and <see cref="Fill"/> puts the name in.
-/// </summary>
+// Prompts say {AI} wherever they mean her, so renaming her in the control panel renames her everywhere.
 public static class AssistantName
 {
-    public const string DefaultName = "A.R.I";
-    public const string DefaultSpokenName = "Ari";
-    public const string Token = "{AI}";
-    public const int MaxLength = 40;
+    public const string DEFAULT_NAME = "A.R.I";
+    public const string DEFAULT_SPOKEN_NAME = "Ari";
+    public const string TOKEN = "{AI}";
+    public const int MAX_LENGTH = 40;
 
-    private static readonly string FilePath = Path.Combine(Paths.PersistentData, "AssistantName.json");
-    private static readonly object Lock = new();
+    private static readonly string namesFile = Path.Combine(Paths.PersistentData, "AssistantName.json");
+    private static readonly object fileLock = new();
     private static (string Name, string Spoken)? cached;
 
     private sealed record Saved(string? Name, string? SpokenName);
 
     public static string Name => Load().Name;
+    // How the name is said, for the voice wake word.
     public static string SpokenName => Load().Spoken;
 
-    /// <summary>Replaces every {AI} in a prompt with her name.</summary>
-    public static string Fill(string text) =>
-        text.Contains(Token, StringComparison.Ordinal) ? text.Replace(Token, Name, StringComparison.Ordinal) : text;
+    // Lets anything built from the names, such as the wake word, follow a change.
+    public static event Action? Changed;
 
-    /// <summary>Saves new names; an empty one goes back to its default. Returns an error, or null when saved.</summary>
+    public static string Fill(string text) =>
+        text.Contains(TOKEN, StringComparison.Ordinal) ? text.Replace(TOKEN, Name, StringComparison.Ordinal) : text;
+
+    // An empty name goes back to its default. Returns an error, or null when saved.
     public static string? Set(string? name, string? spokenName)
     {
-        string n = Clean(name) ?? DefaultName, s = Clean(spokenName) ?? DefaultSpokenName;
-        if (n.Length > MaxLength || s.Length > MaxLength) return $"A name can be at most {MaxLength} characters.";
-        if (n.Contains('{') || n.Contains('}') || s.Contains('{') || s.Contains('}')) return "A name can't contain { or }.";
-        lock (Lock)
+        string written = Clean(name) ?? DEFAULT_NAME;
+        string spoken = Clean(spokenName) ?? DEFAULT_SPOKEN_NAME;
+        if (written.Length > MAX_LENGTH || spoken.Length > MAX_LENGTH)
+            return $"A name can be at most {MAX_LENGTH} characters.";
+        if (written.Contains('{') || written.Contains('}') || spoken.Contains('{') || spoken.Contains('}'))
+            return "A name can't contain { or }.";
+
+        lock (fileLock)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Saved(n, s)));
-            cached = (n, s);
+            Directory.CreateDirectory(Path.GetDirectoryName(namesFile)!);
+            File.WriteAllText(namesFile, JsonSerializer.Serialize(new Saved(written, spoken)));
+            cached = (written, spoken);
         }
         Changed?.Invoke();
         return null;
     }
-
-    /// <summary>Raised after the names change, so anything built from them (the wake word) can follow.</summary>
-    public static event Action? Changed;
 
     private static string? Clean(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : Regex.Replace(value.Trim(), @"\s+", " ");
 
     private static (string Name, string Spoken) Load()
     {
-        lock (Lock)
+        lock (fileLock)
         {
-            if (cached is { } c) return c;
+            if (cached is { } names)
+                return names;
+
+            // A broken file means the defaults.
             try
             {
-                if (File.Exists(FilePath) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(FilePath)) is { } saved)
-                    return (cached = (Clean(saved.Name) ?? DefaultName, Clean(saved.SpokenName) ?? DefaultSpokenName)).Value;
+                if (File.Exists(namesFile) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(namesFile)) is { } saved)
+                    return (cached = (Clean(saved.Name) ?? DEFAULT_NAME, Clean(saved.SpokenName) ?? DEFAULT_SPOKEN_NAME)).Value;
             }
-            catch { /* a broken file means the defaults */ }
-            return (cached = (DefaultName, DefaultSpokenName)).Value;
+            catch { }
+            return (cached = (DEFAULT_NAME, DEFAULT_SPOKEN_NAME)).Value;
         }
     }
 }

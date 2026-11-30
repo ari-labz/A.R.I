@@ -9,7 +9,7 @@ namespace ARI.LLM;
 
 internal static class CalendarRecurrence
 {
-    internal static RecurrenceInfo? FromArgs(JsonElement root)
+    internal static Recurrence? FromArgs(JsonElement root)
     {
         string frequencyText = root.TryGetProperty("repeat", out JsonElement f) && f.ValueKind == JsonValueKind.String ? f.GetString() ?? "none" : "none";
         if (!Enum.TryParse(frequencyText, true, out RecurrenceFrequency frequency) || frequency == RecurrenceFrequency.None)
@@ -28,7 +28,7 @@ internal static class CalendarRecurrence
 
         int? count = root.TryGetProperty("repeat_count", out JsonElement c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : null;
 
-        return new RecurrenceInfo(frequency, interval, days, until, count);
+        return new Recurrence(frequency, interval, days, until, count);
     }
 }
 
@@ -165,7 +165,7 @@ internal sealed class ListEvents : Tool
         if (!root.TryGetProperty("days", out JsonElement d) || d.ValueKind != JsonValueKind.Number)
             return Task.FromResult<ToolResult>("Error: 'days' is required.");
 
-        IReadOnlyList<CalendarEventInfo> events = calendar.ListEvents(d.GetInt32());
+        IReadOnlyList<CalendarEventSummary> events = calendar.ListEvents(d.GetInt32());
         if (events.Count == 0) return Task.FromResult<ToolResult>("No events in that window.");
 
         IEnumerable<string> lines = events.Select(e => e.IsWholeDay

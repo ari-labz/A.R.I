@@ -31,7 +31,7 @@ public class FeedbackController : ControllerBase
     public IActionResult Rate([FromBody] RateRequest req)
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
-        if (!FeedbackSetting.Enabled) return StatusCode(403, new { error = "Feedback is switched off in the control panel." });
+        if (!UserSettings.Feedback.Enabled) return StatusCode(403, new { error = "Feedback is switched off in the control panel." });
 
         string vote = (req.Vote ?? "").Trim().ToLowerInvariant();
         if (vote != "up" && vote != "down") return BadRequest("vote must be 'up' or 'down'.");
@@ -80,7 +80,7 @@ public class FeedbackController : ControllerBase
 
     /// <summary>Whether ratings are switched on, for the chat UI to show or hide the thumbs and the select-to-rate pop-up.</summary>
     [HttpGet("enabled")]
-    public IActionResult Enabled() => Ok(new { enabled = FeedbackSetting.Enabled });
+    public IActionResult Enabled() => Ok(new { enabled = UserSettings.Feedback.Enabled });
 
     /// <summary>Ratings already recorded in a thread, so the chat UI can light up the right thumb on load.</summary>
     [HttpGet("~/api/v1/threads/{id}/feedback")]

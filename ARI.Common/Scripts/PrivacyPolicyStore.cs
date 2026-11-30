@@ -2,18 +2,14 @@ namespace ARI.Common;
 
 public static class PrivacyPolicyStore
 {
-    private static readonly string FilePath = Path.Combine(Paths.PersistentData, "PrivacyPolicy.md");
-    private static readonly object Lock = new();
+    private static readonly string policyFile = Path.Combine(Paths.PersistentData, "PrivacyPolicy.md");
+    private static readonly object fileLock = new();
 
     public static string Get()
     {
-        lock (Lock)
+        lock (fileLock)
         {
-            try
-            {
-                if (File.Exists(FilePath)) return File.ReadAllText(FilePath);
-                return "";
-            }
+            try { return File.Exists(policyFile) ? File.ReadAllText(policyFile) : ""; }
             catch { return ""; }
         }
     }

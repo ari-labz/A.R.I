@@ -42,7 +42,7 @@ internal sealed class ListenerSession
     private static Regex BuildWakeWord()
     {
         string spoken = AssistantName.SpokenName;
-        if (spoken.Equals(AssistantName.DefaultSpokenName, StringComparison.OrdinalIgnoreCase))
+        if (spoken.Equals(AssistantName.DEFAULT_SPOKEN_NAME, StringComparison.OrdinalIgnoreCase))
             return new(@"\b(ari|arie|arri|ary|aree)\b|\bhey,?\s+(re|ra|ree|r\.e|harry)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         string words = string.Join(@"\W*", spoken.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape));
         return new($@"(?<!\w){words}(?!\w)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -51,8 +51,8 @@ internal sealed class ListenerSession
     // The default name's misheard forms, so she's told "Hey Ari" rather than puzzling over "Hey RE(?)".
     private static readonly Regex MisheardName = new(@"\bhey(\(\?\))?,?\s+(re|ra|ree|r\.e|harry)\b[,.]?(\(\?\))?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static string UnMishear(string text) =>
-        AssistantName.SpokenName.Equals(AssistantName.DefaultSpokenName, StringComparison.OrdinalIgnoreCase)
-            ? MisheardName.Replace(text, "Hey " + AssistantName.DefaultSpokenName) : text;
+        AssistantName.SpokenName.Equals(AssistantName.DEFAULT_SPOKEN_NAME, StringComparison.OrdinalIgnoreCase)
+            ? MisheardName.Replace(text, "Hey " + AssistantName.DEFAULT_SPOKEN_NAME) : text;
     // Right after she speaks, a reply needs no wake word (a smart speaker's follow-up mode). It counts from when her
     // reply is sent, and her audio is still playing for a few seconds after that.
     private static readonly TimeSpan FOLLOW_UP_WINDOW = TimeSpan.FromSeconds(12);

@@ -113,15 +113,15 @@ public class CalendarController : ControllerBase
         return null;
     }
 
-    private static RecurrenceInfo? FromBody(RecurrenceBody? req)
+    private static Recurrence? FromBody(RecurrenceBody? req)
     {
         if (req is null || string.Equals(req.Frequency, "none", StringComparison.OrdinalIgnoreCase)) return null;
         if (!Enum.TryParse(req.Frequency, true, out RecurrenceFrequency frequency)) return null;
         List<DayOfWeek>? days = req.DaysOfWeek?.Select(d => Enum.Parse<DayOfWeek>(d, true)).ToList();
-        return new RecurrenceInfo(frequency, Math.Max(1, req.Interval), days, req.Until, req.Count);
+        return new Recurrence(frequency, Math.Max(1, req.Interval), days, req.Until, req.Count);
     }
 
-    private static object ToJson(RecurrenceInfo? recurrence) => recurrence is null
+    private static object ToJson(Recurrence? recurrence) => recurrence is null
         ? new { frequency = "none" }
         : new
         {
@@ -132,13 +132,13 @@ public class CalendarController : ControllerBase
             count      = recurrence.Count,
         };
 
-    private static object ToJson(CalendarEventInfo e) => new
+    private static object ToJson(CalendarEventSummary e) => new
     {
         id = e.Id, kind = "event", title = e.Title, notes = e.Notes, start = e.Start, end = e.End,
         isWholeDay = e.IsWholeDay, recurrence = ToJson(e.Recurrence), remindBeforeMinutes = e.RemindBeforeMinutes,
     };
 
-    private static object ToJson(ReminderInfo r) => new
+    private static object ToJson(ReminderSummary r) => new
     {
         id = r.Id, kind = "reminder", title = r.Title, notes = r.Notes, triggerTime = r.TriggerTime,
         prompt = r.Prompt, context = r.Context, recurrence = ToJson(r.Recurrence),

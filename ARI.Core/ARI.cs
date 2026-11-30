@@ -72,7 +72,7 @@ public class ARI : BackgroundService, IModuleLifecycle
     {
         appStoppingToken = stoppingToken;
         _logger.LogInformation("{Build}", BuildInfo.Summary);
-        _logger.LogInformation("{Credit}", BuildInfo.Credit);
+        _logger.LogInformation("{Credit}", BuildInfo.CREDIT);
         _logger.LogInformation("ARI is starting...");
 
         // Clear any stale ARI instance (and its child servers) before we bind ports — otherwise a
@@ -266,7 +266,7 @@ public class ARI : BackgroundService, IModuleLifecycle
                 if (llmModule is not null) return null;
                 if (persistentData is null) return "ARI has not finished starting.";
                 try { CreateLlmModule(); await StartLlmServersAsync(); }
-                catch (Exception ex) { _logger.LogError(ex, "LLM module failed to start."); llmModule = null; CommonModules.ClearLlm(); return ex.Message; }
+                catch (Exception ex) { _logger.LogError(ex, "LLM module failed to start."); llmModule = null; CommonModules.Llm = null; return ex.Message; }
                 return null;
             case "VoiceSynthesis":
                 await Gated("Voice", async () => { if (!(voiceSynthesisModule?.IsSetupComplete ?? false)) await StartVoiceSynthesisAsync(); });
@@ -432,7 +432,7 @@ public class ARI : BackgroundService, IModuleLifecycle
         speechQueue = null;
         synthesiser = null;
         voiceModule = null;
-        CommonModules.ClearVoice();
+        CommonModules.Voice = null;
         _logger.LogInformation("Voice stopped.");
     }
 
@@ -471,7 +471,7 @@ public class ARI : BackgroundService, IModuleLifecycle
     {
         listenerModule?.Dispose();
         listenerModule = null;
-        CommonModules.ClearListener();
+        CommonModules.Listener = null;
         _logger.LogInformation("Listener stopped.");
     }
 
@@ -511,7 +511,7 @@ public class ARI : BackgroundService, IModuleLifecycle
     {
         imageGenModule?.Shutdown();
         imageGenModule = null;
-        CommonModules.ClearImageGen();
+        CommonModules.ImageGen = null;
         _logger.LogInformation("ImageGen stopped.");
     }
 
@@ -526,7 +526,7 @@ public class ARI : BackgroundService, IModuleLifecycle
     {
         calendarModule?.Dispose();
         calendarModule = null;
-        CommonModules.ClearCalendar();
+        CommonModules.Calendar = null;
         _logger.LogInformation("Calendar stopped.");
     }
 

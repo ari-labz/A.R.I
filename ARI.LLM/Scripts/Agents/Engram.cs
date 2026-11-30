@@ -165,7 +165,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// flag is left untouched so the caller's delete-retry poll tries again.</summary>
     /// <summary>A thread Engram may remember: the Master's own conversations, and with the "remember other people" setting on, everyone else's too.</summary>
     internal static bool MaySweep(Thread thread) =>
-        !thread.Internal && thread.HasUserMessages && (EngramOthersSetting.Enabled || (thread.HasMemoryAccess && thread.OwnerId is not null));
+        !thread.Internal && thread.HasUserMessages && (UserSettings.EngramOthers.Enabled || (thread.HasMemoryAccess && thread.OwnerId is not null));
 
     /// <summary>Copy of a live history: a reply may append to it while a parallel sweep reads.</summary>
     private static List<ThreadItem> SnapshotHistory(Thread t)
@@ -191,7 +191,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         // Force-proof like the DevMode gate above — a manual close must not be a way around it either.
         Thread? sweptThread = saved ?? threads.GetValueOrDefault(threadKey);
         (ThreadMedium medium, bool shared) = sweptThread is not null ? (sweptThread.Medium, sweptThread.InSharedChannel) : Channels.PlaceOf(threadKey);
-        if (medium == ThreadMedium.Channel && shared && !EngramOthersSetting.Enabled)
+        if (medium == ThreadMedium.Channel && shared && !UserSettings.EngramOthers.Enabled)
         {
             if (sweptThread is not null) sweptThread.EngramProcessed = true;
             Shared.Logger.LogInformation("[Engram] [{ThreadKey}] skipped — guild threads are never swept into the brain.", threadKey);
@@ -200,7 +200,7 @@ internal partial class Engram : MemoryAgent, IDisposable
 
         // Same for a DM conversation ARI opened with someone other than the owner (discord_dm_user): what they say
         // is theirs, not material for the owner's brain. Only the owner's own direct chat has an owner.
-        if (!EngramOthersSetting.Enabled && sweptThread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null } dmThread)
+        if (!UserSettings.EngramOthers.Enabled && sweptThread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null } dmThread)
         {
             dmThread.EngramProcessed = true;
             Shared.Logger.LogInformation("[Engram] [{ThreadKey}] skipped — DMs with people other than the Master are never swept into the brain.", threadKey);
@@ -382,7 +382,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     /// <summary>Why this conversation must never reach the brain, or null when it may.</summary>
     private static string? NeverSwept(Thread thread)
     {
-        if (EngramOthersSetting.Enabled) return null;
+        if (UserSettings.EngramOthers.Enabled) return null;
         if (thread.IsSharedChannel) return "guild threads are never swept into the brain";
         if (thread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null }) return "DMs with people other than the Master are never swept into the brain";
         return null;

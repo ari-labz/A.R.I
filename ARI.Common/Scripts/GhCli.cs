@@ -6,55 +6,53 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.Common;
 
-/// <summary>
-/// Provisions GitHub's own CLI (gh) into ARI's tools folder — nothing is installed system-wide and the user
-/// never installs it by hand. Pinned to one release and checksum-verified. Fetched when a GitHub account is
-/// connected (and at startup if one already is); the github tool only appears once it's here.
-/// </summary>
+// Kept in ARI's own tools folder, pinned and checksum-verified, so nothing is installed system-wide or by hand.
 public static class GhCli
 {
-    public const string Version = "2.101.0";
+    public const string VERSION = "2.101.0";
 
-    private static readonly SemaphoreSlim InstallLock = new(1, 1);
+    private static readonly SemaphoreSlim installLock = new(1, 1);
 
-    private static string VersionDir => Path.Combine(Paths.ServerDir("tools/gh"), Version);
+    private static string VersionDir => Path.Combine(Paths.ServerDir("tools/gh"), VERSION);
 
-    /// <summary>gh's own config dir — kept inside ARI's folder so it never reads or writes the user's ~/.config/gh.</summary>
+    // Inside ARI's folder so gh never reads or writes the user's own ~/.config/gh.
     public static string ConfigDir => Paths.ServerDir("tools/gh/config");
 
-    /// <summary>The installed gh executable, or null if it hasn't been fetched yet.</summary>
     public static string? ExecutablePath
     {
         get
         {
-            if (!Directory.Exists(VersionDir)) return null;
+            if (!Directory.Exists(VersionDir))
+                return null;
+
             string exe = OperatingSystem.IsWindows() ? "gh.exe" : "gh";
             return Directory.EnumerateFiles(VersionDir, exe, SearchOption.AllDirectories).FirstOrDefault();
         }
     }
 
-    /// <summary>Downloads, verifies and unpacks gh if it isn't already present. Safe to call repeatedly and
-    /// concurrently. Returns the executable path, or null if it couldn't be installed (logged).</summary>
     public static async Task<string?> EnsureInstalledAsync()
     {
-        if (ExecutablePath is { } existing) return existing;
+        if (ExecutablePath is { } existing)
+            return existing;
 
-        await InstallLock.WaitAsync();
+        await installLock.WaitAsync();
         try
         {
-            if (ExecutablePath is { } raced) return raced;
+            // Another caller may have installed it while this one waited.
+            if (ExecutablePath is { } raced)
+                return raced;
 
             (string asset, bool isZip) = AssetName();
-            string baseUrl = $"https://github.com/cli/cli/releases/download/v{Version}";
-            using HttpClient hc = new();
-            hc.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
+            string baseUrl = $"https://github.com/cli/cli/releases/download/v{VERSION}";
+            using HttpClient http = new();
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
 
-            Shared.Logger.LogInformation("Downloading gh {Version}: {Asset}", Version, asset);
-            byte[] archive  = await hc.GetByteArrayAsync($"{baseUrl}/{asset}");
-            string sums     = await hc.GetStringAsync($"{baseUrl}/gh_{Version}_checksums.txt");
-            string expected = sums.Split('\n')
-                .Select(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-                .FirstOrDefault(p => p.Length == 2 && p[1] == asset)?[0]
+            Shared.Logger.LogInformation("Downloading gh {Version}: {Asset}", VERSION, asset);
+            byte[] archive = await http.GetByteArrayAsync($"{baseUrl}/{asset}");
+            string checksums = await http.GetStringAsync($"{baseUrl}/gh_{VERSION}_checksums.txt");
+            string expected = checksums.Split('\n')
+                .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .FirstOrDefault(parts => parts.Length == 2 && parts[1] == asset)?[0]
                 ?? throw new Exception($"No checksum listed for {asset}.");
             string actual = Convert.ToHexStringLower(SHA256.HashData(archive));
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
@@ -64,7 +62,9 @@ public static class GhCli
             string archivePath = Path.Combine(VersionDir, asset);
             await File.WriteAllBytesAsync(archivePath, archive);
             if (isZip)
+            {
                 ZipFile.ExtractToDirectory(archivePath, VersionDir, overwriteFiles: true);
+            }
             else
             {
                 using Process tar = Process.Start(new ProcessStartInfo("tar", ["xzf", archivePath, "-C", VersionDir]) { UseShellExecute = false })!;
@@ -83,15 +83,16 @@ public static class GhCli
             Shared.Logger.LogWarning("Could not install gh: {Err}", ex.Message);
             return null;
         }
-        finally { InstallLock.Release(); }
+        finally { installLock.Release(); }
     }
 
-    /// <summary>The release asset for this OS/architecture — names as published on cli/cli's release page.</summary>
     private static (string Asset, bool IsZip) AssetName()
     {
         string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "amd64";
-        if (OperatingSystem.IsMacOS())   return ($"gh_{Version}_macOS_{arch}.zip", true);
-        if (OperatingSystem.IsWindows()) return ($"gh_{Version}_windows_{arch}.zip", true);
-        return ($"gh_{Version}_linux_{arch}.tar.gz", false);
+        if (OperatingSystem.IsMacOS())
+            return ($"gh_{VERSION}_macOS_{arch}.zip", true);
+        if (OperatingSystem.IsWindows())
+            return ($"gh_{VERSION}_windows_{arch}.zip", true);
+        return ($"gh_{VERSION}_linux_{arch}.tar.gz", false);
     }
 }

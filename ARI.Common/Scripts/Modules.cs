@@ -2,28 +2,20 @@ namespace ARI.Common;
 
 public interface ILLMModule
 {
-    /// <summary>Tells the owner, through whichever plugins can reach them.</summary>
     Task NotifyOwner(string text);
 
     Task StopAllServersAsync();
     Task RestartAllServersAsync();
     bool AssignAgentServer(string agentName, string serverName);
     bool AssignAgentSlot(string agentName, string? slotName);
-    /// <summary>True when no thread is currently being processed — Ari is idle.</summary>
     bool IsIdle { get; }
 
-    /// <summary>True when Ari is actively in conversation — any non-internal thread is in the
-    /// Active or Streaming state (a live exchange or one still inside its response window). Used to
-    /// defer background walks so they don't land mid-conversation.</summary>
+    // Background walks wait for this so they don't land mid-conversation.
     bool ConversationActive { get; }
 
-    /// <summary>Master switch for background dreaming (checked by DreamOrchestrator on each idle tick).</summary>
     bool DreamingEnabled { get; set; }
 
-    /// <summary>Runs a due reminder through a real agent turn: <paramref name="prompt"/> is what the
-    /// reminder asked ARI to say/do, <paramref name="context"/> is the private briefing behind it
-    /// (never shown to the user directly). The generated reply is delivered the same way a Dream wake
-    /// is — a fresh proactive thread with a push notification.</summary>
+    // context is the private briefing behind the reminder and is never shown to the user directly.
     Task FireReminderAsync(string prompt, string context, string title, CancellationToken ct = default);
 }
 
@@ -67,107 +59,84 @@ public interface IImageGenModule
 
 public enum RecurrenceFrequency { None, Daily, Weekly, Monthly, Yearly }
 
-/// <summary>How a calendar entry repeats. Frequency.None means it never repeats. DaysOfWeek only
-/// applies to Weekly ("every weekday" = Weekly, Interval 1, DaysOfWeek Mon-Fri). Until/Count are both
-/// optional and independent — whichever is hit first ends the recurrence.</summary>
-public record RecurrenceInfo(
+// DaysOfWeek only applies to Weekly; Until and Count are independent, and whichever is reached first ends it.
+public record Recurrence(
     RecurrenceFrequency Frequency,
     int Interval = 1,
     IReadOnlyList<DayOfWeek>? DaysOfWeek = null,
     DateTime? Until = null,
     int? Count = null);
 
-public record CalendarEventInfo(long Id, string Title, string? Notes, DateTime Start, DateTime End, bool IsWholeDay, RecurrenceInfo? Recurrence, int? RemindBeforeMinutes = null);
+public record CalendarEventSummary(long Id, string Title, string? Notes, DateTime Start, DateTime End, bool IsWholeDay, Recurrence? Recurrence, int? RemindBeforeMinutes = null);
 
-public record ReminderInfo(long Id, string Title, string? Notes, DateTime TriggerTime, string Prompt, string? Context, RecurrenceInfo? Recurrence);
+public record ReminderSummary(long Id, string Title, string? Notes, DateTime TriggerTime, string Prompt, string? Context, Recurrence? Recurrence);
 
 public interface ICalendarModule
 {
-    long CreateEvent(string title, DateTime start, DateTime end, bool isWholeDay, string? notes, RecurrenceInfo? recurrence, int? remindBeforeMinutes = null);
+    long CreateEvent(string title, DateTime start, DateTime end, bool isWholeDay, string? notes, Recurrence? recurrence, int? remindBeforeMinutes = null);
 
-    long CreateReminder(string title, DateTime triggerTime, string prompt, string? context, string? notes, RecurrenceInfo? recurrence);
+    long CreateReminder(string title, DateTime triggerTime, string prompt, string? context, string? notes, Recurrence? recurrence);
 
-    /// <summary>Events overlapping the window [today, today + days) when days is positive, or
-    /// [today + days, today) when negative — so a caller can ask for either "next N days" or
-    /// "last N days" through the sign of one parameter instead of two near-identical methods.</summary>
-    IReadOnlyList<CalendarEventInfo> ListEvents(int days);
+    // A negative days looks back instead of ahead, so one method covers "next N days" and "last N days".
+    IReadOnlyList<CalendarEventSummary> ListEvents(int days);
 
-    /// <summary>Reminders whose next occurrence falls in the same signed window as ListEvents.</summary>
-    IReadOnlyList<ReminderInfo> ListReminders(int days);
+    IReadOnlyList<ReminderSummary> ListReminders(int days);
 
-    /// <summary>Events overlapping an explicit [start, end) window — for browsing an arbitrary month/week/day
-    /// rather than a window anchored on today (see ListEvents).</summary>
-    IReadOnlyList<CalendarEventInfo> ListEventsInRange(DateTime start, DateTime end);
+    IReadOnlyList<CalendarEventSummary> ListEventsInRange(DateTime start, DateTime end);
 
-    IReadOnlyList<ReminderInfo> ListRemindersInRange(DateTime start, DateTime end);
+    IReadOnlyList<ReminderSummary> ListRemindersInRange(DateTime start, DateTime end);
 
-    CalendarEventInfo? GetEvent(long id);
+    CalendarEventSummary? GetEvent(long id);
 
-    ReminderInfo? GetReminder(long id);
+    ReminderSummary? GetReminder(long id);
 
-    bool UpdateEvent(long id, string title, DateTime start, DateTime end, bool isWholeDay, string? notes, RecurrenceInfo? recurrence, int? remindBeforeMinutes = null);
+    bool UpdateEvent(long id, string title, DateTime start, DateTime end, bool isWholeDay, string? notes, Recurrence? recurrence, int? remindBeforeMinutes = null);
 
-    bool UpdateReminder(long id, string title, DateTime triggerTime, string prompt, string? context, string? notes, RecurrenceInfo? recurrence);
+    bool UpdateReminder(long id, string title, DateTime triggerTime, string prompt, string? context, string? notes, Recurrence? recurrence);
 
     bool DeleteEntry(long id);
 }
 
 public interface IWebPushModule
 {
-    /// <summary>VAPID public key (base64url) the browser needs to create a push subscription.</summary>
     string VapidPublicKey { get; }
 
-    /// <summary>Stores (or refreshes) a browser push subscription so it receives future notifications.</summary>
     void AddSubscription(string endpoint, string p256dh, string auth, int userId, bool isAdmin);
 
-    /// <summary>Removes a push subscription (e.g. on unsubscribe or when the endpoint is gone).</summary>
     void RemoveSubscription(string endpoint, int userId);
 
-    /// <summary>Sends a push notification to every registered device. <paramref name="url"/> deep-links the
-    /// notification click (e.g. a thread); <paramref name="title"/> overrides the default notification title.
-    /// <paramref name="ownerUserId"/> limits it to that user's devices; null sends nothing (an ownerless thread has nobody to notify).</summary>
-    /// <summary><paramref name="tag"/> makes a newer notification replace an older one with the same tag, so each thread keeps one.</summary>
+    // A null ownerUserId sends nothing: an ownerless thread has nobody to notify. A shared tag replaces the older notification.
     Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null);
 }
 
 public interface IListenerModule
 {
     bool IsReady { get; }
-    /// <summary>WebSocket URL of the running Whisper worker, e.g. ws://127.0.0.1:5555/ws. Null if not started.</summary>
     string? WhisperUrl { get; }
 }
 
-/// <summary>
-/// Lets the control panel spin a module up or down without a restart. Implemented once, by ARI.Core's
-/// top-level host (the only place that knows how to construct/tear down each module), and reached from
-/// ARI.API through this interface so the two projects don't need a direct reference to each other.
-/// Only modules with real start/stop semantics are covered here — LLM and API are load-bearing enough
-/// (the panel making the request is itself served by API, and API depends on LLM) that they stay
-/// restart-only, same as before. Brain is likewise excluded for now: it configures itself once inside
-/// LLMModule's constructor rather than existing as an independently start/stoppable object.
-/// </summary>
+// Lets ARI.API start and stop modules built by ARI.Core without the two referencing each other. LLM and API stay restart-only:
+// the panel asking is served by API, which depends on LLM.
 public interface IModuleLifecycle
 {
-    /// <summary>Starts the named module. Returns null on success, or an error/explanation string
-    /// (e.g. "requires a restart", or a genuine failure) when it could not be started hot.</summary>
+    // Returns null on success, otherwise why it couldn't be done without a restart.
     Task<string?> StartModule(string key);
 
-    /// <summary>Stops the named module. Same null-or-message contract as StartModule.</summary>
     Task<string?> StopModule(string key);
 }
 
 public static class Modules
 {
-    public static ILLMModule?            Llm            { get; private set; }
-    public static IVoiceModule?          Voice          { get; private set; }
-    public static IVoiceSynthesisModule? VoiceSynthesis { get; private set; }
-    public static IBrainModule?          Brain          { get; private set; }
-    public static IListenerModule?       Listener       { get; private set; }
-    public static IWebPushModule?        WebPush        { get; private set; }
-    public static IProjectService?       Projects       { get; private set; }
-    public static IImageGenModule?       ImageGen       { get; private set; }
-    public static ICalendarModule?       Calendar       { get; private set; }
-    public static IModuleLifecycle?      Lifecycle      { get; private set; }
+    public static ILLMModule?            Llm            { get; set; }
+    public static IVoiceModule?          Voice          { get; set; }
+    public static IVoiceSynthesisModule? VoiceSynthesis { get; set; }
+    public static IBrainModule?          Brain          { get; set; }
+    public static IListenerModule?       Listener       { get; set; }
+    public static IWebPushModule?        WebPush        { get; set; }
+    public static IProjectService?       Projects       { get; set; }
+    public static IImageGenModule?       ImageGen       { get; set; }
+    public static ICalendarModule?       Calendar       { get; set; }
+    public static IModuleLifecycle?      Lifecycle      { get; set; }
 
     public static void Register(
         ILLMModule?            llm            = null,
@@ -192,14 +161,4 @@ public static class Modules
         if (calendar       is not null) Calendar       = calendar;
         if (lifecycle      is not null) Lifecycle      = lifecycle;
     }
-
-    // Register(...) only ever sets a slot — a stopped module needs to actually disappear (every
-    // "is not null" check across the app is how the rest of ARI knows a module is live), which a
-    // no-op null argument can't express. One explicit clear method per hot-stoppable module.
-    public static void ClearLlm()            => Llm            = null;
-    public static void ClearVoice()          => Voice          = null;
-    public static void ClearVoiceSynthesis() => VoiceSynthesis = null;
-    public static void ClearListener()       => Listener       = null;
-    public static void ClearImageGen()       => ImageGen       = null;
-    public static void ClearCalendar()       => Calendar       = null;
 }

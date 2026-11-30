@@ -14,7 +14,7 @@ public class BrandingController : ControllerBase
     /// <summary>What the AI is called: Name is how it's written, SpokenName how it's said (the voice wake word).</summary>
     [HttpGet("api/v1/admin/assistant-name")]
     public IActionResult GetName() => Ok(new { name = AssistantName.Name, spokenName = AssistantName.SpokenName,
-                                               defaultName = AssistantName.DefaultName, defaultSpokenName = AssistantName.DefaultSpokenName });
+                                               defaultName = AssistantName.DEFAULT_NAME, defaultSpokenName = AssistantName.DEFAULT_SPOKEN_NAME });
 
     [HttpPut("api/v1/admin/assistant-name")]
     public IActionResult SetName([FromBody] AssistantNameRequest req)

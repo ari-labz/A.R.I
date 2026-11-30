@@ -6,48 +6,37 @@ namespace ARI.Common;
 
 public static class Shared
 {
-    private static ILoggerFactory _factory = NullLoggerFactory.Instance;
+    private static ILoggerFactory loggerFactory = NullLoggerFactory.Instance;
 
     public static ILogger Logger { get; private set; } = NullLogger.Instance;
 
     public static string LogPath { get; set; } = "";
 
-    /// <summary>The user id (as the JWT carries it) of the Master: the account the setup wizard created, or on an install
-    /// that predates the wizard its first admin. Dreams, reminders and the Master's own Discord DMs belong to this account.
-    /// Set by the API's user store at startup; null before it has run.</summary>
+    // Dreams, reminders and the Master's own Discord DMs belong to this account; null until the user store has loaded.
     public static string? MasterUserId { get; set; }
 
-    // Global kill switch for memory writes. When DevMode is ON, Engram never runs, so no autonomous
-    // run can ever mutate the brain vault. Resolved once at startup via ResolveDevMode.
-    //
-    // RULE: DevMode is OFF only for the user running in Rider or for an official build. Every other
-    // run — in particular any build launched by automation/Claude — MUST run with DevMode ON. That
-    // is enforced by the ARI_DEVMODE env var, which can only force DevMode *ON*, never off: an
-    // automated launcher sets ARI_DEVMODE=1 and Engram is guaranteed disabled regardless of config.
+    // With DevMode on Engram never runs, so automated launches (which set ARI_DEVMODE=1) can never change the brain.
     public static bool DevMode { get; private set; }
 
-    /// <summary>The control panel's live Dev Mode switch. Only flips the flag; <c>LLMModule.SetDevMode</c> is what swaps the brain.</summary>
+    // Only flips the flag; LLMModule.SetDevMode is what swaps the brain.
     public static void SetDevMode(bool on) => DevMode = on;
 
     public static void ResolveDevMode(bool configValue)
     {
-        string env = (Environment.GetEnvironmentVariable("ARI_DEVMODE") ?? "").Trim().ToLowerInvariant();
-        bool envForcesOn = env is "1" or "true" or "yes" or "on";
-        DevMode = envForcesOn || configValue;   // env can only turn it ON, never off
+        string environmentValue = (Environment.GetEnvironmentVariable("ARI_DEVMODE") ?? "").Trim().ToLowerInvariant();
+        bool environmentForcesOn = environmentValue is "1" or "true" or "yes" or "on";
+        // The environment can only turn DevMode on, never off.
+        DevMode = environmentForcesOn || configValue;
     }
 
-    // Resolved llama-server executable, set by Dependency.CheckLlamaCpp at startup. Defaults to the
-    // bare command name (found on PATH); becomes a full path when we download a managed build.
+    // The bare name finds it on PATH; a managed download replaces it with a full path.
     public static string LlamaServer { get; set; } = "llama-server";
 
-    // Resolved espeak-ng install directory, set by Dependency.CheckEspeakNg at startup.
-    // Contains lib/libespeak-ng.dylib (or .dll/.so) and share/espeak-ng-data/.
     public static string? EspeakNgPath { get; set; }
 
-    // Current llama.cpp status — written by Core's Dependency at startup, read by the API for the UI.
     public static LlamaCppStatus LlamaCpp { get; set; } = new();
 
-    // Action delegates for llama.cpp management — set by Core at startup, called by API.
+    // Set by ARI.Core and called by ARI.API, which can't reference each other.
     public static Func<Task<string?>>? LlamaCppUpdate { get; set; }
     public static Action<string>? LlamaCppSetPath { get; set; }
     public static Action? LlamaCppSuppressUpdates { get; set; }
@@ -55,11 +44,11 @@ public static class Shared
 
     public static void InitialiseLogger(ILoggerFactory factory, string categoryName = "ARI")
     {
-        _factory = factory;
+        loggerFactory = factory;
         Logger = factory.CreateLogger(categoryName);
     }
 
-    public static ILogger GetLogger(string categoryName) => _factory.CreateLogger(categoryName);
+    public static ILogger GetLogger(string categoryName) => loggerFactory.CreateLogger(categoryName);
 
     public static Process RunCommand(string command, string arguments)
     {

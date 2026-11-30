@@ -21,7 +21,7 @@ public sealed class RecurrenceRule
 
     public static RecurrenceRule None => new();
 
-    public static RecurrenceRule FromInfo(RecurrenceInfo? info) => info is null
+    public static RecurrenceRule FromInfo(Recurrence? info) => info is null
         ? None
         : new RecurrenceRule
         {
@@ -32,7 +32,7 @@ public sealed class RecurrenceRule
             Count      = info.Count,
         };
 
-    public RecurrenceInfo ToInfo() => new(Frequency, Interval, DaysOfWeek, Until, Count);
+    public Recurrence ToInfo() => new(Frequency, Interval, DaysOfWeek, Until, Count);
 
     /// <summary>The first occurrence of anchor's schedule strictly after <paramref name="after"/>, or
     /// null once the rule has run out (Until/Count) or never repeated in the first place.

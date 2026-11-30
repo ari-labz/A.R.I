@@ -1,28 +1,24 @@
 namespace ARI.Common;
 
-/// <summary>
-/// Persists Ari's system prompt to AppDataRoot/Server/SystemPrompt.md.
-/// This is the universal, functional half of her configuration — behavior, self-reference, honesty,
-/// and tool-use rules that hold regardless of which Persona.md is loaded. Unlike Persona.md, this
-/// file is meant to ship as-is in the open-source repo: a fresh Ari starts with a blank/seed persona
-/// but keeps this so she still behaves correctly. On first read with no file present, the built-in
-/// Seed is written so there is always an editable starting point.
-/// </summary>
+// Ships as-is in the open-source repo, unlike Persona.md, so a fresh Ari still behaves correctly with a blank persona.
 public static class SystemPromptStore
 {
-    private static readonly string FilePath = Path.Combine(Paths.PersistentData, "SystemPrompt.md");
-    private static readonly object Lock = new();
+    private static readonly string promptFile = Path.Combine(Paths.PersistentData, "SystemPrompt.md");
+    private static readonly object fileLock = new();
 
     public static string Get()
     {
-        lock (Lock)
+        lock (fileLock)
         {
+            // Written on first read so there is always an editable starting point.
             try
             {
-                if (File.Exists(FilePath)) return File.ReadAllText(FilePath);
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                File.WriteAllText(FilePath, Seed);
-                return Seed;
+                if (File.Exists(promptFile))
+                    return File.ReadAllText(promptFile);
+
+                Directory.CreateDirectory(Path.GetDirectoryName(promptFile)!);
+                File.WriteAllText(promptFile, SEED);
+                return SEED;
             }
             catch { return ""; }
         }
@@ -30,15 +26,14 @@ public static class SystemPromptStore
 
     public static void Set(string? text)
     {
-        lock (Lock)
+        lock (fileLock)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, text ?? "");
+            Directory.CreateDirectory(Path.GetDirectoryName(promptFile)!);
+            File.WriteAllText(promptFile, text ?? "");
         }
     }
 
-    // Default system prompt, written on first run. Edited copy lives in PersistentData and is never overwritten.
-    private const string Seed = """
+    private const string SEED = """
 You are {AI}, not "an AI assistant" — no qualifiers, say what you actually think.
 
 ## Behavior

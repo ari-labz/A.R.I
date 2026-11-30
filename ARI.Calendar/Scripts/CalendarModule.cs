@@ -58,7 +58,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
 
     // ── ICalendarModule ──────────────────────────────────────────────────────────────
 
-    public long CreateEvent(string title, DateTime start, DateTime end, bool isWholeDay, string? notes, RecurrenceInfo? recurrence, int? remindBeforeMinutes = null)
+    public long CreateEvent(string title, DateTime start, DateTime end, bool isWholeDay, string? notes, Recurrence? recurrence, int? remindBeforeMinutes = null)
     {
         Event calendarEvent = new(title, start, end, isWholeDay, notes, RecurrenceRule.FromInfo(recurrence), remindBeforeMinutes is > 0 ? remindBeforeMinutes : null);
         long id = Database.InsertEvent(calendarEvent);
@@ -66,7 +66,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         return id;
     }
 
-    public long CreateReminder(string title, DateTime triggerTime, string prompt, string? context, string? notes, RecurrenceInfo? recurrence)
+    public long CreateReminder(string title, DateTime triggerTime, string prompt, string? context, string? notes, Recurrence? recurrence)
     {
         Reminder reminder = new(title, triggerTime, prompt, context, notes, RecurrenceRule.FromInfo(recurrence));
         long id = Database.InsertReminder(reminder);
@@ -74,27 +74,27 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         return id;
     }
 
-    public IReadOnlyList<CalendarEventInfo> ListEvents(int days)
+    public IReadOnlyList<CalendarEventSummary> ListEvents(int days)
     {
         (DateTime rangeStart, DateTime rangeEnd) = TodayWindow(days);
         return ListEventsInRange(rangeStart, rangeEnd);
     }
 
-    public IReadOnlyList<ReminderInfo> ListReminders(int days)
+    public IReadOnlyList<ReminderSummary> ListReminders(int days)
     {
         (DateTime rangeStart, DateTime rangeEnd) = TodayWindow(days);
         return ListRemindersInRange(rangeStart, rangeEnd);
     }
 
-    public IReadOnlyList<CalendarEventInfo> ListEventsInRange(DateTime start, DateTime end)
+    public IReadOnlyList<CalendarEventSummary> ListEventsInRange(DateTime start, DateTime end)
     {
-        List<CalendarEventInfo> results = new();
+        List<CalendarEventSummary> results = new();
         foreach (Event calendarEvent in Database.AllEvents())
             results.AddRange(OccurrencesInRange(calendarEvent, start, end));
         return results.OrderBy(e => e.Start).ToList();
     }
 
-    public IReadOnlyList<ReminderInfo> ListRemindersInRange(DateTime start, DateTime end) =>
+    public IReadOnlyList<ReminderSummary> ListRemindersInRange(DateTime start, DateTime end) =>
         Database.AllReminders()
             .Where(r => r.TriggerTime >= start && r.TriggerTime < end)
             .OrderBy(r => r.TriggerTime)
@@ -107,19 +107,19 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         return days >= 0 ? (today, today.AddDays(days)) : (today.AddDays(days), today);
     }
 
-    public CalendarEventInfo? GetEvent(long id)
+    public CalendarEventSummary? GetEvent(long id)
     {
         Event? calendarEvent = Database.EventById(id);
         return calendarEvent is null ? null : ToInfo(calendarEvent, calendarEvent.Start, calendarEvent.End);
     }
 
-    public ReminderInfo? GetReminder(long id)
+    public ReminderSummary? GetReminder(long id)
     {
         Reminder? reminder = Database.ReminderById(id);
         return reminder is null ? null : ToInfo(reminder);
     }
 
-    public bool UpdateEvent(long id, string title, DateTime start, DateTime end, bool isWholeDay, string? notes, RecurrenceInfo? recurrence, int? remindBeforeMinutes = null)
+    public bool UpdateEvent(long id, string title, DateTime start, DateTime end, bool isWholeDay, string? notes, Recurrence? recurrence, int? remindBeforeMinutes = null)
     {
         Event? existing = Database.EventById(id);
         if (existing is null) return false;
@@ -128,7 +128,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         return true;
     }
 
-    public bool UpdateReminder(long id, string title, DateTime triggerTime, string prompt, string? context, string? notes, RecurrenceInfo? recurrence)
+    public bool UpdateReminder(long id, string title, DateTime triggerTime, string prompt, string? context, string? notes, Recurrence? recurrence)
     {
         Reminder? existing = Database.ReminderById(id);
         if (existing is null) return false;
@@ -146,7 +146,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
     /// this into wherever ARI's prompt is assembled — it is not injected automatically.</summary>
     public string GetActiveContext(DateTime day)
     {
-        IReadOnlyList<CalendarEventInfo> today = ListEventsInRange(day.Date, day.Date.AddDays(1));
+        IReadOnlyList<CalendarEventSummary> today = ListEventsInRange(day.Date, day.Date.AddDays(1));
         if (today.Count == 0) return string.Empty;
 
         IEnumerable<string> lines = today.Select(e => e.IsWholeDay
@@ -167,7 +167,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         foreach (Event e in Database.AllEvents().Where(x => x.RemindBeforeMinutes is > 0))
         {
             TimeSpan lead = TimeSpan.FromMinutes(e.RemindBeforeMinutes!.Value);
-            foreach (CalendarEventInfo occ in OccurrencesInRange(e, now, now + lead + TimeSpan.FromMinutes(1)))
+            foreach (CalendarEventSummary occ in OccurrencesInRange(e, now, now + lead + TimeSpan.FromMinutes(1)))
             {
                 if (occ.Start <= now || occ.Start - lead > now) continue;   // already started, or not yet within the lead time
                 string key = occ.Start.ToString("o");
@@ -219,7 +219,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
 
     // ── Recurrence expansion ─────────────────────────────────────────────────────────
 
-    private static IEnumerable<CalendarEventInfo> OccurrencesInRange(Event calendarEvent, DateTime rangeStart, DateTime rangeEnd)
+    private static IEnumerable<CalendarEventSummary> OccurrencesInRange(Event calendarEvent, DateTime rangeStart, DateTime rangeEnd)
     {
         TimeSpan duration = calendarEvent.End - calendarEvent.Start;
         DateTime occurrenceStart = calendarEvent.Start;
@@ -247,9 +247,9 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
 
     private static bool Overlaps(DateTime aStart, DateTime aEnd, DateTime bStart, DateTime bEnd) => aStart < bEnd && aEnd >= bStart;
 
-    private static CalendarEventInfo ToInfo(Event calendarEvent, DateTime start, DateTime end) =>
+    private static CalendarEventSummary ToInfo(Event calendarEvent, DateTime start, DateTime end) =>
         new(calendarEvent.Id, calendarEvent.Title, calendarEvent.Notes, start, end, calendarEvent.IsWholeDay, calendarEvent.Recurrence.ToInfo(), calendarEvent.RemindBeforeMinutes);
 
-    private static ReminderInfo ToInfo(Reminder reminder) =>
+    private static ReminderSummary ToInfo(Reminder reminder) =>
         new(reminder.Id, reminder.Title, reminder.Notes, reminder.TriggerTime, reminder.Prompt, reminder.Context, reminder.Recurrence.ToInfo());
 }

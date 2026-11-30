@@ -34,7 +34,7 @@ internal static class PersistedThreads
         (t.Pipeline == ThreadPipeline.Dialogue || t.Pipeline == ThreadPipeline.Code) && !t.Internal && t.OwnerId is not null
         && t.HasUserMessages && t.Medium != ThreadMedium.Channel;
 
-    internal static bool ShouldSave(Thread t) => PersistedThreadsSetting.Enabled && IsEligible(t);
+    internal static bool ShouldSave(Thread t) => UserSettings.PersistedThreads.Enabled && IsEligible(t);
 
     // ── Records ───────────────────────────────────────────────────────────────────
 

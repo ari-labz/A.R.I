@@ -1986,23 +1986,23 @@ public class LLMModule : ILLMModule, IDisposable
 
     /// <summary>Saved threads that are not currently live, newest first. Empty when the setting is off.</summary>
     public IReadOnlyList<PersistedThreadInfo> ListPersistedThreads() =>
-        !PersistedThreadsSetting.Enabled
+        !UserSettings.PersistedThreads.Enabled
             ? []
             : PersistedThreads.ListMeta().Where(m => !threads.ContainsKey(m.Key))
                 .Select(m => new PersistedThreadInfo(m.Key, m.OwnerId, m.Title, m.CustomTitle, m.Pipeline, m.LastMessageAt)).ToList();
 
     public PersistedThreadInfo? GetPersistedInfo(string key) =>
-        PersistedThreadsSetting.Enabled && PersistedThreads.ReadMeta(key) is { } m
+        UserSettings.PersistedThreads.Enabled && PersistedThreads.ReadMeta(key) is { } m
             ? new PersistedThreadInfo(m.Key, m.OwnerId, m.Title, m.CustomTitle, m.Pipeline, m.LastMessageAt)
             : null;
 
     /// <summary>How many saved conversations exist and how much disk they use (bytes).</summary>
     public (int Count, long Bytes) PersistedStats() =>
-        PersistedThreadsSetting.Enabled ? PersistedThreads.Stats() : (0, 0);
+        UserSettings.PersistedThreads.Enabled ? PersistedThreads.Stats() : (0, 0);
     /// <summary>A saved thread rebuilt for viewing only — never registered, so it has no timers and no hooks.</summary>
     public Thread? LoadPersistedForView(string key)
     {
-        if (!PersistedThreadsSetting.Enabled || !PersistedThreads.Exists(key)) return null;
+        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key)) return null;
         Thread view = new(ThreadPipeline.Dialogue, key);
         return PersistedThreads.Restore(key, view) ? view : null;
     }
@@ -2012,7 +2012,7 @@ public class LLMModule : ILLMModule, IDisposable
     public Thread? ReopenPersisted(string key)
     {
         if (threads.TryGetValue(key, out Thread? live)) return live;
-        if (!PersistedThreadsSetting.Enabled || !PersistedThreads.Exists(key)) return null;
+        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key)) return null;
 
         // Reopen on the pipeline it was saved on, so a coding conversation comes back to the Coder.
         ThreadPipeline pipeline = Enum.TryParse(PersistedThreads.ReadMeta(key)?.Pipeline, out ThreadPipeline saved)
@@ -2046,7 +2046,7 @@ public class LLMModule : ILLMModule, IDisposable
             Broadcast(new AppEvent("threadUpdated", key));
             return true;
         }
-        if (!PersistedThreadsSetting.Enabled || !PersistedThreads.Exists(key)) return false;
+        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key)) return false;
 
         bool ok = PersistedThreads.UpdateCustomTitle(key, customTitle);
         if (ok) Broadcast(new AppEvent("threadUpdated", key));

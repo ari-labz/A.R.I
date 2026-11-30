@@ -36,7 +36,7 @@ internal sealed class LookAhead(string persistentDataDir)
     }
 
     /// <summary>Called every minute by the reminder loop; does nothing until the day's look has come due.</summary>
-    public async Task Check(Func<DateTime, DateTime, IReadOnlyList<CalendarEventInfo>> eventsIn, CancellationToken ct)
+    public async Task Check(Func<DateTime, DateTime, IReadOnlyList<CalendarEventSummary>> eventsIn, CancellationToken ct)
     {
         if (Modules.Llm is not { } llm) return;
         State s = Load();
@@ -45,7 +45,7 @@ internal sealed class LookAhead(string persistentDataDir)
         if (!s.Enabled || s.LastDay == today || now.Hour < s.Hour || !llm.IsIdle) return;
 
         s.LastDay = today;
-        List<CalendarEventInfo> coming = eventsIn(now.Date.AddDays(1), now.Date.AddDays(s.Days + 1))
+        List<CalendarEventSummary> coming = eventsIn(now.Date.AddDays(1), now.Date.AddDays(s.Days + 1))
             .Where(e => e.IsWholeDay && e.RemindBeforeMinutes is null && !s.Mentioned.Contains(Key(e)))
             .OrderBy(e => e.Start).ToList();
         if (coming.Count == 0) { Save(s); return; }
@@ -60,5 +60,5 @@ internal sealed class LookAhead(string persistentDataDir)
         await llm.FireReminderAsync(prompt, list, "Coming up", ct);
     }
 
-    private static string Key(CalendarEventInfo e) => $"{e.Id}@{e.Start:yyyy-MM-dd}";
+    private static string Key(CalendarEventSummary e) => $"{e.Id}@{e.Start:yyyy-MM-dd}";
 }

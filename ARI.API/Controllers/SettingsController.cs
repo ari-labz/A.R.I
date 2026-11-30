@@ -68,10 +68,10 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
         if (patch.Conventions    is not null) ConventionsStore.Set(patch.Conventions);
         if (patch.SafeModePrompt is not null) SafeModePromptStore.Set(patch.SafeModePrompt);
         if (patch.Persona        is not null) PersonaStore.Set(patch.Persona);
-        if (patch.PersistedThreadsEnabled is { } persisted) PersistedThreadsSetting.Set(persisted);
-        if (patch.FeedbackEnabled is { } feedbackOn) FeedbackSetting.Set(feedbackOn);
+        if (patch.PersistedThreadsEnabled is { } persisted) UserSettings.PersistedThreads.Set(persisted);
+        if (patch.FeedbackEnabled is { } feedbackOn) UserSettings.Feedback.Set(feedbackOn);
         if (patch.DevMode is { } dev) Llm?.SetDevMode(dev);
-        if (patch.EngramOthers is { } others) EngramOthersSetting.Set(others);
+        if (patch.EngramOthers is { } others) UserSettings.EngramOthers.Set(others);
         if (patch.ReasoningEffort is { } effort) ReasoningEffortStore.Step = effort;
         if (patch.DreamingEnabled is { } dreaming) Modules.Llm!.DreamingEnabled = dreaming;
         if (engram is not null)
@@ -98,11 +98,11 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
             // The one global dial for how hard ARI thinks: 0/1/2 = low/medium/xhigh. Anyone signed in can read it at /reasoningEffort.
             reasoningEffort = ReasoningEffortStore.Step,
             // Whether closed conversations are kept so they can be reopened later. The saved ones are at /admin/persistedThreads.
-            persistedThreadsEnabled = PersistedThreadsSetting.Enabled,
+            persistedThreadsEnabled = UserSettings.PersistedThreads.Enabled,
             // Whether replies can be rated (thumbs and select-to-rate). Anyone signed in can read it at /feedback/enabled.
-            feedbackEnabled = FeedbackSetting.Enabled,
+            feedbackEnabled = UserSettings.Feedback.Enabled,
             // Whether Engram may remember conversations that are not the Master's own: server channels, DMs with other people, guests.
-            engramOthers = EngramOthersSetting.Enabled,
+            engramOthers = UserSettings.EngramOthers.Enabled,
             // Engram writes to a throwaway copy of the brain while this is on; switch it from the control panel header or Ctrl+Shift+D.
             devMode = Shared.DevMode,
             // How many completed exchanges a thread builds up before Engram sweeps it mid-conversation. 0 = off.
