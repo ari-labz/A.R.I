@@ -679,6 +679,7 @@ public class LLMModule : ILLMModule, IDisposable
         converted.OwnerId        = existing.OwnerId;
         converted.PersonaId      = existing.PersonaId;
         existing.Retire();
+        ReloadUsedTools(converted);
         return converted;
     }
     /// ##########################
@@ -1981,8 +1982,30 @@ public class LLMModule : ILLMModule, IDisposable
             return null;
         }
         engram?.MarkHistoryRestored(key, PersistedThreads.ReadMeta(key)?.EngramSwept ?? Engram.ConversationCount(thread));
+        ReloadUsedTools(thread);
         Broadcast(new AppEvent("threadUpdated", key));
         return thread;
+    }
+
+    // Her history shows the tools she used, so she believes she still has them and never searches; a restored
+    // conversation that came back with only the pinned set looped on workarounds instead.
+    private void ReloadUsedTools(Thread thread)
+    {
+        IEnumerable<string> used = thread.History.OfType<Response>()
+            .SelectMany(r => r.Trace ?? [])
+            .Where(s => s.Kind == TraceKind.ToolCall && s.Name is not null)
+            .Select(s => s.Name!)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        List<string> loaded = new();
+        foreach (string name in used)
+        {
+            if (thread.tools.ContainsKey(name) || !ToolFactories.TryBuild(name, thread, out Tool tool))
+                continue;
+            tool.Register(thread);
+            loaded.Add(name);
+        }
+        if (loaded.Count > 0)
+            logger.LogInformation("[Thread] ({Thread}) restored with the tools it had used: {Tools}.", thread.Key, string.Join(", ", loaded));
     }
 
     public bool DeletePersisted(string key)
