@@ -5,8 +5,7 @@ namespace ARI.Voice;
 
 public static partial class SentenceSplitter
 {
-    // Common abbreviations that should not end a sentence
-    private static readonly HashSet<string> Abbreviations = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> abbreviations = new(StringComparer.OrdinalIgnoreCase)
     {
         "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "vs", "etc", "inc", "ltd", "corp",
         "dept", "approx", "est", "e.g", "i.e", "fig", "vol", "no", "p", "pp"
@@ -23,25 +22,15 @@ public static partial class SentenceSplitter
 
     private static string StripMarkdown(string text)
     {
-        // Remove fenced code blocks entirely (not useful for TTS)
         text = FencedCodeBlock().Replace(text, " ");
-        // Remove inline code
         text = InlineCode().Replace(text, m => m.Groups[1].Value);
-        // Remove images
         text = MarkdownImage().Replace(text, "");
-        // Replace links with their display text
         text = MarkdownLink().Replace(text, m => m.Groups[1].Value);
-        // Remove heading markers
         text = Heading().Replace(text, "");
-        // Remove bold/italic markers
         text = BoldItalic().Replace(text, m => m.Groups[1].Value);
-        // Remove horizontal rules
         text = HorizontalRule().Replace(text, " ");
-        // Remove blockquote markers
         text = BlockQuote().Replace(text, "");
-        // Remove list markers (-, *, 1.)
         text = ListMarker().Replace(text, "");
-        // Collapse excess whitespace / newlines to single spaces
         text = MultipleNewlines().Replace(text, ". ");
         text = MultipleSpaces().Replace(text, " ");
 
@@ -61,22 +50,19 @@ public static partial class SentenceSplitter
             if (c is not ('.' or '!' or '?'))
                 continue;
 
-            // Ellipsis — keep going
             if (c == '.' && i + 1 < text.Length && text[i + 1] == '.')
                 continue;
 
-            // Check for abbreviation: word before this dot is a known abbreviation
             if (c == '.')
             {
                 string word = WordBefore(text, i);
-                if (Abbreviations.Contains(word))
+                if (abbreviations.Contains(word))
                     continue;
-                // Single letter (e.g. initials like "A.R.I.")
+                // Initials like "A.R.I.".
                 if (word.Length == 1)
                     continue;
             }
 
-            // Must be followed by whitespace or end of string to count as sentence end
             int next = i + 1;
             if (next < text.Length && !char.IsWhiteSpace(text[next]))
                 continue;
@@ -87,7 +73,6 @@ public static partial class SentenceSplitter
             current.Clear();
         }
 
-        // Any remaining text
         string remaining = current.ToString().Trim();
         if (remaining.Length > 0)
             sentences.Add(remaining);

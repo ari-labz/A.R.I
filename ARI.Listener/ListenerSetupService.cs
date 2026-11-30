@@ -5,19 +5,13 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.Listener;
 
-/// <summary>
-/// Provisions the Python virtual environment the Whisper worker (whisper_serve.py) runs in —
-/// faster-whisper (which brings Silero VAD), websockets, numpy. Mirrors StyleTtsSetupService's shape, but this
-/// venv is entirely independent: no dependency overlap with StyleTTS2's torch/transformers stack,
-/// so keeping them separate avoids coupling two unrelated subsystems together.
-/// </summary>
+// Independent of the voice venv, so neither can break the other.
 public class ListenerSetupService(ILogger? logger = null)
 {
     private const string VENV_SUBDIR = "venv";
     // faster-whisper's ctranslate2 and onnxruntime publish wheels for this version; the newest Python often lags behind.
     private const string PYTHON_VERSION = "3.11";
 
-    /// <summary>Returns the venv's python interpreter path, provisioning the venv first if needed.</summary>
     public async Task<string> Install()
     {
         string venv = Paths.ListenerVenv;

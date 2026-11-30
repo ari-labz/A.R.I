@@ -11,7 +11,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
     private const int HOURS_PER_DAY = 24;
     // Below this a heads-up counts in minutes rather than hours.
     private const int HOURS_FROM_MINUTES = 90;
-    private static readonly TimeSpan REMINDER_POLL_INTERVAL = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan reminderPollInterval = TimeSpan.FromMinutes(1);
 
     private readonly ILogger logger;
     private CancellationTokenSource? loopCts;
@@ -41,7 +41,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { logger.LogError(ex, "[Calendar] Reminder loop error."); }
 
-            try { await Task.Delay(REMINDER_POLL_INTERVAL, ct); }
+            try { await Task.Delay(reminderPollInterval, ct); }
             catch (OperationCanceledException) { break; }
         }
     }

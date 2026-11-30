@@ -26,8 +26,7 @@ public class SpeechQueue : IDisposable
 
     private int disposed;
 
-    // Called when the voice is switched and again at shutdown; the second call must be a no-op, or shutdown
-    // throws on the already-disposed token source and skips the rest of its cleanup (orphaning llama-server).
+    // Called again at shutdown, so the second call must do nothing or shutdown skips the rest of its cleanup and orphans llama-server.
     public void Dispose()
     {
         if (Interlocked.Exchange(ref disposed, 1) == 1)

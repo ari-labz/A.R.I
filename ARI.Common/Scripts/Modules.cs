@@ -127,16 +127,16 @@ public interface IModuleLifecycle
 
 public static class Modules
 {
-    public static ILLMModule?            Llm            { get; set; }
-    public static IVoiceModule?          Voice          { get; set; }
+    public static ILLMModule? Llm { get; set; }
+    public static IVoiceModule? Voice { get; set; }
     public static IVoiceSynthesisModule? VoiceSynthesis { get; set; }
-    public static IBrainModule?          Brain          { get; set; }
-    public static IListenerModule?       Listener       { get; set; }
-    public static IWebPushModule?        WebPush        { get; set; }
-    public static IProjectService?       Projects       { get; set; }
-    public static IImageGenModule?       ImageGen       { get; set; }
-    public static ICalendarModule?       Calendar       { get; set; }
-    public static IModuleLifecycle?      Lifecycle      { get; set; }
+    public static IBrainModule? Brain { get; set; }
+    public static IListenerModule? Listener { get; set; }
+    public static IWebPushModule? WebPush { get; set; }
+    public static IProjectService? Projects { get; set; }
+    public static IImageGenModule? ImageGen { get; set; }
+    public static ICalendarModule? Calendar { get; set; }
+    public static IModuleLifecycle? Lifecycle { get; set; }
 
     public static void Register(
         ILLMModule?            llm            = null,

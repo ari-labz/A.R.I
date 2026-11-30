@@ -1,19 +1,17 @@
 namespace ARI.Listener;
 
-/// <summary>Configuration for the audio Listener + Whisper worker (part of AriConfig.Modules.Listener).</summary>
 public class ListenerConfig
 {
-    public bool   Enabled     { get; init; }
-    /// <summary>Local port the Python Whisper worker listens on (WebSocket).</summary>
-    public int    WhisperPort { get; init; } = 8123;
-    /// <summary>Python interpreter to run the worker with (ideally a venv that has faster-whisper + deps).</summary>
+    public bool Enabled { get; init; }
+    public int WhisperPort { get; init; } = 8123;
+    // Ideally a venv with faster-whisper; the untouched default makes ARI provision its own.
     public string PythonPath  { get; set; } = "python3";
-    /// <summary>Path to whisper_serve.py. Relative paths are resolved against the executable dir by the host.</summary>
+    // A relative path is resolved against the executable folder.
     public string ScriptPath  { get; set; } = "";
-    /// <summary>faster-whisper model name. Smaller = lower latency (e.g. base.en, small, distil-small.en).</summary>
+    // Smaller models answer faster (base.en, small, distil-small.en).
     public string Model       { get; init; } = "base.en";
-    /// <summary>CPU threads for transcription (CTranslate2 is CPU-only, so this is the main speed knob).</summary>
-    public int    CpuThreads  { get; init; } = 10;
-    /// <summary>Trailing silence (ms) that ends an utterance. Lower = snappier, but splits sentences on pauses.</summary>
-    public int    SilenceMs   { get; init; } = 300;
+    // CTranslate2 runs on the CPU only, so this is the main speed knob.
+    public int CpuThreads { get; init; } = 10;
+    // Lower is snappier but splits sentences on pauses.
+    public int SilenceMs { get; init; } = 300;
 }

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Diagnostics;
 using ARI.Common;
 using System.IO.Compression;
@@ -7,13 +8,11 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.VoiceSynthesis;
 
-/// <summary>Runs demucs + Whisper over a folder of uploaded clips, splits each clip into
-/// parts, and packages the chosen original/processed variants into a downloadable dataset.
-/// One build runs at a time; the active build is reached through <see cref="Current"/>.</summary>
+// One build at a time, kept so the page can re-attach to it after a reload.
 public class DatasetBuilder
 {
     private const string PROCESS_SCRIPT = "dataset_process.py";
-    private const int    PERCENT_SCALE  = 100;
+    private const int PERCENT_SCALE = 100;
 
     private static readonly JsonSerializerOptions manifestFormat = new()
     {
@@ -21,22 +20,22 @@ public class DatasetBuilder
         PropertyNameCaseInsensitive = true,
     };
 
-    private static readonly object  gate = new();
-    private static DatasetBuilder?  current;
+    private static readonly object gate = new();
+    private static DatasetBuilder? current;
 
-    private readonly string                  styleTtsPath;
-    private readonly string                  dataDir;
-    private readonly string                  stageDir;
-    private readonly ILogger                 logger;
-    private readonly bool                    skipDemucs;
+    private readonly string styleTtsPath;
+    private readonly string dataDir;
+    private readonly string stageDir;
+    private readonly ILogger logger;
+    private readonly bool skipDemucs;
     private readonly CancellationTokenSource cancellation;
 
     public string  Step      { get; private set; } = "Starting";
-    public int     Percent   { get; private set; }
-    public bool    IsRunning { get; private set; } = true;
-    public bool    IsSuccess { get; private set; }
-    public string? Error     { get; private set; }
-    public bool    HasDemucs => !skipDemucs;
+    public int Percent { get; private set; }
+    public bool IsRunning { get; private set; } = true;
+    public bool IsSuccess { get; private set; }
+    public string? Error { get; private set; }
+    public bool HasDemucs => !skipDemucs;
 
     public IReadOnlyList<DatasetPart> Parts => ReadManifest();
 
@@ -111,7 +110,7 @@ public class DatasetBuilder
         using Process process = Process.Start(info)
             ?? throw new InvalidOperationException("Failed to start dataset processing.");
 
-        // Kill the whole tree on shutdown so demucs/torch don't outlive ARI as orphans.
+        // Kill the whole tree so demucs and torch don't outlive ARI as orphans.
         using CancellationTokenRegistration kill = cancellation.Token.Register(() =>
         {
             try { process.Kill(entireProcessTree: true); } catch { }
@@ -192,7 +191,7 @@ public class DatasetBuilder
         if (process.ExitCode != 0)
             throw new Exception("Split failed.");
 
-        // Last line of stdout is the JSON result
+        // The script prints its JSON result as the last line.
         string json = output.TrimEnd().Split('\n')[^1];
         SplitResult? result = JsonSerializer.Deserialize<SplitResult>(json, manifestFormat);
         return result?.Parts ?? new();
@@ -226,7 +225,6 @@ public class DatasetBuilder
     private record SplitResult(List<DatasetPart> Parts);
     private record UnsplitResult(DatasetPart? Part);
 
-    /// <summary>Absolute path of a part's audio for the chosen variant, or null if missing.</summary>
     public string? VariantPath(string name, string variant)
     {
         string folder = variant == "processed" ? "processed" : "original";
@@ -246,8 +244,8 @@ public class DatasetBuilder
                 string? source = VariantPath(selection.Name, selection.Variant);
                 if (source is null)
                     continue;
-                // The name becomes a file name inside the zip and a line in metadata.csv, so it can't carry path or separator characters.
-                string entryName = System.Text.RegularExpressions.Regex.Replace(selection.Name, @"[^\w .-]", "_").Trim('.');
+                // The name becomes a file name in the zip and a line in metadata.csv, so it can't carry path characters.
+                string entryName = Regex.Replace(selection.Name, @"[^\w .-]", "_").Trim('.');
                 if (entryName.Length == 0)
                     continue;
                 zip.CreateEntryFromFile(source, $"wavs/{entryName}.wav");

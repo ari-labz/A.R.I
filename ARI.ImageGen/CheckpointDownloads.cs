@@ -12,9 +12,9 @@ public sealed record CheckpointDownload(string Repo, string File, long DoneBytes
 // Only .safetensors from huggingface.co: that format holds plain weights, where .ckpt can run code when loaded.
 public static class CheckpointDownloads
 {
-    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    private static readonly Regex RepoRx = new(@"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.Compiled);
-    private static readonly Regex LinkRx = new(@"^https://huggingface\.co/([^/]+/[^/]+)/(?:resolve|blob)/[^/]+/(.+\.safetensors)(?:\?.*)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly HttpClient http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly Regex repoRx = new(@"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.Compiled);
+    private static readonly Regex linkRx = new(@"^https://huggingface\.co/([^/]+/[^/]+)/(?:resolve|blob)/[^/]+/(.+\.safetensors)(?:\?.*)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly object Lock = new();
     private static CheckpointDownload? current;
@@ -26,24 +26,24 @@ public static class CheckpointDownloads
 
     public static (string Repo, string File)? ParseLink(string link)
     {
-        Match m = LinkRx.Match(link.Trim());
-        return m.Success && RepoRx.IsMatch(m.Groups[1].Value) ? (m.Groups[1].Value, Uri.UnescapeDataString(m.Groups[2].Value)) : null;
+        Match m = linkRx.Match(link.Trim());
+        return m.Success && repoRx.IsMatch(m.Groups[1].Value) ? (m.Groups[1].Value, Uri.UnescapeDataString(m.Groups[2].Value)) : null;
     }
 
     public static async Task<List<string>> Search(string query, CancellationToken ct)
     {
         using HttpRequestMessage req = new(HttpMethod.Get, $"https://huggingface.co/api/models?search={Uri.EscapeDataString(query)}&sort=downloads&direction=-1&limit=15");
-        using HttpResponseMessage r = await Http.SendAsync(req, ct);
+        using HttpResponseMessage r = await http.SendAsync(req, ct);
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
-        return doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString() ?? "").Where(id => RepoRx.IsMatch(id)).ToList();
+        return doc.RootElement.EnumerateArray().Select(e => e.GetProperty("id").GetString() ?? "").Where(id => repoRx.IsMatch(id)).ToList();
     }
 
     public static async Task<List<HfFile>> Files(string repo, CancellationToken ct)
     {
-        if (!RepoRx.IsMatch(repo))
+        if (!repoRx.IsMatch(repo))
             throw new ArgumentException("That doesn't look like a Hugging Face repo name.");
-        using HttpResponseMessage r = await Http.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main", ct);
+        using HttpResponseMessage r = await http.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main", ct);
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
         return doc.RootElement.EnumerateArray()
@@ -56,7 +56,7 @@ public static class CheckpointDownloads
     // Returns an error message, or null when it began.
     public static string? Start(string repo, string file)
     {
-        if (!RepoRx.IsMatch(repo))
+        if (!repoRx.IsMatch(repo))
             return "That doesn't look like a Hugging Face repo name.";
         if (!file.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase))
             return "Only .safetensors files are downloaded.";
@@ -91,7 +91,7 @@ public static class CheckpointDownloads
             Directory.CreateDirectory(dir);
             if (File.Exists(dest)) throw new IOException($"{name} is already installed.");
 
-            using HttpResponseMessage r = await Http.GetAsync($"https://huggingface.co/{repo}/resolve/main/{Uri.EscapeDataString(file).Replace("%2F", "/")}", HttpCompletionOption.ResponseHeadersRead, ct);
+            using HttpResponseMessage r = await http.GetAsync($"https://huggingface.co/{repo}/resolve/main/{Uri.EscapeDataString(file).Replace("%2F", "/")}", HttpCompletionOption.ResponseHeadersRead, ct);
             if (r.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
                 throw new IOException("That repo needs a Hugging Face login, which ARI doesn't have.");
             r.EnsureSuccessStatusCode();

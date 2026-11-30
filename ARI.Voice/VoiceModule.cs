@@ -8,15 +8,15 @@ public delegate Task<ITtsSynthesiser?> SynthesiserFactory(string engine, string 
 public class VoiceModule : IVoiceModule, IDisposable
 {
     private ITtsSynthesiser synthesiser;
-    private SpeechQueue     queue;
+    private SpeechQueue queue;
     private readonly SynthesiserFactory factory;
     private readonly Action<SpeechQueue> wireAudio;
     private readonly ILogger? logger;
-    private readonly object   switchLock = new();
+    private readonly object switchLock = new();
 
-    public string? ActiveModel  { get; private set; }
-    public string  ActiveEngine => synthesiser.EngineName;
-    public bool    IsReady      => synthesiser.CheckHealth().GetAwaiter().GetResult();
+    public string? ActiveModel { get; private set; }
+    public string ActiveEngine => synthesiser.EngineName;
+    public bool IsReady => synthesiser.CheckHealth().GetAwaiter().GetResult();
 
     public VoiceModule(
         ITtsSynthesiser synthesiser,

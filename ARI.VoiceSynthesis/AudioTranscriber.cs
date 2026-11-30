@@ -10,21 +10,21 @@ public record TranscribedClip(string FileName, string Transcript, float Duration
 
 public class AudioTranscriber
 {
-    private const int CHUNK_SECS     = 8;
+    private const int CHUNK_SECS = 8;
     private const int MIN_CHUNK_SECS = 2;
 
-    private readonly string  stageDir;
-    private readonly string  workDir;
+    private readonly string stageDir;
+    private readonly string workDir;
     private readonly ILogger logger;
 
     public string Step    { get; private set; } = "Starting";
-    public int    Percent { get; private set; }
-    public bool   IsRunning { get; private set; } = true;
-    public bool   IsSuccess { get; private set; }
-    public string? Error    { get; private set; }
-    public IReadOnlyList<TranscribedClip> Clips => _clips.AsReadOnly();
+    public int Percent { get; private set; }
+    public bool IsRunning { get; private set; } = true;
+    public bool IsSuccess { get; private set; }
+    public string? Error { get; private set; }
+    public IReadOnlyList<TranscribedClip> Clips => transcribedClips.AsReadOnly();
 
-    private readonly List<TranscribedClip> _clips = new();
+    private readonly List<TranscribedClip> transcribedClips = new();
 
     private static readonly object gate = new();
     private static AudioTranscriber? current;
@@ -66,7 +66,6 @@ public class AudioTranscriber
             string wavDir = Path.Combine(workDir, "wavs");
             Directory.CreateDirectory(wavDir);
 
-            // Step 1: chunk uploaded audio into clips
             Step = "Chunking"; Percent = 5;
             string[] sourceFiles = Directory.GetFiles(stageDir)
                 .Where(f => new[] { ".wav", ".mp3", ".flac", ".ogg" }
@@ -93,7 +92,6 @@ public class AudioTranscriber
             string[] chunks = Directory.GetFiles(wavDir, "*.wav");
             logger.LogInformation("[Transcriber] Chunked into {Count} clips", chunks.Length);
 
-            // Step 2: transcribe each clip with faster-whisper
             Step = "Transcribing"; Percent = 20;
             for (int i = 0; i < chunks.Length; i++)
             {
@@ -101,7 +99,7 @@ public class AudioTranscriber
                 string transcript = await RunWhisper(python, wav, ct);
                 float duration = await GetDuration(python, wav, ct);
 
-                _clips.Add(new TranscribedClip(
+                transcribedClips.Add(new TranscribedClip(
                     Path.GetFileName(wav),
                     transcript.Trim(),
                     duration));
@@ -111,7 +109,7 @@ public class AudioTranscriber
 
             Step = "Complete"; Percent = 100;
             IsSuccess = true;
-            logger.LogInformation("[Transcriber] Transcribed {Count} clips", _clips.Count);
+            logger.LogInformation("[Transcriber] Transcribed {Count} clips", transcribedClips.Count);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -170,12 +168,12 @@ public class AudioTranscriber
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        using Process p = Process.Start(info) ?? throw new InvalidOperationException("Failed to start Python");
-        string output = await p.StandardOutput.ReadToEndAsync(ct);
-        await p.WaitForExitAsync(ct);
-        if (p.ExitCode != 0)
+        using Process chunker = Process.Start(info) ?? throw new InvalidOperationException("Failed to start Python");
+        string output = await chunker.StandardOutput.ReadToEndAsync(ct);
+        await chunker.WaitForExitAsync(ct);
+        if (chunker.ExitCode != 0)
         {
-            string err = await p.StandardError.ReadToEndAsync(CancellationToken.None);
+            string err = await chunker.StandardError.ReadToEndAsync(CancellationToken.None);
             throw new Exception($"Whisper transcription failed: {err}");
         }
         return output.Trim();
@@ -195,9 +193,9 @@ public class AudioTranscriber
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        using Process p = Process.Start(info) ?? throw new InvalidOperationException("Failed to start Python");
-        string output = await p.StandardOutput.ReadToEndAsync(ct);
-        await p.WaitForExitAsync(ct);
+        using Process transcriber = Process.Start(info) ?? throw new InvalidOperationException("Failed to start Python");
+        string output = await transcriber.StandardOutput.ReadToEndAsync(ct);
+        await transcriber.WaitForExitAsync(ct);
         return float.TryParse(output.Trim(), out float dur) ? dur : 0f;
     }
 

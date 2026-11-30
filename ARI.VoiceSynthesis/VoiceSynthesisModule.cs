@@ -2,7 +2,7 @@ using ARI.Common;
 
 namespace ARI.VoiceSynthesis;
 
-/// <summary>Manages the active voice training job. Always registered; reports not ready if setup is incomplete.</summary>
+// Always registered: it reports not ready while setup is incomplete.
 public class VoiceSynthesisModule : IVoiceSynthesisModule
 {
     private readonly object _lock = new();
@@ -35,13 +35,13 @@ public class VoiceSynthesisModule : IVoiceSynthesisModule
 public class TrainingJob
 {
     private readonly List<TrainingProgressEvent> events = new();
-    private readonly CancellationTokenSource     cts;
+    private readonly CancellationTokenSource cts;
 
     public string  JobId     { get; } = Guid.NewGuid().ToString("N")[..8];
-    public string  ModelName { get; }
-    public bool    IsRunning { get; private set; } = true;
-    public bool    IsSuccess { get; private set; }
-    public string? Error     { get; private set; }
+    public string ModelName { get; }
+    public bool IsRunning { get; private set; } = true;
+    public bool IsSuccess { get; private set; }
+    public string? Error { get; private set; }
     public string? Checkpoint { get; private set; }
 
     public IReadOnlyList<TrainingProgressEvent> Events

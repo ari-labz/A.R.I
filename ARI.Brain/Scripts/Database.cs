@@ -53,15 +53,15 @@ internal static class Database
         """;
 
     // Title and alias hits dominate; a bare content mention barely registers alone but adds up across several terms.
-    private const double TIER_TITLE          = 100.0;
-    private const double TIER_ALIAS          = 90.0;
-    private const double TIER_KEYWORD        = 75.0;
-    private const double TIER_TITLE_PARTIAL  = 50.0;
-    private const double TIER_ALIAS_PARTIAL  = 40.0;
-    private const double TIER_TITLE_IN_TERM  = 45.0;
-    private const double TIER_ALIAS_IN_TERM  = 35.0;
+    private const double TIER_TITLE = 100.0;
+    private const double TIER_ALIAS = 90.0;
+    private const double TIER_KEYWORD = 75.0;
+    private const double TIER_TITLE_PARTIAL = 50.0;
+    private const double TIER_ALIAS_PARTIAL = 40.0;
+    private const double TIER_TITLE_IN_TERM = 45.0;
+    private const double TIER_ALIAS_IN_TERM = 35.0;
     private const double TIER_KEYWORD_PARTIAL = 20.0;
-    private const double TIER_CONTENT        = 10.0;
+    private const double TIER_CONTENT = 10.0;
 
     internal static string Path { get; set; } = string.Empty;
 

@@ -3,10 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.Listener;
 
-/// <summary>
-/// Owns the Python Whisper worker process (whisper_serve.py) that does VAD segmentation + transcription.
-/// Mirrors the ARI.Voice StyleTTS2 subprocess pattern: spawn a local service, talk to it over a socket.
-/// </summary>
 public sealed class WhisperWorker : IDisposable
 {
     private readonly ListenerConfig config;
@@ -22,8 +18,7 @@ public sealed class WhisperWorker : IDisposable
     public string WebSocketUrl => $"ws://127.0.0.1:{config.WhisperPort}/ws";
     public bool Running => proc is { HasExited: false };
 
-    /// <summary>Best-effort launch. Returns false (and logs) if the script/interpreter is unavailable —
-    /// the Listener still accepts connections but reports transcription as unavailable.</summary>
+    // Returns false when the script or interpreter is missing: the Listener still accepts connections but reports transcription as unavailable.
     public bool Start()
     {
         if (string.IsNullOrWhiteSpace(config.ScriptPath) || !File.Exists(config.ScriptPath))

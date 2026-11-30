@@ -71,10 +71,7 @@ public class VoiceModuleTrainer : IVoiceTrainer
 
                 try
                 {
-                    // ?since=<count already received> — the module returns only lines past that
-                    // cursor, not a fixed trailing window. A last-N window can silently drop a rare
-                    // line (LOSS_JSON, once per epoch) if more than N lines arrive between polls,
-                    // since it would never appear in any single response.
+                    // A cursor rather than a last-N window, which could silently drop the once-per-epoch LOSS_JSON line.
                     HttpResponseMessage statusResp = await http.GetAsync($"{baseUrl}/train/status?since={forwardedLogLines}", ct);
                     statusResp.EnsureSuccessStatusCode();
                     string statusJson = await statusResp.Content.ReadAsStringAsync(ct);
@@ -101,8 +98,7 @@ public class VoiceModuleTrainer : IVoiceTrainer
                             if (text == null)
                                 continue;
                             logger?.LogInformation("[Training] {Line}", text);
-                            // Forward every new log line to the UI so the graph and log widget stay live.
-                            // LOSS_JSON lines are parsed by the control panel JS.
+                            // Every line is forwarded so the loss graph and log stay live.
                             progress?.Report(new TrainingProgress("Training", -1, text));
                         }
                         forwardedLogLines += newLines;

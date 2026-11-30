@@ -2,21 +2,15 @@ using System.Text;
 
 namespace ARI.Listener;
 
-/// <summary>
-/// Turns a streamed response into speech chunks of 2-3 sentences (or more for very short sentences),
-/// emitting only when a minimum character threshold is met. This produces more natural TTS output
-/// because the synthesiser sees enough context to maintain consistent prosody, speed, and intonation
-/// across sentence boundaries.
-/// </summary>
+// Two or three sentences per chunk give the synthesiser enough context to keep a natural tone.
 internal sealed class SentenceChunker
 {
-    private const int MinSentenceChars = 12;
-    private const int MinChunkChars = 80;
-    private const int MaxChunkChars = 200;
-    private const int MaxChunkSentences = 4;
-    // The first chunk goes out at the first clause so she starts speaking within a few words; prosody matters
-    // less than latency for an opening line. Later chunks group sentences as above.
-    private const int MinFirstClauseChars = 20;
+    private const int MIN_SENTENCE_CHARS = 12;
+    private const int MIN_CHUNK_CHARS = 80;
+    private const int MAX_CHUNK_CHARS = 200;
+    private const int MAX_CHUNK_SENTENCES = 4;
+    // The opening chunk ends at the first clause: for a first line, latency matters more than prosody.
+    private const int MIN_FIRST_CLAUSE_CHARS = 20;
     private int chunksEmitted;
 
     private readonly Action<string> onSentence;
@@ -26,7 +20,6 @@ internal sealed class SentenceChunker
 
     public SentenceChunker(Action<string> onSentence) => this.onSentence = onSentence;
 
-    /// <summary>Feed the cumulative response text so far; emits any newly-completed chunks.</summary>
     public void Feed(string cumulative)
     {
         if (string.IsNullOrEmpty(cumulative))
@@ -50,7 +43,7 @@ internal sealed class SentenceChunker
                 continue;
 
             string candidate = full.Substring(emitted, i - emitted + 1).Trim();
-            if (candidate.Length < (clause ? MinFirstClauseChars : MinSentenceChars))
+            if (candidate.Length < (clause ? MIN_FIRST_CLAUSE_CHARS : MIN_SENTENCE_CHARS))
                 continue;
 
             string clean = CleanMarkdown(candidate);
@@ -67,7 +60,6 @@ internal sealed class SentenceChunker
         }
     }
 
-    /// <summary>Emit whatever remains as a final chunk (call when the stream ends).</summary>
     public void Flush()
     {
         if (emitted < full.Length)
@@ -84,13 +76,14 @@ internal sealed class SentenceChunker
     private void TryEmitChunk(bool force)
     {
         int totalChars = 0;
-        foreach (string s in pendingSentences) totalChars += s.Length;
+        foreach (string sentence in pendingSentences)
+            totalChars += sentence.Length;
 
         bool ready = force
             || chunksEmitted == 0
-            || totalChars >= MaxChunkChars
-            || (totalChars >= MinChunkChars && pendingSentences.Count >= 2)
-            || pendingSentences.Count >= MaxChunkSentences;
+            || totalChars >= MAX_CHUNK_CHARS
+            || (totalChars >= MIN_CHUNK_CHARS && pendingSentences.Count >= 2)
+            || pendingSentences.Count >= MAX_CHUNK_SENTENCES;
 
         if (!ready)
             return;

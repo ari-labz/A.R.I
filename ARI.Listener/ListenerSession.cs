@@ -9,13 +9,12 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.Listener;
 
-/// <summary>
-/// One audio connection: pumps PCM from the browser to the Whisper worker, receives final transcripts,
-/// decides whether each was meant for Ari (wake word, follow-up window, or the awareness gate), and echoes
-/// {transcript, addressed} back to the browser; {attending} goes out the moment her name is heard.
-/// </summary>
 internal sealed class ListenerSession
 {
+    private const int FIRST_AUDIO_REPORT_SECONDS = 5;
+
+    private enum HeardAs { WakeWord, FollowUp, Gate }
+
     private readonly WebSocket browser;
     private readonly WhisperWorker worker;
     private readonly LLMModule llm;
@@ -25,16 +24,14 @@ internal sealed class ListenerSession
     private CancellationTokenSource? responseCts;
     private SpeechSteeringContext? activeSteering;
 
-    // Steers the model toward short, speakable replies for a live voice conversation.
-    private const string SpeechContext =
+    private const string SPEECH_CONTEXT =
         "You are in a live, spoken voice conversation. Answer in a sentence or two unless they ask for more, easy to say aloud. " +
         "Keep the wit dry and light: one quip at most, only when it fits. Don't guess at who they're with, why they're asking or what they're doing. " +
         "Do not use markdown, lists, headings, or code blocks — plain spoken sentences only. " +
         "You answer straight away, without thinking first. If something needs research, careful reasoning or several tools, " +
         "say in a few words that you're on it and hand it to spawn_agent, then keep talking; you'll get the result and can tell them.";
-    // Her spoken name (Customisation → Branding) anywhere in a line wakes her straight away, like a smart speaker's wake
-    // word. For the default "Ari", Whisper spells it a few ways, and after "hey" it often blurs into "Hey RE" / "Hey RA",
-    // so those count too; a name she's been given counts as written.
+    // Her spoken name anywhere in a line wakes her, like a smart speaker. Whisper spells the default "Ari" a few ways and
+    // blurs "Hey Ari" into "Hey RE", so those count too.
     private static Regex WakeWord => wakeWord ??= BuildWakeWord();
     private static Regex? wakeWord;
     static ListenerSession() => AssistantName.Changed += () => wakeWord = null;
@@ -48,33 +45,30 @@ internal sealed class ListenerSession
         return new($@"(?<!\w){words}(?!\w)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     }
 
-    // The default name's misheard forms, so she's told "Hey Ari" rather than puzzling over "Hey RE(?)".
-    private static readonly Regex MisheardName = new(@"\bhey(\(\?\))?,?\s+(re|ra|ree|r\.e|harry)\b[,.]?(\(\?\))?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // So she is told "Hey Ari" rather than puzzling over "Hey RE(?)".
+    private static readonly Regex misheardName = new(@"\bhey(\(\?\))?,?\s+(re|ra|ree|r\.e|harry)\b[,.]?(\(\?\))?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static string UnMishear(string text) =>
         AssistantName.SpokenName.Equals(AssistantName.DEFAULT_SPOKEN_NAME, StringComparison.OrdinalIgnoreCase)
-            ? MisheardName.Replace(text, "Hey " + AssistantName.DEFAULT_SPOKEN_NAME) : text;
-    // Right after she speaks, a reply needs no wake word (a smart speaker's follow-up mode). It counts from when her
-    // reply is sent, and her audio is still playing for a few seconds after that.
-    private static readonly TimeSpan FOLLOW_UP_WINDOW = TimeSpan.FromSeconds(12);
+            ? misheardName.Replace(text, "Hey " + AssistantName.DEFAULT_SPOKEN_NAME) : text;
+    // A smart speaker's follow-up mode: counted from when her reply is sent, while her audio still plays for a few seconds.
+    private static readonly TimeSpan followUpWindow = TimeSpan.FromSeconds(12);
     private DateTime followUpUntil = DateTime.MinValue;
-    // While she's thinking or speaking, talking back to her counts as a follow-up too (answering over her).
-    // A count, not a flag: a reply over her cancels her answer and starts another, and the two overlap briefly.
+    // A count, not a flag: a reply over her cancels her answer and starts another, so the two overlap briefly.
     private int responding;
     private bool InFollowUp => Volatile.Read(ref responding) > 0 || DateTime.UtcNow < followUpUntil;
-    // When a partial of the line still being spoken had her name: Whisper's final pass sometimes spells it
-    // differently ("Hey RE"), and the line was still meant for her. Lapses if that line never finishes.
+    // Whisper's final pass sometimes spells her name differently from the partial that had it, and the line was still for her.
     private DateTime wokeAt = DateTime.MinValue;
-    private static readonly TimeSpan WAKE_HOLD = TimeSpan.FromSeconds(15);
-    private bool WokeThisLine => DateTime.UtcNow - wokeAt < WAKE_HOLD;
-    // Likewise a line that began inside the follow-up window stays a follow-up, however long Whisper takes to finish it.
+    private static readonly TimeSpan wakeHold = TimeSpan.FromSeconds(15);
+    private bool WokeThisLine => DateTime.UtcNow - wokeAt < wakeHold;
+    // A line that began inside the follow-up window stays a follow-up however long Whisper takes to finish it.
     private DateTime followUpLineAt = DateTime.MinValue;
-    private bool FollowUpLine => DateTime.UtcNow - followUpLineAt < WAKE_HOLD;
-    // A line without her name may still be someone talking to another person or the TV: she can choose not to answer.
-    private const string MaybeNotForYou =
+    private bool FollowUpLine => DateTime.UtcNow - followUpLineAt < wakeHold;
+    // A line without her name may be meant for someone else in the room, so she can choose not to answer.
+    private const string MAYBE_NOT_FOR_YOU =
         $"\n[Voice: this didn't use your name and the microphone hears the whole room. If it wasn't meant for you, reply with only {SILENT}.]";
-    // What she replies to stay quiet; never spoken.
+    // Never spoken.
     private const string SILENT = "[silent]";
-    private static readonly Regex SilentReply = new(@"^\W*silent\W*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex silentReply = new(@"^\W*silent\W*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private const int RECONNECT_DELAY_MS = 750;
     private const int WHISPER_CONNECT_TIMEOUT_SEC = 60;
     private const int BROWSER_BUFFER_SIZE_BYTES = 16 * 1024;
@@ -91,13 +85,11 @@ internal sealed class ListenerSession
 
     public async Task RunAsync(CancellationToken ct)
     {
-        // Start the voice engine now, while the user is still deciding what to say, so her first reply doesn't
-        // wait on Python and the model loading (it stops itself after 10 idle minutes).
+        // Started while the user is still talking, so her first reply doesn't wait on the model loading.
         if (Modules.Voice is { } voice)
             _ = Task.Run(async () => { try { await voice.Synthesise("Hi.", ct); } catch { /* the first real sentence will retry */ } }, ct);
 
-        // A background job this conversation started (spawn_agent) wakes the thread when it finishes; say it out
-        // loud rather than leaving it in the chat. Only the opening lines are spoken — the full result is on screen.
+        // Only the opening lines are spoken; the full result is on screen.
         Action<string, string> onWoke = (threadKey, reply) =>
         {
             if (threadKey == ctx.ThreadKey && browser.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -113,9 +105,7 @@ internal sealed class ListenerSession
             return;
         }
 
-        // The worker takes time to load the model (up to ~20s on first run while it downloads). Retry with
-        // backoff instead of giving up — a ClientWebSocket can't be reused after a failed connect, so build
-        // a fresh one each attempt.
+        // The worker can take ~20s to load its model on first run, and a ClientWebSocket can't be reused after a failed connect.
         ClientWebSocket? toWhisper = null;
         DateTime deadline = DateTime.UtcNow.AddSeconds(WHISPER_CONNECT_TIMEOUT_SEC);
         await SendJson(new { type = "connecting" }, ct);
@@ -143,56 +133,57 @@ internal sealed class ListenerSession
             Task down = PumpWhisperToBrowser(toWhisper, ct);
             await Task.WhenAny(up, down);
 
-            responseCts?.Cancel(); // stop any in-flight spoken response when the session ends
+            responseCts?.Cancel();
             try { await toWhisper.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None); } catch { /* ignore */ }
         }
     }
 
-    // Browser PCM (binary) → Whisper worker. Text frames from the browser are treated as control and forwarded.
+    // Text frames from the browser are control messages and are forwarded as they are.
     private async Task PumpBrowserToWhisper(ClientWebSocket toWhisper, CancellationToken ct)
     {
         byte[] buf = new byte[BROWSER_BUFFER_SIZE_BYTES];
-        // Audio health: how much mic audio arrives and how loud it is, logged a few seconds in and then every 30 s,
-        // so "she's stuck listening" can be told apart as no audio, silent audio, or audio Whisper didn't hear as speech.
-        long bytes = 0; int peak = 0; DateTime started = DateTime.UtcNow, nextReport = started.AddSeconds(5);
+        // Logged so "she is stuck listening" can be told apart as no audio, silent audio, or audio Whisper didn't hear as speech.
+        long bytes = 0;
+        int peak = 0;
+        DateTime started = DateTime.UtcNow;
+        DateTime nextReport = started.AddSeconds(FIRST_AUDIO_REPORT_SECONDS);
         while (browser.State == WebSocketState.Open && !ct.IsCancellationRequested)
         {
-            WebSocketReceiveResult r;
-            try { r = await browser.ReceiveAsync(buf, ct); } catch { break; }
-            if (r.MessageType == WebSocketMessageType.Close)
+            WebSocketReceiveResult received;
+            try { received = await browser.ReceiveAsync(buf, ct); } catch { break; }
+            if (received.MessageType == WebSocketMessageType.Close)
                 break;
-            if (r.Count == 0)
+            if (received.Count == 0)
                 continue;
-            if (r.MessageType == WebSocketMessageType.Binary)
+            if (received.MessageType == WebSocketMessageType.Binary)
             {
-                bytes += r.Count;
-                for (int i = 0; i + 1 < r.Count; i += 2) peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(buf, i)));
+                bytes += received.Count;
+                for (int i = 0; i + 1 < received.Count; i += 2) peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(buf, i)));
             }
             if (DateTime.UtcNow >= nextReport)
             {
                 logger?.LogInformation("[Listener] mic audio: {Kb} KB in {Secs:0}s, peak level {Peak}/32767.", bytes / 1024, (DateTime.UtcNow - started).TotalSeconds, peak);
                 peak = 0; nextReport = DateTime.UtcNow.AddSeconds(30);
             }
-            WebSocketMessageType type = r.MessageType == WebSocketMessageType.Binary ? WebSocketMessageType.Binary : WebSocketMessageType.Text;
-            try { await toWhisper.SendAsync(new ArraySegment<byte>(buf, 0, r.Count), type, r.EndOfMessage, ct); } catch { break; }
+            WebSocketMessageType type = received.MessageType == WebSocketMessageType.Binary ? WebSocketMessageType.Binary : WebSocketMessageType.Text;
+            try { await toWhisper.SendAsync(new ArraySegment<byte>(buf, 0, received.Count), type, received.EndOfMessage, ct); } catch { break; }
         }
     }
 
-    // Whisper transcripts (text/JSON) → awareness gate → browser.
     private async Task PumpWhisperToBrowser(ClientWebSocket toWhisper, CancellationToken ct)
     {
         byte[] buf = new byte[WHISPER_BUFFER_SIZE_BYTES];
         StringBuilder sb = new();
         while (toWhisper.State == WebSocketState.Open && !ct.IsCancellationRequested)
         {
-            WebSocketReceiveResult r;
-            try { r = await toWhisper.ReceiveAsync(buf, ct); } catch { break; }
-            if (r.MessageType == WebSocketMessageType.Close)
+            WebSocketReceiveResult received;
+            try { received = await toWhisper.ReceiveAsync(buf, ct); } catch { break; }
+            if (received.MessageType == WebSocketMessageType.Close)
                 break;
-            if (r.MessageType != WebSocketMessageType.Text)
+            if (received.MessageType != WebSocketMessageType.Text)
                 continue;
-            sb.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
-            if (!r.EndOfMessage)
+            sb.Append(Encoding.UTF8.GetString(buf, 0, received.Count));
+            if (!received.EndOfMessage)
                 continue;
             string msg = sb.ToString(); sb.Clear();
             await HandleWhisperMessage(msg, ct);
@@ -212,11 +203,10 @@ internal sealed class ListenerSession
         }
         catch { return; }
 
-        // Forward partial transcripts straight through (ephemeral, no gate).
-        // Also feed them into the active steering context so Ari can keep thinking as the user speaks.
+        // Partials skip the gate and feed the steering context, so Ari can keep thinking as the user speaks.
         if (type == "partial" && !string.IsNullOrWhiteSpace(text))
         {
-            // Her name, or a reply in the follow-up window, shows she's listening the moment it's heard.
+            // Her name or a follow-up shows she is listening the moment it is heard.
             if (WakeWord.IsMatch(text!))
                 wokeAt = DateTime.UtcNow;
             if (InFollowUp && !FollowUpLine)
@@ -231,50 +221,46 @@ internal sealed class ListenerSession
         if (type != "final" || string.IsNullOrWhiteSpace(text))
             return;
 
-        // Final arrived — close the steering context so the model is allowed to respond.
+        // Only a final transcript lets the model respond.
         activeSteering?.Finish();
         activeSteering = null;
 
         transcript.Add(text!);
-        // Her name or the follow-up window answers at once; anything else (the TV, someone else in the room, the user
-        // talking to someone) goes through the awareness gate, which judges whether it was meant for her.
-        string why = WokeThisLine || WakeWord.IsMatch(text!) ? "wake word" : FollowUpLine || InFollowUp ? "follow-up" : "gate";
+        // Anything without her name or a follow-up goes through the awareness gate, which judges whether it was meant for her.
+        HeardAs heardAs = WokeThisLine || WakeWord.IsMatch(text!) ? HeardAs.WakeWord : FollowUpLine || InFollowUp ? HeardAs.FollowUp : HeardAs.Gate;
         wokeAt = followUpLineAt = DateTime.MinValue;
-        bool addressed = why != "gate" || await llm.EvaluateAwareness(text!, BuildAwarenessContext(), ct);
+        bool addressed = heardAs != HeardAs.Gate || await llm.EvaluateAwareness(text!, BuildAwarenessContext(), ct);
         logger?.LogInformation("[Listener] ({Src}/{User}) {Verdict} ({Why}): \"{Text}\"",
-            ctx.Source, ctx.UserId ?? "?", addressed ? "ADDRESSED" : "overheard", why, text);
+            ctx.Source, ctx.UserId ?? "?", addressed ? "ADDRESSED" : "overheard", heardAs, text);
         await SendJson(new { type = "transcript", text, addressed }, ct);
 
         if (addressed)
         {
             string heard = UnMishear(text!), heardMarked = marked is null ? null : UnMishear(marked);
-            StartResponse(WithClarityNote(heard, clarity, heardMarked) + (why == "wake word" ? "" : MaybeNotForYou), ct);
+            StartResponse(WithClarityNote(heard, clarity, heardMarked) + (heardAs == HeardAs.WakeWord ? "" : MAYBE_NOT_FOR_YOU), ct);
         }
     }
 
-    // When Whisper was guessing, Ari gets the plain line plus the words it was unsure of, and decides herself whether to
-    // answer the gist or ask again. (Marking words inline made her comment on the marks.) Clear turns go through untouched.
-    private static readonly Regex GuessedWord = new(@"(\S+?)[,.!?]*\(\?\)", RegexOptions.Compiled);
+    // She gets the plain line plus the words Whisper was unsure of: marking them inline made her comment on the marks.
+    private static readonly Regex guessedWord = new(@"(\S+?)[,.!?]*\(\?\)", RegexOptions.Compiled);
     private static string WithClarityNote(string text, string? clarity, string? marked)
     {
         if (clarity == "garbled")
             return $"{text}\n[Voice: this came through badly garbled (noise or a cutting-out mic), so most of it is guesswork. Don't act on it; say briefly that you didn't catch it.]";
         if (clarity != "unclear" || marked is null)
             return text;
-        string[] unsure = GuessedWord.Matches(marked).Select(m => m.Groups[1].Value).Distinct().ToArray();
+        string[] unsure = guessedWord.Matches(marked).Select(m => m.Groups[1].Value).Distinct().ToArray();
         return unsure.Length == 0 ? text
             : $"{text}\n[Voice: the speech recogniser wasn't sure of: {string.Join(", ", unsure)}. Answer what they most likely meant without mentioning it; ask only if you can't tell.]";
     }
 
-    // Run Ari's spoken response to an addressed turn. A new addressed turn cancels the in-flight one.
     private void StartResponse(string transcript, CancellationToken sessionCt)
     {
         responseCts?.Cancel();
         CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(sessionCt);
         responseCts = cts;
 
-        // Create a fresh steering context. It starts unfinished so the model keeps thinking if
-        // further partials arrive before the next final. Finish() is called when the next final lands.
+        // Starts unfinished so the model keeps thinking if more partials arrive before the next final.
         SpeechSteeringContext steering = new();
         activeSteering = steering;
 
@@ -283,7 +269,7 @@ internal sealed class ListenerSession
 
     private const int SPOKEN_REPORT_MAX_CHARS = 300;
 
-    // Speaks a finished reply that didn't come from a live turn (a woken thread): the first sentences only.
+    // Only the first sentences of a reply that didn't come from a live turn.
     private async Task SpeakAsync(string reply, CancellationToken ct)
     {
         if (Modules.Voice is null || string.IsNullOrWhiteSpace(reply))
@@ -309,14 +295,12 @@ internal sealed class ListenerSession
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { logger?.LogWarning(ex, "[Listener] speaking a finished background job failed."); }
-        finally { followUpUntil = DateTime.UtcNow + FOLLOW_UP_WINDOW; await SendJson(new { type = "done" }, ct); }
+        finally { followUpUntil = DateTime.UtcNow + followUpWindow; await SendJson(new { type = "done" }, ct); }
     }
 
     private async Task RespondAsync(string userText, SpeechSteeringContext steering, CancellationToken ct)
     {
-        // Sentences are synthesised on a single ordered pump and the WAV streamed to the browser, which
-        // plays it through its own audio session (issue #91). Avoids the host-side CoreAudio device conflict
-        // with the open mic (PortAudio -9986).
+        // Streamed to the browser to play through its own audio session (issue #91): the host device clashes with the open mic (PortAudio -9986).
         Channel<string> sentences = Channel.CreateUnbounded<string>();
         bool spoke = false;
         Interlocked.Increment(ref responding);
@@ -341,27 +325,28 @@ internal sealed class ListenerSession
 
         try
         {
-            await SendJson(new { type = "thinking" }, ct);           // reasoning before the first token
+            // Reasoning before the first token.
+            await SendJson(new { type = "thinking" }, ct);
             SentenceChunker chunker = new(sentence =>
             {
-                if (SilentReply.IsMatch(sentence))
+                if (silentReply.IsMatch(sentence))
                 {
                     logger?.LogInformation("[Listener] Ari stayed quiet (not meant for her).");
                     return;
                 }
                 logger?.LogInformation("[Listener] Ari: \"{Sentence}\"", sentence);
-                _ = SendJson(new { type = "say", text = sentence }, ct); // caption on the orb
-                sentences.Writer.TryWrite(sentence);                     // queue for synthesis → browser
+                // Caption on the orb.
+                _ = SendJson(new { type = "say", text = sentence }, ct);
+                sentences.Writer.TryWrite(sentence);
             });
 
-            // Mark steering finished here as a safety net — it should already be finished by the time
-            // the final transcript triggered this call, but guard against timing edge cases.
+            // A safety net against timing edge cases: it should already be finished by now.
             steering.Finish();
 
             await llm.PromptStreaming(
                 ctx.ThreadKey, userText,
                 username:        ctx.UserId ?? "user",
-                platformContext: SpeechContext,
+                platformContext: SPEECH_CONTEXT,
                 onDelta:         _ => Task.CompletedTask,
                 ct:              ct,
                 steering:        steering,
@@ -375,15 +360,15 @@ internal sealed class ListenerSession
         {
             sentences.Writer.TryComplete();
             try { await synthPump; } catch { /* ignore */ }
-            // Only a reply she actually said opens the follow-up window; staying quiet sends her back to idle.
+            // Only a reply she actually said opens the follow-up window.
             Interlocked.Decrement(ref responding);
             if (spoke)
-                followUpUntil = DateTime.UtcNow + FOLLOW_UP_WINDOW;
+                followUpUntil = DateTime.UtcNow + followUpWindow;
             await SendJson(new { type = "done", spoke }, ct);
         }
     }
 
-    // A little rolling context (speaker + recent lines) to help the gate judge cross-talk vs. direct address.
+    // Recent lines help the gate tell cross-talk from direct address.
     private string BuildAwarenessContext()
     {
         List<string> recent = transcript.Count > 4 ? transcript.GetRange(transcript.Count - 4, 4) : transcript;

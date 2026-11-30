@@ -7,11 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.VoiceSynthesis;
 
-/// <summary>
-/// Generic installer for any voice module that ships a setup.py at its root.
-/// If the module directory does not exist, downloads the latest release from GitHub
-/// using the repo mapping in voice-modules.json before running setup.
-/// </summary>
+// A missing module is downloaded from the release named in voice-modules.json before its setup.py runs.
 public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
 {
     public string ModuleDir => Path.Combine(Paths.VoiceModules, moduleName);
@@ -77,7 +73,6 @@ public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
             })!;
             await tar.WaitForExitAsync();
 
-            // tar extracts to a single top-level folder like "StyleTTS2-v1.0.1"
             string[] extracted = Directory.GetDirectories(tempExtract);
             if (extracted.Length != 1)
                 throw new Exception($"Expected one directory in archive, got {extracted.Length}");
@@ -87,7 +82,7 @@ public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
             Directory.Delete(tempExtract, true);
             logger?.LogInformation("[{Module}] Installed {Tag} to {Path}.", moduleName, tag, ModuleDir);
 
-            // Download release assets (e.g. base model weights) that aren't in the source archive
+            // Some assets, such as base model weights, aren't in the source archive.
             if (release.RootElement.TryGetProperty("assets", out JsonElement assets))
             {
                 foreach (JsonElement asset in assets.EnumerateArray())
@@ -131,7 +126,7 @@ public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
 
     private async Task RunSetup(string setupScript)
     {
-        // setup.py builds the module's venv from the interpreter running it, so it runs on the version the module asks for.
+        // setup.py builds the venv from the interpreter running it, so it gets the version the module asks for.
         string python = await VoiceModulePython.For(ModuleDir);
         logger?.LogInformation("[{Module}] Using Python {Version}.", moduleName, VoiceModulePython.VersionFor(ModuleDir));
         ProcessStartInfo info = new()

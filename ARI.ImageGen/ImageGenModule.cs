@@ -15,9 +15,9 @@ public class ImageGenModule : IImageGenModule
     private const int COMFYUI_STARTUP_RETRY_DELAY_MS = 500;
 
     private readonly ImageGenConfig config;
-    private readonly object         processLock    = new();
-    private Process?                comfyProcess = null;
-    private Timer?                  idleTimer;
+    private readonly object processLock = new();
+    private Process? comfyProcess = null;
+    private Timer? idleTimer;
 
     // A remote ComfyUI needs nothing installed here.
     public bool IsReady => config.IsRemote || Dependency.State == InstallState.Ready;

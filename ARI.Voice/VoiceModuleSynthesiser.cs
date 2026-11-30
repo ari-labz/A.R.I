@@ -8,7 +8,8 @@ namespace ARI.Voice;
 
 public class VoiceModuleSynthesiser : ITtsSynthesiser
 {
-    private const int POLL_INTERVAL_MS = 150;   // short: the first sentence after a cold start waits on this
+    // Short, because the first sentence after a cold start waits on it.
+    private const int POLL_INTERVAL_MS = 150;
     private const int IDLE_CHECK_SECONDS = 30;
 
     private readonly HttpClient http;
@@ -24,19 +25,17 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
     private DateTime lastUsedUtc = DateTime.UtcNow;
     private int inFlight;
     private Process? server;
-    // True once the engine answers on its port. The process exists well before that (it may be loading or downloading its
-    // models), and a request sent in that window is refused, so callers wait for this rather than for the process.
+    // The process exists well before the engine answers, and a request in that window is refused.
     private volatile bool ready;
 
     private string? engineName;
     private List<EngineParameter> parameters = [];
     private JsonElement? moduleInfo;
 
-    // Before the engine has started and reported itself (it loads on first use), its module folder names it.
+    // Until the engine reports its name, its module folder names it.
     public string EngineName => engineName ?? Path.GetFileName(modulePath.TrimEnd(Path.DirectorySeparatorChar));
     public bool LoadsOnDemand => idleStop > TimeSpan.Zero;
 
-    /// <summary>Whether the engine process is loaded right now.</summary>
     public bool IsRunning => server is { HasExited: false };
     private bool IsReady => ready && server is { HasExited: false };
     public float Speed { get; private set; } = 1.0f;
@@ -65,12 +64,11 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
         LoadSettings();
         LoadCachedInfo();
 
-        // On-demand engines launch on the first synthesis; only the saved settings and cached parameters are
-        // needed up front so the UI can show them.
+        // An on-demand engine starts on first synthesis; only what the UI shows is needed up front.
         if (LoadsOnDemand)
             return;
 
-        // Always loaded: start now, and keep waiting if the first start has models to download.
+        // Kept waiting if the first start has models to download.
         await Prime(ct);
     }
 
@@ -106,8 +104,7 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
         await FinishStarting(ct);
     }
 
-    // Waits for the engine to answer, reads what it offers and starts the idle timer. Also used for an engine that was started
-    // earlier but wasn't answering yet (still loading, or downloading its models the first time).
+    // Also for an engine started earlier that wasn't answering yet.
     private async Task FinishStarting(CancellationToken ct)
     {
         await WaitUntilReady(ct);
@@ -121,9 +118,7 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
         logger?.LogInformation("[{Engine}] Voice engine started.", EngineName);
     }
 
-    /// <summary>Starts the engine once so anything it fetches on first use (model weights) is downloaded now rather than in the
-    /// middle of a conversation. Keeps waiting while it is still loading, for up to half an hour. An on-demand engine unloads
-    /// again after its idle time.</summary>
+    // Anything it fetches on first use is downloaded now rather than mid-conversation.
     public async Task Prime(CancellationToken ct = default)
     {
         DateTime giveUp = DateTime.UtcNow.AddMinutes(30);
@@ -143,8 +138,7 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
         if (IsReady)
             return;
 
-        // Whoever starts the engine holds the gate until it answers, so everyone else waits here instead of sending a request
-        // to a port that isn't open yet.
+        // Everyone else waits here instead of sending a request to a port that isn't open yet.
         await launchGate.WaitAsync(ct);
         try
         {
@@ -152,7 +146,7 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
                 return;
             if (server is { HasExited: false })
             {
-                // Started earlier and not answering yet: wait for it rather than killing it and starting another.
+                // Wait for it rather than killing it and starting another.
                 await FinishStarting(ct);
                 return;
             }
@@ -192,8 +186,8 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
             using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(InfoCachePath));
             if (engineName is null && doc.RootElement.TryGetProperty("engine", out JsonElement eng))
                 engineName = eng.GetString();
-            if (parameters.Count == 0 && doc.RootElement.TryGetProperty("parameters", out JsonElement parms))
-                parameters = JsonSerializer.Deserialize<List<EngineParameter>>(parms.GetRawText()) ?? [];
+            if (parameters.Count == 0 && doc.RootElement.TryGetProperty("parameters", out JsonElement parametersJson))
+                parameters = JsonSerializer.Deserialize<List<EngineParameter>>(parametersJson.GetRawText()) ?? [];
         }
         catch (Exception ex) { logger?.LogWarning(ex, "Failed to load cached voice engine info."); }
     }
@@ -220,18 +214,18 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
             if (moduleInfo.Value.TryGetProperty("engine", out JsonElement eng))
                 engineName = eng.GetString();
 
-            if (moduleInfo.Value.TryGetProperty("parameters", out JsonElement parms))
+            if (moduleInfo.Value.TryGetProperty("parameters", out JsonElement parametersJson))
             {
                 parameters = [];
-                foreach (JsonElement p in parms.EnumerateArray())
+                foreach (JsonElement parameter in parametersJson.EnumerateArray())
                 {
                     parameters.Add(new EngineParameter(
-                        p.GetProperty("name").GetString()!,
-                        p.GetProperty("label").GetString()!,
-                        p.TryGetProperty("min", out JsonElement mn) ? mn.GetSingle() : 0,
-                        p.TryGetProperty("max", out JsonElement mx) ? mx.GetSingle() : 1,
-                        p.TryGetProperty("default", out JsonElement df) ? df.GetSingle() : 0,
-                        p.TryGetProperty("step", out JsonElement st) ? st.GetSingle() : 0.1f
+                        parameter.GetProperty("name").GetString()!,
+                        parameter.GetProperty("label").GetString()!,
+                        parameter.TryGetProperty("min", out JsonElement mn) ? mn.GetSingle() : 0,
+                        parameter.TryGetProperty("max", out JsonElement mx) ? mx.GetSingle() : 1,
+                        parameter.TryGetProperty("default", out JsonElement df) ? df.GetSingle() : 0,
+                        parameter.TryGetProperty("step", out JsonElement st) ? st.GetSingle() : 0.1f
                     ));
                 }
             }
@@ -273,7 +267,6 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
                 payload[kvp.Key] = kvp.Value;
         }
 
-        // Apply speed/pauseScale defaults from settings if not overridden
         if (!payload.ContainsKey("speed"))
             payload["speed"] = Speed;
         if (!payload.ContainsKey("pause_scale"))

@@ -5,30 +5,30 @@ namespace ARI.Common;
 // so ARI can share a model library other tools already use (MODELS_PATH).
 public static class Paths
 {
-    public static string AppData   { get; }
+    public static string AppData { get; }
     public static string BuildPath { get; }
-    public static string Models    { get; }
+    public static string Models { get; }
 
     public static string PersistentData { get; }
-    public static string Voices         { get; }
-    public static string Brain          { get; }
-    public static string Logs           { get; }
-    public static string ChatLogs       { get; }
+    public static string Voices { get; }
+    public static string Brain { get; }
+    public static string Logs { get; }
+    public static string ChatLogs { get; }
     // One file per run, never overwritten, so a crash from an earlier run stays readable after a restart.
-    public static string SystemLogs     { get; }
-    public static string DTILogs        { get; }
-    public static string DreamLogs      { get; }
-    public static string ChatHistory    { get; }
+    public static string SystemLogs { get; }
+    public static string DTILogs { get; }
+    public static string DreamLogs { get; }
+    public static string ChatHistory { get; }
     public static string PersistedThreads => Shared.DevMode ? PersistedThreadsDev : PersistedThreadsLive;
     // Emptied at every start, so a test run survives a reboot but never mixes with the real conversations.
     public static string PersistedThreadsDev { get; }
     private static string PersistedThreadsLive { get; }
-    public static string Feedback       { get; }
-    public static string Keys           { get; }
-    public static string Push           { get; }
-    public static string LLMConfigs     { get; }
-    public static string UsersDb        { get; }
-    public static string HiddenThreads  { get; }
+    public static string Feedback { get; }
+    public static string Keys { get; }
+    public static string Push { get; }
+    public static string LLMConfigs { get; }
+    public static string UsersDb { get; }
+    public static string HiddenThreads { get; }
 
     public static string VoiceModules { get; }
 
@@ -38,25 +38,25 @@ public static class Paths
     public static string ListenerData { get; }
 
     // Kept at a short path: deep package paths such as torch's license files would pass Windows' 260-character limit.
-    public static string VoiceSynthesisVenv   { get; }
+    public static string VoiceSynthesisVenv { get; }
     public static string VoiceSynthesisPython { get; }
-    public static string ListenerVenv         { get; }
-    public static string ListenerPython       { get; }
+    public static string ListenerVenv { get; }
+    public static string ListenerPython { get; }
 
-    public static string Tools    { get; }
+    public static string Tools { get; }
     public static string EspeakNg { get; }
 
     // Never in BuildPath, which an update may replace wholesale.
     public static string AriConfig { get; }
-    public static string Secrets   { get; }
+    public static string Secrets { get; }
 
     public static string ClientData { get; }
 
     // Install content: read-only, never written at runtime.
-    public static string AppDataDefaults      { get; }
-    public static string WwwRoot             { get; }
-    public static string StyleTts2Source     { get; }
-    public static string ListenerScript      { get; }
+    public static string AppDataDefaults { get; }
+    public static string WwwRoot { get; }
+    public static string StyleTts2Source { get; }
+    public static string ListenerScript { get; }
     public static string ListenerRequirements { get; }
 
     static Paths()
