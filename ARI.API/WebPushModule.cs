@@ -18,7 +18,7 @@ public sealed class WebPushModule : IWebPushModule
     private sealed record StoredSubscription(string Endpoint, string P256dh, string Auth, int UserId = 0, bool IsAdmin = false);
     private sealed record VapidKeys(string PublicKey, string PrivateKey);
 
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions jsonOpts = new() { WriteIndented = true };
 
     private readonly ILogger<WebPushModule> log;
     private readonly string subsPath;
@@ -53,7 +53,8 @@ public sealed class WebPushModule : IWebPushModule
 
     public void AddSubscription(string endpoint, string p256dh, string auth, int userId, bool isAdmin)
     {
-        if (string.IsNullOrWhiteSpace(endpoint) || userId <= 0) return;
+        if (string.IsNullOrWhiteSpace(endpoint) || userId <= 0)
+            return;
         // Keyed by endpoint, so a different user signing in on the same browser takes the device over.
         subs[endpoint] = new StoredSubscription(endpoint, p256dh, auth, userId, isAdmin);
         Save();
@@ -73,7 +74,11 @@ public sealed class WebPushModule : IWebPushModule
         StoredSubscription[] targets = int.TryParse(ownerUserId, out int owner)
             ? subs.Values.Where(s => s.UserId == owner).ToArray()
             : [];
-        if (targets.Length == 0) { log.LogInformation("[WebPush] no matching subscription — nothing to notify."); return; }
+        if (targets.Length == 0)
+        {
+            log.LogInformation("[WebPush] no matching subscription — nothing to notify.");
+            return;
+        }
 
         string payload = JsonSerializer.Serialize(new
         {
@@ -120,15 +125,16 @@ public sealed class WebPushModule : IWebPushModule
         }
     }
 
-    // ── Persistence ──────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Persistence
+    /// ##########################
     private VapidKeys LoadOrCreateVapidKeys(string path)
     {
         try
         {
             if (File.Exists(path))
             {
-                VapidKeys? existing = JsonSerializer.Deserialize<VapidKeys>(File.ReadAllText(path), JsonOpts);
+                VapidKeys? existing = JsonSerializer.Deserialize<VapidKeys>(File.ReadAllText(path), jsonOpts);
                 if (existing is { PublicKey.Length: > 0, PrivateKey.Length: > 0 }) return existing;
             }
         }
@@ -136,7 +142,7 @@ public sealed class WebPushModule : IWebPushModule
 
         VapidDetails generated = VapidHelper.GenerateVapidKeys();
         VapidKeys keys = new(generated.PublicKey, generated.PrivateKey);
-        try { File.WriteAllText(path, JsonSerializer.Serialize(keys, JsonOpts)); }
+        try { File.WriteAllText(path, JsonSerializer.Serialize(keys, jsonOpts)); }
         catch (Exception ex) { log.LogWarning("[WebPush] could not persist VAPID keys: {Msg}", ex.Message); }
         log.LogInformation("[WebPush] generated a new VAPID keypair.");
         return keys;
@@ -147,7 +153,7 @@ public sealed class WebPushModule : IWebPushModule
         try
         {
             if (File.Exists(subsPath))
-                return JsonSerializer.Deserialize<List<StoredSubscription>>(File.ReadAllText(subsPath), JsonOpts) ?? new();
+                return JsonSerializer.Deserialize<List<StoredSubscription>>(File.ReadAllText(subsPath), jsonOpts) ?? new();
         }
         catch (Exception ex) { log.LogWarning("[WebPush] could not read subscriptions ({Msg}).", ex.Message); }
         return new();
@@ -157,8 +163,9 @@ public sealed class WebPushModule : IWebPushModule
     {
         lock (saveLock)
         {
-            try { File.WriteAllText(subsPath, JsonSerializer.Serialize(subs.Values.ToList(), JsonOpts)); }
+            try { File.WriteAllText(subsPath, JsonSerializer.Serialize(subs.Values.ToList(), jsonOpts)); }
             catch (Exception ex) { log.LogWarning("[WebPush] could not persist subscriptions: {Msg}", ex.Message); }
         }
     }
+    /// ##########################
 }

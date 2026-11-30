@@ -14,9 +14,9 @@ namespace ARI.API.Controllers;
 [ApiController]
 public class ConfigBackupController : ControllerBase
 {
-    // Folders under the server's data folder that are saved. Everything else (the Brain, logs, downloaded tools and voice models,
+    // folders under the server's data folder that are saved. Everything else (the Brain, logs, downloaded tools and voice models,
     // projects, scratchpads, previous backups) is either the Brain, rebuildable, or too big to belong in a settings backup.
-    private static readonly string[] Folders =
+    private static readonly string[] folders =
         { "PersistentData", "Personas", "CustomTools", "Plugins", "Scripts", "Templates", "Feedback", "Branding", "LLMConfigs", "HiddenThreads",
           "PersistedThreads", "ChatHistory", "Push", "PromptBackups", "Skills" };
 
@@ -54,12 +54,15 @@ public class ConfigBackupController : ControllerBase
             using ZipArchive archive = ZipFile.OpenRead(upload);
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
-                if (entry.FullName.EndsWith('/') || entry.Length == 0 && entry.Name.Length == 0) continue;
+                if (entry.FullName.EndsWith('/') || entry.Length == 0 && entry.Name.Length == 0)
+                    continue;
                 string target = Path.GetFullPath(Path.Combine(Root, entry.FullName));
                 // Nothing may land outside the server's data folder, and the Brain is never written by a settings restore.
-                if (!target.StartsWith(rootFull, StringComparison.Ordinal)) continue;
+                if (!target.StartsWith(rootFull, StringComparison.Ordinal))
+                    continue;
                 string top = entry.FullName.Split('/', '\\')[0];
-                if (top.StartsWith("Brain", StringComparison.OrdinalIgnoreCase)) continue;
+                if (top.StartsWith("Brain", StringComparison.OrdinalIgnoreCase))
+                    continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 entry.ExtractToFile(target, overwrite: true);
                 written++;
@@ -78,15 +81,18 @@ public class ConfigBackupController : ControllerBase
         foreach (string file in Directory.EnumerateFiles(Root))
         {
             string name = Path.GetFileName(file);
-            if (name.StartsWith('.')) continue;
+            if (name.StartsWith('.'))
+                continue;
             string ext = Path.GetExtension(name).ToLowerInvariant();
-            if (ext is ".json" or ".md" or ".db" or ".db-wal" or ".db-shm" or ".txt" or ".env" or ".bak" || name.Contains(".bak-")) AddFile(zip, file, name, includeKeys);
+            if (ext is ".json" or ".md" or ".db" or ".db-wal" or ".db-shm" or ".txt" or ".env" or ".bak" || name.Contains(".bak-"))
+                AddFile(zip, file, name, includeKeys);
         }
 
-        foreach (string folder in Folders.Concat(includeKeys ? new[] { "Keys" } : Array.Empty<string>()))
+        foreach (string folder in folders.Concat(includeKeys ? new[] { "Keys" } : Array.Empty<string>()))
         {
             string dir = Path.Combine(Root, folder);
-            if (!Directory.Exists(dir)) continue;
+            if (!Directory.Exists(dir))
+                continue;
             foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 AddFile(zip, file, Path.GetRelativePath(Root, file).Replace('\\', '/'), includeKeys);
         }
@@ -95,7 +101,8 @@ public class ConfigBackupController : ControllerBase
     private static void AddFile(ZipArchive zip, string path, string entryName, bool includeKeys)
     {
         // secrets.env sits among the settings files; it only goes in with the keys.
-        if (!includeKeys && Path.GetFileName(path).Equals("secrets.env", StringComparison.OrdinalIgnoreCase)) return;
+        if (!includeKeys && Path.GetFileName(path).Equals("secrets.env", StringComparison.OrdinalIgnoreCase))
+            return;
         try
         {
             using FileStream src = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

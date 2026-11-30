@@ -13,13 +13,13 @@ public sealed class Theme
 
 public static class ThemeStore
 {
-    private static readonly string FilePath = Path.Combine(Paths.PersistentData, "Theme.json");
+    private static readonly string filePath = Path.Combine(Paths.PersistentData, "Theme.json");
     private static readonly object Lock = new();
     private static readonly Regex Name = new("^[a-z0-9-]{1,80}$", RegexOptions.Compiled);
     private static readonly Regex Colour = new(
         @"^(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(,\s*(0|1|0?\.\d+|1\.0+)\s*)?\))$",
         RegexOptions.Compiled);
-    private static readonly JsonSerializerOptions Opts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
+    private static readonly JsonSerializerOptions opts = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
 
     public static Theme Get()
     {
@@ -27,7 +27,7 @@ public static class ThemeStore
         {
             try
             {
-                if (File.Exists(FilePath) && JsonSerializer.Deserialize<Theme>(File.ReadAllText(FilePath), Opts) is { } t)
+                if (File.Exists(filePath) && JsonSerializer.Deserialize<Theme>(File.ReadAllText(filePath), opts) is { } t)
                     return new Theme { Overrides = Clean(t.Overrides) };
             }
             catch { }
@@ -45,15 +45,15 @@ public static class ThemeStore
         }
         lock (Lock)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(new Theme { Overrides = Clean(t.Overrides) }, Opts));
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+            File.WriteAllText(filePath, JsonSerializer.Serialize(new Theme { Overrides = Clean(t.Overrides) }, opts));
         }
         return null;
     }
 
     public static void Reset()
     {
-        lock (Lock) { if (File.Exists(FilePath)) File.Delete(FilePath); }
+        lock (Lock) { if (File.Exists(filePath)) File.Delete(filePath); }
     }
 
     // A hand-edited file with bad entries just drops those entries rather than breaking the UI.

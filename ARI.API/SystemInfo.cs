@@ -24,7 +24,8 @@ public class SystemInfo
     /// <summary>Memory in use on the machine (on Linux in a container with a memory limit, the container's), in bytes.</summary>
     public long GetTotalRamBytes()
     {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && LinuxUsedBytes() is long linuxUsed) return linuxUsed;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && LinuxUsedBytes() is long linuxUsed)
+            return linuxUsed;
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && WindowsMemory() is { } win) return win.Total - win.Available;
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             return Process.GetCurrentProcess().WorkingSet64;
@@ -59,11 +60,13 @@ public class SystemInfo
                 {
                     int s = line.IndexOf("page size of ") + 13;
                     int e = line.IndexOf(" bytes", s);
-                    if (e > s && long.TryParse(line[s..e], out long ps)) pageSize = ps;
+                    if (e > s && long.TryParse(line[s..e], out long ps))
+                        pageSize = ps;
                 }
                 static long Pages(string l) { string v = l[(l.LastIndexOf(':') + 1)..].Trim().TrimEnd('.'); return long.TryParse(v, out long n) ? n : 0; }
                 if (line.StartsWith("Pages free:"))        free        = Pages(line);
-                if (line.StartsWith("Pages speculative:")) speculative = Pages(line);
+                if (line.StartsWith("Pages speculative:"))
+                    speculative = Pages(line);
             }
             return totalPhysical - (free + speculative) * pageSize;
         }
@@ -87,25 +90,30 @@ public class SystemInfo
                     continue;
 
                 long weights = FileBytes(server.ActiveModel.Path);
-                if (server.VisionEnabled) weights += FileBytes(server.ActiveModel.MmprojPath);
+                if (server.VisionEnabled)
+                    weights += FileBytes(server.ActiveModel.MmprojPath);
                 long working = PhysFootprint(server.Pid);
 
-                if (weights > 0) segments.Add(new RamSegment(server.Name, server.Name, weights, "weights"));
+                if (weights > 0)
+                    segments.Add(new RamSegment(server.Name, server.Name, weights, "weights"));
                 if (working > 0) segments.Add(new RamSegment(weights > 0 ? $"{server.Name} KV cache" : server.Name, server.Name, working, weights > 0 ? "kv" : "weights"));
             }
         }
 
         long pythonBytes = PythonServicesBytes();
-        if (pythonBytes > 0) segments.Add(new RamSegment("Python services (voice, listener, images)", "Python", pythonBytes, "python"));
+        if (pythonBytes > 0)
+            segments.Add(new RamSegment("Python services (voice, listener, images)", "Python", pythonBytes, "python"));
 
         long rest = totalSystem - segments.Sum(x => x.Bytes);
-        if (rest > 0 && segments.Count > 0) segments.Add(new RamSegment("Other apps and file cache", "System", rest, "other"));
+        if (rest > 0 && segments.Count > 0)
+            segments.Add(new RamSegment("Other apps and file cache", "System", rest, "other"));
         return segments;
     }
 
     private long FileBytes(string relative)
     {
-        if (string.IsNullOrEmpty(relative)) return 0;
+        if (string.IsNullOrEmpty(relative))
+            return 0;
         try { string full = Path.Combine(modelsPath, relative); return File.Exists(full) ? new FileInfo(full).Length : 0; }
         catch { return 0; }
     }
@@ -117,7 +125,8 @@ public class SystemInfo
         List<Process> pythons = Process.GetProcessesByName("python")
             .Concat(Process.GetProcessesByName("python3"))
             .Concat(Process.GetProcessesByName("Python")).ToList();
-        if (pythons.Count == 0) return 0;
+        if (pythons.Count == 0)
+            return 0;
         HashSet<int> ids = pythons.Select(p => p.Id).ToHashSet();
         Dictionary<int, int> parents = ParentIds();
         long total = 0;
@@ -129,7 +138,8 @@ public class SystemInfo
     private static Dictionary<int, int> ParentIds()
     {
         Dictionary<int, int> map = new Dictionary<int, int>();
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return map;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return map;
         try
         {
             ProcessStartInfo psi = new ProcessStartInfo("/bin/ps", "-axo pid=,ppid=") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
@@ -139,7 +149,8 @@ public class SystemInfo
             foreach (string line in output.Split('\n'))
             {
                 string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length == 2 && int.TryParse(parts[0], out int pid) && int.TryParse(parts[1], out int ppid)) map[pid] = ppid;
+                if (parts.Length == 2 && int.TryParse(parts[0], out int pid) && int.TryParse(parts[1], out int ppid))
+                    map[pid] = ppid;
             }
         }
         catch { }
@@ -153,7 +164,8 @@ public class SystemInfo
             try { return MemInfoSwapMb(File.ReadAllText("/proc/meminfo")); }
             catch { return 0; }
         }
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) return 0;
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            return 0;
         try
         {
             ProcessStartInfo psi = new ProcessStartInfo("/bin/sh", "-c \"sysctl vm.swapusage\"")
@@ -164,10 +176,12 @@ public class SystemInfo
             string line = p.StandardOutput.ReadToEnd();
             p.WaitForExit();
             int usedIdx = line.IndexOf("used = ", StringComparison.Ordinal);
-            if (usedIdx < 0) return 0;
+            if (usedIdx < 0)
+                return 0;
             string after = line[(usedIdx + 7)..].TrimStart();
             int mIdx = after.IndexOf('M');
-            if (mIdx < 0) return 0;
+            if (mIdx < 0)
+                return 0;
             return double.TryParse(after[..mIdx], System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out double mb) ? mb : 0;
         }
@@ -316,7 +330,8 @@ public class SystemInfo
                 using Process p = Process.Start(psi)!;
                 string output = p.StandardOutput.ReadToEnd().Trim();
                 p.WaitForExit();
-                if (long.TryParse(output, out long bytes)) return bytes;
+                if (long.TryParse(output, out long bytes))
+                    return bytes;
             }
             catch { }
         }
@@ -343,25 +358,28 @@ public class SystemInfo
             try
             {
                 if (MemInfo(File.ReadAllText("/proc/meminfo")).TryGetValue("MemTotal", out long total))
-                    return CgroupLimit(CgroupDir) is long limit && limit < total ? limit : total;
+                    return CgroupLimit(CGROUP_DIR) is long limit && limit < total ? limit : total;
             }
             catch { }
         }
         return 0;
     }
 
-    // ── Linux ─────────────────────────────────────────────────────────────────────────────────────────────────
+    /// ##########################
+    ///     Linux
+    /// ##########################
     // /proc/meminfo describes the whole machine (inside Docker too). On a machine whose GPU shares system memory, such as a
     // DGX Spark, the models a server loads come out of this same pool, so "in use" includes them. A container started with a
     // memory limit is measured against that limit instead, from its cgroup.
 
-    private const string CgroupDir = "/sys/fs/cgroup";
+    private const string CGROUP_DIR = "/sys/fs/cgroup";
 
     private static long? LinuxUsedBytes()
     {
         try
         {
-            if (CgroupLimit(CgroupDir) is not null && CgroupUsage(CgroupDir) is long inContainer) return inContainer;
+            if (CgroupLimit(CGROUP_DIR) is not null && CgroupUsage(CGROUP_DIR) is long inContainer)
+                return inContainer;
             return MemInfoUsed(File.ReadAllText("/proc/meminfo"));
         }
         catch { return null; }
@@ -374,10 +392,13 @@ public class SystemInfo
         foreach (string line in text.Split('\n'))
         {
             int colon = line.IndexOf(':');
-            if (colon <= 0) continue;
+            if (colon <= 0)
+                continue;
             string value = line[(colon + 1)..].Trim();
-            if (value.EndsWith("kB", StringComparison.Ordinal)) value = value[..^2].Trim();
-            if (long.TryParse(value, out long kb)) fields[line[..colon]] = kb * 1024;
+            if (value.EndsWith("kB", StringComparison.Ordinal))
+                value = value[..^2].Trim();
+            if (long.TryParse(value, out long kb))
+                fields[line[..colon]] = kb * 1024;
         }
         return fields;
     }
@@ -398,7 +419,8 @@ public class SystemInfo
     internal static long? CgroupLimit(string dir)
     {
         string? v2 = ReadTrimmed(Path.Combine(dir, "memory.max"));
-        if (v2 is not null) return long.TryParse(v2, out long limit) ? limit : null;
+        if (v2 is not null)
+            return long.TryParse(v2, out long limit) ? limit : null;
         string? v1 = ReadTrimmed(Path.Combine(dir, "memory", "memory.limit_in_bytes"));
         return long.TryParse(v1, out long v1Limit) && v1Limit < (1L << 60) ? v1Limit : null;
     }
@@ -411,9 +433,12 @@ public class SystemInfo
         try { return File.Exists(path) ? File.ReadAllText(path).Trim() : null; }
         catch { return null; }
     }
+    /// ##########################
 
-    // ── Windows ───────────────────────────────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Windows
+    /// ##########################
     private static (long Total, long Available)? WindowsMemory()
     {
         MemoryStatusEx status = new() { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
@@ -424,7 +449,7 @@ public class SystemInfo
     [StructLayout(LayoutKind.Sequential)]
     private struct MemoryStatusEx
     {
-        public uint  dwLength, dwMemoryLoad;
+        public uint dwLength, dwMemoryLoad;
         public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual;
     }
 
@@ -462,4 +487,5 @@ public class SystemInfo
         public ulong ri_phys_footprint, ri_phys_footprint_lifetime_max;
         public ulong ri_proc_start_abstime, ri_proc_exit_abstime;
     }
+    /// ##########################
 }

@@ -10,18 +10,20 @@ namespace ARI.API.Controllers;
 public class InfoController : ControllerBase
 {
     // Bump this whenever a breaking change requires clients to update.
-    private const string RequiredClientVersion = "0.6.0";
+    private const string REQUIRED_CLIENT_VERSION = "0.6.0";
 
     private static LLMModule? Llm => (LLMModule?)Modules.Llm;
 
     private static int? _protocol;
     private static int? ReadProtocol()
     {
-        if (_protocol.HasValue) return _protocol;
+        if (_protocol.HasValue)
+            return _protocol;
         try
         {
             string path = Path.Combine(AppContext.BaseDirectory, "manifest.json");
-            if (!System.IO.File.Exists(path)) return null;
+            if (!System.IO.File.Exists(path))
+                return null;
             using JsonDocument doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
             if (doc.RootElement.TryGetProperty("protocol", out JsonElement p) && p.ValueKind == JsonValueKind.Number)
                 _protocol = p.GetInt32();
@@ -55,7 +57,7 @@ public class InfoController : ControllerBase
         await UpdateCheck.EnsureCheckedAsync();
         return Ok(new
         {
-            requiredClientVersion = RequiredClientVersion,
+            requiredClientVersion = REQUIRED_CLIENT_VERSION,
             serverVersion         = UpdateCheck.ServerVersion,
             latestVersion         = UpdateCheck.LatestVersion,
             serverOutdated        = UpdateCheck.Outdated,

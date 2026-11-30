@@ -1,3 +1,4 @@
+using ARI.API.Auth;
 using ARI.Common;
 using ARI.LLM;
 using Microsoft.AspNetCore.Mvc;
@@ -23,23 +24,27 @@ public class FeedbackController : ControllerBase
     /// <summary>Hard ceiling on snapshotted turns, so a long tool-heavy run can't bloat one record.</summary>
     private const int CONTEXT_MAX_ITEMS = 12;
 
-    // ── Chat UI ───────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Chat UI
+    /// ##########################
     /// <summary>Records (or replaces) a rating on one response. The vote is what matters and is saved on
     /// click; the note is optional and usually arrives a moment later via PATCH.</summary>
     [HttpPost]
     public IActionResult Rate([FromBody] RateRequest req)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         if (!UserSettings.Feedback.Enabled) return StatusCode(403, new { error = "Feedback is switched off in the control panel." });
 
         string vote = (req.Vote ?? "").Trim().ToLowerInvariant();
-        if (vote != "up" && vote != "down") return BadRequest("vote must be 'up' or 'down'.");
+        if (vote != "up" && vote != "down")
+            return BadRequest("vote must be 'up' or 'down'.");
 
         if (string.IsNullOrWhiteSpace(req.ThreadKey) ||
             !Llm.Threads.TryGetValue(req.ThreadKey, out LLM.Thread? thread))
             return NotFound("No such thread.");
-        if (!CanAccess(thread)) return StatusCode(403);
+        if (!CanAccess(thread))
+            return StatusCode(403);
 
         // The same filter GET /threads/{id}/messages applies, so the client's index lines up with this list.
         List<ThreadItem> visible = thread.History
@@ -47,13 +52,16 @@ public class FeedbackController : ControllerBase
             .ToList();
 
         int index = ResolveIndex(visible, req.MessageIndex, req.Timestamp);
-        if (index < 0) return NotFound("That response is no longer in the thread.");
-        if (visible[index] is not Response response) return BadRequest("That item is not a response.");
+        if (index < 0)
+            return NotFound("That response is no longer in the thread.");
+        if (visible[index] is not Response response)
+            return BadRequest("That item is not a response.");
 
         // ContextText is prose only — no tool-card markup. It is what the model produced and what any
         // future finetune would be trained against.
         string text = response.ContextText ?? response.ContentText;
-        if (string.IsNullOrWhiteSpace(text)) return BadRequest("That response has no text to rate.");
+        if (string.IsNullOrWhiteSpace(text))
+            return BadRequest("That response has no text to rate.");
         // A part rating: the selected text, whitespace collapsed. It comes from the rendered reply, so markdown symbols may differ from the
         // raw text; it is kept as the user saw it.
         string? excerpt = string.IsNullOrWhiteSpace(req.Excerpt) ? null : System.Text.RegularExpressions.Regex.Replace(req.Excerpt.Trim(), @"\s+", " ");
@@ -86,7 +94,7 @@ public class FeedbackController : ControllerBase
     [HttpGet("~/api/v1/threads/{id}/feedback")]
     public IActionResult ForThread([FromRoute(Name = "id")] string threadKey) =>
         Llm is null ? StatusCode(503, "ARI is not ready yet.") :
-        !Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? t) ? (Llm.GetPersistedInfo(threadKey) is { } saved && (User.IsInRole(ARI.API.Auth.Roles.Admin) || saved.OwnerId == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value) ? Ok(ForThreadList(threadKey)) : NotFound(new { error = "No such thread." })) :
+        !Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? t) ? (Llm.GetPersistedInfo(threadKey) is { } saved && (User.IsAdmin() || saved.OwnerId == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value) ? Ok(ForThreadList(threadKey)) : NotFound(new { error = "No such thread." })) :
         !CanAccess(t) ? StatusCode(403) :
         Ok(ForThreadList(threadKey));
 
@@ -101,19 +109,23 @@ public class FeedbackController : ControllerBase
 
     /// <summary>Admins can rate anything; everyone else only threads they own.</summary>
     private bool CanAccess(LLM.Thread thread) =>
-        User.IsInRole(Auth.Roles.Admin)
+        User.IsAdmin()
         || thread.OwnerId == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
     /// <summary>A rating can be changed or withdrawn by an admin, or by someone who owns the thread it was left in.</summary>
     private bool CanTouchRating(string id)
     {
-        if (User.IsInRole(Auth.Roles.Admin)) return true;
+        if (User.IsAdmin())
+            return true;
         ResponseFeedback? f = FeedbackStore.Load().FirstOrDefault(x => x.Id == id);
         return f is not null && Llm is not null && Llm.Threads.TryGetValue(f.ThreadKey, out LLM.Thread? t) && CanAccess(t);
     }
+    /// ##########################
 
-    // ── Control panel ─────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Control panel
+    /// ##########################
     /// <summary>The whole dataset, newest first. Optional <c>vote</c> filter ("up"/"down").</summary>
     [HttpGet("~/api/v1/admin/feedback")]
     public IActionResult List([FromQuery] string? vote)
@@ -139,9 +151,11 @@ public class FeedbackController : ControllerBase
     public IActionResult Edit(string id, [FromBody] EditRequest req)
     {
         string? vote = req.Vote?.Trim().ToLowerInvariant();
-        if (vote is not null && vote != "up" && vote != "down") return BadRequest("vote must be 'up' or 'down'.");
+        if (vote is not null && vote != "up" && vote != "down")
+            return BadRequest("vote must be 'up' or 'down'.");
 
-        if (!CanTouchRating(id)) return StatusCode(403);
+        if (!CanTouchRating(id))
+            return StatusCode(403);
         ResponseFeedback? updated = FeedbackStore.Update(id, vote, req.Note);
         return updated is null ? NotFound() : Ok(updated);
     }
@@ -161,9 +175,12 @@ public class FeedbackController : ControllerBase
             : Array.Empty<byte>();
         return File(bytes, "application/jsonl", $"ari-feedback-{DateTime.Now:yyyyMMdd-HHmm}.jsonl");
     }
+    /// ##########################
 
-    // ── Helpers ───────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     /// <summary>
     /// Finds the rated response. The timestamp is the real identity — the index is only a hint, and it
     /// drifts whenever the thread grew between render and click. Falls back to the index when no
@@ -175,7 +192,8 @@ public class FeedbackController : ControllerBase
             DateTime.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime ts))
         {
             int match = visible.FindIndex(i => i is Response && Math.Abs((i.Timestamp - ts).TotalMilliseconds) < 1);
-            if (match >= 0) return match;
+            if (match >= 0)
+                return match;
         }
 
         return messageIndex >= 0 && messageIndex < visible.Count ? messageIndex : -1;
@@ -192,7 +210,8 @@ public class FeedbackController : ControllerBase
         {
             ThreadItem item = visible[i];
             string text = (item.ContextText ?? item.Message ?? "").Trim();
-            if (text.Length == 0) continue;
+            if (text.Length == 0)
+                continue;
 
             turns.Add(new FeedbackTurn(
                 item is Prompt ? "user" : "ari",
@@ -200,12 +219,14 @@ public class FeedbackController : ControllerBase
                 item.Timestamp,
                 text));
 
-            if (item is Prompt && ++prompts >= CONTEXT_PROMPTS) break;
+            if (item is Prompt && ++prompts >= CONTEXT_PROMPTS)
+                break;
         }
 
         turns.Reverse();
         return turns;
     }
+    /// ##########################
 }
 
 public record RateRequest(string ThreadKey, int MessageIndex, string? Timestamp, string? Vote, string? Note, string? Excerpt = null);

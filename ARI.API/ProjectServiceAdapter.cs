@@ -1,3 +1,4 @@
+using ARI.API.Auth;
 using ARI.BrainVault;
 using ARI.Common;
 using ARI.LLM;
@@ -16,13 +17,14 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
     /// <summary>The brain is the owner's memory. A project made or renamed by a guest, or with a name that is not a plain
     /// name, never writes a note into it. (Tools ARI runs herself have no web request, and are allowed.)</summary>
     private bool MayWriteBrainNote(string name)
-        => SafeNames.IsSafe(name) && (http?.HttpContext?.User is not { Identity.IsAuthenticated: true } user || user.IsInRole(Auth.Roles.Admin));
+        => SafeNames.IsSafe(name) && (http?.HttpContext?.User is not { Identity.IsAuthenticated: true } user || user.IsAdmin());
 
     public IReadOnlyList<ProjectSummary> List() => store.GetAll().Select(ToSummary).ToList();
 
     public ProjectSummary? Create(string name, string? category, string? backend = null, string? path = null)
     {
-        if (string.IsNullOrWhiteSpace(name)) return null;
+        if (string.IsNullOrWhiteSpace(name))
+            return null;
 
         string id = Guid.NewGuid().ToString("N");
         string trimmedName = name.Trim();
@@ -54,7 +56,8 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
             RootPath:     rootPath);
 
         store.Add(project);
-        if (MayWriteBrainNote(project.Name)) EnsureBrainNote(project);
+        if (MayWriteBrainNote(project.Name))
+            EnsureBrainNote(project);
         if (Modules.Llm is LLMModule llm)
             llm.BroadcastProjectsChanged();
         return ToSummary(project);
@@ -63,19 +66,23 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
     public bool Rename(string id, string newName)
     {
         Project? existing = store.Get(id);
-        if (existing is null || string.IsNullOrWhiteSpace(newName)) return false;
+        if (existing is null || string.IsNullOrWhiteSpace(newName))
+            return false;
         string trimmed = newName.Trim();
-        if (trimmed == existing.Name) return true;
+        if (trimmed == existing.Name)
+            return true;
 
         store.Update(existing with { Name = trimmed });
-        if (MayWriteBrainNote(trimmed)) RenameBrainNote(existing.Name, trimmed);
+        if (MayWriteBrainNote(trimmed))
+            RenameBrainNote(existing.Name, trimmed);
         return true;
     }
 
     public bool SetPath(string id, string path)
     {
         Project? existing = store.Get(id);
-        if (existing is null || string.IsNullOrWhiteSpace(path)) return false;
+        if (existing is null || string.IsNullOrWhiteSpace(path))
+            return false;
 
         string rootPath = ProjectStore.CreateServerFolderAt(path);
         store.Update(existing with { Backend = StorageBackend.ServerFs, RootPath = rootPath });
@@ -87,7 +94,8 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
     public bool BindThread(string threadKey, string projectId)
     {
         Project? project = store.Get(projectId);
-        if (project is null) return false;
+        if (project is null)
+            return false;
 
         store.BindThread(threadKey, projectId);
         if (Modules.Llm is LLMModule llm)
@@ -101,13 +109,16 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
 
     private static ProjectSummary ToSummary(Project p) => new(p.Id, p.Name, p.Category, p.Backend.ToString());
 
-    // ── Brain note (Projects/[Name]) ────────────────────────────────────────────────
+    /// ##########################
+    ///     Brain note (Projects/[Name])
+    /// ##########################
     // Deterministic, structural fields only (type/category/backend) — the descriptive summary is
     // Engram's job over time, same tending discipline as any other note, never overwritten here.
 
     private static void EnsureBrainNote(Project project)
     {
-        if (!Brain.Ready) return;
+        if (!Brain.Ready)
+            return;
         try
         {
             if (Brain.GetNote("Projects") is null)
@@ -125,11 +136,14 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
 
     private static void RenameBrainNote(string oldName, string newName)
     {
-        if (!Brain.Ready) return;
+        if (!Brain.Ready)
+            return;
         try
         {
             Note? existing = Brain.GetNote(oldName);
-            if (existing is null) return; // no note to rename (e.g. brain wasn't ready at creation)
+            // no note to rename (e.g. brain wasn't ready at creation)
+            if (existing is null)
+                return;
             Brain.EditNote(oldName, existing.Content, existing.Aliases, newName: $"Projects/{newName}", type: "project");
         }
         catch (Exception ex)
@@ -143,4 +157,5 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
         $"Storage: {project.Backend}\n\n" +
         "(No summary yet — Ari will fill this in as we discuss the project.)\n\n" +
         "[[Projects]]\n";
+    /// ##########################
 }

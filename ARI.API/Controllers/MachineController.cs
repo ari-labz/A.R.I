@@ -27,16 +27,21 @@ public class MachineController(PersistentData persistentData) : ControllerBase
             Queue<string> tail = new();
             int keep = Math.Clamp(lines, 10, 2000);
             string? line;
-            while ((line = reader.ReadLine()) is not null) { tail.Enqueue(line); if (tail.Count > keep) tail.Dequeue(); }
+            while ((line = reader.ReadLine()) is not null)
+            {
+                tail.Enqueue(line);
+                if (tail.Count > keep) tail.Dequeue();
+            }
             return Ok(new { text = string.Join('\n', tail) });
         }
         catch (IOException) { return Ok(new { text = "", note = "The log is busy; try again." }); }
     }
 
-    // ── Sampler profiles: named sets of sampler values that can be applied to any server ──
-
+    /// ##########################
+    ///     Sampler profiles: named sets of sampler values that can be applied to any server
+    /// ##########################
     private static string ProfilesPath => Path.Combine(Paths.PersistentData, "SamplerProfiles.json");
-    private static readonly object ProfilesLock = new();
+    private static readonly object profilesLock = new();
 
     private static JsonObject LoadProfiles()
     {
@@ -46,14 +51,14 @@ public class MachineController(PersistentData persistentData) : ControllerBase
     }
 
     [HttpGet("api/v1/admin/sampler-profiles")]
-    public IActionResult ListProfiles() { lock (ProfilesLock) return Ok(LoadProfiles()); }
+    public IActionResult ListProfiles() { lock (profilesLock) return Ok(LoadProfiles()); }
 
     /// <summary>Saves (or replaces) a profile: the body is the sampler values as a JSON object.</summary>
     [HttpPut("api/v1/admin/sampler-profiles/{name}")]
     public IActionResult SaveProfile(string name, [FromBody] JsonObject values)
     {
         if (string.IsNullOrWhiteSpace(name)) return BadRequest(new { error = "Give the profile a name." });
-        lock (ProfilesLock)
+        lock (profilesLock)
         {
             JsonObject all = LoadProfiles();
             all[name.Trim()] = values.DeepClone();
@@ -65,12 +70,14 @@ public class MachineController(PersistentData persistentData) : ControllerBase
     [HttpDelete("api/v1/admin/sampler-profiles/{name}")]
     public IActionResult DeleteProfile(string name)
     {
-        lock (ProfilesLock)
+        lock (profilesLock)
         {
             JsonObject all = LoadProfiles();
-            if (!all.Remove(name)) return NotFound();
+            if (!all.Remove(name))
+                return NotFound();
             System.IO.File.WriteAllText(ProfilesPath, all.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         }
         return Ok();
     }
+    /// ##########################
 }

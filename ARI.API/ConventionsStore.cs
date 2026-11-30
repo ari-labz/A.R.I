@@ -9,14 +9,14 @@ namespace ARI.API;
 /// </summary>
 public static class ConventionsStore
 {
-    private static readonly string FilePath = Path.Combine(Paths.PersistentData, "coding_conventions.md");
+    private static readonly string filePath = Path.Combine(Paths.PersistentData, "coding_conventions.md");
     private static readonly object Lock = new();
 
     public static string Get()
     {
         lock (Lock)
         {
-            try { return File.Exists(FilePath) ? File.ReadAllText(FilePath) : ""; }
+            try { return File.Exists(filePath) ? File.ReadAllText(filePath) : ""; }
             catch { return ""; }
         }
     }
@@ -25,8 +25,8 @@ public static class ConventionsStore
     {
         lock (Lock)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, text ?? "");
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+            File.WriteAllText(filePath, text ?? "");
         }
     }
 }

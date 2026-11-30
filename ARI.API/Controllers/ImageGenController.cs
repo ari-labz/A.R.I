@@ -15,13 +15,14 @@ using System.Text.RegularExpressions;
 
 namespace ARI.API.Controllers;
 
-// ── Image Generation API ──────────────────────────────────────────────────────
-
+/// ##########################
+///     Image Generation API
+/// ##########################
 [Route("api/v1/admin/imageGen")]
 [ApiController]
 public class ImageGenController(APIConfig config) : ControllerBase
 {
-    private static readonly HttpClient ComfyHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private static readonly HttpClient comfyHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
 
     private static ImageGenConfig? Live => (Modules.ImageGen as ImageGenModule)?.Config;
 
@@ -35,7 +36,8 @@ public class ImageGenController(APIConfig config) : ControllerBase
     public IActionResult GetConfig()
     {
         string path = Paths.AriConfig;
-        if (!System.IO.File.Exists(path)) return NotFound();
+        if (!System.IO.File.Exists(path))
+            return NotFound();
 
         JsonNode  root = JsonNode.Parse(System.IO.File.ReadAllText(path))!;
         JsonNode? ig   = ImageGenNode(root);
@@ -67,7 +69,8 @@ public class ImageGenController(APIConfig config) : ControllerBase
             return BadRequest(new { error = "One of the drawing defaults is out of range." });
 
         string path = Paths.AriConfig;
-        if (!System.IO.File.Exists(path)) return NotFound();
+        if (!System.IO.File.Exists(path))
+            return NotFound();
 
         JsonNode root = JsonNode.Parse(System.IO.File.ReadAllText(path))!;
         JsonNode modules = root["Modules"] ?? root["modules"]
@@ -133,7 +136,7 @@ public class ImageGenController(APIConfig config) : ControllerBase
         {
             try
             {
-                using JsonDocument doc = JsonDocument.Parse(await ComfyHttp.GetStringAsync($"{remoteUrl}/object_info/CheckpointLoaderSimple", ct));
+                using JsonDocument doc = JsonDocument.Parse(await comfyHttp.GetStringAsync($"{remoteUrl}/object_info/CheckpointLoaderSimple", ct));
                 JsonElement names = doc.RootElement.GetProperty("CheckpointLoaderSimple").GetProperty("input").GetProperty("required").GetProperty("ckpt_name")[0];
                 return Ok(new { remote = true, active, checkpoints = names.EnumerateArray().Select(n => new { name = n.GetString(), size = (long?)null }) });
             }

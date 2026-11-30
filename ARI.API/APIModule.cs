@@ -19,11 +19,11 @@ namespace ARI.API;
 
 public class APIModule : IAsyncDisposable
 {
-    private readonly ILoggerFactory       loggerFactory;
-    private readonly APIConfig            config;
+    private readonly ILoggerFactory loggerFactory;
+    private readonly APIConfig config;
     private readonly VoiceSynthesisConfig voiceSynthesisConfig;
-    private readonly PersistentData       persistentData;
-    private readonly SystemInfo           systemInfo;
+    private readonly PersistentData persistentData;
+    private readonly SystemInfo systemInfo;
     private WebApplication? app;
 
     public APIModule(
@@ -205,10 +205,18 @@ public class APIModule : IAsyncDisposable
 
             if (ctx.Request.Path == "/api/v1/client")
             {
-                if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+                if (!ctx.WebSockets.IsWebSocketRequest)
+                {
+                    ctx.Response.StatusCode = 400;
+                    return;
+                }
 
                 LLMModule? llmSvc = (LLMModule?)Modules.Llm;
-                if (llmSvc is null) { ctx.Response.StatusCode = 503; return; }
+                if (llmSvc is null)
+                {
+                    ctx.Response.StatusCode = 503;
+                    return;
+                }
 
                 // Binding tools to a thread is using that thread: only its owner (or an admin) may.
                 if (ctx.Request.Query["threadKey"].ToString() is { Length: > 0 } wanted && !ThreadAccess.CanUse(ctx.User, llmSvc, wanted))
@@ -226,15 +234,31 @@ public class APIModule : IAsyncDisposable
             // Audio ingress for the Speech pipeline — browser mic / client streams PCM here.
             if (ctx.Request.Path == "/api/v1/listener/stream")
             {
-                if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+                if (!ctx.WebSockets.IsWebSocketRequest)
+                {
+                    ctx.Response.StatusCode = 400;
+                    return;
+                }
 
                 // The spoken replies are written into a thread, so the caller must be allowed to use it: its owner,
                 // or an admin. And a name sent by the client is never trusted: the speaker is whoever signed in.
                 string threadKey = ctx.Request.Query["threadKey"].ToString();
                 LLMModule? llmForAudio = (LLMModule?)Modules.Llm;
-                if (string.IsNullOrWhiteSpace(threadKey)) { ctx.Response.StatusCode = 400; return; }
-                if (llmForAudio is not null && !ThreadAccess.CanUse(ctx.User, llmForAudio, threadKey)) { ctx.Response.StatusCode = 403; return; }
-                if (Modules.Listener is not ListenerModule listener) { ctx.Response.StatusCode = 503; return; }
+                if (string.IsNullOrWhiteSpace(threadKey))
+                {
+                    ctx.Response.StatusCode = 400;
+                    return;
+                }
+                if (llmForAudio is not null && !ThreadAccess.CanUse(ctx.User, llmForAudio, threadKey))
+                {
+                    ctx.Response.StatusCode = 403;
+                    return;
+                }
+                if (Modules.Listener is not ListenerModule listener)
+                {
+                    ctx.Response.StatusCode = 503;
+                    return;
+                }
 
                 string source    = ctx.Request.Query["source"].ToString() is { Length: > 0 } s ? s : "web";
                 string? userId   = ctx.User.FindFirst("displayName")?.Value ?? ctx.User.Identity?.Name;

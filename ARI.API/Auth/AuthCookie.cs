@@ -2,18 +2,14 @@ using Microsoft.AspNetCore.Http;
 
 namespace ARI.API.Auth;
 
-/// <summary>
-/// The browser session cookie. The token also travels in the Authorization header while a tab
-/// is open; the cookie is what survives closing the tab, so the user is not asked to log in again
-/// every time they come back. HttpOnly — page scripts never read it, only the server does.
-/// </summary>
+// The header token dies with the tab; this cookie is what keeps a person signed in when they come back.
 public static class AuthCookie
 {
-    public const string Name = "ari_session";
+    public const string NAME = "ari_session";
 
     public static void Set(HttpResponse response, string token, bool isDesktop, bool isHttps)
     {
-        response.Cookies.Append(Name, token, new CookieOptions
+        response.Cookies.Append(NAME, token, new CookieOptions
         {
             HttpOnly = true,
             Secure   = isHttps,
@@ -24,5 +20,5 @@ public static class AuthCookie
     }
 
     public static void Clear(HttpResponse response) =>
-        response.Cookies.Delete(Name, new CookieOptions { Path = "/" });
+        response.Cookies.Delete(NAME, new CookieOptions { Path = "/" });
 }

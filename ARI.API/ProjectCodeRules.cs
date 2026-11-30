@@ -8,7 +8,7 @@ namespace ARI.API;
 public static class ProjectCodeRules
 {
     // Category is descriptive free text, but a project the user describes as a note collection is not code.
-    private static readonly string[] NoteCategoryWords = ["vault", "notes", "obsidian", "journal", "wiki"];
+    private static readonly string[] noteCategoryWords = ["vault", "notes", "obsidian", "journal", "wiki"];
 
     public static bool RunsAsCode(Project project)
     {
@@ -18,6 +18,6 @@ public static class ProjectCodeRules
 
         // Files on the user's own machine (desktop-attached): nothing here to inspect, so go by how the
         // project is described. The desktop app is a coding client — the default is code.
-        return !NoteCategoryWords.Any(w => project.Category.Contains(w, StringComparison.OrdinalIgnoreCase));
+        return !noteCategoryWords.Any(w => project.Category.Contains(w, StringComparison.OrdinalIgnoreCase));
     }
 }

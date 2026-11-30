@@ -4,11 +4,11 @@ namespace ARI.API;
 /// so a crash or two quick saves can never leave a half-written file.</summary>
 public static class ConfigFile
 {
-    private static readonly object Gate = new();
+    private static readonly object gate = new();
 
     public static void Write(string path, string contents)
     {
-        lock (Gate)
+        lock (gate)
         {
             string temp = path + ".tmp";
             File.WriteAllText(temp, contents);

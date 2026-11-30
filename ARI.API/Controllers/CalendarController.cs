@@ -107,16 +107,21 @@ public class CalendarController : ControllerBase
     /// <summary>Null if the repeat is acceptable, otherwise the message to show.</summary>
     private static string? CheckRecurrence(RecurrenceBody? req)
     {
-        if (req is null || string.Equals(req.Frequency, "none", StringComparison.OrdinalIgnoreCase)) return null;
-        if (!Enum.TryParse(req.Frequency, true, out RecurrenceFrequency _)) return "frequency must be none, Daily, Weekly, Monthly or Yearly.";
-        if (req.DaysOfWeek?.Any(d => !Enum.TryParse(d, true, out DayOfWeek _)) == true) return "daysOfWeek must be day names like Monday.";
+        if (req is null || string.Equals(req.Frequency, "none", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (!Enum.TryParse(req.Frequency, true, out RecurrenceFrequency _))
+            return "frequency must be none, Daily, Weekly, Monthly or Yearly.";
+        if (req.DaysOfWeek?.Any(d => !Enum.TryParse(d, true, out DayOfWeek _)) == true)
+            return "daysOfWeek must be day names like Monday.";
         return null;
     }
 
     private static Recurrence? FromBody(RecurrenceBody? req)
     {
-        if (req is null || string.Equals(req.Frequency, "none", StringComparison.OrdinalIgnoreCase)) return null;
-        if (!Enum.TryParse(req.Frequency, true, out RecurrenceFrequency frequency)) return null;
+        if (req is null || string.Equals(req.Frequency, "none", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (!Enum.TryParse(req.Frequency, true, out RecurrenceFrequency frequency))
+            return null;
         List<DayOfWeek>? days = req.DaysOfWeek?.Select(d => Enum.Parse<DayOfWeek>(d, true)).ToList();
         return new Recurrence(frequency, Math.Max(1, req.Interval), days, req.Until, req.Count);
     }

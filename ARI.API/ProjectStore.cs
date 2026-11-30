@@ -41,7 +41,7 @@ public class ProjectStore
     private readonly string threadMapPath;
     private readonly object _lock = new();
 
-    private static readonly JsonSerializerOptions JsonOpts = new()
+    private static readonly JsonSerializerOptions jsonOpts = new()
     {
         WriteIndented        = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -54,14 +54,16 @@ public class ProjectStore
         threadMapPath = Path.Combine(dir, "thread-projects.json");
     }
 
-    // ── Projects ─────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Projects
+    /// ##########################
     public List<Project> GetAll()
     {
         lock (_lock)
         {
-            if (!File.Exists(filePath)) return new();
-            try   { return JsonSerializer.Deserialize<List<Project>>(File.ReadAllText(filePath), JsonOpts) ?? new(); }
+            if (!File.Exists(filePath))
+                return new();
+            try   { return JsonSerializer.Deserialize<List<Project>>(File.ReadAllText(filePath), jsonOpts) ?? new(); }
             catch { return new(); }
         }
     }
@@ -81,7 +83,8 @@ public class ProjectStore
         {
             List<Project> all = GetAll();
             int idx = all.FindIndex(p => p.Id == project.Id);
-            if (idx < 0) return;
+            if (idx < 0)
+                return;
             all[idx] = project;
             Save(all);
         }
@@ -98,10 +101,13 @@ public class ProjectStore
     }
 
     private void Save(List<Project> projects)
-        => File.WriteAllText(filePath, JsonSerializer.Serialize(projects, JsonOpts));
+        => File.WriteAllText(filePath, JsonSerializer.Serialize(projects, jsonOpts));
+    /// ##########################
 
-    // ── Server-side project folder (ServerFs backend only) ──────────────────────────
 
+    /// ##########################
+    ///     Server-side project folder (ServerFs backend only)
+    /// ##########################
     /// <summary>Derives and creates this project's folder under Paths.ServerDir("Projects") — never
     /// user-typed. Disambiguates a name collision by appending a short suffix of the project's Id.
     /// Also initialises an .ariproject hidden git repo and .ariignore for ARI Project Sync.</summary>
@@ -140,7 +146,8 @@ public class ProjectStore
     public static void InitAriProject(string folderPath)
     {
         string ariDir = Path.Combine(folderPath, ".ariproject");
-        if (Directory.Exists(ariDir)) return;
+        if (Directory.Exists(ariDir))
+            return;
 
         WriteAriIgnore(folderPath);
         RunGit(folderPath, "init");
@@ -150,24 +157,28 @@ public class ProjectStore
         RunGit(folderPath, "add --all");
         // Commit whatever exists; fall back to an empty commit for a brand-new folder.
         (int code, _) = RunGit(folderPath, "commit -m \"Init\"");
-        if (code != 0) RunGit(folderPath, "commit --allow-empty -m \"Init\"");
+        if (code != 0)
+            RunGit(folderPath, "commit --allow-empty -m \"Init\"");
     }
 
     /// <summary>Records any changes in the server's copy that aren't in its history yet (files Ari edited in a chat that wasn't in the
     /// desktop app) as a commit, so a sync carries them to the desktop instead of a push overwriting them. True if anything was recorded.</summary>
     public static bool CommitPending(string folderPath)
     {
-        if (!Directory.Exists(Path.Combine(folderPath, ".ariproject"))) return false;
+        if (!Directory.Exists(Path.Combine(folderPath, ".ariproject")))
+            return false;
         SyncExcludeFile(folderPath);
         RunGit(folderPath, "add --all");
-        if (RunGit(folderPath, "status --porcelain").Output.Trim().Length == 0) return false;
+        if (RunGit(folderPath, "status --porcelain").Output.Trim().Length == 0)
+            return false;
         return RunGit(folderPath, $"commit -m \"Ari's changes {DateTime.Now:yyyy-MM-dd HH:mm}\"").ExitCode == 0;
     }
 
     private static void SyncExcludeFile(string folderPath)
     {
         string ariIgnore = Path.Combine(folderPath, ".ariignore");
-        if (!File.Exists(ariIgnore)) return;
+        if (!File.Exists(ariIgnore))
+            return;
         string infoDir = Path.Combine(folderPath, ".ariproject", "info");
         Directory.CreateDirectory(infoDir);
         File.Copy(ariIgnore, Path.Combine(infoDir, "exclude"), overwrite: true);
@@ -176,7 +187,8 @@ public class ProjectStore
     private static void WriteAriIgnore(string folderPath)
     {
         string path = Path.Combine(folderPath, ".ariignore");
-        if (File.Exists(path)) return;
+        if (File.Exists(path))
+            return;
         File.WriteAllText(path, """
             # Inner git repos — tracked by their own remotes, not ARI Project Sync
             **/.git
@@ -209,7 +221,8 @@ public class ProjectStore
         {
             current = Path.Combine(current, part);
             FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
-            if (info.Exists && info.LinkTarget is not null) return true;
+            if (info.Exists && info.LinkTarget is not null)
+                return true;
         }
         return false;
     }
@@ -252,9 +265,12 @@ public class ProjectStore
         string safe = new string(name.Trim().Select(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_' or '.' ? c : '-').ToArray()).Trim('.');
         return safe.Length == 0 ? "project" : safe;
     }
+    /// ##########################
 
-    // ── Migration ─────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Migration
+    /// ##########################
     /// <summary>Ensures every project has a server folder. Converts legacy RemoteFs projects to
     /// ServerFs by creating their folder under Paths.ServerDir("Projects") if missing.</summary>
     public void MigrateToServerFs()
@@ -266,18 +282,26 @@ public class ProjectStore
             for (int i = 0; i < all.Count; i++)
             {
                 Project p = all[i];
-                if (!p.ServerCopy) continue;   // kept on the desktop only, by choice
-                if (p.Backend == StorageBackend.ServerFs && p.RootPath is not null) continue;
+                // kept on the desktop only, by choice
+                if (!p.ServerCopy)
+                    continue;
+                if (p.Backend == StorageBackend.ServerFs && p.RootPath is not null)
+                    continue;
                 string root = p.RootPath ?? CreateServerFolder(p.Id, p.Name);
                 InitAriProject(root);
                 all[i]  = p with { Backend = StorageBackend.ServerFs, RootPath = root };
                 changed = true;
             }
-            if (changed) Save(all);
+            if (changed)
+                Save(all);
         }
     }
+    /// ##########################
 
-    // ── Thread → Project mapping (in-memory only — threads don't survive restarts) ──
+
+    /// ##########################
+    ///     Thread → Project mapping (in-memory only — threads don't survive restarts)
+    /// ##########################
     // Owned here (not by a controller) so both ThreadsController and ProjectServiceAdapter — the
     // REST path and the tool-call path — read/write the exact same shared state.
 
@@ -294,5 +318,5 @@ public class ProjectStore
             try { File.Delete(threadMapPath); } catch { /* best-effort */ }
         return new();
     }
-
+    /// ##########################
 }

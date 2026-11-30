@@ -64,10 +64,14 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
             }
         }
 
-        if (patch.UserName       is not null) UserNameStore.Set(patch.UserName);
-        if (patch.Conventions    is not null) ConventionsStore.Set(patch.Conventions);
-        if (patch.SafeModePrompt is not null) SafeModePromptStore.Set(patch.SafeModePrompt);
-        if (patch.Persona        is not null) PersonaStore.Set(patch.Persona);
+        if (patch.UserName       is not null)
+            UserNameStore.Set(patch.UserName);
+        if (patch.Conventions    is not null)
+            ConventionsStore.Set(patch.Conventions);
+        if (patch.SafeModePrompt is not null)
+            SafeModePromptStore.Set(patch.SafeModePrompt);
+        if (patch.Persona        is not null)
+            PersonaStore.Set(patch.Persona);
         if (patch.PersistedThreadsEnabled is { } persisted) UserSettings.PersistedThreads.Set(persisted);
         if (patch.FeedbackEnabled is { } feedbackOn) UserSettings.Feedback.Set(feedbackOn);
         if (patch.DevMode is { } dev) Llm?.SetDevMode(dev);
@@ -131,7 +135,8 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
 
     private static JsonObject? ReadRoot()
     {
-        if (!System.IO.File.Exists(Paths.AriConfig)) return null;
+        if (!System.IO.File.Exists(Paths.AriConfig))
+            return null;
         return JsonNode.Parse(System.IO.File.ReadAllText(Paths.AriConfig),
             documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip }) as JsonObject;
     }

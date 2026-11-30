@@ -12,8 +12,9 @@ namespace ARI.API.Controllers;
 [ApiController]
 public class AdminUsersController(UserStore users) : ControllerBase
 {
-    // ── User list ─────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     User list
+    /// ##########################
     [HttpGet]
     public IActionResult ListUsers()
     {
@@ -21,7 +22,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
         {
             u.Id,
             u.Username,
-            u.Role,
+            Role = u.Role.ToString(),
             u.DisplayName,
             u.MustChangePassword,
             IsMaster     = u.Id.ToString() == Common.Shared.MasterUserId,
@@ -29,15 +30,18 @@ public class AdminUsersController(UserStore users) : ControllerBase
             LastActiveAt = u.LastActiveAt == 0 ? null : (string?)DateTimeOffset.FromUnixTimeSeconds(u.LastActiveAt).ToString("o"),
         }).ToList()));
     }
+    /// ##########################
 
-    // ── Create user ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Create user
+    /// ##########################
     public record CreateUserRequest(string Username, string Password, string Role);
 
     [HttpPost]
     public IActionResult CreateUser([FromBody] CreateUserRequest req)
     {
-        string role = req.Role is Roles.Admin or Roles.Guest ? req.Role : Roles.Guest;
+        Role role = req.Role == nameof(Role.Admin) ? Role.Admin : Role.Guest;
 
         string username = (req.Username ?? "").Trim();
         if (AccountRules.CheckUsername(username) is { } usernameProblem)
@@ -49,18 +53,22 @@ public class AdminUsersController(UserStore users) : ControllerBase
 
         string hash = AuthService.HashPassword(req.Password);
         User   user = users.CreateUser(username, hash, role, displayName: username);
-        return Ok(new { user.Id, user.Username, user.Role });
+        return Ok(new { user.Id, user.Username, Role = user.Role.ToString() });
     }
+    /// ##########################
 
-    // ── Change a person's account (today: an admin sets a new temporary password) ──
 
+    /// ##########################
+    ///     Change a person's account (today: an admin sets a new temporary password)
+    /// ##########################
     public record ChangeUserRequest(string? NewPassword);
 
     [HttpPatch("{id:int}")]
     public IActionResult ChangeUser(int id, [FromBody] ChangeUserRequest req)
     {
         User? user = users.GetById(id);
-        if (user is null) return NotFound();
+        if (user is null)
+            return NotFound();
         // Resetting the Master's password would hand over the account that owns the brain, dreams and Discord link.
         if (id.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != id.ToString())
             return BadRequest(new { error = "Only the Master can change the Master's password." });
@@ -75,9 +83,12 @@ public class AdminUsersController(UserStore users) : ControllerBase
         users.RevokeAllSessionsForUser(id);
         return Ok();
     }
+    /// ##########################
 
-    // ── Revoke user ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Revoke user
+    /// ##########################
     [HttpDelete("{id:int}")]
     public IActionResult DeleteUser(int id)
     {
@@ -94,9 +105,12 @@ public class AdminUsersController(UserStore users) : ControllerBase
         users.DeleteUser(id);
         return Ok();
     }
+    /// ##########################
 
-    // ── Sessions (admin view) ─────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Sessions (admin view)
+    /// ##########################
     [HttpGet("/api/v1/admin/sessions")]
     public IActionResult AllSessions()
     {
@@ -122,9 +136,12 @@ public class AdminUsersController(UserStore users) : ControllerBase
         users.RevokeSession(id);
         return Ok();
     }
+    /// ##########################
 
-    // ── Personal access tokens (admin view) ───────────────────────────────────────
 
+    /// ##########################
+    ///     Personal access tokens (admin view)
+    /// ##########################
     /// <summary>Every token anyone has made (never the token itself), so an admin can see what has access and cut it off.</summary>
     [HttpGet("/api/v1/admin/tokens")]
     public IActionResult AllTokens()
@@ -142,9 +159,12 @@ public class AdminUsersController(UserStore users) : ControllerBase
     [HttpDelete("/api/v1/admin/tokens/{id}")]
     public IActionResult RevokeToken(string id)
         => users.RevokeToken(id) ? Ok() : NotFound(new { error = "No such token." });
+    /// ##########################
 
-    // ── IP Blocklist ──────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     IP Blocklist
+    /// ##########################
     [HttpGet("/api/v1/admin/blocklist")]
     public IActionResult GetBlocklist()
     {
@@ -161,4 +181,5 @@ public class AdminUsersController(UserStore users) : ControllerBase
     {
         return users.UnblockIp(id) ? Ok() : NotFound(new { error = "That address is not blocked." });
     }
+    /// ##########################
 }

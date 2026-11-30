@@ -12,16 +12,16 @@ namespace ARI.API;
 /// </summary>
 public static class UpdateCheck
 {
-    private const string Owner = "ari-labz";
-    private const string Repo  = "A.R.I";
-    private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
+    private const string OWNER = "ari-labz";
+    private const string REPO  = "A.R.I";
+    private static readonly TimeSpan checkInterval = TimeSpan.FromHours(6);
 
-    private static readonly HttpClient Http = new();
-    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static readonly HttpClient http = new();
+    private static readonly SemaphoreSlim gate = new(1, 1);
 
-    public  static string  ServerVersion { get; } = BuildInfo.Version;
+    public static string ServerVersion { get; } = BuildInfo.Version;
     public  static string? LatestVersion { get; private set; }
-    public  static bool    Outdated      { get; private set; }
+    public static bool Outdated { get; private set; }
     private static DateTime lastChecked = DateTime.MinValue;
     private static IReadOnlyDictionary<string, string> latestAssets = new Dictionary<string, string>();
 
@@ -31,13 +31,13 @@ public static class UpdateCheck
     /// <param name="force">Ask GitHub now instead of using a result up to <see cref="CheckInterval"/> old.</param>
     public static async Task EnsureCheckedAsync(bool force = false)
     {
-        if (!force && DateTime.UtcNow - lastChecked < CheckInterval)
+        if (!force && DateTime.UtcNow - lastChecked < checkInterval)
             return;
 
-        await Gate.WaitAsync();
+        await gate.WaitAsync();
         try
         {
-            if (!force && DateTime.UtcNow - lastChecked < CheckInterval)
+            if (!force && DateTime.UtcNow - lastChecked < checkInterval)
                 return;
 
             (string Version, Dictionary<string, string> Assets)? latest = await FetchLatestAsync();
@@ -51,7 +51,7 @@ public static class UpdateCheck
         }
         finally
         {
-            Gate.Release();
+            gate.Release();
         }
     }
 
@@ -61,7 +61,7 @@ public static class UpdateCheck
         try
         {
             using HttpRequestMessage req = new(HttpMethod.Get,
-                $"https://api.github.com/repos/{Owner}/{Repo}/releases?per_page=30");
+                $"https://api.github.com/repos/{OWNER}/{REPO}/releases?per_page=30");
             req.Headers.UserAgent.ParseAdd("ARI-Server/1.0");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
 
@@ -70,7 +70,7 @@ public static class UpdateCheck
             if (!string.IsNullOrWhiteSpace(token))
                 req.Headers.Authorization = new AuthenticationHeaderValue("token", token);
 
-            using HttpResponseMessage res = await Http.SendAsync(req);
+            using HttpResponseMessage res = await http.SendAsync(req);
             if (!res.IsSuccessStatusCode)
                 return null;
 
@@ -80,12 +80,16 @@ public static class UpdateCheck
             (string Version, Dictionary<string, string> Assets)? best = null;
             foreach (JsonElement r in doc.RootElement.EnumerateArray())
             {
-                if (r.TryGetProperty("draft", out JsonElement draft) && draft.GetBoolean()) continue;
+                if (r.TryGetProperty("draft", out JsonElement draft) && draft.GetBoolean())
+                    continue;
                 string? version = r.TryGetProperty("tag_name", out JsonElement tag) ? tag.GetString()?.TrimStart('v', 'V') : null;
-                if (string.IsNullOrEmpty(version)) continue;
+                if (string.IsNullOrEmpty(version))
+                    continue;
                 bool pre = r.TryGetProperty("prerelease", out JsonElement p) && p.GetBoolean();
-                if (pre && !version.StartsWith("0.", StringComparison.Ordinal)) continue;
-                if (best is not null && CompareVersions(version, best.Value.Version) <= 0) continue;
+                if (pre && !version.StartsWith("0.", StringComparison.Ordinal))
+                    continue;
+                if (best is not null && CompareVersions(version, best.Value.Version) <= 0)
+                    continue;
 
                 Dictionary<string, string> assets = new(StringComparer.OrdinalIgnoreCase);
                 if (r.TryGetProperty("assets", out JsonElement list))
@@ -110,7 +114,8 @@ public static class UpdateCheck
         {
             int da = i < pa.Length ? pa[i] : 0;
             int db = i < pb.Length ? pb[i] : 0;
-            if (da != db) return da - db;
+            if (da != db)
+                return da - db;
         }
         return 0;
 

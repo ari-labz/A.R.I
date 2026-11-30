@@ -52,16 +52,19 @@ public class LazyServicesController : ControllerBase
         bool stayLoaded = req.OnDemand == false;
         if (!stayLoaded && req.IdleMinutes is < 1 or > 1440) return BadRequest(new { error = "Choose between 1 minute and 24 hours." });
         int minutes = stayLoaded ? 0 : req.IdleMinutes;
-        if (!System.IO.File.Exists(Paths.AriConfig)) return NotFound();
+        if (!System.IO.File.Exists(Paths.AriConfig))
+            return NotFound();
         JsonNode root = JsonNode.Parse(System.IO.File.ReadAllText(Paths.AriConfig))!;
         JsonNode modules = root["Modules"] ?? root["modules"] ?? throw new Exception("AriConfig.json has no Modules section.");
         switch (req.Id)
         {
             case "voice":
-                if (ModuleNode(root, "Voice") is not JsonObject v) return NotFound();
+                if (ModuleNode(root, "Voice") is not JsonObject v)
+                    return NotFound();
                 v["IdleStopMinutes"] = minutes; break;
             case "image":
-                if (ModuleNode(root, "ImageGen") is not JsonObject i) return NotFound();
+                if (ModuleNode(root, "ImageGen") is not JsonObject i)
+                    return NotFound();
                 i["IdleSeconds"] = minutes * 60; break;
             default: return BadRequest(new { error = "Unknown service." });
         }

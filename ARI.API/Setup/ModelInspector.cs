@@ -21,19 +21,21 @@ public static class ModelInspector
         return c;
     }
 
-    private static readonly Regex Shard = new(@"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase);
-    private static readonly Regex QuantRx = new(@"(IQ\d_[A-Z]+(?:_[A-Z]+)?|Q\d_K_[SML]|Q\d_[01]|Q\d_K|BF16|F16|F32|MXFP4)", RegexOptions.IgnoreCase);
+    private static readonly Regex shard = new(@"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase);
+    private static readonly Regex quantRx = new(@"(IQ\d_[A-Z]+(?:_[A-Z]+)?|Q\d_K_[SML]|Q\d_[01]|Q\d_K|BF16|F16|F32|MXFP4)", RegexOptions.IgnoreCase);
 
     /// <summary>Accepts owner/repo, a repo URL, or a direct .../resolve|blob/branch/file.gguf link.</summary>
     public static bool TryParse(string input, out string repo, out string? file)
     {
         repo = ""; file = null;
         string s = input.Trim();
-        if (s.Length == 0) return false;
+        if (s.Length == 0)
+            return false;
         s = Regex.Replace(s, @"^https?://(www\.)?huggingface\.co/", "", RegexOptions.IgnoreCase);
         s = s.Split('?', '#')[0].Trim('/');
         string[] parts = s.Split('/');
-        if (parts.Length < 2 || parts[0].Contains('.') && parts[0].Contains(' ')) return false;
+        if (parts.Length < 2 || parts[0].Contains('.') && parts[0].Contains(' '))
+            return false;
         repo = parts[0] + "/" + parts[1];
         if (parts.Length >= 5 && (parts[2] is "resolve" or "blob") && parts[^1].EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
             file = string.Join('/', parts.Skip(4));
@@ -56,14 +58,19 @@ public static class ModelInspector
             foreach (JsonElement e in doc.RootElement.EnumerateArray())
             {
                 string path = e.GetProperty("path").GetString() ?? "";
-                if (!path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) continue;
-                if (path.Contains("mmproj", StringComparison.OrdinalIgnoreCase)) continue;
-                if (Shard.IsMatch(path)) continue;                      // split models: not supported by the downloader yet
-                if (onlyFile is not null && !path.Equals(onlyFile, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (path.Contains("mmproj", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                // split models: not supported by the downloader yet
+                if (shard.IsMatch(path))
+                    continue;
+                if (onlyFile is not null && !path.Equals(onlyFile, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 long size = e.TryGetProperty("lfs", out JsonElement lfs) && lfs.TryGetProperty("size", out JsonElement ls) ? ls.GetInt64()
                           : e.TryGetProperty("size", out JsonElement sz) ? sz.GetInt64() : 0;
                 string name = Path.GetFileNameWithoutExtension(path);
-                Match q = QuantRx.Match(name);
+                Match q = quantRx.Match(name);
                 files.Add(new(path, name, size, q.Success ? q.Value.ToUpperInvariant() : "", $"https://huggingface.co/{repo}/resolve/main/{path}"));
             }
         }
@@ -87,7 +94,8 @@ public static class ModelInspector
             using HttpRequestMessage req = new(HttpMethod.Get, url);
             req.Headers.Range = new RangeHeaderValue(0, 16L * 1024 * 1024 - 1);
             using HttpResponseMessage r = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!r.IsSuccessStatusCode) return null;
+            if (!r.IsSuccessStatusCode)
+                return null;
             using MemoryStream ms = new();
             using Stream s = await r.Content.ReadAsStreamAsync(ct);
             await s.CopyToAsync(ms, ct);
@@ -97,13 +105,14 @@ public static class ModelInspector
         catch { return null; }
     }
 
-    public const long Overhead = 1L << 30;   // compute buffers, CUDA context
+    public const long OVERHEAD = 1L << 30;   // compute buffers, CUDA context
 
     /// <summary>KV-cache bytes per token at 8-bit K and V — the setup wizard's default.</summary>
     public static double KvBytesPerToken(GgufReader.KvArchParams? arch, long weightsBytes)
     {
-        const double bytesPerElem = 1.0;
-        if (arch is not null) return (double)arch.NLayers * arch.NKvHeads * arch.HeadDim * 2 * bytesPerElem;
+        const double BYTES_PER_ELEM = 1.0;
+        if (arch is not null)
+            return (double)arch.NLayers * arch.NKvHeads * arch.HeadDim * 2 * BYTES_PER_ELEM;
         double billions = weightsBytes * 8.0 / (4.5 * 1e9);     // same rough fallback as the control panel
         return (billions / 7.0) * 500 * 1024 * 1024 / 1024 * 0.5;
     }
@@ -113,8 +122,9 @@ public static class ModelInspector
     /// <summary>Largest standard context size that still fits the usable memory, 0 if even weights don't.</summary>
     public static int MaxContext(long usable, long weights, double kvPerToken)
     {
-        long free = usable - weights - Overhead;
-        if (free <= 0) return 0;
+        long free = usable - weights - OVERHEAD;
+        if (free <= 0)
+            return 0;
         int best = 0;
         foreach (int c in ContextSteps) if (kvPerToken * c <= free) best = c;
         return best;

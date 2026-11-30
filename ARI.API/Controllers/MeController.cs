@@ -13,12 +13,13 @@ public class MeController(UserStore users) : ControllerBase
     [HttpGet]
     public IActionResult Get()
     {
-        if (!TryGetUser(out User? user)) return Unauthorized();
+        if (!TryGetUser(out User? user))
+            return Unauthorized();
         return Ok(new
         {
             user.Id,
             user.Username,
-            user.Role,
+            Role = user.Role.ToString(),
             user.DisplayName,
             user.MustChangePassword,
             Sessions = users.GetSessionsForUser(user.Id).Select(s => new
@@ -38,7 +39,8 @@ public class MeController(UserStore users) : ControllerBase
     [HttpPatch]
     public IActionResult Patch([FromBody] MePatch req)
     {
-        if (!TryGetUser(out User? user)) return Unauthorized();
+        if (!TryGetUser(out User? user))
+            return Unauthorized();
 
         string? displayName = req.DisplayName?.Trim();
         if (displayName is { Length: 0 }) return BadRequest(new { error = "Display name cannot be empty." });
@@ -68,7 +70,8 @@ public class MeController(UserStore users) : ControllerBase
         // Everything is checked before anything is changed, so a refused request changes nothing.
         if (username is not null && !username.Equals(user.Username, StringComparison.Ordinal) && !users.SetUsername(user.Id, username))
             return Conflict(new { error = "That username is already taken." });
-        if (displayName is not null) users.SetDisplayName(user.Id, displayName);
+        if (displayName is not null)
+            users.SetDisplayName(user.Id, displayName);
 
         string? mySession = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
         if (req.NewPassword is not null)
@@ -76,7 +79,8 @@ public class MeController(UserStore users) : ControllerBase
             users.SetPassword(user.Id, AuthService.HashPassword(req.NewPassword), mustChange: false);
             // The new password is enforced everywhere: every other device is signed out.
             foreach (UserSession s in users.GetSessionsForUser(user.Id))
-                if (s.SessionId != mySession) users.RevokeSession(s.SessionId);
+                if (s.SessionId != mySession)
+                    users.RevokeSession(s.SessionId);
         }
 
         // The sign-in token carries the old username, so after a rename every device signs in again to pick up the new one.
@@ -91,10 +95,12 @@ public class MeController(UserStore users) : ControllerBase
     [HttpDelete("sessions/{id}")]
     public IActionResult RevokeSession(string id)
     {
-        if (!TryGetUser(out User? user)) return Unauthorized();
+        if (!TryGetUser(out User? user))
+            return Unauthorized();
 
         UserSession? session = users.GetSession(id);
-        if (session is null || session.UserId != user.Id) return NotFound();
+        if (session is null || session.UserId != user.Id)
+            return NotFound();
 
         // The session being used right now is ended with /auth/logout.
         string? mySession = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
@@ -105,7 +111,9 @@ public class MeController(UserStore users) : ControllerBase
         return Ok();
     }
 
-    // ── Personal access tokens ───────────────────────────────────────────────────
+    /// ##########################
+    ///     Personal access tokens
+    /// ##########################
     // A long-lived key for a script or a third-party app, like a GitHub token. It does what its owner can do, and nothing
     // more, and it stops working the moment it is deleted. It is shown once, when it is made. Making and deleting tokens
     // needs a signed-in session, so a token can't be used to make more tokens.
@@ -122,7 +130,8 @@ public class MeController(UserStore users) : ControllerBase
     [HttpGet("tokens")]
     public IActionResult ListTokens()
     {
-        if (!TryGetUser(out User? user)) return Unauthorized();
+        if (!TryGetUser(out User? user))
+            return Unauthorized();
         if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(403, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         return Ok(users.ListTokens(user.Id).Select(Describe).ToList());
     }
@@ -130,14 +139,15 @@ public class MeController(UserStore users) : ControllerBase
     [HttpPost("tokens")]
     public IActionResult CreateToken([FromBody] NewToken req)
     {
-        if (!TryGetUser(out User? user)) return Unauthorized();
+        if (!TryGetUser(out User? user))
+            return Unauthorized();
         if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(403, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         string name = (req.Name ?? "").Trim();
         if (name.Length is 0 or > 60) return BadRequest(new { error = "Give the token a name of 1 to 60 characters, so you can tell it apart later." });
-        if (users.CountTokens(user.Id) >= UserStore.MaxTokensPerUser) return BadRequest(new { error = $"You can have at most {UserStore.MaxTokensPerUser} tokens. Delete one you no longer use." });
+        if (users.CountTokens(user.Id) >= UserStore.MAX_TOKENS_PER_USER) return BadRequest(new { error = $"You can have at most {UserStore.MAX_TOKENS_PER_USER} tokens. Delete one you no longer use." });
 
-        string secret = AuthMiddleware.PatPrefix + Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        PersonalToken made = users.CreateToken(user.Id, name, AuthMiddleware.HashToken(secret), secret[..(AuthMiddleware.PatPrefix.Length + 4)]);
+        string secret = AuthMiddleware.PAT_PREFIX + Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        PersonalToken made = users.CreateToken(user.Id, name, AuthMiddleware.HashToken(secret), secret[..(AuthMiddleware.PAT_PREFIX.Length + 4)]);
         // The only time the token itself is ever shown: only its fingerprint is kept.
         return Ok(new { token = secret, details = Describe(made) });
     }
@@ -145,7 +155,8 @@ public class MeController(UserStore users) : ControllerBase
     [HttpDelete("tokens/{id}")]
     public IActionResult DeleteToken(string id)
     {
-        if (!TryGetUser(out User? user)) return Unauthorized();
+        if (!TryGetUser(out User? user))
+            return Unauthorized();
         if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(403, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         return users.RevokeToken(id, user.Id) ? Ok() : NotFound(new { error = "No such token." });
     }
@@ -153,10 +164,13 @@ public class MeController(UserStore users) : ControllerBase
     private bool TryGetUser(out User user)
     {
         user = null!;
-        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int id)) return false;
+        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int id))
+            return false;
         User? found = users.GetById(id);
-        if (found is null) return false;
+        if (found is null)
+            return false;
         user = found;
         return true;
     }
+    /// ##########################
 }

@@ -15,8 +15,9 @@ using System.Text.RegularExpressions;
 
 namespace ARI.API.Controllers;
 
-// ── Servers API ───────────────────────────────────────────────────────────────
-
+/// ##########################
+///     Servers API
+/// ##########################
 [Route("api/v1/admin/servers")]
 [ApiController]
 public class ServersController(PersistentData persistentData) : ControllerBase
@@ -43,7 +44,8 @@ public class ServersController(PersistentData persistentData) : ControllerBase
 
         JsonObject merged = JsonSerializer.SerializeToNode(existing)!.AsObject();
         foreach ((string key, JsonNode? value) in changes)
-            if (key != "id") merged[key] = value?.DeepClone();
+            if (key != "id")
+                merged[key] = value?.DeepClone();
         Server server = merged.Deserialize<Server>()!;
         if (string.IsNullOrWhiteSpace(server.Name)) return BadRequest(new { error = "name can't be empty." });
 

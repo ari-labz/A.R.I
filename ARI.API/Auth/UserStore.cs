@@ -4,48 +4,45 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.API.Auth;
 
-/// <summary>
-/// SQLite-backed store for users, sessions, and the IP blocklist.
-/// Lives at Paths.UsersDb — never exposed to the network; ARI owns all access.
-/// On startup: if no users exist, logs a SetupToken the setup wizard needs to create the first account.
-/// </summary>
+// Never exposed to the network: only ARI touches users.db.
 public class UserStore
 {
     private const int FAILED_ATTEMPTS_BLOCK_THRESHOLD = 3;
 
-    private readonly string            connStr;
+    private readonly string connStr;
     private readonly ILogger<UserStore> log;
 
     public UserStore(ILogger<UserStore> log)
     {
         this.log = log;
         connStr  = $"Data Source={Paths.UsersDb}";
-        // Must run before InitSchema creates the (empty) users file, so an existing install can be told apart.
+        // Before InitSchema creates the empty file, so an existing install can be told apart.
         Setup.SetupState.Init(log);
         InitSchema();
-        // A fresh install has no account until someone claims it through the setup wizard with the logged
-        // SetupToken — no more auto-created "admin" with a random password.
-        if (CountUsers() == 0) Setup.SetupState.AnnounceToken(log);
+        // A fresh install has no account until someone claims it with the logged setup token.
+        if (CountUsers() == 0)
+            Setup.SetupState.AnnounceToken(log);
         LogPendingAdminPassword();
         ResolveMaster();
     }
 
-    /// <summary>The Master is the account the setup wizard created. An install that predates the wizard has none recorded,
-    /// so its first admin (the original account) becomes the Master.</summary>
+    // An install that predates the setup wizard has no Master recorded, so its first admin becomes it.
     private void ResolveMaster()
     {
         if (Setup.SetupState.MasterUserId is null)
         {
-            User? first = GetAll().FirstOrDefault(u => u.Role == Roles.Admin);
-            if (first is null) return;
+            User? first = GetAll().FirstOrDefault(u => u.Role == Role.Admin);
+            if (first is null)
+                return;
             Setup.SetupState.SetMaster(first.Id);
             log.LogInformation("[Setup] Existing install: '{User}' is the Master account.", first.Username);
         }
         else Shared.MasterUserId = Setup.SetupState.MasterUserId.Value.ToString();
     }
 
-    // ── Schema ──────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Schema
+    /// ##########################
     private void InitSchema()
     {
         using SqliteConnection conn = Open();
@@ -89,12 +86,12 @@ public class UserStore
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>If the admin account still requires a password change, resets it to a fresh random
-    /// password and logs it at Warning level. Runs on every boot so a missed log line is never fatal.</summary>
+    // Runs on every boot, so a missed log line is never fatal.
     private void LogPendingAdminPassword()
     {
         User? admin = GetByUsername("admin");
-        if (admin is null || !admin.MustChangePassword) return;
+        if (admin is null || !admin.MustChangePassword)
+            return;
 
         string password = AuthService.GenerateRandomPassword(8);
         string hash     = BCrypt.Net.BCrypt.HashPassword(password);
@@ -110,9 +107,12 @@ public class UserStore
         cmd.CommandText = "SELECT COUNT(*) FROM Users";
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
+    /// ##########################
 
-    // ── Users ────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Users
+    /// ##########################
     public User? GetByUsername(string username)
     {
         using SqliteConnection conn = Open();
@@ -144,7 +144,7 @@ public class UserStore
         return list;
     }
 
-    public User CreateUser(string username, string passwordHash, string role, string displayName)
+    public User CreateUser(string username, string passwordHash, Role role, string displayName)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         using SqliteConnection conn = Open();
@@ -156,7 +156,7 @@ public class UserStore
             """;
         cmd.Parameters.AddWithValue("$u",    username);
         cmd.Parameters.AddWithValue("$ph",   passwordHash);
-        cmd.Parameters.AddWithValue("$role", role);
+        cmd.Parameters.AddWithValue("$role", role.ToString());
         cmd.Parameters.AddWithValue("$dn",   displayName);
         cmd.Parameters.AddWithValue("$now",  now);
         int id = Convert.ToInt32(cmd.ExecuteScalar());
@@ -184,7 +184,7 @@ public class UserStore
         cmd.ExecuteNonQuery();
     }
 
-    /// <summary>Returns false if the new username is already taken.</summary>
+    // Returns false if the new username is already taken.
     public bool SetUsername(int userId, string newUsername)
     {
         if (GetByUsername(newUsername) is { } existing && existing.Id != userId) return false;
@@ -216,10 +216,13 @@ public class UserStore
         cmd.Parameters.AddWithValue("$id", userId);
         cmd.ExecuteNonQuery();
     }
+    /// ##########################
 
-    // ── Personal access tokens ───────────────────────────────────────────────────
 
-    public const int MaxTokensPerUser = 50;
+    /// ##########################
+    ///     Personal access tokens
+    /// ##########################
+    public const int MAX_TOKENS_PER_USER = 50;
 
     public int CountTokens(int userId)
     {
@@ -246,7 +249,6 @@ public class UserStore
         return t;
     }
 
-    /// <summary>The token (and so the person) a presented key belongs to, or null.</summary>
     public PersonalToken? FindTokenByHash(string tokenHash)
     {
         using SqliteConnection conn = Open();
@@ -257,35 +259,36 @@ public class UserStore
         return r.Read() ? ReadToken(r) : null;
     }
 
-    /// <summary>One person's tokens, or everyone's when <paramref name="userId"/> is null.</summary>
     public List<PersonalToken> ListTokens(int? userId = null)
     {
         using SqliteConnection conn = Open();
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = userId is null ? "SELECT * FROM PersonalTokens ORDER BY CreatedAt DESC" : "SELECT * FROM PersonalTokens WHERE UserId = $u ORDER BY CreatedAt DESC";
-        if (userId is not null) cmd.Parameters.AddWithValue("$u", userId);
+        if (userId is not null)
+            cmd.Parameters.AddWithValue("$u", userId);
         using SqliteDataReader r = cmd.ExecuteReader();
         List<PersonalToken> list = new();
         while (r.Read()) list.Add(ReadToken(r));
         return list;
     }
 
-    /// <summary>Removes a token. With <paramref name="userId"/> set, only if it is that person's.</summary>
     public bool RevokeToken(string id, int? userId = null)
     {
         using SqliteConnection conn = Open();
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = userId is null ? "DELETE FROM PersonalTokens WHERE Id = $id" : "DELETE FROM PersonalTokens WHERE Id = $id AND UserId = $u";
         cmd.Parameters.AddWithValue("$id", id);
-        if (userId is not null) cmd.Parameters.AddWithValue("$u", userId);
+        if (userId is not null)
+            cmd.Parameters.AddWithValue("$u", userId);
         return cmd.ExecuteNonQuery() > 0;
     }
 
-    /// <summary>Notes that a token was just used (at most once a minute, so busy clients don't write constantly).</summary>
+    // At most once a minute, so busy clients don't write constantly.
     public void TouchToken(string id, long lastUsedAt)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (now - lastUsedAt < 60) return;
+        if (now - lastUsedAt < 60)
+            return;
         using SqliteConnection conn = Open();
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE PersonalTokens SET LastUsedAt = $t WHERE Id = $id";
@@ -303,9 +306,12 @@ public class UserStore
         CreatedAt  = r.GetInt64(r.GetOrdinal("CreatedAt")),
         LastUsedAt = r.GetInt64(r.GetOrdinal("LastUsedAt")),
     };
+    /// ##########################
 
-    // ── Sessions ─────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Sessions
+    /// ##########################
     public void CreateSession(UserSession session)
     {
         using SqliteConnection conn = Open();
@@ -388,26 +394,26 @@ public class UserStore
         cmd.Parameters.AddWithValue("$sid", sessionId);
         cmd.ExecuteNonQuery();
     }
+    /// ##########################
 
-    // ── IP Blocklist ──────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     IP Blocklist
+    /// ##########################
     private const int BLOCK_MINUTES = 15;
 
     public bool IsBlocked(string ip)
     {
         using SqliteConnection conn = Open();
         using SqliteCommand cmd = conn.CreateCommand();
-        // A block lasts BLOCK_MINUTES from the last failed attempt; an admin can lift it sooner.
+        // A block lasts from the last failed attempt; an admin can lift it sooner.
         cmd.CommandText = $"SELECT COUNT(*) FROM IpBlocklist WHERE Ip = $ip AND FailedAttempts >= {FAILED_ATTEMPTS_BLOCK_THRESHOLD} AND BlockedAt > $since";
         cmd.Parameters.AddWithValue("$ip", ip);
         cmd.Parameters.AddWithValue("$since", DateTimeOffset.UtcNow.ToUnixTimeSeconds() - BLOCK_MINUTES * 60);
         return Convert.ToInt32(cmd.ExecuteScalar()) > 0;
     }
 
-    /// <summary>
-    /// Increments failure count for an IP. Returns the new count.
-    /// At 3 failures the IP is considered blocked; callers should trigger a notification.
-    /// </summary>
+    // Callers notify the owner once an address is blocked.
     public int RecordFailedAttempt(string ip)
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -465,14 +471,17 @@ public class UserStore
         cmd.Parameters.AddWithValue("$ip", ip);
         return cmd.ExecuteNonQuery() > 0;
     }
+    /// ##########################
 
-    // ── Helpers ──────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private SqliteConnection Open()
     {
         SqliteConnection conn = new SqliteConnection(connStr);
         conn.Open();
-        conn.CreateCommand().ExecuteNonQuery(); // ensure WAL pragma
+        conn.CreateCommand().ExecuteNonQuery();
         using SqliteCommand pragma = conn.CreateCommand();
         pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;";
         pragma.ExecuteNonQuery();
@@ -484,7 +493,7 @@ public class UserStore
         Id                 = r.GetInt32(r.GetOrdinal("Id")),
         Username           = r.GetString(r.GetOrdinal("Username")),
         PasswordHash       = r.GetString(r.GetOrdinal("PasswordHash")),
-        Role               = r.GetString(r.GetOrdinal("Role")),
+        Role               = Enum.Parse<Role>(r.GetString(r.GetOrdinal("Role"))),
         DisplayName        = r.GetString(r.GetOrdinal("DisplayName")),
         MustChangePassword = r.GetInt32(r.GetOrdinal("MustChangePassword")) == 1,
         CreatedAt          = r.GetInt64(r.GetOrdinal("CreatedAt")),
@@ -500,4 +509,5 @@ public class UserStore
         IsDesktop  = r.GetInt32(r.GetOrdinal("IsDesktop")) == 1,
         LastUsedAt = r.GetInt64(r.GetOrdinal("LastUsedAt")),
     };
+    /// ##########################
 }

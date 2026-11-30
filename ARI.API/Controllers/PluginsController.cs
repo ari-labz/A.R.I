@@ -23,7 +23,8 @@ public class PluginsController : ControllerBase
 
         string? startError = null;
         await plugin.StopAsync();
-        if (plugin.Enabled) startError = await plugin.StartAsync();
+        if (plugin.Enabled)
+            startError = await plugin.StartAsync();
         return Ok(new { ok = true, startError, plugin = Card(plugin) });
     }
 
@@ -69,8 +70,9 @@ public class PluginsController : ControllerBase
         return Ok(new { ok = true, id = installed, plugins = PluginRegistry.All.Select(Card) });
     }
 
-    // ── The store ────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     The store
+    /// ##########################
     /// <summary>Every plugin the catalogs list, with what is installed here. ?refresh=true reads the catalogs again.</summary>
     [HttpGet("catalog")]
     public async Task<IActionResult> Catalog([FromQuery] bool refresh = false)
@@ -106,7 +108,8 @@ public class PluginsController : ControllerBase
     {
         (List<LLM.CatalogEntry> entries, _) = await LLM.PluginCatalog.LoadAsync(refresh: false);
         string? link = entries.FirstOrDefault(e => e.Plugin.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Plugin.Icon;
-        if (string.IsNullOrWhiteSpace(link)) return NotFound();
+        if (string.IsNullOrWhiteSpace(link))
+            return NotFound();
         try
         {
             byte[] bytes = Path.IsPathRooted(link) ? await System.IO.File.ReadAllBytesAsync(link) : await new HttpClient { Timeout = TimeSpan.FromSeconds(20) }.GetByteArrayAsync(link);
@@ -158,4 +161,5 @@ public class PluginsController : ControllerBase
         values = p.GetValues(),
         actions = p.Actions.Select(a => new { key = a.Key, label = a.Label, help = a.Help, confirm = a.Confirm }),
     };
+    /// ##########################
 }

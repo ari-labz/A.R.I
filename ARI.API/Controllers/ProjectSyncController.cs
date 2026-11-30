@@ -23,14 +23,17 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
     private static bool IsCommitId(string? value)
         => string.IsNullOrWhiteSpace(value) || System.Text.RegularExpressions.Regex.IsMatch(value, "^[0-9a-fA-F]{7,40}$");
 
-    // ── Status ────────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Status
+    /// ##########################
     [HttpGet("status")]
     public IActionResult GetStatus(string id, [FromQuery] string? clientSha)
     {
         Project? project = store.Get(id);
-        if (project is null) return NotFound();
-        if (!CanAccess(project)) return StatusCode(403);
+        if (project is null)
+            return NotFound();
+        if (!CanAccess(project))
+            return StatusCode(403);
         if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
         if (!IsCommitId(clientSha)) return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
 
@@ -42,7 +45,8 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
         int ahead = 0, behind = 0;
         // A commit the server has never seen means the client has work to push (ahead = 1 is "at least one").
         bool clientKnown = string.IsNullOrWhiteSpace(clientSha) || ProjectStore.RunGit(root, $"cat-file -e {clientSha}^{{commit}}").ExitCode == 0;
-        if (serverSha.Length == 40 && !clientKnown) ahead = 1;
+        if (serverSha.Length == 40 && !clientKnown)
+            ahead = 1;
         if (serverSha.Length == 40 && clientKnown && !string.IsNullOrWhiteSpace(clientSha) && clientSha != serverSha)
         {
             (int _, string? aheadStr) = ProjectStore.RunGit(root,
@@ -64,17 +68,22 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
 
         return Ok(new { serverSha, clientSha, ahead, behind, hasContent });
     }
+    /// ##########################
 
-    // ── Pull (server → client) ────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Pull (server → client)
+    /// ##########################
     /// <summary>Returns a git bundle containing all commits the client is missing.
     /// If clientSha is omitted, bundles everything (for first-time clone).</summary>
     [HttpGet("pull")]
     public IActionResult Pull(string id, [FromQuery] string? clientSha)
     {
         Project? project = store.Get(id);
-        if (project is null) return NotFound();
-        if (!CanAccess(project)) return StatusCode(403);
+        if (project is null)
+            return NotFound();
+        if (!CanAccess(project))
+            return StatusCode(403);
         if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
         if (!IsCommitId(clientSha)) return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
         if (!Directory.Exists(Path.Combine(root, ".ariproject"))) return Conflict(new { error = "This project has no sync history yet." });
@@ -96,24 +105,30 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
         }
         finally
         {
-            if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
+            if (System.IO.File.Exists(tmp))
+                System.IO.File.Delete(tmp);
         }
     }
+    /// ##########################
 
-    // ── Push (client → server) ────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Push (client → server)
+    /// ##########################
     /// <summary>Accepts a git bundle from the Desktop and applies it to the server's .ariproject.</summary>
     [HttpPost("push")]
     [RequestSizeLimit(200L * 1024 * 1024)]
     public async Task<IActionResult> Push(string id)
     {
         Project? project = store.Get(id);
-        if (project is null) return NotFound();
-        if (!CanAccess(project)) return StatusCode(403);
+        if (project is null)
+            return NotFound();
+        if (!CanAccess(project))
+            return StatusCode(403);
         if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
 
         // One push at a time per project, so two uploads can't interleave their git steps.
-        SemaphoreSlim gate = PushLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        SemaphoreSlim gate = pushLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync();
         string tmp = Path.GetTempFileName();
         try
@@ -160,28 +175,34 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
         }
         finally
         {
-            if (System.IO.File.Exists(tmp)) System.IO.File.Delete(tmp);
+            if (System.IO.File.Exists(tmp))
+                System.IO.File.Delete(tmp);
             gate.Release();
         }
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> PushLocks = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> pushLocks = new();
 
     /// <summary>Commits the server copy's pending changes under the project's lock, so it never runs during a push.</summary>
     private static void CommitPending(string id, string root)
     {
-        SemaphoreSlim gate = PushLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        SemaphoreSlim gate = pushLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
         gate.Wait();
         try { ProjectStore.CommitPending(root); }
         finally { gate.Release(); }
     }
+    /// ##########################
 
-    // ── Helpers ──────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private bool CanAccess(Project p)
     {
-        if (User.FindFirstValue(ClaimTypes.Role) == Roles.Admin) return true;
+        if (User.IsAdmin())
+            return true;
         string? sub = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return int.TryParse(sub, out int callerId) && p.OwnerId == callerId;
     }
+    /// ##########################
 }

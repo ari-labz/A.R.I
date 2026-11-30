@@ -39,7 +39,8 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
     }
     """)!.AsObject();
         foreach (JsonNode? n in seed["pipelines"]![0]!["nodes"]!.AsArray().Where(n => n!["onError"] is not null)) n!["onError"] = PipelineGraph.MemoryUnavailableText;
-        if (withMemory) return seed;
+        if (withMemory)
+            return seed;
         // No Memory agent on this install: Dialogue answers straight from the conversation.
         JsonObject graph = seed["pipelines"]![0]!.AsObject();
         JsonArray nodes = graph["nodes"]!.AsArray(), edges = graph["edges"]!.AsArray();
@@ -95,7 +96,8 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
     /// <summary>Adds the pipelines ARI ships that the saved file doesn't have yet, so they show up in the editor.</summary>
     private static void AddShipped(JsonObject data)
     {
-        if (data["pipelines"] is not JsonArray list) return;
+        if (data["pipelines"] is not JsonArray list)
+            return;
         JsonArray shipped = JsonNode.Parse(PipelineGraph.ShippedJson)!["pipelines"]!.AsArray();
         foreach (JsonNode? p in shipped.ToList())
             if (!list.Any(x => x?["id"]?.GetValue<string>() == p!["id"]!.GetValue<string>()))
@@ -107,7 +109,8 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
 
     private Dictionary<string, List<string>> Problems(JsonObject data)
     {
-        if (Llm is null || data["pipelines"] is not JsonArray) return new();
+        if (Llm is null || data["pipelines"] is not JsonArray)
+            return new();
         using JsonDocument doc = JsonDocument.Parse(data.ToJsonString());
         return Llm.ValidatePipelines(doc.RootElement);
     }

@@ -70,12 +70,13 @@ public class ToolsController : ControllerBase
             ? Ok(new { ok = true })
             : NotFound(new { error = $"No group called '{group}'." });
 
-    // ── Custom tools: C# scripts the admin writes or drops in (see ARI.LLM CustomTools) ──────────────────────
-
+    /// ##########################
+    ///     Custom tools: C# scripts the admin writes or drops in (see ARI.LLM CustomTools)
+    /// ##########################
     public sealed record CodeBody(string? Code);
     public sealed record TestBody(string? Name, string? Args);
 
-    private const int MaxScriptChars = 200_000;
+    private const int MAX_SCRIPT_CHARS = 200_000;
 
     [HttpGet("custom")]
     public IActionResult GetCustom() => Ok(new
@@ -94,7 +95,7 @@ public class ToolsController : ControllerBase
     public IActionResult SaveCustom(string file, [FromBody] CodeBody? body)
     {
         if (string.IsNullOrWhiteSpace(body?.Code)) return BadRequest(new { error = "The script is empty." });
-        if (body.Code.Length > MaxScriptChars) return BadRequest(new { error = "That script is too long." });
+        if (body.Code.Length > MAX_SCRIPT_CHARS) return BadRequest(new { error = "That script is too long." });
         try { return Ok(CustomTools.Save(file, body.Code)); }
         catch (ArgumentException e) { return BadRequest(new { error = e.Message }); }
     }
@@ -109,4 +110,5 @@ public class ToolsController : ControllerBase
         => string.IsNullOrWhiteSpace(body?.Name)
             ? BadRequest(new { error = "Say which tool to try." })
             : Ok(new { result = await CustomTools.TestCall(body.Name, string.IsNullOrWhiteSpace(body.Args) ? "{}" : body.Args, ct) });
+    /// ##########################
 }

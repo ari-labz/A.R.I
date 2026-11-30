@@ -56,7 +56,8 @@ public class BrainController : ControllerBase
         HashSet<(int, int)> links = new();
         for (int i = 0; i < notes.Count; i++)
             foreach (Note to in notes[i].GetLinks())
-                if (id.TryGetValue(to.Name, out int j) && j != i) links.Add((Math.Min(i, j), Math.Max(i, j)));
+                if (id.TryGetValue(to.Name, out int j) && j != i)
+                    links.Add((Math.Min(i, j), Math.Max(i, j)));
         return Ok(new
         {
             nodes = notes.Select((n, i) => new
@@ -131,7 +132,8 @@ public class BrainController : ControllerBase
     [HttpGet("backups")]
     public IActionResult Backups()
     {
-        if (Llm is null || !Llm.BrainAvailable) return Ok(Array.Empty<object>());
+        if (Llm is null || !Llm.BrainAvailable)
+            return Ok(Array.Empty<object>());
         var backups = Llm.ListBrainBackups()
             .Select(b => new
             {

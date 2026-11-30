@@ -1,3 +1,4 @@
+using ARI.API.Auth;
 using ARI.API.Data;
 using ARI.Common;
 using ARI.ImageGen;
@@ -15,8 +16,9 @@ using System.Text.RegularExpressions;
 
 namespace ARI.API.Controllers;
 
-// ── Voice Synthesis API ───────────────────────────────────────────────────────
-
+/// ##########################
+///     Voice Synthesis API
+/// ##########################
 [Route("api/v1/admin/voice")]
 [ApiController]
 public class VoiceController(
@@ -27,10 +29,10 @@ public class VoiceController(
 {
     private readonly ILogger logger = loggerFactory.CreateLogger("ARI.WebPanel");
     private VoiceSynthesisModule? voiceTraining => (VoiceSynthesisModule?)Modules.VoiceSynthesis;
-    private VoiceModule?          voiceService  => (VoiceModule?)Modules.Voice;
-    private LLMModule?            llm           => (LLMModule?)Modules.Llm;
+    private VoiceModule? voiceService => (VoiceModule?)Modules.Voice;
+    private LLMModule? llm => (LLMModule?)Modules.Llm;
     private const int DATASET_POLL_MS = 2000;
-    private static readonly string StagingRoot = Path.Combine(Path.GetTempPath(), "ari-voice-staging");
+    private static readonly string stagingRoot = Path.Combine(Path.GetTempPath(), "ari-voice-staging");
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> chunkCounters = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> assembleLocks = new();
 
@@ -38,7 +40,7 @@ public class VoiceController(
     /// never persist across restarts or reboots — the user keeps only the zip they download.</summary>
     public static void ClearStaging()
     {
-        try { if (Directory.Exists(StagingRoot)) Directory.Delete(StagingRoot, recursive: true); }
+        try { if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, recursive: true); }
         catch { /* best-effort cleanup */ }
     }
 
@@ -46,7 +48,7 @@ public class VoiceController(
     public IActionResult CreateStage()
     {
         string stageId  = Guid.NewGuid().ToString("N");
-        string stageDir = Path.Combine(StagingRoot, stageId);
+        string stageDir = Path.Combine(stagingRoot, stageId);
         Directory.CreateDirectory(stageDir);
         return Ok(new { stageId, stagingPath = stageDir });
     }
@@ -64,7 +66,7 @@ public class VoiceController(
         if (string.IsNullOrWhiteSpace(stageId) || string.IsNullOrWhiteSpace(name))
             return BadRequest(new { error = "stageId and name are required." });
 
-        string stageDir = Path.Combine(StagingRoot, stageId);
+        string stageDir = Path.Combine(stagingRoot, stageId);
         if (!Directory.Exists(stageDir))
             return BadRequest(new { error = "Unknown stageId. Make one with POST /admin/voice/uploads first." });
 
@@ -134,7 +136,7 @@ public class VoiceController(
         if (!SafeNames.IsSafe(req.ModelName) || (req.Engine is not null && !SafeNames.IsSafe(req.Engine)))
             return BadRequest(new { error = "That name is not allowed." });
         if (string.IsNullOrWhiteSpace(req.StagingPath) || !Directory.Exists(req.StagingPath)
-            || !Path.GetFullPath(req.StagingPath).StartsWith(Path.GetFullPath(StagingRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            || !Path.GetFullPath(req.StagingPath).StartsWith(Path.GetFullPath(stagingRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             return BadRequest(new { error = "stagingPath does not exist." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
             return StatusCode(503, new { error = "VoiceSynthesis module is not configured." });
@@ -260,7 +262,8 @@ public class VoiceController(
 
             if (wrote) await Response.Body.FlushAsync(ct);
 
-            if (!job.IsRunning) break;
+            if (!job.IsRunning)
+                break;
             await Task.Delay(300, ct);
         }
     }
@@ -304,7 +307,7 @@ public class VoiceController(
         engineParams["speed"]          = Math.Clamp(req.Speed, 0.5f, 2f);
         engineParams["pauseScale"]     = Math.Clamp(req.PauseScale, 0f, 3f);
         // A checkpoint is a file on the server's disk, so only an admin may name one; everyone else gets the active voice.
-        if (!string.IsNullOrWhiteSpace(req.CheckpointPath) && User.IsInRole(Auth.Roles.Admin))
+        if (!string.IsNullOrWhiteSpace(req.CheckpointPath) && User.IsAdmin())
         {
             // The file is loaded by the speech engine, so it has to be one of the voices' own checkpoints.
             if (string.IsNullOrEmpty(vsConfig.VoicesPath)
@@ -356,7 +359,8 @@ public class VoiceController(
                 .Select(d => {
                     string folderName = Path.GetFileName(d);
                     string numPart = folderName.Replace("_epochs", "").Trim();
-                    if (!int.TryParse(numPart, out int epoch)) return null;
+                    if (!int.TryParse(numPart, out int epoch))
+                        return null;
                     string? pth = Directory.GetFiles(d, "*.pth").FirstOrDefault();
                     return pth is null ? null : new { label = $"epoch {epoch}", epoch = (int?)epoch, path = pth };
                 })
@@ -368,7 +372,8 @@ public class VoiceController(
             var looseEntries = Directory.GetFiles(checkpointsDir, "epoch_2nd_*.pth")
                 .Select(f => {
                     string num = Path.GetFileNameWithoutExtension(f).Split('_').Last();
-                    if (!int.TryParse(num, out int epoch)) return null;
+                    if (!int.TryParse(num, out int epoch))
+                        return null;
                     return new { label = $"epoch {epoch}", epoch = (int?)epoch, path = f };
                 })
                 .Where(e => e is not null)
@@ -496,7 +501,8 @@ public class VoiceController(
             foreach (string dir in Directory.GetDirectories(engineDir))
             {
                 string? name = Path.GetFileName(dir);
-                if (name is null) continue;
+                if (name is null)
+                    continue;
                 string settingsFile = Path.Combine(dir, "training.json");
                 TrainingSettings? settings = null;
                 if (System.IO.File.Exists(settingsFile))
@@ -546,11 +552,13 @@ public class VoiceController(
             string rvc = Path.Combine(Paths.VoiceModules, engine, "rvc");
             string exp = RvcExperimentName(modelName);
             string expDir = Path.Combine(rvc, "logs", exp);
-            if (Directory.Exists(expDir)) Directory.Delete(expDir, recursive: true);
+            if (Directory.Exists(expDir))
+                Directory.Delete(expDir, recursive: true);
             foreach (string weights in new[] { $"{exp}.pth", $"{exp}_export.pth" })
             {
                 string path = Path.Combine(rvc, "assets", "weights", weights);
-                if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+                if (System.IO.File.Exists(path))
+                    System.IO.File.Delete(path);
             }
         }
         logger.LogInformation("[Voice] Deleted {Engine} model '{ModelName}'", engine, modelName);
@@ -636,14 +644,14 @@ public class VoiceController(
         else Directory.Move(from, to);
     }
 
-    private static readonly Dictionary<string, string> AvatarTypes = new()
+    private static readonly Dictionary<string, string> avatarTypes = new()
     {
         [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".webp"] = "image/webp", [".gif"] = "image/gif",
     };
     private const long MAX_AVATAR_BYTES = 8 * 1024 * 1024;
 
     private static string? FindAvatar(string dir)
-        => AvatarTypes.Keys.Select(ext => Path.Combine(dir, "avatar" + ext)).FirstOrDefault(System.IO.File.Exists);
+        => avatarTypes.Keys.Select(ext => Path.Combine(dir, "avatar" + ext)).FirstOrDefault(System.IO.File.Exists);
 
     [HttpGet("models/{engine}/{id}/avatar")]
     public IActionResult GetAvatar(string engine, [FromRoute(Name = "id")] string modelName)
@@ -651,7 +659,7 @@ public class VoiceController(
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
             return NotFound();
         string? path = FindAvatar(Path.Combine(vsConfig.VoicesPath, engine, modelName));
-        return path is null ? NotFound() : PhysicalFile(path, AvatarTypes[Path.GetExtension(path)]);
+        return path is null ? NotFound() : PhysicalFile(path, avatarTypes[Path.GetExtension(path)]);
     }
 
     [HttpPost("models/{engine}/{id}/avatar")]
@@ -664,7 +672,7 @@ public class VoiceController(
         if (!Directory.Exists(dir))
             return NotFound(new { error = $"Model '{modelName}' not found." });
         string ext = Path.GetExtension(file?.FileName ?? "").ToLowerInvariant();
-        if (file is null || file.Length == 0 || !AvatarTypes.ContainsKey(ext))
+        if (file is null || file.Length == 0 || !avatarTypes.ContainsKey(ext))
             return BadRequest(new { error = "Pick a PNG, JPG, WebP or GIF image." });
         if (file.Length > MAX_AVATAR_BYTES)
             return BadRequest(new { error = "That image is too big (8 MB max)." });
@@ -718,7 +726,8 @@ public class VoiceController(
     /// Refused while a voice trains: the module's speech engine would take over the port the training server uses.</summary>
     private async Task<IActionResult?> EnsureVoiceModule()
     {
-        if (voiceService is not null) return null;
+        if (voiceService is not null)
+            return null;
         if (voiceTraining?.Current is { IsRunning: true })
             return Conflict(new { error = "The voice module can't load while a voice is training (they share the speech engine). Pause the training first." });
         if (Modules.Lifecycle is not { } lifecycle)
@@ -779,11 +788,13 @@ public class VoiceController(
                 .Where(n => n is not null)
                 .OrderByDescending(n => n)
                 .FirstOrDefault();
-            if (fromFolders is not null) return fromFolders;
+            if (fromFolders is not null)
+                return fromFolders;
 
             // Current layout: loose epoch_2nd_NNNNN.pth files inside Checkpoints/ (mid-training)
             int? fromCheckpointsDir = LatestEpochFromLooseFiles(checkpointsDir);
-            if (fromCheckpointsDir is not null) return fromCheckpointsDir;
+            if (fromCheckpointsDir is not null)
+                return fromCheckpointsDir;
         }
 
         // Legacy layout: loose epoch_2nd_NNNNN.pth files directly in the model dir
@@ -795,7 +806,8 @@ public class VoiceController(
     private static int? LatestEpochFromTrainLog(string dir)
     {
         string log = Path.Combine(dir, "Train.log");
-        if (!System.IO.File.Exists(log)) return null;
+        if (!System.IO.File.Exists(log))
+            return null;
         int? saved = null, lastEpoch = null;
         try
         {
@@ -803,7 +815,8 @@ public class VoiceController(
             {
                 if (Regex.Match(line, @"^Epoch \[(\d+)/\d+\]") is { Success: true } e) lastEpoch = int.Parse(e.Groups[1].Value);
                 else if (Regex.Match(line, @"Paused at epoch (\d+)") is { Success: true } p) saved = int.Parse(p.Groups[1].Value);
-                else if (line.StartsWith("Done:", StringComparison.Ordinal)) saved = lastEpoch;
+                else if (line.StartsWith("Done:", StringComparison.Ordinal))
+                    saved = lastEpoch;
             }
         }
         catch (IOException) { /* being written to; try again next refresh */ }
@@ -851,7 +864,8 @@ public class VoiceController(
                 if (line.StartsWith("INFO:", StringComparison.Ordinal))
                 {
                     int colon = line.IndexOf(": ", 5, StringComparison.Ordinal);
-                    if (colon >= 0) line = line[(colon + 2)..];
+                    if (colon >= 0)
+                        line = line[(colon + 2)..];
                 }
 
                 // Track epoch from step lines
@@ -942,11 +956,16 @@ public class VoiceController(
             string statsLog = Path.Combine(modelDir, "Train.log");
             string debugLog = Path.Combine(modelDir, "train_debug.log");
             string tensorboardDir = Path.Combine(modelDir, "tensorboard");
-            if (System.IO.File.Exists(modelPth)) System.IO.File.Delete(modelPth);
-            if (Directory.Exists(checkpointsDir)) Directory.Delete(checkpointsDir, recursive: true);
-            if (System.IO.File.Exists(statsLog)) System.IO.File.Delete(statsLog);
-            if (System.IO.File.Exists(debugLog)) System.IO.File.Delete(debugLog);
-            if (Directory.Exists(tensorboardDir)) Directory.Delete(tensorboardDir, recursive: true);
+            if (System.IO.File.Exists(modelPth))
+                System.IO.File.Delete(modelPth);
+            if (Directory.Exists(checkpointsDir))
+                Directory.Delete(checkpointsDir, recursive: true);
+            if (System.IO.File.Exists(statsLog))
+                System.IO.File.Delete(statsLog);
+            if (System.IO.File.Exists(debugLog))
+                System.IO.File.Delete(debugLog);
+            if (Directory.Exists(tensorboardDir))
+                Directory.Delete(tensorboardDir, recursive: true);
             logger.LogInformation("[Voice] Retrain requested — cleared checkpoints, train log, and tensorboard history for '{ModelName}' (dataset and epoch target retained)", req.ModelName);
         }
 
@@ -996,8 +1015,12 @@ public class VoiceController(
 
         return Ok(new { jobId = job.JobId, modelName = job.ModelName });
     }
+/// ##########################
 
-    // ── Audio Transcription ────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Audio Transcription
+    /// ##########################
     // Chunks uploaded audio and transcribes with Whisper so users can review/edit
     // transcripts before training any voice engine.
 
@@ -1007,7 +1030,7 @@ public class VoiceController(
         if (!SafeNames.IsSafe(req.StageId))
             return BadRequest(new { error = "stageId is required." });
 
-        string stageDir = Path.Combine(StagingRoot, req.StageId);
+        string stageDir = Path.Combine(stagingRoot, req.StageId);
         if (!Directory.Exists(stageDir))
             return BadRequest(new { error = "Unknown stageId. Make one with POST /admin/voice/uploads first." });
         if (voiceTraining?.IsSetupComplete != true)
@@ -1056,8 +1079,12 @@ public class VoiceController(
 
         return PhysicalFile(wavPath, "audio/wav");
     }
+    /// ##########################
 
-    // ── Dataset Builder ───────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Dataset Builder
+    /// ##########################
     // Processes uploaded clips (demucs + Whisper, split into parts) so the panel can
     // A/B the original against the cleaned variant and download a chosen dataset.
 
@@ -1067,7 +1094,7 @@ public class VoiceController(
         if (!SafeNames.IsSafe(req.StageId))
             return BadRequest(new { error = "stageId is required." });
 
-        string stageDir = Path.Combine(StagingRoot, req.StageId);
+        string stageDir = Path.Combine(stagingRoot, req.StageId);
         if (!Directory.Exists(stageDir))
             return BadRequest(new { error = "Unknown stageId. Make one with POST /admin/voice/uploads first." });
         if (string.IsNullOrEmpty(vsConfig.StyleTtsPath))
@@ -1157,6 +1184,7 @@ public class VoiceController(
 
         return File(builder.BuildZip(req.Selections), "application/zip", "dataset.zip");
     }
+    /// ##########################
 }
 
 public record TrainRequest(

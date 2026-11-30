@@ -27,8 +27,10 @@ public class PersonasController : ControllerBase
     [HttpPut("api/v1/admin/personas/{id}")]
     public IActionResult Update(string id, [FromBody] PersonaBody body)
     {
-        if (!PersonaStore.Exists(id)) return NotFound();
-        if (body?.Text is not null) PersonaStore.Set(id, body.Text);
+        if (!PersonaStore.Exists(id))
+            return NotFound();
+        if (body?.Text is not null)
+            PersonaStore.Set(id, body.Text);
         if (id != PersonaStore.MAIN_ID && (body?.Name is not null || body?.Description is not null))
         {
             PersonaStore.Persona current = PersonaStore.List().First(p => p.Id == id);
@@ -44,7 +46,8 @@ public class PersonasController : ControllerBase
     [HttpPut("api/v1/admin/personas-default")]
     public IActionResult SetDefault([FromBody] ChoiceBody body)
     {
-        if (!PersonaStore.Exists(body?.PersonaId)) return NotFound();
+        if (!PersonaStore.Exists(body?.PersonaId))
+            return NotFound();
         PersonaStore.SetDefault(body!.PersonaId!);
         return Ok();
     }

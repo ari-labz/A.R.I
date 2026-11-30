@@ -59,7 +59,8 @@ public sealed class StreamEvents(JsonSerializerOptions json)
             if (i >= previous.Count) { yield return Format("block.start", new { index = i, block = now[i] }); continue; }
 
             string before = previous[i].ToJsonString(), after = now[i].ToJsonString();
-            if (before == after) continue;
+            if (before == after)
+                continue;
 
             bool bothText = Type(previous[i]) == "text" && Type(now[i]) == "text";
             string oldText = bothText ? previous[i]["text"]?.GetValue<string>() ?? "" : "";

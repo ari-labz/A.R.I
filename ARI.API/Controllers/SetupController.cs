@@ -27,7 +27,7 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         tutorialComplete = SetupState.TutorialComplete,
     });
 
-    private static readonly object AccountGate = new();
+    private static readonly object accountGate = new();
 
     public record AccountRequest(string Token, string Username, string Password);
 
@@ -35,7 +35,7 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
     public IActionResult CreateAccount([FromBody] AccountRequest req)
     {
         // Two requests at once must not both see "no accounts yet".
-        lock (AccountGate)
+        lock (accountGate)
         {
         if (users.CountUsers() > 0) return Conflict(new { error = "An account already exists." });
 
@@ -51,7 +51,7 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         if (AccountRules.CheckUsername(name) is { } usernameProblem) return BadRequest(new { error = usernameProblem });
         if (AccountRules.CheckPassword(req.Password) is { } passwordProblem) return BadRequest(new { error = passwordProblem });
 
-        User user = users.CreateUser(name, AuthService.HashPassword(req.Password!), "Admin", name);
+        User user = users.CreateUser(name, AuthService.HashPassword(req.Password!), Role.Admin, name);
         users.SetPassword(user.Id, user.PasswordHash, mustChange: false);
         user = users.GetById(user.Id)!;
         users.ClearFailedAttempts(ip);
@@ -63,7 +63,7 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         (string token, UserSession session) = auth.IssueToken(user, sessionId, "Browser", false);
         users.CreateSession(session);
         AuthCookie.Set(Response, token, false, ClientAddress.IsHttps(HttpContext));
-        return Ok(new { token, role = user.Role, displayName = user.DisplayName, mustChangePassword = false });
+        return Ok(new { token, role = user.Role.ToString(), displayName = user.DisplayName, mustChangePassword = false });
         }
     }
 }
@@ -100,7 +100,7 @@ public class AdminSetupController(PersistentData persistentData, ILoggerFactory 
             {
                 f.Path, f.Name, f.SizeBytes, f.Quant, f.DownloadUrl,
                 fit, maxContext = maxCtx,
-                needBytesAt8k = (long)(f.SizeBytes + perTok * 8192 + ModelInspector.Overhead),
+                needBytesAt8k = (long)(f.SizeBytes + perTok * 8192 + ModelInspector.OVERHEAD),
             };
         }).ToList();
 
@@ -154,7 +154,8 @@ public class AdminSetupController(PersistentData persistentData, ILoggerFactory 
     [HttpPatch]
     public IActionResult Change([FromBody] SetupPatch req)
     {
-        if (req.SetupComplete is true) SetupState.Set(setup: true);
+        if (req.SetupComplete is true)
+            SetupState.Set(setup: true);
         if (req.TutorialComplete is { } tutorial) SetupState.Set(tutorial: tutorial);
         return Ok(new { ok = true, setupComplete = SetupState.SetupComplete, tutorialComplete = SetupState.TutorialComplete });
     }
@@ -186,7 +187,8 @@ public static class SetupDownload
                     Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                     using HttpResponseMessage r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
                     r.EnsureSuccessStatusCode();
-                    if (r.Content.Headers.ContentLength is long len) lock (gate) total = len;
+                    if (r.Content.Headers.ContentLength is long len) lock (gate)
+                        total = len;
                     await using Stream src = await r.Content.ReadAsStreamAsync();
                     await using (FileStream dst = File.Create(part))
                     {

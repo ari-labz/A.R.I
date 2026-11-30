@@ -28,7 +28,8 @@ public class PersonaProposalsController : ControllerBase
     public IActionResult Approve(string id)
     {
         (bool ok, string message) = PersonaProposalStore.Approve(id);
-        if (ok) Refresh(id);
+        if (ok)
+            Refresh(id);
         return ok ? Ok(new { ok = true, message, persona = PersonaStore.Get() })
                   : BadRequest(new { error = message });
     }

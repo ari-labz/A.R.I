@@ -44,7 +44,8 @@ public static class HardwareInfo
     {
         try
         {
-            if (!File.Exists("/proc/meminfo")) return null;
+            if (!File.Exists("/proc/meminfo"))
+                return null;
             foreach (string line in File.ReadLines("/proc/meminfo"))
                 if (line.StartsWith("MemAvailable:"))
                     return long.Parse(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]) * 1024;
@@ -60,10 +61,12 @@ public static class HardwareInfo
             using Process p = Process.Start(new ProcessStartInfo("nvidia-smi", "--query-gpu=name,memory.total --format=csv,noheader,nounits")
             { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
             string output = p.StandardOutput.ReadToEnd();
-            if (!p.WaitForExit(4000) || p.ExitCode != 0) return null;
+            if (!p.WaitForExit(4000) || p.ExitCode != 0)
+                return null;
             string first = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
             string[] parts = first.Split(',', 2);
-            if (parts.Length < 1 || parts[0].Trim().Length == 0) return null;
+            if (parts.Length < 1 || parts[0].Trim().Length == 0)
+                return null;
             long vram = parts.Length == 2 && long.TryParse(parts[1].Trim(), out long mib) ? mib << 20 : 0;
             return new GpuInfo(parts[0].Trim(), vram);
         }

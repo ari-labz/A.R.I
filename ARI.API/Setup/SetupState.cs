@@ -19,11 +19,11 @@ public static class SetupState
     private static readonly object gate = new();
     private static string FilePath => Path.Combine(Paths.PersistentData, "Setup.json");
 
-    public static bool SetupComplete    { get; private set; }
+    public static bool SetupComplete { get; private set; }
     public static bool TutorialComplete { get; private set; }
-    public static string? Token         { get; private set; }
+    public static string? Token { get; private set; }
     /// <summary>Id of the Master account (the one the wizard created). Null until chosen.</summary>
-    public static int?    MasterUserId  { get; private set; }
+    public static int? MasterUserId { get; private set; }
 
     public static void Init(ILogger log)
     {
@@ -75,7 +75,8 @@ public static class SetupState
 
     public static bool TokenMatches(string? given)
     {
-        if (Token is null || string.IsNullOrWhiteSpace(given)) return false;
+        if (Token is null || string.IsNullOrWhiteSpace(given))
+            return false;
         byte[] a = System.Text.Encoding.UTF8.GetBytes(Token);
         byte[] b = System.Text.Encoding.UTF8.GetBytes(given.Trim().ToUpperInvariant());
         return CryptographicOperations.FixedTimeEquals(a, b);
@@ -86,7 +87,8 @@ public static class SetupState
         lock (gate)
         {
             if (setup.HasValue)    SetupComplete    = setup.Value;
-            if (tutorial.HasValue) TutorialComplete = tutorial.Value;
+            if (tutorial.HasValue)
+                TutorialComplete = tutorial.Value;
             Save();
         }
     }
@@ -101,13 +103,14 @@ public static class SetupState
 
     private static string Chunk()
     {
-        const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        return new string(Enumerable.Range(0, 4).Select(_ => alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)]).ToArray());
+        const string ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        return new string(Enumerable.Range(0, 4).Select(_ => ALPHABET[RandomNumberGenerator.GetInt32(ALPHABET.Length)]).ToArray());
     }
 
     private static bool HasUsers()
     {
-        if (!File.Exists(Paths.UsersDb)) return false;
+        if (!File.Exists(Paths.UsersDb))
+            return false;
         try
         {
             using SqliteConnection c = new($"Data Source={Paths.UsersDb};Mode=ReadOnly");

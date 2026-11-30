@@ -9,7 +9,7 @@ namespace ARI.API.Data;
 public sealed class SharedPromptsFile
 {
     public Dictionary<string, string>? MemoryAgent { get; set; }
-    public Dictionary<string, string>? ToolSystem  { get; set; }
+    public Dictionary<string, string>? ToolSystem { get; set; }
 }
 
 public sealed class AgentDefinition
@@ -20,40 +20,40 @@ public sealed class AgentDefinition
     public Dictionary<string, string>? PromptTemplates { get; set; }
     // Modelled here or Save() drops them: the Coder's per-phase prompts, and Curiosity's rulebook opt-out.
     public Dictionary<string, PhaseConfig>? Phases { get; set; }
-    public bool?   UseGraphRulebook  { get; set; }
-    public bool    Enabled           { get; set; } = true;
+    public bool? UseGraphRulebook { get; set; }
+    public bool Enabled { get; set; } = true;
     // Made in the control panel rather than shipped: the only agents that can be deleted.
-    public bool    Custom            { get; set; }
+    public bool Custom { get; set; }
     // May only use tools that read, never ones that change things.
-    public bool    ReadOnly          { get; set; }
+    public bool ReadOnly { get; set; }
     // The message the agent is sent, with {tokens}; empty sends the user's message through as it is.
-    public string? MessagePrompt     { get; set; }
+    public string? MessagePrompt { get; set; }
     // Tool groups the agent starts with, instead of asking for them with request_tools first.
-    public string[]? PreloadedTools  { get; set; }
+    public string[]? PreloadedTools { get; set; }
     // A reviewer's pathway tools (Pass, Fail…): each is an output port in the pipeline graph.
     public List<PathwayTool>? Pathways { get; set; }
     // Shipped with ARI for its own pipelines (the Memory steps): editable, never deletable.
     [System.Text.Json.Serialization.JsonPropertyName("system")]
-    public bool    IsSystem          { get; set; }
-    public string? SlotName          { get; set; }
-    public bool    Think             { get; set; }
-    public int     BudgetThinking    { get; set; }
-    public int     BudgetResponse         { get; set; } = -1;
-    public int     MaxToolCalls      { get; set; }
+    public bool IsSystem { get; set; }
+    public string? SlotName { get; set; }
+    public bool Think { get; set; }
+    public int BudgetThinking { get; set; }
+    public int BudgetResponse { get; set; } = -1;
+    public int MaxToolCalls { get; set; }
     // BudgetContext is no longer settable here — it's derived from the agent's bound slot (Server.cs
     // NamedSlot.ContextLimit), not agent config. See Agent.BudgetContext.
-    public bool             NativeTools       { get; set; }
-    public SamplerSettings? SamplerSettings    { get; set; }
-    public bool    SupportsCompaction { get; set; }
-    public int     CompactHighPct    { get; set; } = 80;
-    public int     CompactLowPct     { get; set; } = 60;
+    public bool NativeTools { get; set; }
+    public SamplerSettings? SamplerSettings { get; set; }
+    public bool SupportsCompaction { get; set; }
+    public int CompactHighPct { get; set; } = 80;
+    public int CompactLowPct { get; set; } = 60;
     // Dialogue-specific
-    public int?    ShortTermMemoryLimit { get; set; }
+    public int? ShortTermMemoryLimit { get; set; }
     // Engram-specific
-    public int?    SweepIntervalMinutes { get; set; }
-    public int?    RecursiveBrainSearchDepth { get; set; }
+    public int? SweepIntervalMinutes { get; set; }
+    public int? RecursiveBrainSearchDepth { get; set; }
     // Exchanges before an interval sweep; 0/null disables it. Control panel Brain tab slider.
-    public int?    TurnsBeforeSweep     { get; set; }
+    public int? TurnsBeforeSweep { get; set; }
 }
 
 /// <summary>
@@ -70,7 +70,7 @@ public class PersistentData
 
     private sealed class ModelsFile
     {
-        public List<Model>                Models     { get; set; } = new();
+        public List<Model> Models { get; set; } = new();
         public Dictionary<string, string> ModelNotes { get; set; } = new();
     }
 
@@ -78,7 +78,7 @@ public class PersistentData
     {
         // Must be modelled here: Save() rewrites the whole file, so anything absent from this class is
         // dropped the first time an agent is edited.
-        public SharedPromptsFile?    Shared { get; set; }
+        public SharedPromptsFile? Shared { get; set; }
         public List<AgentDefinition> Agents { get; set; } = new();
     }
 
@@ -87,9 +87,10 @@ public class PersistentData
         public Dictionary<string, string> DefaultModels { get; set; } = new();
     }
 
-    // ────────────────────────────────────────────────────────────────────────────
-
-    private static readonly JsonSerializerOptions JsonOpts = new()
+    /// ##########################
+    ///     ─
+    /// ##########################
+    private static readonly JsonSerializerOptions jsonOpts = new()
     {
         WriteIndented               = true,
         PropertyNameCaseInsensitive = true,
@@ -102,9 +103,9 @@ public class PersistentData
     private readonly string voicePath;
 
     private readonly object serversLock = new();
-    private readonly object modelsLock  = new();
-    private readonly object agentsLock  = new();
-    private readonly object voiceLock   = new();
+    private readonly object modelsLock = new();
+    private readonly object agentsLock = new();
+    private readonly object voiceLock = new();
 
     public PersistentData()
     {
@@ -116,9 +117,12 @@ public class PersistentData
         voicePath   = Path.Combine(dir, "Voice.json");
 
     }
+    /// ##########################
 
-    // ── Servers ─────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Servers
+    /// ##########################
     public IReadOnlyList<Server> GetServers()
     {
         lock (serversLock) return LoadServers().Servers;
@@ -151,7 +155,8 @@ public class PersistentData
         {
             ServersFile data = LoadServers();
             int idx = data.Servers.FindIndex(s => s.Id == updated.Id);
-            if (idx < 0) return false;
+            if (idx < 0)
+                return false;
             data.Servers[idx] = updated;
             Save(serversPath, data);
             return true;
@@ -164,7 +169,8 @@ public class PersistentData
         {
             ServersFile data    = LoadServers();
             int         removed = data.Servers.RemoveAll(s => s.Id == id);
-            if (removed == 0) return false;
+            if (removed == 0)
+                return false;
             Save(serversPath, data);
             return true;
         }
@@ -176,14 +182,18 @@ public class PersistentData
         {
             ServersFile data   = LoadServers();
             Server?     server = data.Servers.FirstOrDefault(s => s.Id == serverId);
-            if (server is null) return;
+            if (server is null)
+                return;
             server.CurrentModelName = modelName;
             Save(serversPath, data);
         }
     }
+    /// ##########################
 
-    // ── Models ──────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Models
+    /// ##########################
     public IReadOnlyList<Model> GetModels()
     {
         lock (modelsLock) return LoadModels().Models;
@@ -211,7 +221,8 @@ public class PersistentData
         {
             ModelsFile data = LoadModels();
             int idx = data.Models.FindIndex(m => m.Name.Equals(updated.Name, StringComparison.OrdinalIgnoreCase));
-            if (idx < 0) return false;
+            if (idx < 0)
+                return false;
             data.Models[idx] = updated;
             Save(modelsPath, data);
             return true;
@@ -224,14 +235,18 @@ public class PersistentData
         {
             ModelsFile data    = LoadModels();
             int        removed = data.Models.RemoveAll(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (removed == 0) return false;
+            if (removed == 0)
+                return false;
             Save(modelsPath, data);
             return true;
         }
     }
+    /// ##########################
 
-    // ── Model notes ─────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Model notes
+    /// ##########################
     public Dictionary<string, string> GetAllNotes()
     {
         lock (modelsLock) return new Dictionary<string, string>(LoadModels().ModelNotes);
@@ -249,9 +264,12 @@ public class PersistentData
             Save(modelsPath, data);
         }
     }
+    /// ##########################
 
-    // ── Agents ────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Agents
+    /// ##########################
     public IReadOnlyList<AgentDefinition> GetAgents()
     {
         lock (agentsLock) return LoadAgents().Agents;
@@ -263,7 +281,7 @@ public class PersistentData
     }
 
     public void UpdateSharedPrompts(SharedPromptsFile updated) =>
-        MergeShared(JsonSerializer.SerializeToNode(updated, JsonOpts)!.AsObject());
+        MergeShared(JsonSerializer.SerializeToNode(updated, jsonOpts)!.AsObject());
 
     /// <summary>The Shared section exactly as it is in the file (Budgets and ToolSystem included, which the typed
     /// model does not carry), with top-level keys in camelCase for the control panel.</summary>
@@ -286,17 +304,21 @@ public class PersistentData
     }
 
     public bool UpdateAgent(AgentDefinition updated) =>
-        MergeAgent(updated.Name, JsonSerializer.SerializeToNode(updated, JsonOpts)!.AsObject());
+        MergeAgent(updated.Name, JsonSerializer.SerializeToNode(updated, jsonOpts)!.AsObject());
+    /// ##########################
 
-    // ── Non-destructive edits ───────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Non-destructive edits
+    /// ##########################
     // Agents.json carries more than AgentDefinition models (sampler values, Priority, PreloadedTools, budgets,
     // Shared.Budgets/ToolSystem …). Rewriting it from the typed model silently deleted all of that, so edits are
     // merged into the file's own JSON instead and everything they don't mention is left exactly as it was.
 
-    private static readonly JsonDocumentOptions DocOpts = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+    private static readonly JsonDocumentOptions docOpts = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
     private JsonObject LoadAgentsRaw() =>
-        File.Exists(agentsPath) ? JsonNode.Parse(File.ReadAllText(agentsPath), documentOptions: DocOpts)?.AsObject() ?? new() : new();
+        File.Exists(agentsPath) ? JsonNode.Parse(File.ReadAllText(agentsPath), documentOptions: docOpts)?.AsObject() ?? new() : new();
 
     private static string? KeyFor(JsonObject o, string name) =>
         o.Select(kv => kv.Key).FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase));
@@ -319,10 +341,12 @@ public class PersistentData
             string? existing = KeyFor(target, k);
             if (existing is null)
             {
-                if (!IsDefault(v)) target[char.ToUpperInvariant(k[0]) + k[1..]] = v?.DeepClone();
+                if (!IsDefault(v))
+                    target[char.ToUpperInvariant(k[0]) + k[1..]] = v?.DeepClone();
                 continue;
             }
-            if (v is JsonObject po && target[existing] is JsonObject to) MergeInto(to, po);
+            if (v is JsonObject po && target[existing] is JsonObject to)
+                MergeInto(to, po);
             else target[existing] = v?.DeepClone();
         }
     }
@@ -333,15 +357,17 @@ public class PersistentData
         lock (agentsLock)
         {
             JsonObject root = LoadAgentsRaw();
-            if (root[KeyFor(root, "Agents") ?? "Agents"] is not JsonArray agents) return false;
+            if (root[KeyFor(root, "Agents") ?? "Agents"] is not JsonArray agents)
+                return false;
             JsonObject? target = agents.OfType<JsonObject>().FirstOrDefault(a =>
                 string.Equals(a[KeyFor(a, "Name") ?? "Name"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
-            if (target is null) return false;
+            if (target is null)
+                return false;
 
             JsonObject copy = (JsonObject)patch.DeepClone();
             if (KeyFor(copy, "Name") is { } nameKey) copy.Remove(nameKey);
             MergeInto(target, copy);
-            File.WriteAllText(agentsPath, root.ToJsonString(JsonOpts));
+            File.WriteAllText(agentsPath, root.ToJsonString(jsonOpts));
             return true;
         }
     }
@@ -353,9 +379,10 @@ public class PersistentData
         {
             JsonObject root = LoadAgentsRaw();
             string key = KeyFor(root, "Shared") ?? "Shared";
-            if (root[key] is not JsonObject shared) root[key] = shared = new JsonObject();
+            if (root[key] is not JsonObject shared)
+                root[key] = shared = new JsonObject();
             MergeInto(shared, (JsonObject)patch.DeepClone());
-            File.WriteAllText(agentsPath, root.ToJsonString(JsonOpts));
+            File.WriteAllText(agentsPath, root.ToJsonString(jsonOpts));
         }
     }
 
@@ -367,14 +394,15 @@ public class PersistentData
         {
             JsonObject root = LoadAgentsRaw();
             string key = KeyFor(root, "Agents") ?? "Agents";
-            if (root[key] is not JsonArray agents) root[key] = agents = new JsonArray();
+            if (root[key] is not JsonArray agents)
+                root[key] = agents = new JsonArray();
             if (agents.OfType<JsonObject>().Any(a => string.Equals(a[KeyFor(a, "Name") ?? "Name"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)))
                 return false;
             JsonObject agent = new() { ["Name"] = name, ["Custom"] = true, ["Enabled"] = true, ["ServerName"] = serverName, ["AgentPrompt"] = prompt };
             if (readOnly) agent["ReadOnly"] = true;
             if (!string.IsNullOrEmpty(slotName)) agent["SlotName"] = slotName;
             agents.Add(agent);
-            File.WriteAllText(agentsPath, root.ToJsonString(JsonOpts));
+            File.WriteAllText(agentsPath, root.ToJsonString(jsonOpts));
             return true;
         }
     }
@@ -385,7 +413,8 @@ public class PersistentData
         lock (agentsLock)
         {
             JsonObject root = LoadAgentsRaw();
-            if (root[KeyFor(root, "Agents") ?? "Agents"] is not JsonArray agents) return null;
+            if (root[KeyFor(root, "Agents") ?? "Agents"] is not JsonArray agents)
+                return null;
             return agents.OfType<JsonObject>().FirstOrDefault(a =>
                 string.Equals(a[KeyFor(a, "Name") ?? "Name"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase))?.ToJsonString();
         }
@@ -397,19 +426,24 @@ public class PersistentData
         lock (agentsLock)
         {
             JsonObject root = LoadAgentsRaw();
-            if (root[KeyFor(root, "Agents") ?? "Agents"] is not JsonArray agents) return false;
+            if (root[KeyFor(root, "Agents") ?? "Agents"] is not JsonArray agents)
+                return false;
             JsonObject? target = agents.OfType<JsonObject>().FirstOrDefault(a =>
                 string.Equals(a[KeyFor(a, "Name") ?? "Name"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)
                 && a[KeyFor(a, "Custom") ?? "Custom"]?.GetValue<bool>() == true);
-            if (target is null) return false;
+            if (target is null)
+                return false;
             agents.Remove(target);
-            File.WriteAllText(agentsPath, root.ToJsonString(JsonOpts));
+            File.WriteAllText(agentsPath, root.ToJsonString(jsonOpts));
             return true;
         }
     }
+    /// ##########################
 
-    // ── Pipelines ──────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Pipelines
+    /// ##########################
     private string PipelinesPath => Path.Combine(dir, "Pipelines.json");
     private readonly object pipelinesLock = new();
 
@@ -417,12 +451,12 @@ public class PersistentData
     public JsonObject? GetPipelinesRaw()
     {
         lock (pipelinesLock)
-            return File.Exists(PipelinesPath) ? JsonNode.Parse(File.ReadAllText(PipelinesPath), documentOptions: DocOpts)?.AsObject() : null;
+            return File.Exists(PipelinesPath) ? JsonNode.Parse(File.ReadAllText(PipelinesPath), documentOptions: docOpts)?.AsObject() : null;
     }
 
     public void SavePipelinesRaw(JsonObject pipelines)
     {
-        lock (pipelinesLock) File.WriteAllText(PipelinesPath, pipelines.ToJsonString(JsonOpts));
+        lock (pipelinesLock) File.WriteAllText(PipelinesPath, pipelines.ToJsonString(jsonOpts));
     }
 
     public AgentDefinition AddAgent(AgentDefinition agent)
@@ -442,7 +476,8 @@ public class PersistentData
         {
             AgentsFile data    = LoadAgents();
             int        removed = data.Agents.RemoveAll(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (removed == 0) return false;
+            if (removed == 0)
+                return false;
             Save(agentsPath, data);
             return true;
         }
@@ -462,12 +497,16 @@ public class PersistentData
                     changed      = true;
                 }
             }
-            if (changed) Save(agentsPath, data);
+            if (changed)
+                Save(agentsPath, data);
         }
     }
+    /// ##########################
 
-    // ── Voice ───────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Voice
+    /// ##########################
     public string? GetDefaultVoiceModel(string engine)
     {
         lock (voiceLock)
@@ -489,23 +528,28 @@ public class PersistentData
             Save(voicePath, data);
         }
     }
+    /// ##########################
 
-    // ── IO ───────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     IO
+    /// ##########################
     private ServersFile LoadServers() => Load<ServersFile>(serversPath);
-    private ModelsFile  LoadModels()  => Load<ModelsFile>(modelsPath);
-    private AgentsFile  LoadAgents()  => Load<AgentsFile>(agentsPath);
-    private VoiceFile   LoadVoice()   => Load<VoiceFile>(voicePath);
+    private ModelsFile LoadModels() => Load<ModelsFile>(modelsPath);
+    private AgentsFile LoadAgents() => Load<AgentsFile>(agentsPath);
+    private VoiceFile LoadVoice() => Load<VoiceFile>(voicePath);
 
     private T Load<T>(string path) where T : new()
     {
-        if (!File.Exists(path)) return new T();
-        try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), JsonOpts) ?? new T(); }
+        if (!File.Exists(path))
+            return new T();
+        try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), jsonOpts) ?? new T(); }
         catch { return new T(); }
     }
 
     private void Save<T>(string path, T data)
     {
-        File.WriteAllText(path, JsonSerializer.Serialize(data, JsonOpts));
+        File.WriteAllText(path, JsonSerializer.Serialize(data, jsonOpts));
     }
+    /// ##########################
 }

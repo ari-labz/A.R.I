@@ -44,7 +44,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (summary is null) return BadRequest(new { error = "Failed to create project." });
 
         Project? created = store.Get(summary.Id);
-        if (created is null) return StatusCode(500);
+        if (created is null)
+            return StatusCode(500);
 
         int ownerId = IsAdmin() ? 0 : CallerId();
         created = created with
@@ -65,13 +66,16 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     public IActionResult Update(string id, [FromBody] CreateProjectRequest req)
     {
         Project? existing = store.Get(id);
-        if (existing is null) return NotFound();
-        if (!CanAccess(existing)) return StatusCode(403);
+        if (existing is null)
+            return NotFound();
+        if (!CanAccess(existing))
+            return StatusCode(403);
         if (req.Name is not null && string.IsNullOrWhiteSpace(req.Name))
             return BadRequest(new { error = "Name can't be empty." });
 
         string name = req.Name?.Trim() ?? existing.Name;
-        if (name != existing.Name) projects.Rename(id, name);
+        if (name != existing.Name)
+            projects.Rename(id, name);
 
         Project current = store.Get(id) ?? existing;
         bool serverCopy = req.ServerCopy ?? current.ServerCopy;
@@ -105,17 +109,20 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     public IActionResult Delete(string id)
     {
         Project? project = store.Get(id);
-        if (project is null) return NotFound();
-        if (!CanAccess(project)) return StatusCode(403);
+        if (project is null)
+            return NotFound();
+        if (!CanAccess(project))
+            return StatusCode(403);
         store.Delete(id);
         // Threads that were attached to it no longer point at a project that is gone.
         foreach (string key in store.ThreadProjects.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList()) store.ThreadProjects.TryRemove(key, out _);
         return Ok();
     }
 
-    // ── Files (ServerFs projects only) ──────────────────────────────────────────
-
-    private static readonly HashSet<string> HiddenEntries = new(StringComparer.OrdinalIgnoreCase)
+    /// ##########################
+    ///     Files (ServerFs projects only)
+    /// ##########################
+    private static readonly HashSet<string> hiddenEntries = new(StringComparer.OrdinalIgnoreCase)
     {
         ".ariproject", ".ariignore", ".git",
     };
@@ -124,10 +131,11 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     public IActionResult ListFiles(string id, [FromQuery] string path = "")
     {
         (Project? project, string? dir, IActionResult? error) = ResolveDir(id, path);
-        if (error is not null) return error;
+        if (error is not null)
+            return error;
 
         var entries = Directory.EnumerateFileSystemEntries(dir!)
-            .Where(p => !HiddenEntries.Contains(Path.GetFileName(p)))
+            .Where(p => !hiddenEntries.Contains(Path.GetFileName(p)))
             .Select(p =>
             {
                 bool isDir = Directory.Exists(p);
@@ -150,14 +158,17 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     public IActionResult DownloadFile(string id, [FromQuery] string path)
     {
         Project? project = store.Get(id);
-        if (project is null) return NotFound();
-        if (!CanAccess(project)) return StatusCode(403);
+        if (project is null)
+            return NotFound();
+        if (!CanAccess(project))
+            return StatusCode(403);
         if (project.Backend != StorageBackend.ServerFs || project.RootPath is null)
             return BadRequest(new { error = "This project has no server filesystem." });
 
         string? abs = ResolvePath(project.RootPath, path);
         if (abs is null) return BadRequest(new { error = "Invalid path." });
-        if (!System.IO.File.Exists(abs)) return NotFound();
+        if (!System.IO.File.Exists(abs))
+            return NotFound();
 
         string contentType = "application/octet-stream";
         new FileExtensionContentTypeProvider().TryGetContentType(abs, out string? ct);
@@ -169,7 +180,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     public async Task<IActionResult> UploadFiles(string id, [FromQuery] string path = "")
     {
         (Project? project, string? dir, IActionResult? error) = ResolveDir(id, path);
-        if (error is not null) return error;
+        if (error is not null)
+            return error;
 
         if (Request.Form.Files.Count == 0)
             return BadRequest(new { error = "No files in request." });
@@ -178,7 +190,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         foreach (IFormFile file in Request.Form.Files)
         {
             string safeName = Path.GetFileName(file.FileName);
-            if (string.IsNullOrWhiteSpace(safeName)) continue;
+            if (string.IsNullOrWhiteSpace(safeName))
+                continue;
             if (safeName is "." or ".." || ProjectStore.IsProtectedPath(safeName)) return BadRequest(new { error = $"'{safeName}' is not allowed." });
             string dest = Path.Combine(dir!, safeName);
             if (ProjectStore.PassesThroughLink(project!.RootPath!, dest)) return BadRequest(new { error = $"'{safeName}' is not allowed." });
@@ -193,8 +206,10 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     public IActionResult DeleteFile(string id, [FromQuery] string path)
     {
         Project? project = store.Get(id);
-        if (project is null) return NotFound();
-        if (!CanAccess(project)) return StatusCode(403);
+        if (project is null)
+            return NotFound();
+        if (!CanAccess(project))
+            return StatusCode(403);
         if (project.Backend != StorageBackend.ServerFs || project.RootPath is null)
             return BadRequest(new { error = "This project has no server filesystem." });
         if (string.IsNullOrWhiteSpace(path))
@@ -203,8 +218,10 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         string? abs = ResolvePath(project.RootPath, path);
         if (abs is null) return BadRequest(new { error = "Invalid path." });
 
-        if (Directory.Exists(abs)) Directory.Delete(abs, recursive: true);
-        else if (System.IO.File.Exists(abs)) System.IO.File.Delete(abs);
+        if (Directory.Exists(abs))
+            Directory.Delete(abs, recursive: true);
+        else if (System.IO.File.Exists(abs))
+            System.IO.File.Delete(abs);
         else return NotFound();
 
         return Ok();
@@ -214,8 +231,10 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     private (Project?, string?, IActionResult?) ResolveDir(string id, string path)
     {
         Project? project = store.Get(id);
-        if (project is null) return (null, null, NotFound());
-        if (!CanAccess(project)) return (null, null, StatusCode(403));
+        if (project is null)
+            return (null, null, NotFound());
+        if (!CanAccess(project))
+            return (null, null, StatusCode(403));
         if (project.Backend != StorageBackend.ServerFs || project.RootPath is null)
             return (null, null, BadRequest(new { error = "This project has no server filesystem." }));
 
@@ -231,16 +250,22 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     {
         string abs = Path.GetFullPath(Path.Combine(root, relPath ?? ""));
         string rootFull = Path.GetFullPath(root);
-        if (abs != rootFull && !abs.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
+        if (abs != rootFull && !abs.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            return null;
         // ARI's own git bookkeeping is off limits, and so is anything that is really a link pointing outside the project.
-        if (ProjectStore.IsProtectedPath(Path.GetRelativePath(rootFull, abs))) return null;
-        if (ProjectStore.PassesThroughLink(rootFull, abs)) return null;
+        if (ProjectStore.IsProtectedPath(Path.GetRelativePath(rootFull, abs)))
+            return null;
+        if (ProjectStore.PassesThroughLink(rootFull, abs))
+            return null;
         return abs;
     }
+    /// ##########################
 
-    // ── Helpers ──────────────────────────────────────────────────────────────────
 
-    private bool IsAdmin() => User.FindFirstValue(ClaimTypes.Role) == Roles.Admin;
+    /// ##########################
+    ///     Helpers
+    /// ##########################
+    private bool IsAdmin() => User.IsAdmin();
 
     private int CallerId()
     {
@@ -255,6 +280,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
 
     // Admins can access any project; guests can only access their own.
     private bool CanAccess(Project p) => IsAdmin() || p.OwnerId == CallerId();
+    /// ##########################
 }
 
 public record CreateProjectRequest(

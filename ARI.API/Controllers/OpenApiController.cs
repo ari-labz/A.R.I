@@ -23,7 +23,8 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
 
         foreach (ApiDescription route in routes.ApiDescriptionGroups.Items.SelectMany(g => g.Items))
         {
-            if (route.HttpMethod is null || route.RelativePath is null) continue;
+            if (route.HttpMethod is null || route.RelativePath is null)
+                continue;
             string path = "/" + route.RelativePath.Split('?')[0].TrimStart('/');
             // Route constraints ({id:int}) are not part of the OpenAPI address.
             path = System.Text.RegularExpressions.Regex.Replace(path, @"\{([^}:]+)(:[^}]*)?\}", "{$1}");
@@ -47,13 +48,13 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
             }
 
             string method = route.HttpMethod.ToLowerInvariant();
-            bool paged = method == "get" && PagedLists.Contains(path);
+            bool paged = method == "get" && pagedLists.Contains(path);
             if (paged)
             {
                 parameters.Add(new { name = "limit",  @in = "query", required = false, description = "Take at most this many (1 to 1000).", schema = new { type = "integer" } });
                 parameters.Add(new { name = "offset", @in = "query", required = false, description = "Skip this many first.", schema = new { type = "integer" } });
             }
-            bool admin = ("/" + route.RelativePath).StartsWith(AuthMiddleware.AdminPrefix, StringComparison.OrdinalIgnoreCase);
+            bool admin = ("/" + route.RelativePath).StartsWith(AuthMiddleware.ADMIN_PREFIX, StringComparison.OrdinalIgnoreCase);
             string action = (route.ActionDescriptor as ControllerActionDescriptor)?.ActionName ?? method;
 
             Dictionary<string, object> operation = new()
@@ -80,9 +81,10 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
                 _ => null,
             };
             if (body is not null) operation["requestBody"] = body;
-            if (OpenPaths.Contains(path)) operation["security"] = Array.Empty<object>();   // no sign-in needed
+            if (openPaths.Contains(path)) operation["security"] = Array.Empty<object>();   // no sign-in needed
 
-            if (!paths.TryGetValue(path, out SortedDictionary<string, object>? verbs)) paths[path] = verbs = new();
+            if (!paths.TryGetValue(path, out SortedDictionary<string, object>? verbs))
+                paths[path] = verbs = new();
             verbs[method] = operation;
         }
 
@@ -102,11 +104,11 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
     }
 
     /// <summary>The lists that accept limit and offset.</summary>
-    private static readonly HashSet<string> PagedLists = new()
+    private static readonly HashSet<string> pagedLists = new()
         { "/api/v1/threads", "/api/v1/threads/{id}/messages", "/api/v1/projects", "/api/v1/admin/users", "/api/v1/admin/sessions", "/api/v1/admin/feedback", "/api/v1/admin/debug/threads", "/api/v1/admin/blocklist", "/api/v1/admin/llmConfigs", "/api/v1/admin/brain/backups", "/api/v1/admin/debug/sessions", "/api/v1/threads/{id}/files" };
 
     /// <summary>Routes that need no sign-in (see AuthMiddleware).</summary>
-    private static readonly HashSet<string> OpenPaths = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> openPaths = new(StringComparer.OrdinalIgnoreCase)
         { "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/theme", "/api/v1/branding", "/api/v1/setup/status", "/api/v1/setup/account", "/api/v1/health" };
 
     /// <summary>"GetThreadStatus" becomes "Get thread status".</summary>

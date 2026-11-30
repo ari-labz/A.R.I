@@ -9,12 +9,13 @@ namespace ARI.API.Controllers;
 [ApiController]
 public class AuthController(UserStore users, AuthService auth) : ControllerBase
 {
-    // ── Login ────────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Login
+    /// ##########################
     public record LoginRequest(string Username, string Password, string? DeviceHint, bool IsDesktop);
     public record LoginResponse(string Token, string Role, string DisplayName, bool MustChangePassword);
 
-    private static readonly string DummyHash = AuthService.HashPassword("not-a-real-password");
+    private static readonly string dummyHash = AuthService.HashPassword("not-a-real-password");
 
     [HttpPost("login")]
     public IActionResult Login([FromBody] LoginRequest req)
@@ -26,7 +27,7 @@ public class AuthController(UserStore users, AuthService auth) : ControllerBase
 
         User? user = users.GetByUsername(req.Username);
         // Always do the same amount of work, so the time taken doesn't reveal whether the username exists.
-        bool passwordOk = AuthService.VerifyPassword(req.Password, user?.PasswordHash ?? DummyHash);
+        bool passwordOk = AuthService.VerifyPassword(req.Password, user?.PasswordHash ?? dummyHash);
         if (user is null || !passwordOk)
         {
             int attempts = users.RecordFailedAttempt(ip);
@@ -47,11 +48,14 @@ public class AuthController(UserStore users, AuthService auth) : ControllerBase
         users.CreateSession(session);
         AuthCookie.Set(Response, token, req.IsDesktop, ClientAddress.IsHttps(HttpContext));
 
-        return Ok(new LoginResponse(token, user.Role, user.DisplayName, user.MustChangePassword));
+        return Ok(new LoginResponse(token, user.Role.ToString(), user.DisplayName, user.MustChangePassword));
     }
+    /// ##########################
 
-    // ── Logout ───────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Logout
+    /// ##########################
     [HttpPost("logout")]
     public IActionResult Logout()
     {
@@ -61,11 +65,15 @@ public class AuthController(UserStore users, AuthService auth) : ControllerBase
         AuthCookie.Clear(Response);
         return Ok();
     }
+    /// ##########################
 
-    // ── Helpers ──────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private static void NotifyLockout(string ip, int attempts)
     {
         _ = Modules.Llm?.NotifyOwner($"ARI security: IP {ip} locked out after {attempts} failed login attempts.");
     }
+    /// ##########################
 }

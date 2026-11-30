@@ -15,8 +15,9 @@ using System.Text.RegularExpressions;
 
 namespace ARI.API.Controllers;
 
-// ── LLM Models & Servers API ──────────────────────────────────────────────────
-
+/// ##########################
+///     LLM Models & Servers API
+/// ##########################
 [Route("api/v1/admin/models")]
 [ApiController]
 public class ModelsController(PersistentData persistentData) : ControllerBase
@@ -109,9 +110,12 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
 
         return Ok(new { models, servers });
     }
+/// ##########################
 
-    // ── Model CRUD ────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Model CRUD
+    /// ##########################
     [HttpPost]
     public IActionResult AddModel([FromBody] Model model)
     {
@@ -137,18 +141,20 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
 
         JsonObject merged = JsonSerializer.SerializeToNode(existing)!.AsObject();
         foreach ((string key, JsonNode? value) in changes)
-            if (key is not ("name" or "notes")) merged[key] = value?.DeepClone();
+            if (key is not ("name" or "notes"))
+                merged[key] = value?.DeepClone();
         Model updated = merged.Deserialize<Model>()!;
         if (Path.IsPathRooted(updated.Path) || updated.Path.Contains("..") || Path.IsPathRooted(updated.MmprojPath) || updated.MmprojPath.Contains(".."))
             return BadRequest(new { error = "path must stay inside the models folder." });
 
         persistentData.UpdateModel(updated);
-        if (changes["notes"] is JsonNode notes) persistentData.SetNote(updated.Name, notes.GetValue<string?>() ?? "");
+        if (changes["notes"] is JsonNode notes)
+            persistentData.SetNote(updated.Name, notes.GetValue<string?>() ?? "");
         updated.RefreshDownloadedState(ModelsPath);
         return Ok(updated);
     }
 
-    private static readonly HttpClient HfClient = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly HttpClient hfClient = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     /// <summary>The file list of a Hugging Face repo, fetched by the server rather than the browser. Model downloads
     /// already happen on this machine, so it is the one place that is known to reach Hugging Face — a browser behind a
@@ -160,7 +166,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
             return BadRequest(new { error = "That isn't a Hugging Face repo — expected owner/name." });
         try
         {
-            using HttpResponseMessage r = await HfClient.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main", ct);
+            using HttpResponseMessage r = await hfClient.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main", ct);
             // Hugging Face answers 401, not 404, for a repo that doesn't exist (or is private and gated).
             if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
                 return NotFound(new { error = "Repo not found (or it's private)." });
@@ -214,7 +220,8 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
                     }
                     foreach (string file in new[] { full, full + ".tmp" })
                     {
-                        if (!System.IO.File.Exists(file)) continue;
+                        if (!System.IO.File.Exists(file))
+                            continue;
                         freedBytes += new FileInfo(file).Length;
                         System.IO.File.Delete(file);
                         deleted.Add(Path.GetRelativePath(root, file));
@@ -258,8 +265,10 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
     /// <summary>Whether the model bound to the named agent's server is online and supports reasoning_effort.</summary>
     private bool AgentModelSupportsEffort(string agentName)
     {
-        if (llm is null || !llm.Agents.TryGetValue(agentName, out Agent? agent)) return false;
+        if (llm is null || !llm.Agents.TryGetValue(agentName, out Agent? agent))
+            return false;
         Server? srv = llm.Servers.FirstOrDefault(s => s.Name == agent.ServerName);
         return srv?.ActiveModel?.SupportsReasoningEffort == true;
     }
+    /// ##########################
 }

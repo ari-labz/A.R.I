@@ -15,8 +15,9 @@ using System.Text.RegularExpressions;
 
 namespace ARI.API.Controllers;
 
-// ── Agents API ────────────────────────────────────────────────────────────────
-
+/// ##########################
+///     Agents API
+/// ##########################
 [Route("api/v1/admin/agents")]
 [ApiController]
 public class AgentsController(PersistentData persistentData) : ControllerBase
@@ -33,7 +34,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
     }
 
     /// <summary>Names that belong to shipped agents, so a custom agent can never shadow one.</summary>
-    private static readonly string[] ReservedNames = ["Dialogue", "Coder", "Context", "Awareness", "Memory", "Engram", "Curiosity", "Subagent", "Dreamer", "Shared"];
+    private static readonly string[] reservedNames = ["Dialogue", "Coder", "Context", "Awareness", "Memory", "Engram", "Curiosity", "Subagent", "Dreamer", "Shared"];
 
     public sealed record NewAgent(string Name, string? ServerName, string? SlotName, string? AgentPrompt, bool ReadOnly = false);
 
@@ -44,7 +45,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         string name = (req.Name ?? "").Trim();
         if (name.Length is 0 or > 40 || !Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9 _-]*$"))
             return BadRequest(new { error = "Use letters, numbers, spaces, - or _ (up to 40 characters)." });
-        if (ReservedNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (reservedNames.Contains(name, StringComparer.OrdinalIgnoreCase))
             return BadRequest(new { error = $"'{name}' is the name of a built-in agent." });
         Server? server = persistentData.GetServers().FirstOrDefault(s => s.Name == req.ServerName) ?? persistentData.GetServers().FirstOrDefault();
         if (!persistentData.CreateCustomAgent(name, server?.Name ?? "", req.SlotName, req.AgentPrompt ?? "", req.ReadOnly))
@@ -92,8 +93,11 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         {
             string? server = req["serverName"]?.GetValue<string>(), slot = req["slotName"]?.GetValue<string>();
             Llm.ApplyAgentPatch(name, req);
-            if (server is not null) Llm.AssignAgentServer(name, server);
-            if (req.ContainsKey("slotName")) Llm.AssignAgentSlot(name, slot);   // null or empty: any free slot on its server
+            if (server is not null)
+                Llm.AssignAgentServer(name, server);
+            // null or empty: any free slot on its server
+            if (req.ContainsKey("slotName"))
+                Llm.AssignAgentSlot(name, slot);
             // A custom agent is rebuilt from its saved entry, so an edited prompt applies to the next run too.
             if (Llm.Agents.TryGetValue(name, out Agent? live) && live.GetType().Name == "CustomAgent")
                 LoadLive(name);
@@ -108,6 +112,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         if (Llm is null || persistentData.GetAgentEntryJson(name) is not { } json) return;
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement entry = doc.RootElement.Clone();
-        if (!Llm.ReplaceCustomAgent(entry)) Llm.AddCustomAgent(entry);
+        if (!Llm.ReplaceCustomAgent(entry))
+            Llm.AddCustomAgent(entry);
     }
 }

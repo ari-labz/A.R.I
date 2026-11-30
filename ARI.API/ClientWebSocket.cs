@@ -17,8 +17,8 @@ public static class ClientWebSocket
 {
     // Keyed by callId. Carries the owning WebSocket so a closed connection can fail its own in-flight calls
     // immediately instead of leaving them to expire on Forward's 30/90/900s timeout.
-    private static readonly ConcurrentDictionary<string, (WebSocket Ws, TaskCompletionSource<string> Tcs)> pendingFileCalls  = new();
-    private static readonly ConcurrentDictionary<string, string>                                           pendingCallLabels = new();
+    private static readonly ConcurrentDictionary<string, (WebSocket Ws, TaskCompletionSource<string> Tcs)> pendingFileCalls = new();
+    private static readonly ConcurrentDictionary<string, string> pendingCallLabels = new();
 
     // Persistent per-thread file tool state — survives WebSocket reconnections until the thread is deleted.
     private static readonly ConcurrentDictionary<string, FileToolState> threadFileState = new();
@@ -36,9 +36,9 @@ public static class ClientWebSocket
         public FileToolState? Parent { get; init; }
 
         // Files modified by write_file or edit_file this session. Must be re-read before further edits.
-        public ConcurrentDictionary<string, byte> DirtyFiles   { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public ConcurrentDictionary<string, byte> DirtyFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
         // Consecutive edit_file failures per file. Reset on read_file.
-        public ConcurrentDictionary<string, int>  EditFailures { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public ConcurrentDictionary<string, int> EditFailures { get; } = new(StringComparer.OrdinalIgnoreCase);
         // Line ranges already read per file, tagged with the user-turn serial they were read in. WHY: re-reading
         // a range the model already has in context re-injects thousands of UNCACHED tokens (a single big re-read
         // measured ~150s of prompt processing) and adds nothing — so a covered re-read is short-circuited with a
@@ -134,7 +134,7 @@ public static class ClientWebSocket
         }
     }
 
-    private static readonly string[] ClientToolNames =
+    private static readonly string[] clientToolNames =
         { "preview_file", "read_file", "list_directory", "search_files", "find_files", "edit_file", "write_file",
           "delete_file", "move_file", "run_command", "revert_file" };
 
@@ -150,7 +150,7 @@ public static class ClientWebSocket
         }
         threadToolOwner.TryRemove(thread.Key, out _);
         thread.ClientToolCloner = null;
-        foreach (string tool in ClientToolNames)
+        foreach (string tool in clientToolNames)
             thread.UnregisterTool(tool);
         thread.DesktopConnected = false;
         thread.RaiseUpdated();   // the sidebar's "desktop connected" icon goes out
@@ -164,8 +164,11 @@ public static class ClientWebSocket
     {
         foreach ((string callId, (WebSocket Ws, TaskCompletionSource<string> Tcs) pending) in pendingFileCalls)
         {
-            if (!ReferenceEquals(pending.Ws, ws)) continue;
-            if (!pendingFileCalls.TryRemove(callId, out _)) continue;   // another thread already resolved/removed it
+            if (!ReferenceEquals(pending.Ws, ws))
+                continue;
+            // another thread already resolved/removed it
+            if (!pendingFileCalls.TryRemove(callId, out _))
+                continue;
             pendingCallLabels.TryRemove(callId, out string? label);
             log.LogWarning("[Client] connection closed with call in flight — failing immediately  {Label}  callId={CallId}", label, callId);
             pending.Tcs.TrySetResult(
@@ -389,8 +392,9 @@ public static class ClientWebSocket
             divert: argsJson => RevertFromSnapshot(argsJson, ws, log, fileState));
     }
 
-    // ── File-tool guardrail helpers ──────────────────────────────────────────────
-
+    /// ##########################
+    ///     File-tool guardrail helpers
+    /// ##########################
     /// <summary>Blocks run_command from being used as a file reader (cat/head/tail/etc. or bare filename).</summary>
     private static string? CheckRunCommand(string argsJson)
     {
@@ -398,14 +402,15 @@ public static class ClientWebSocket
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             string cmd = (doc.RootElement.TryGetProperty("command", out JsonElement ce) ? ce.GetString() ?? "" : "").Trim();
-            if (string.IsNullOrWhiteSpace(cmd)) return null;
+            if (string.IsNullOrWhiteSpace(cmd))
+                return null;
 
             string firstToken = cmd.Split(' ', 2)[0].ToLowerInvariant();
             if (firstToken is "cat" or "head" or "tail" or "sed" or "awk" or "type" or "less" or "more" or "nl" or "bat" or "tac")
                 return $"Use read_file instead of '{firstToken}' to read files. Pass the file path directly to read_file.";
 
             // Commits made through the shell skip the control-panel commit-attribution setting; the git tool applies it.
-            if (ShellGitCommit.IsMatch(cmd))
+            if (shellGitCommit.IsMatch(cmd))
                 return "Use the git tool to commit (command: \"commit\"), not run_command. It signs the commit as ARI per the user's attribution setting.";
 
             // grep with an empty pattern prints the whole file (grep -n "" file) — the usual way round the block above.
@@ -422,12 +427,13 @@ public static class ClientWebSocket
     }
 
     // `git commit` anywhere in a command line, tolerating global options (git -C dir commit) and chaining (cd x && git commit).
-    private static readonly Regex ShellGitCommit = new(@"(^|[;&|(\s])git(\s+(-C\s+\S+|-c\s+\S+|--[\w-]+(=\S+)?))*\s+commit(\s|$)", RegexOptions.Compiled);
+    private static readonly Regex shellGitCommit = new(@"(^|[;&|(\s])git(\s+(-C\s+\S+|-c\s+\S+|--[\w-]+(=\S+)?))*\s+commit(\s|$)", RegexOptions.Compiled);
 
     private static bool LooksLikeFilePath(string cmd)
     {
         string ext = Path.GetExtension(cmd);
-        if (string.IsNullOrEmpty(ext)) return false;
+        if (string.IsNullOrEmpty(ext))
+            return false;
         return ext.ToLowerInvariant() is ".cs" or ".xaml" or ".json" or ".xml" or ".md" or ".txt"
             or ".js" or ".ts" or ".tsx" or ".css" or ".html" or ".yml" or ".yaml"
             or ".csproj" or ".sln" or ".config" or ".toml" or ".py" or ".sh" or ".ps1";
@@ -460,7 +466,8 @@ public static class ClientWebSocket
     private static string? TrackEditResult(string argsJson, string result, FileToolState fileState)
     {
         string path = ExtractToolPath(argsJson);
-        if (string.IsNullOrEmpty(path)) return null;
+        if (string.IsNullOrEmpty(path))
+            return null;
 
         bool isEditFailure = result.Contains("out of range", StringComparison.OrdinalIgnoreCase)
                           || result.Contains("requires start_line", StringComparison.OrdinalIgnoreCase)
@@ -497,7 +504,7 @@ public static class ClientWebSocket
         }
     }
 
-    private static readonly Regex TypeDeclaration = new(@"\b(?:class|struct|interface|enum|record)\s+([A-Za-z_]\w*)", RegexOptions.Compiled);
+    private static readonly Regex typeDeclaration = new(@"\b(?:class|struct|interface|enum|record)\s+([A-Za-z_]\w*)", RegexOptions.Compiled);
 
     /// <summary>write_file only creates. The server can't see the client's disk, so existence is probed with a
     /// read. Enforced here rather than in the description: a model stuck on edit_file rewrites whole existing
@@ -506,21 +513,24 @@ public static class ClientWebSocket
     private static async Task<string?> BlockExistingOrDuplicate(string argsJson, WebSocket ws, ILogger log, FileToolState fileState)
     {
         string path = ExtractToolPath(argsJson);
-        if (string.IsNullOrEmpty(path) || fileState.Root.CreatedFiles.ContainsKey(path)) return null;
+        if (string.IsNullOrEmpty(path) || fileState.Root.CreatedFiles.ContainsKey(path))
+            return null;
 
         string read = await Forward(ws, log, "read_file", JsonSerializer.Serialize(new { path }), "path");
         bool exists = !read.StartsWith("[Error", StringComparison.OrdinalIgnoreCase);
         if (exists)
             return $"[Blocked] '{path}' already exists. Change it with edit_file; write_file only creates new files.";
 
-        if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            return null;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             string content = doc.RootElement.TryGetProperty("content", out JsonElement ce) ? ce.GetString() ?? "" : "";
-            if (content.Contains("partial ", StringComparison.Ordinal)) return null;
+            if (content.Contains("partial ", StringComparison.Ordinal))
+                return null;
 
-            foreach (string typeName in TypeDeclaration.Matches(content).Select(m => m.Groups[1].Value).Distinct())
+            foreach (string typeName in typeDeclaration.Matches(content).Select(m => m.Groups[1].Value).Distinct())
             {
                 string pattern = $@"\b(class|struct|interface|enum|record)\s+{typeName}\b";
                 string hits = await Forward(ws, log, "search_files", JsonSerializer.Serialize(new { pattern, glob = "*.cs" }), "pattern");
@@ -555,9 +565,13 @@ public static class ClientWebSocket
     private static string? CheckRedundantRead(string argsJson, FileToolState fileState, LLM.Thread epochThread)
     {
         string path = ExtractToolPath(argsJson);
-        if (string.IsNullOrEmpty(path)) return null;
-        if (fileState.DirtyFiles.ContainsKey(path)) return null; // edited since — a fresh read is legitimate
-        if (!fileState.ReadRanges.TryGetValue(path, out List<(int Start, int End, int Turn)>? ranges) || ranges is null) return null;
+        if (string.IsNullOrEmpty(path))
+            return null;
+        // edited since — a fresh read is legitimate
+        if (fileState.DirtyFiles.ContainsKey(path))
+            return null;
+        if (!fileState.ReadRanges.TryGetValue(path, out List<(int Start, int End, int Turn)>? ranges) || ranges is null)
+            return null;
 
         int turn = epochThread.TurnSerial;
         (int reqStart, int reqEnd) = Read.ExtractRange(argsJson);
@@ -577,7 +591,8 @@ public static class ClientWebSocket
         {
             string file = Path.GetFileName(ExtractToolPath(argsJson).Trim('"', '\'', ' ', '\\'))
                 .Replace("--", "&#45;&#45;");
-            if (string.IsNullOrWhiteSpace(file)) file = "file";
+            if (string.IsNullOrWhiteSpace(file))
+                file = "file";
             (int start, int end) = Read.ExtractRange(argsJson);
             string range = start == 1 && end == int.MaxValue ? ""
                          : end == int.MaxValue               ? $" ({start}-end)"
@@ -604,29 +619,32 @@ public static class ClientWebSocket
     // small file is cheaper than the preview-plus-second-read round-trip the divert used to force (in
     // practice the model repeated the identical no-range read anyway, paying BOTH costs for every file).
     // Equal to the read window so the direct serve can never exceed it.
-    private const int DirectReadLines = Read.WindowLines;
+    private const int DIRECT_READ_LINES = Read.WindowLines;
 
     /// <summary>
     /// Preview-before-read for LARGE files: keeps context lean by forcing the model to see the line count
     /// and outline (and pick a range) before pulling content — the same gate ServerFileSystem enforces for
     /// local projects. Rather than reject the call and make the model re-issue preview_file then read_file
     /// (a wasted round-trip), we auto-divert: run preview_file on the client for it, and return that outline
-    /// with a note telling it to now read a specific range. Small files (≤ DirectReadLines) are NOT diverted —
+    /// with a note telling it to now read a specific range. Small files (≤ DIRECT_READ_LINES) are NOT diverted —
     /// the read proceeds immediately. Returns null (no divert) once the file has been previewed, when a
     /// specific range was requested, or if the preview itself fails — the read then proceeds normally.
     /// </summary>
     private static async Task<string?> PreviewBeforeRead(string argsJson, WebSocket ws, ILogger log, FileToolState fileState)
     {
         string path = ExtractToolPath(argsJson);
-        if (string.IsNullOrEmpty(path) || fileState.PreviewedFiles.ContainsKey(path)) return null;
+        if (string.IsNullOrEmpty(path) || fileState.PreviewedFiles.ContainsKey(path))
+            return null;
 
         // A targeted range read is exactly what the gate exists to encourage — let it through.
         (int reqStart, int reqEnd) = Read.ExtractRange(argsJson);
         bool ranged = !(reqStart == 1 && reqEnd == int.MaxValue);
-        if (ranged) return null;
+        if (ranged)
+            return null;
 
         string outline = BuildClientPreview(path, await Forward(ws, log, "preview_file", JsonSerializer.Serialize(new { path }), "path"));
-        if (!outline.StartsWith("[preview:")) return null;
+        if (!outline.StartsWith("[preview:"))
+            return null;
 
         fileState.PreviewedFiles.TryAdd(path, 0);
 
@@ -635,7 +653,8 @@ public static class ClientWebSocket
         if (lc.Success && int.TryParse(lc.Groups[1].Value, out int lines))
         {
             fileState.KnownLineCounts[path] = lines;
-            if (lines <= DirectReadLines) return null;
+            if (lines <= DIRECT_READ_LINES)
+                return null;
         }
 
         return $"{outline}\n\n[Note: you called read_file on {path} before previewing it, so the preview " +
@@ -649,19 +668,21 @@ public static class ClientWebSocket
     /// on the first line) instead of building its own outline. We build the class-diagram outline here with
     /// <see cref="PreviewFormatter"/> — the same extractor the server-disk path uses, so there is one
     /// implementation and no JS/C# divergence (#138). If the client is older / returned an error string
-    /// (no tag), pass it through unchanged.
+    /// (no TAG), pass it through unchanged.
     /// </summary>
     private static string BuildClientPreview(string path, string clientRaw)
     {
-        const string tag = "[rawpreview]";
-        if (!clientRaw.StartsWith(tag)) return clientRaw;
+        const string TAG = "[rawpreview]";
+        if (!clientRaw.StartsWith(TAG))
+            return clientRaw;
 
         int nl = clientRaw.IndexOf('\n');
         string header  = nl >= 0 ? clientRaw.Substring(0, nl) : clientRaw;
         string content = nl >= 0 ? clientRaw.Substring(nl + 1) : "";
         long   bytes   = 0;
         Match    m       = Regex.Match(header, @"(\d+)");
-        if (m.Success) long.TryParse(m.Value, out bytes);
+        if (m.Success)
+            long.TryParse(m.Value, out bytes);
 
         string[] lines = content.Split('\n');
         return PreviewFormatter.Build(path, lines, bytes);
@@ -680,7 +701,8 @@ public static class ClientWebSocket
     private static void RecordRead(string argsJson, FileToolState fileState, LLM.Thread epochThread)
     {
         string path = ExtractToolPath(argsJson);
-        if (string.IsNullOrEmpty(path)) return;
+        if (string.IsNullOrEmpty(path))
+            return;
         (int start, int end) = Read.ExtractRange(argsJson);
         List<(int Start, int End, int Turn)> ranges = fileState.ReadRanges.GetOrAdd(path, _ => new List<(int, int, int)>());
         lock (ranges) ranges.Add((start, end, epochThread.TurnSerial));
@@ -689,7 +711,7 @@ public static class ClientWebSocket
     // Upper bound on a single read_file result entering the model's context (~6k tokens). WHY: one oversized
     // read dumps thousands of UNCACHED tokens into context (a ~6k-token read measured ~150s of prompt
     // processing). Bounding each read keeps every step cheap; the model reads the next window or searches.
-    private const int MaxReadChars = 24000;
+    private const int MAX_READ_CHARS = 24000;
 
     /// <summary>
     /// read_file post-processing: clear the dirty/failure flags, cap an oversized result so a single read
@@ -700,15 +722,16 @@ public static class ClientWebSocket
     {
         ClearDirtyAndFailures(argsJson, fileState);
 
-        if (result.Length <= MaxReadChars)
+        if (result.Length <= MAX_READ_CHARS)
         {
             RecordRead(argsJson, fileState, epochThread);
             return null; // unchanged
         }
 
         // Truncate on a line boundary near the cap so numbered lines stay intact, then close the code fence.
-        int cut = result.LastIndexOf('\n', Math.Min(MaxReadChars, result.Length - 1));
-        if (cut <= 0) cut = Math.Min(MaxReadChars, result.Length);
+        int cut = result.LastIndexOf('\n', Math.Min(MAX_READ_CHARS, result.Length - 1));
+        if (cut <= 0)
+            cut = Math.Min(MAX_READ_CHARS, result.Length);
         return result[..cut] +
                "\n```\n[Truncated to keep context lean — this read was large. Read a narrower range with start_line/end_line, or use search_files to jump straight to what you need.]";
     }
@@ -723,7 +746,8 @@ public static class ClientWebSocket
     private static async Task EnsureSnapshot(string argsJson, WebSocket ws, ILogger log, FileToolState fileState)
     {
         string path = ExtractToolPath(argsJson);
-        if (string.IsNullOrEmpty(path) || fileState.Snapshots.ContainsKey(path)) return;
+        if (string.IsNullOrEmpty(path) || fileState.Snapshots.ContainsKey(path))
+            return;
         try
         {
             string readResult = await Forward(ws, log, "read_file", JsonSerializer.Serialize(new { path }), "path");
@@ -748,13 +772,17 @@ public static class ClientWebSocket
     /// Returns null when the result doesn't look like a full successful read.</summary>
     private static string? TryExtractRawContent(string readResult)
     {
-        if (readResult.StartsWith("[Error", StringComparison.Ordinal)) return null;
+        if (readResult.StartsWith("[Error", StringComparison.Ordinal))
+            return null;
         int fenceStart = readResult.IndexOf("```", StringComparison.Ordinal);
-        if (fenceStart < 0) return null;
+        if (fenceStart < 0)
+            return null;
         int bodyStart = readResult.IndexOf('\n', fenceStart);
-        if (bodyStart < 0) return null;
+        if (bodyStart < 0)
+            return null;
         int fenceEnd = readResult.LastIndexOf("\n```", StringComparison.Ordinal);
-        if (fenceEnd <= bodyStart) return null;
+        if (fenceEnd <= bodyStart)
+            return null;
 
         string[] lines = readResult[(bodyStart + 1)..fenceEnd].Split('\n');
         StringBuilder sb = new StringBuilder();
@@ -763,8 +791,10 @@ public static class ClientWebSocket
         for (int i = 0; i < lines.Length; i++)
         {
             Match m = numbered.Match(lines[i]);
-            if (m.Success) matched++;
-            if (i > 0) sb.Append('\n');
+            if (m.Success)
+                matched++;
+            if (i > 0)
+                sb.Append('\n');
             sb.Append(m.Success ? lines[i][m.Length..] : lines[i]);
         }
         // Require the overwhelming majority of lines to carry the number prefix — otherwise this isn't the
@@ -796,13 +826,17 @@ public static class ClientWebSocket
         return $"Reverted '{path}' to its pre-edit snapshot ({lineCount} lines). All edits made this task are " +
                "undone. Read the range you need, then redo the change from scratch.";
     }
+    /// ##########################
 
-    // ── End guardrail helpers ────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     End guardrail helpers
+    /// ##########################
     /// <summary>Compact, capped project map injected as persistent context so the model orients fast.</summary>
     private static string BuildProjectMap(List<string> files)
     {
-        if (files.Count == 0) return "";
+        if (files.Count == 0)
+            return "";
         const int CAP = 200;
         IEnumerable<string> sorted = files.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Take(CAP);
         string body = string.Join("\n", sorted);
@@ -819,10 +853,12 @@ public static class ClientWebSocket
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             string cmd = doc.RootElement.TryGetProperty("command", out JsonElement ce) ? ce.GetString() ?? "" : "";
             cmd = cmd.Replace("\r", " ").Replace("\n", " ").Trim();
-            if (cmd.Length > 60) cmd = cmd[..60] + "…";
+            if (cmd.Length > 60)
+                cmd = cmd[..60] + "…";
             // Marker grammar uses ':' '>' '|' '--' as delimiters — neutralise them in the label.
             string safe = cmd.Replace("--", "&#45;&#45;").Replace(":", "∶").Replace(">", "&gt;").Replace("|", "¦");
-            if (string.IsNullOrWhiteSpace(safe)) safe = "command";
+            if (string.IsNullOrWhiteSpace(safe))
+                safe = "command";
             return $"<!--ari-tool-{markerType}:run_command:{safe}-->";
         }
         catch { return $"<!--ari-tool-{markerType}:run_command:command-->"; }
@@ -835,7 +871,8 @@ public static class ClientWebSocket
     private static string EditLabel(string argsJson)
     {
         Match m = Regex.Match(argsJson, "\"path\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
-        if (!m.Success) return "file";
+        if (!m.Success)
+            return "file";
         string path = m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\\"", "\"").Replace("\\/", "/");
         try
         {
@@ -885,7 +922,7 @@ public static class ClientWebSocket
     // The string arguments each tool cannot be dispatched without. Guards against a mis-parsed fallback
     // call reaching the client with an empty path — the client then operates on the project ROOT (observed:
     // read_file with no path → EISDIR on the project directory).
-    private static readonly Dictionary<string, string[]> RequiredToolArgs = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string[]> requiredToolArgs = new(StringComparer.Ordinal)
     {
         ["preview_file"] = new[] { "path" },
         ["read_file"]    = new[] { "path" },
@@ -901,7 +938,8 @@ public static class ClientWebSocket
 
     private static string? CheckRequiredArgs(string name, string argsJson)
     {
-        if (!RequiredToolArgs.TryGetValue(name, out string[]? required)) return null;
+        if (!requiredToolArgs.TryGetValue(name, out string[]? required))
+            return null;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -938,7 +976,8 @@ public static class ClientWebSocket
                 using JsonDocument doc = JsonDocument.Parse(argsJson);
                 string label = doc.RootElement.TryGetProperty(labelField, out JsonElement el) ? el.GetString() ?? "" : "";
                 label = Path.GetFileName(label.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
-                if (string.IsNullOrWhiteSpace(label)) label = "file";
+                if (string.IsNullOrWhiteSpace(label))
+                    label = "file";
                 return $"<!--ari-tool-{markerType}:{name}:{label}-->";
             }
             catch { return $"<!--ari-tool-error:{name}:failed to parse tool args (malformed JSON)-->"; }
@@ -953,7 +992,9 @@ public static class ClientWebSocket
             ? partialJson =>
             {
                 string path = PartialJsonExtractString(partialJson, "path");
-                if (string.IsNullOrEmpty(path)) return null; // wait until path is known
+                // wait until path is known
+                if (string.IsNullOrEmpty(path))
+                    return null;
                 string label = System.IO.Path.GetFileName(path.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
                 if (name == "edit_file")
                 {
@@ -983,7 +1024,8 @@ public static class ClientWebSocket
                 if (preCheck is not null)
                 {
                     string? block = preCheck(argsJson);
-                    if (block is not null) return block;
+                    if (block is not null)
+                        return block;
                 }
 
                 // Divert: may answer the call with a DIFFERENT client round-trip (e.g. read_file on an
@@ -992,7 +1034,8 @@ public static class ClientWebSocket
                 if (divert is not null)
                 {
                     string? diverted = await divert(argsJson);
-                    if (diverted is not null) return diverted;
+                    if (diverted is not null)
+                        return diverted;
                 }
 
                 // Pre-forward side effects (e.g. capturing a pre-edit snapshot for revert_file).
@@ -1027,7 +1070,8 @@ public static class ClientWebSocket
                 if (postHook is not null)
                 {
                     string? modified = postHook(argsJson, result);
-                    if (modified is not null) result = modified;
+                    if (modified is not null)
+                        result = modified;
                 }
 
                 return result;
@@ -1047,7 +1091,7 @@ public static class ClientWebSocket
     internal sealed class ClientFileSystem : FileSystem
     {
         private readonly WebSocket ws;
-        private readonly ILogger   log;
+        private readonly ILogger log;
         internal ClientFileSystem(WebSocket ws, ILogger log) { this.ws = ws; this.log = log; }
 
         public override Task<string> Read(string a)    => Forward("read_file", a);
@@ -1146,14 +1190,20 @@ public static class ClientWebSocket
     private static string PartialJsonExtractString(string partial, string fieldName)
     {
         int pos = FindJsonFieldValue(partial, fieldName);
-        if (pos < 0) return "";
+        if (pos < 0)
+            return "";
         StringBuilder sb = new StringBuilder();
         bool esc = false;
         for (int i = pos; i < partial.Length; i++)
         {
             char c = partial[i];
-            if (esc) { sb.Append(c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c); esc = false; }
-            else if (c == '\\') esc = true;
+            if (esc)
+            {
+                sb.Append(c == 'n' ? '\n' : c == 't' ? '\t' : c == 'r' ? '\r' : c);
+                esc = false;
+            }
+            else if (c == '\\')
+                esc = true;
             else if (c == '"') break;
             else sb.Append(c);
         }
@@ -1168,14 +1218,20 @@ public static class ClientWebSocket
     private static int PartialJsonCountNewlines(string partial, string fieldName)
     {
         int pos = FindJsonFieldValue(partial, fieldName);
-        if (pos < 0) return 0;
+        if (pos < 0)
+            return 0;
         int count = 0;
         bool esc = false;
         for (int i = pos; i < partial.Length; i++)
         {
             char c = partial[i];
-            if (esc) { if (c == 'n') count++; esc = false; }
-            else if (c == '\\') esc = true;
+            if (esc)
+            {
+                if (c == 'n') count++;
+                esc = false;
+            }
+            else if (c == '\\')
+                esc = true;
             else if (c == '"') break;
         }
         return count;
@@ -1188,7 +1244,8 @@ public static class ClientWebSocket
         foreach (string pattern in new[] { $"\"{fieldName}\":\"", $"\"{fieldName}\": \"" })
         {
             int idx = partial.IndexOf(pattern, StringComparison.Ordinal);
-            if (idx >= 0) return idx + pattern.Length;
+            if (idx >= 0)
+                return idx + pattern.Length;
         }
         return -1;
     }
@@ -1220,7 +1277,8 @@ public static class ClientWebSocket
                 do
                 {
                     result = await ws.ReceiveAsync(buffer, CancellationToken.None);
-                    if (result.MessageType == WebSocketMessageType.Close) return;
+                    if (result.MessageType == WebSocketMessageType.Close)
+                        return;
                     ms.Write(buffer, 0, result.Count);
                     if (ms.Length > 16 * 1024 * 1024)   // nobody legitimately sends more than this in one message
                     {
@@ -1258,7 +1316,8 @@ public static class ClientWebSocket
                                 foreach (JsonElement f in treeEl.EnumerateArray())
                                 {
                                     string? p = f.GetString();
-                                    if (p is not null) fileTree.Add(p);
+                                    if (p is not null)
+                                        fileTree.Add(p);
                                 }
                             }
 
@@ -1341,10 +1400,12 @@ public static class ClientWebSocket
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
-            if (!doc.RootElement.TryGetProperty("path", out JsonElement pathEl)) return argsJson;
+            if (!doc.RootElement.TryGetProperty("path", out JsonElement pathEl))
+                return argsJson;
             string raw  = pathEl.GetString() ?? "";
             string clean = raw.Trim('"', '\'', ' ', '\\');
-            if (clean == raw) return argsJson;
+            if (clean == raw)
+                return argsJson;
 
             // Rebuild JSON with the cleaned path — re-serialize the whole object.
             Dictionary<string, JsonElement> rebuilt = new Dictionary<string, JsonElement>();
@@ -1404,9 +1465,11 @@ public static class ClientWebSocket
 
     private static async Task Send(WebSocket ws, object payload)
     {
-        if (ws.State != WebSocketState.Open) return;
+        if (ws.State != WebSocketState.Open)
+            return;
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload,
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         await ws.SendAsync(bytes, WebSocketMessageType.Text, true, CancellationToken.None);
     }
+    /// ##########################
 }

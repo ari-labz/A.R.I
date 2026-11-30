@@ -53,8 +53,11 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         {
             await Task.Delay(500, cancellationToken);
             long newLength = new FileInfo(logPath).Length;
-            if (newLength < position) position = 0;   // the log was rotated: start from the top of the new file
-            if (newLength <= position) continue;
+            // the log was rotated: start from the top of the new file
+            if (newLength < position)
+                position = 0;
+            if (newLength <= position)
+                continue;
 
             using FileStream fs = new(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             fs.Seek(position, SeekOrigin.Begin);
@@ -94,7 +97,8 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
                          .Where(t => t.Value.Pipeline == ThreadPipeline.Code || t.Value.Pipeline == ThreadPipeline.Dialogue))
             {
                 (int used, int limit) = Llm.GetContextStats(kvp.Key);
-                if (used <= 0) continue;
+                if (used <= 0)
+                    continue;
                 string agentName = kvp.Value.Pipeline == ThreadPipeline.Code ? "Code" : "Dialogue";
                 context.Add(new { threadKey = kvp.Key, agentName, used, limit, pct = limit > 0 ? (int)(used * 100.0 / limit) : 0 });
             }
@@ -188,7 +192,8 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
                          .Where(t => t.Value.Pipeline == ThreadPipeline.Code || t.Value.Pipeline == ThreadPipeline.Dialogue))
             {
                 (int used, int limit) = Llm.GetContextStats(kvp.Key);
-                if (used <= 0) continue;
+                if (used <= 0)
+                    continue;
                 string agentName = kvp.Value.Pipeline == ThreadPipeline.Code ? "Code" : "Dialogue";
                 contextStats.Add(new
                 {
@@ -219,15 +224,17 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         while ((line = reader.ReadLine()) is not null)
         {
             queue.Enqueue(line);
-            if (queue.Count > lineCount) queue.Dequeue();
+            if (queue.Count > lineCount)
+                queue.Dequeue();
         }
         return queue.ToArray();
     }
 
     private static string EscapeSse(string s) => s.Replace("\n", "↵").Replace("\r", "");
 
-    // ── llama.cpp management ─────────────────────────────────────────────────
-
+    /// ##########################
+    ///     llama.cpp management
+    /// ##########################
     [HttpGet("llamacpp")]
     public IActionResult GetLlamaCppStatus()
     {
@@ -265,5 +272,5 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
     }
 
     public sealed class LlamaCppChange { public string? Path { get; set; } public bool? SuppressUpdatePrompt { get; set; } }
-
+    /// ##########################
 }

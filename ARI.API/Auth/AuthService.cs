@@ -6,18 +6,14 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ARI.API.Auth;
 
-/// <summary>
-/// Issues and validates JWTs, hashes passwords, and manages the signing key.
-/// The signing key is generated once and persisted to Paths.Keys/jwt-key.bin.
-/// </summary>
+// The signing key is generated once and kept in Paths.Keys.
 public class AuthService
 {
-    private const int BrowserTokenDays = 30;
-    private const int DesktopTokenDays = 30;
+    private const int BROWSER_TOKEN_DAYS = 30;
+    private const int DESKTOP_TOKEN_DAYS = 30;
 
-    /// <summary>How long a token issued for this client kind stays valid.</summary>
     public static TimeSpan TokenLifetime(bool isDesktop) =>
-        TimeSpan.FromDays(isDesktop ? DesktopTokenDays : BrowserTokenDays);
+        TimeSpan.FromDays(isDesktop ? DESKTOP_TOKEN_DAYS : BROWSER_TOKEN_DAYS);
 
     private readonly SymmetricSecurityKey signingKey;
     private readonly JwtSecurityTokenHandler handler = new();
@@ -27,8 +23,9 @@ public class AuthService
         signingKey = new SymmetricSecurityKey(LoadOrCreateKey());
     }
 
-    // ── JWT ─────────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     JWT
+    /// ##########################
     public (string token, UserSession session) IssueToken(User user, string sessionId, string deviceHint, bool isDesktop)
     {
         long   expUnix = DateTimeOffset.UtcNow.Add(TokenLifetime(isDesktop)).ToUnixTimeSeconds();
@@ -39,7 +36,7 @@ public class AuthService
             new Claim(JwtRegisteredClaimNames.Sub,  user.Id.ToString()),
             new Claim(JwtRegisteredClaimNames.Jti,  sessionId),
             new Claim(ClaimTypes.Name,               user.Username),
-            new Claim(ClaimTypes.Role,               user.Role),
+            new Claim(ClaimTypes.Role,               user.Role.ToString()),
             new Claim("displayName",                 user.DisplayName),
             new Claim("mustChangePassword",          user.MustChangePassword ? "true" : "false"),
         ]);
@@ -86,9 +83,12 @@ public class AuthService
             return null;
         }
     }
+    /// ##########################
 
-    // ── Passwords ────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Passwords
+    /// ##########################
     public static string HashPassword(string password) =>
         BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
 
@@ -97,12 +97,15 @@ public class AuthService
 
     public static string GenerateRandomPassword(int length = 8)
     {
-        const string chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-        return RandomNumberGenerator.GetString(chars, length);
+        const string CHARS = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+        return RandomNumberGenerator.GetString(CHARS, length);
     }
+    /// ##########################
 
-    // ── Signing key ──────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Signing key
+    /// ##########################
     private static byte[] LoadOrCreateKey()
     {
         string path = Path.Combine(Paths.Keys, "jwt-key.bin");
@@ -114,4 +117,5 @@ public class AuthService
         File.WriteAllBytes(path, key);
         return key;
     }
+    /// ##########################
 }

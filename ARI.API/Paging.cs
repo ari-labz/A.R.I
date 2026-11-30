@@ -9,7 +9,7 @@ namespace ARI.API;
 public static class Paging
 {
     /// <summary>The most one slice can hold.</summary>
-    public const int MaxLimit = 1000;
+    public const int MAX_LIMIT = 1000;
 
     public static List<T> Page<T>(this ControllerBase controller, IReadOnlyList<T> all)
     {
@@ -18,7 +18,8 @@ public static class Paging
         controller.Request.Query.TryGetValue("offset", out Microsoft.Extensions.Primitives.StringValues offsetText);
         int offset = int.TryParse(offsetText, out int o) && o > 0 ? o : 0;
         IEnumerable<T> slice = all.Skip(offset);
-        if (int.TryParse(limitText, out int limit) && limit > 0) slice = slice.Take(Math.Min(limit, MaxLimit));
+        if (int.TryParse(limitText, out int limit) && limit > 0)
+            slice = slice.Take(Math.Min(limit, MAX_LIMIT));
         return slice.ToList();
     }
 }

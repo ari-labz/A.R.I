@@ -23,7 +23,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
 {
     // Description and display order for the Modules tab. The keys match AriConfig.json's
     // "Modules" object, which is the only place a module's on/off state is stored.
-    private static readonly (string Key, string Name, string Description, bool Required)[] Catalogue =
+    private static readonly (string Key, string Name, string Description, bool Required)[] catalogue =
     [
         ("LLM", "Language model",
          "Runs the local model servers behind every reply Ari gives. With this off Ari cannot think or hold a conversation.", true),
@@ -64,7 +64,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
         if (modules is null)
             return StatusCode(500, new { error });
 
-        List<ModuleInfo> result = Catalogue.Select(m =>
+        List<ModuleInfo> result = catalogue.Select(m =>
         {
             // A module added after someone's AriConfig.json was first written (Calendar, say) has no
             // node in their file at all. ARI.API can't reference ARI.Core's strongly-typed AriConfig
@@ -86,7 +86,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
     public async Task<IActionResult> SetEnabled(string id, [FromBody] SetModuleEnabledRequest req)
     {
         string key = id;
-        (string Key, string Name, string Description, bool Required) entry = Catalogue.FirstOrDefault(m => m.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+        (string Key, string Name, string Description, bool Required) entry = catalogue.FirstOrDefault(m => m.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
         if (entry.Key is null)
             return NotFound(new { error = $"Unknown module '{key}'." });
 
@@ -112,7 +112,11 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
         // Voice is one switch for speaking and for training: the training half has no use on its own.
         if (entry.Key.Equals("Voice", StringComparison.OrdinalIgnoreCase))
         {
-            if (modules["VoiceSynthesis"] is not JsonObject t) { t = new JsonObject(); modules["VoiceSynthesis"] = t; }
+            if (modules["VoiceSynthesis"] is not JsonObject t)
+            {
+                t = new JsonObject();
+                modules["VoiceSynthesis"] = t;
+            }
             t["Enabled"] = req.Enabled;
         }
 

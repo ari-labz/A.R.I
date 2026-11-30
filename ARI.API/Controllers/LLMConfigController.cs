@@ -13,13 +13,13 @@ namespace ARI.API.Controllers;
 [ApiController]
 public class LLMConfigController(PersistentData persistentData) : ControllerBase
 {
-    private static readonly string ConfigsDir = Paths.LLMConfigs;
+    private static readonly string configsDir = Paths.LLMConfigs;
 
-    private static readonly string PersistentDir = Paths.PersistentData;
+    private static readonly string persistentDir = Paths.PersistentData;
 
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions jsonOpts = new() { WriteIndented = true };
 
-    private static readonly string[] ConfigFiles =
+    private static readonly string[] configFiles =
     [
         "Servers.json",
         "Models.json",
@@ -34,13 +34,14 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
         "username.txt",
     ];
 
-    // ── Meta (stored inside each zip as meta.json) ───────────────────────────
-
+    /// ##########################
+    ///     Meta (stored inside each zip as meta.json)
+    /// ##########################
     private sealed class ConfigMeta
     {
         public string Name        { get; set; } = "";
         public string Description { get; set; } = "";
-        public DateTime SavedAt   { get; set; }
+        public DateTime SavedAt { get; set; }
         public string AriVersion  { get; set; } = "";
     }
 
@@ -52,14 +53,17 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
             .InformationalVersion ?? "unknown";
     }
+    /// ##########################
 
-    // ── GET /api/v1/admin/llmConfigs ───────────────────────────────────────────────
 
+    /// ##########################
+    ///     GET /api/v1/admin/llmConfigs
+    /// ##########################
     [HttpGet]
     public IActionResult List()
     {
-        Directory.CreateDirectory(ConfigsDir);
-        var configs = Directory.GetFiles(ConfigsDir, "*.zip")
+        Directory.CreateDirectory(configsDir);
+        var configs = Directory.GetFiles(configsDir, "*.zip")
             .Select(path =>
             {
                 try
@@ -68,7 +72,7 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
                     ZipArchiveEntry? metaEntry = zip.GetEntry("meta.json");
                     ConfigMeta meta = metaEntry is not null
                         ? JsonSerializer.Deserialize<ConfigMeta>(
-                              ReadEntryText(metaEntry), JsonOpts) ?? new()
+                              ReadEntryText(metaEntry), jsonOpts) ?? new()
                         : new() { Name = Path.GetFileNameWithoutExtension(path) };
 
                     List<string> entries = zip.Entries
@@ -95,9 +99,12 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
 
         return Ok(this.Page(configs));
     }
+    /// ##########################
 
-    // ── POST /api/v1/admin/llmConfigs/save ─────────────────────────────────────────
 
+    /// ##########################
+    ///     POST /api/v1/admin/llmConfigs/save
+    /// ##########################
     public sealed class SaveConfigRequest
     {
         public string Name        { get; set; } = "";
@@ -111,18 +118,19 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
             return BadRequest(new { error = "Name is required." });
 
         string safeName = string.Concat(req.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Replace("..", "_");
-        Directory.CreateDirectory(ConfigsDir);
-        string zipPath = Path.Combine(ConfigsDir, safeName + ".zip");
+        Directory.CreateDirectory(configsDir);
+        string zipPath = Path.Combine(configsDir, safeName + ".zip");
 
         if (System.IO.File.Exists(zipPath))
             return Conflict(new { error = $"A saved setup called '{req.Name}' already exists. Delete it first or pick another name." });
 
         using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
-            foreach (string file in ConfigFiles)
+            foreach (string file in configFiles)
             {
-                string src = Path.Combine(PersistentDir, file);
-                if (!System.IO.File.Exists(src)) continue;
+                string src = Path.Combine(persistentDir, file);
+                if (!System.IO.File.Exists(src))
+                    continue;
 
                 zip.CreateEntryFromFile(src, file, CompressionLevel.Optimal);
             }
@@ -136,19 +144,22 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
             };
             ZipArchiveEntry metaEntry = zip.CreateEntry("meta.json");
             using StreamWriter sw = new(metaEntry.Open());
-            sw.Write(JsonSerializer.Serialize(meta, JsonOpts));
+            sw.Write(JsonSerializer.Serialize(meta, jsonOpts));
         }
 
         return Ok(new { ok = true, fileName = Path.GetFileName(zipPath) });
     }
+    /// ##########################
 
-    // ── POST /api/v1/admin/llmConfigs/{fileName}/restore ───────────────────────────
 
+    /// ##########################
+    ///     POST /api/v1/admin/llmConfigs/{fileName}/restore
+    /// ##########################
     [HttpPost("{id}/restore")]
     public async Task<IActionResult> Restore(string id)
     {
         string fileName = id;
-        string zipPath = Path.Combine(ConfigsDir, fileName);
+        string zipPath = Path.Combine(configsDir, fileName);
         if (!System.IO.File.Exists(zipPath))
             return NotFound(new { error = "Config not found." });
 
@@ -159,17 +170,20 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
         }
 
         // Extract over PersistentData (skip meta.json, merge Discord.json)
-        Directory.CreateDirectory(PersistentDir);
+        Directory.CreateDirectory(persistentDir);
         try
         {
         using (ZipArchive zip = ZipFile.OpenRead(zipPath))
         {
             foreach (ZipArchiveEntry entry in zip.Entries)
             {
-                if (entry.Name == "meta.json") continue;
-                if (!ConfigFiles.Contains(entry.Name)) continue;   // only the files a saved setup is made of
+                if (entry.Name == "meta.json")
+                    continue;
+                // only the files a saved setup is made of
+                if (!configFiles.Contains(entry.Name))
+                    continue;
 
-                string dest = Path.Combine(PersistentDir, entry.Name);
+                string dest = Path.Combine(persistentDir, entry.Name);
 
                 entry.ExtractToFile(dest, overwrite: true);
             }
@@ -178,7 +192,8 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
         catch (InvalidDataException)
         {
             // A damaged zip must not leave every server stopped.
-            if (llm is not null) _ = Task.Run(() => llm.StartServersAsync(persistentData.GetModels().ToList(), llm.ModelsPath));
+            if (llm is not null)
+                _ = Task.Run(() => llm.StartServersAsync(persistentData.GetModels().ToList(), llm.ModelsPath));
             return BadRequest(new { error = "That saved setup is damaged." });
         }
 
@@ -193,14 +208,17 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
 
         return Ok(new { ok = true });
     }
+    /// ##########################
 
-    // ── GET /api/v1/admin/llmConfigs/{fileName}/contents ──────────────────────────
 
+    /// ##########################
+    ///     GET /api/v1/admin/llmConfigs/{fileName}/contents
+    /// ##########################
     [HttpGet("{id}")]
     public IActionResult Contents(string id)
     {
         string fileName = id;
-        string zipPath = Path.Combine(ConfigsDir, fileName);
+        string zipPath = Path.Combine(configsDir, fileName);
         if (!System.IO.File.Exists(zipPath))
             return NotFound(new { error = "Config not found." });
 
@@ -212,25 +230,32 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
 
         return Ok(contents);
     }
+    /// ##########################
 
-    // ── DELETE /api/v1/admin/llmConfigs/{fileName} ─────────────────────────────────
 
+    /// ##########################
+    ///     DELETE /api/v1/admin/llmConfigs/{fileName}
+    /// ##########################
     [HttpDelete("{id}")]
     public IActionResult Delete(string id)
     {
         string fileName = id;
-        string zipPath = Path.Combine(ConfigsDir, fileName);
+        string zipPath = Path.Combine(configsDir, fileName);
         if (!System.IO.File.Exists(zipPath))
             return NotFound(new { error = "Config not found." });
         System.IO.File.Delete(zipPath);
         return Ok(new { ok = true });
     }
+    /// ##########################
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private static string ReadEntryText(ZipArchiveEntry entry)
     {
         using StreamReader sr = new(entry.Open());
         return sr.ReadToEnd();
     }
+    /// ##########################
 }

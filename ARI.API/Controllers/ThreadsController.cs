@@ -1,3 +1,4 @@
+using ARI.API.Auth;
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Security.Claims;
@@ -24,7 +25,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
     // The web client reads SSE events as camelCase (data.type / data.threadKey / data.text). Without
     // this, bare Serialize emits PascalCase ("Type") and the client's event switch silently never matches.
-    private static readonly JsonSerializerOptions SseJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly JsonSerializerOptions sseJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     // Maps threadKey → projectId. Lives on ProjectStore (not here) so both this controller and
     // ProjectServiceAdapter — the REST path and the tool-call path — share the exact same state.
@@ -33,7 +34,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     // Pending per-message attachments (ephemeral — cleared after send).
     private static readonly ConcurrentDictionary<string, List<Attachment>> pendingMessageAttachments = new();
     // Filenames of text files written to disk since the last send — injected as a note into platformContext.
-    private static readonly ConcurrentDictionary<string, List<string>>     pendingFileNotes          = new();
+    private static readonly ConcurrentDictionary<string, List<string>> pendingFileNotes = new();
 
     // System-context blocks injected by the client (e.g. filesystem skeleton). Merged into the
     // system prompt at send time — never exposed as user-visible thread attachments.
@@ -48,45 +49,53 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int callerId) && users.GetById(callerId) is { } account)
             return string.IsNullOrWhiteSpace(account.DisplayName) ? account.Username : account.DisplayName;
         string? displayName = User.FindFirstValue("displayName");
-        if (!string.IsNullOrEmpty(displayName)) return displayName;
+        if (!string.IsNullOrEmpty(displayName))
+            return displayName;
         // Username claim as last resort.
         string? username = User.FindFirstValue(ClaimTypes.Name);
         return string.IsNullOrEmpty(username) ? "User" : username;
     }
 
-    // ── Thread navigation helpers ───────────────────────────────────────────────
-
+    /// ##########################
+    ///     Thread navigation helpers
+    /// ##########################
     /// <summary>Every action with a {id} in its route passes through here first, so no endpoint can forget the
     /// ownership check: a guest can only touch their own threads. A key with no thread yet is let through — creating
     /// it (stream) stamps the caller as its owner.</summary>
     void Microsoft.AspNetCore.Mvc.Filters.IActionFilter.OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext context)
     {
-        if (context.RouteData.Values["id"] is not string key || Llm is null) return;
-        if (context.ActionDescriptor.RouteValues["action"] is nameof(GetDebugSession)) return;   // its id is a recording, not a thread
+        if (context.RouteData.Values["id"] is not string key || Llm is null)
+            return;
+        // its id is a recording, not a thread
+        if (context.ActionDescriptor.RouteValues["action"] is nameof(GetDebugSession))
+            return;
         if (Llm.Threads.TryGetValue(key, out LLM.Thread? thread))
         {
-            if (!CanAccessThread(thread)) context.Result = new StatusCodeResult(403);
+            if (!CanAccessThread(thread))
+                context.Result = new StatusCodeResult(403);
         }
         // An agent's own sub-thread ("{chat}:{code}") isn't in the table; whoever may see its chat may see it.
         else if (key.LastIndexOf(':') is > 0 and int cut && Llm.Threads.TryGetValue(key[..cut], out LLM.Thread? owner))
         {
-            if (!CanAccessThread(owner)) context.Result = new StatusCodeResult(403);
+            if (!CanAccessThread(owner))
+                context.Result = new StatusCodeResult(403);
         }
         // A saved (expired) thread is not in memory, but it still belongs to its owner.
         else if (Llm.GetPersistedInfo(key) is { } saved)
         {
-            if (!CanAccessOwner(saved.OwnerId)) context.Result = new StatusCodeResult(403);
+            if (!CanAccessOwner(saved.OwnerId))
+                context.Result = new StatusCodeResult(403);
         }
         // A key nobody has used yet: only sending the first message (which creates the thread and makes the caller its
         // owner) may use it. Anything else would be reaching into folders left behind by a thread that is gone.
         else if (context.ActionDescriptor.RouteValues["action"] is not (nameof(Stream) or nameof(SetSystemContext) or nameof(NotifyTyping)))
             context.Result = new NotFoundObjectResult(new { error = "No such thread." });
-        else if (!User.IsInRole(Auth.Roles.Admin) && !Auth.ThreadAccess.IsClientKey(key))
+        else if (!User.IsAdmin() && !Auth.ThreadAccess.IsClientKey(key))
             context.Result = new StatusCodeResult(403);
     }
 
     private bool CanAccessOwner(string? ownerId) =>
-        User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin
+        User.IsAdmin()
         || (ownerId is not null && ownerId == User.FindFirstValue(ClaimTypes.NameIdentifier));
 
     void Microsoft.AspNetCore.Mvc.Filters.IActionFilter.OnActionExecuted(Microsoft.AspNetCore.Mvc.Filters.ActionExecutedContext context) { }
@@ -94,7 +103,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     /// <summary>True if the current caller may read/write this thread.</summary>
     private bool CanAccessThread(LLM.Thread thread)
     {
-        if (User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin) return true;
+        if (User.IsAdmin())
+            return true;
         string? callerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return thread.OwnerId == callerId;
     }
@@ -102,7 +112,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     /// <summary>Finds an existing live thread by key (user-facing or internal).</summary>
     private LLM.Thread? FindThread([FromRoute(Name = "id")] string threadKey)
     {
-        if (Llm is null) return null;
+        if (Llm is null)
+            return null;
         Llm.Threads.TryGetValue(threadKey, out LLM.Thread? t);
         return t;
     }
@@ -113,7 +124,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         bool isCode = Llm!.Threads.TryGetValue(threadKey, out LLM.Thread? existing)
                       && existing.Pipeline == ThreadPipeline.Code;
         LLM.Thread thread = isCode ? Llm.GetOrCreateCodeThread(threadKey) : Llm.GetOrCreateDialogueThread(threadKey);
-        bool isAdmin = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
+        bool isAdmin = User.IsAdmin();
         // Track who created the thread so guests only see their own.
         string? callerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         thread.OwnerId ??= callerId;
@@ -125,11 +136,14 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
     /// <summary>True if the caller owns the project, or is an admin (who can use any project).</summary>
     private bool CanUseProject(Project project)
-        => User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin
+        => User.IsAdmin()
            || (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int callerId) && project.OwnerId == callerId);
+    /// ##########################
 
-    // ── Thread endpoints ────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Thread endpoints
+    /// ##########################
     /// <summary>Your threads, newest first (an admin's list holds everyone's). Take a slice with limit and offset.</summary>
     [HttpGet]
     public IActionResult GetThreads() => BuildThreadList(includeInternal: false);
@@ -140,11 +154,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
     private IActionResult BuildThreadList(bool includeInternal)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
 
         IReadOnlyDictionary<string, LLM.Thread> allThreads = Llm.Threads;
 
-        bool   callerIsAdmin = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
+        bool   callerIsAdmin = User.IsAdmin();
         string? selfId       = User.FindFirstValue(ClaimTypes.NameIdentifier);
         string? callerId     = callerIsAdmin ? null : selfId;
         HashSet<string> hidden = LoadHiddenKeys(selfId);
@@ -154,8 +169,11 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         Dictionary<string, string?> ownerNames = new();
         string? OwnerNameFor(string? ownerId)
         {
-            if (!callerIsAdmin || ownerId == selfId) return null;
-            if (ownerId is null) return "No owner";   // public Discord chats, integrations
+            if (!callerIsAdmin || ownerId == selfId)
+                return null;
+            // public Discord chats, integrations
+            if (ownerId is null)
+                return "No owner";
             if (!ownerNames.TryGetValue(ownerId, out string? name))
             {
                 Auth.User? u = int.TryParse(ownerId, out int id) ? users.GetById(id) : null;
@@ -191,8 +209,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         // request never even reads another user's entry into the response.
         foreach (LLMModule.PersistedThreadInfo saved in Llm.ListPersistedThreads())
         {
-            if (!callerIsAdmin && saved.OwnerId != callerId) continue;
-            if (hidden.Contains(saved.Key)) continue;
+            if (!callerIsAdmin && saved.OwnerId != callerId)
+                continue;
+            if (hidden.Contains(saved.Key))
+                continue;
             bool savedIsCode = saved.Pipeline == "Code";
             threads.Add(new ThreadEntry(saved.Key, AgentName: null, IsInternal: false, LastMessageAt: saved.LastMessageAt, MessageCount: 0,
                 State: "expired", IsCodeMode: savedIsCode, Pipeline: saved.Pipeline.ToLowerInvariant(),
@@ -225,7 +245,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 }
             }
             foreach (ThreadEntry t in threads.ToList())
-                if (allThreads.TryGetValue(t.Key, out LLM.Thread? live)) AddOwned(live);
+                if (allThreads.TryGetValue(t.Key, out LLM.Thread? live))
+                    AddOwned(live);
             threads.AddRange(owned);
         }
 
@@ -240,7 +261,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         try
         {
             string file = HiddenFile(userId);
-            if (!System.IO.File.Exists(file)) return new(StringComparer.OrdinalIgnoreCase);
+            if (!System.IO.File.Exists(file))
+                return new(StringComparer.OrdinalIgnoreCase);
             return new HashSet<string>(JsonSerializer.Deserialize<List<string>>(System.IO.File.ReadAllText(file)) ?? new(), StringComparer.OrdinalIgnoreCase);
         }
         catch (Exception ex)
@@ -254,19 +276,26 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("{id}/hide")]
     public IActionResult HideThread([FromRoute(Name = "id")] string threadKey, bool hide = true)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         string? selfId      = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        bool   callerAdmin  = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
+        bool   callerAdmin  = User.IsAdmin();
 
         // The thread must be one this user can see — a live conversation they may access, or a persisted one in their list.
         bool visible = Llm.Threads.TryGetValue(threadKey, out LLM.Thread? live) && CanAccessThread(live);
         if (!visible)
             foreach (LLMModule.PersistedThreadInfo saved in Llm.ListPersistedThreads())
-                if (saved.Key == threadKey && (callerAdmin || saved.OwnerId == selfId)) { visible = true; break; }
-        if (!visible) return NotFound();
+                if (saved.Key == threadKey && (callerAdmin || saved.OwnerId == selfId))
+                {
+                    visible = true;
+                    break;
+                }
+        if (!visible)
+            return NotFound();
 
         HashSet<string> hidden = LoadHiddenKeys(selfId);
-        if (hide) hidden.Add(threadKey); else hidden.Remove(threadKey);
+        if (hide)
+            hidden.Add(threadKey); else hidden.Remove(threadKey);
         SaveHiddenKeys(selfId, hidden);
         return Ok(new { ok = true, hidden = hide });
     }
@@ -275,10 +304,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPut("{id}/title")]
     public IActionResult RenameThread([FromRoute(Name = "id")] string threadKey, [FromBody] RenameThreadRequest req)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
 
         string? title = req?.Title;
-        if (!string.IsNullOrWhiteSpace(title)) title = title.Trim();
+        if (!string.IsNullOrWhiteSpace(title))
+            title = title.Trim();
         if (string.IsNullOrWhiteSpace(title)) return BadRequest(new { error = "title must be a non-empty string." });
 
         // SetCustomTitle handles live and saved threads alike, broadcasts the update itself, returns false when unknown.
@@ -299,7 +330,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost]
     public IActionResult NewThread([FromBody] NewThreadRequest? req = null)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         if (req?.Context is { Length: > MAX_API_CONTEXT_CHARS })
             return BadRequest(new { error = $"context is too long ({MAX_API_CONTEXT_CHARS} characters at most)." });
         // Desktop (Electron) clients get a "client-" key so they're distinguishable from browser ("web-") threads.
@@ -337,9 +369,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         // guest's own empty thread isn't in their list and an admin can't tell whose it is.
         if (Llm.Threads.TryGetValue(key, out LLM.Thread? created))
         {
-            created.HasMemoryAccess = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
+            created.HasMemoryAccess = User.IsAdmin();
             created.OwnerId ??= User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!string.IsNullOrWhiteSpace(req?.Context)) created.ApiContext = req.Context.Trim();
+            if (!string.IsNullOrWhiteSpace(req?.Context))
+                created.ApiContext = req.Context.Trim();
         }
         bool isCodeMode = Llm.Threads.TryGetValue(key, out LLM.Thread? made) && made.Pipeline == ThreadPipeline.Code;
         return Ok(new { key, isCodeMode });
@@ -368,12 +401,16 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPut("{id}/pipeline")]
     public IActionResult SetPipeline([FromRoute(Name = "id")] string threadKey, [FromBody] SetPipelineRequest req)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
-        if (!Llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread)) return NotFound();
-        if (!CanAccessThread(thread)) return StatusCode(403);
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
+        if (!Llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread))
+            return NotFound();
+        if (!CanAccessThread(thread))
+            return StatusCode(403);
         string? id = req?.Pipeline;
         if (string.IsNullOrWhiteSpace(id)) return BadRequest(new { error = "pipeline is required." });
-        if (id.Equals("code", StringComparison.OrdinalIgnoreCase)) Llm.ForcePipeline(threadKey, ThreadPipeline.Code);
+        if (id.Equals("code", StringComparison.OrdinalIgnoreCase))
+            Llm.ForcePipeline(threadKey, ThreadPipeline.Code);
         else if (id.Equals("speech", StringComparison.OrdinalIgnoreCase))
         {
             if (Modules.Voice is null) return BadRequest(new { error = "Talk needs the Voice module, which is turned off." });
@@ -381,7 +418,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         }
         else
         {
-            if (id.Equals("dialogue", StringComparison.OrdinalIgnoreCase)) id = "default";
+            if (id.Equals("dialogue", StringComparison.OrdinalIgnoreCase))
+                id = "default";
             Llm.ForcePipeline(threadKey, ThreadPipeline.Dialogue);
             if (!Llm.SetThreadPipeline(threadKey, id)) return NotFound(new { error = $"No pipeline '{id}' can run." });
         }
@@ -396,18 +434,21 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("{id}")]
     public IActionResult GetThread([FromRoute(Name = "id")] string threadKey)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
 
         bool expired = false;
         if (!Llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread))
         {
             // Not in memory: it may be an expired thread kept by Persistent Threads, rebuilt here for viewing.
             thread = Llm.LoadPersistedForView(threadKey);
-            if (thread is null) return NotFound();
+            if (thread is null)
+                return NotFound();
             expired = true;
         }
 
-        if (!CanAccessThread(thread)) return StatusCode(403);
+        if (!CanAccessThread(thread))
+            return StatusCode(403);
 
         return Ok(new
         {
@@ -432,7 +473,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("~/api/v1/admin/debug/threads/{id}")]
     public IActionResult GetThreadDebug([FromRoute(Name = "id")] string threadKey)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
 
         if (!Llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread))
         {
@@ -440,7 +482,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             thread = null;
             LLM.Thread? Find(LLM.Thread t) => t.Children.Select(c => string.Equals(c.Key, threadKey, StringComparison.OrdinalIgnoreCase) ? c : Find(c)).FirstOrDefault(c => c is not null);
             foreach (LLM.Thread root in Llm.Threads.Values) if ((thread = Find(root)) is not null) break;
-            if (thread is null) return NotFound();
+            if (thread is null)
+                return NotFound();
         }
 
         return Ok(SerializeDebugThread(thread));
@@ -450,7 +493,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("~/api/v1/admin/debug/threads/{id}/seed")]
     public IActionResult SeedDebugHistory([FromRoute(Name = "id")] string threadKey, [FromBody] List<SeedTurn> turns)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
 
         LLM.Thread thread = Llm.GetOrCreateDialogueThread(threadKey);
         DateTime t = DateTime.Now.AddMinutes(-turns.Count);
@@ -471,7 +515,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("~/api/v1/admin/debug/threads/{id}/extractOnly")]
     public async Task<IActionResult> DebugExtractOnly([FromRoute(Name = "id")] string threadKey)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         List<(string Entity, bool IsNew, string Excerpt, bool Sensitive)> entities = await Llm.DebugExtractOnly(threadKey);
         return Ok(entities.Select(e => new { e.Entity, e.IsNew, e.Excerpt, e.Sensitive }));
     }
@@ -490,7 +535,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     public IActionResult GetDebugSession([FromRoute(Name = "id")] string stem)
     {
         List<Dictionary<string, object?>>? lines = SessionRecorder.ReadSessionFile(stem);
-        if (lines is null) return NotFound();
+        if (lines is null)
+            return NotFound();
         return Ok(lines);
     }
 
@@ -542,10 +588,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("{id}/messages")]
     public IActionResult GetMessages([FromRoute(Name = "id")] string threadKey, [FromQuery] bool raw = false)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
 
         LLM.Thread? histThread = FindThread(threadKey) ?? Llm.LoadPersistedForView(threadKey);
-        if (histThread is not null && !CanAccessThread(histThread)) return StatusCode(403);
+        if (histThread is not null && !CanAccessThread(histThread))
+            return StatusCode(403);
         List<ThreadItem> items = raw
             ? (histThread?.History ?? new())
             : (histThread?.History ?? new())
@@ -558,9 +606,11 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("{id}/export")]
     public IActionResult ExportLog([FromRoute(Name = "id")] string threadKey)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         LLM.Thread? exportThread = FindThread(threadKey) ?? Llm.LoadPersistedForView(threadKey);
-        if (exportThread is not null && !CanAccessThread(exportThread)) return StatusCode(403);
+        if (exportThread is not null && !CanAccessThread(exportThread))
+            return StatusCode(403);
         List<ThreadItem> items = exportThread?.History ?? new();
         string log = string.Join("\n\n", items.Select(i => i.ToString()));
         byte[] bytes = Encoding.UTF8.GetBytes(log);
@@ -584,7 +634,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return;
         }
 
-        bool   evtCallerIsAdmin = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
+        bool   evtCallerIsAdmin = User.IsAdmin();
         string? evtCallerId     = evtCallerIsAdmin ? null : User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         Channel<AppEvent> channel = Channel.CreateUnbounded<AppEvent>(new UnboundedChannelOptions { SingleReader = true });
@@ -609,10 +659,11 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             {
                 Llm.Threads.TryGetValue(evt.ThreadKey, out LLM.Thread? evtThread);
                 string? evtOwner = evtThread?.OwnerId ?? evt.OwnerId;
-                if (evtOwner is null || evtOwner != evtCallerId) continue;
+                if (evtOwner is null || evtOwner != evtCallerId)
+                    continue;
             }
 
-            string payload = JsonSerializer.Serialize(evt, SseJson);
+            string payload = JsonSerializer.Serialize(evt, sseJson);
             await Response.WriteAsync($"data: {payload}\n\n", cancellationToken);
             await Response.Body.FlushAsync(cancellationToken);
         }
@@ -727,8 +778,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         };
         return ToolApprovals.Resolve(threadKey, id, decision) ? Ok() : NotFound();
     }
+    /// ##########################
 
-    // ── The conversation's browser, shown live in the chat window ───────────────────────────────────────────────────
+
+    /// ##########################
+    ///     The conversation's browser, shown live in the chat window
+    /// ##########################
     // Ari opens a page with the browser tool; the window then shows it (a picture refreshed every second or so) and the person
     // can click and type in it themselves, e.g. to log in. Only the owner of the conversation, and only an admin chat.
 
@@ -738,7 +793,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("{id}/browser")]
     public IActionResult BrowserStatus([FromRoute(Name = "id")] string threadKey)
     {
-        if (!CanSeeBrowser(threadKey)) return NotFound();
+        if (!CanSeeBrowser(threadKey))
+            return NotFound();
         BrowserHost.Session? s = BrowserHost.SessionOf(threadKey);
         if (s is null) return Ok(new { open = false });
         return Ok(new { open = true, waiting = s.Handover is not null, prompt = s.Prompt, tabs = s.Tabs.Select(t => t.Url).ToArray(), active = s.Active });
@@ -748,7 +804,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("{id}/browser/screen")]
     public async Task<IActionResult> BrowserScreen([FromRoute(Name = "id")] string threadKey)
     {
-        if (!CanSeeBrowser(threadKey)) return NotFound();
+        if (!CanSeeBrowser(threadKey))
+            return NotFound();
         try { return await BrowserHost.Snapshot(threadKey) is { } shot ? File(shot.Jpeg, "image/jpeg") : NotFound(); }
         catch { return StatusCode(503); }
     }
@@ -759,7 +816,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("{id}/browser/input")]
     public async Task<IActionResult> BrowserSend([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserInput body)
     {
-        if (!CanSeeBrowser(threadKey)) return NotFound();
+        if (!CanSeeBrowser(threadKey))
+            return NotFound();
         try { await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY); return Ok(); }
         catch (Exception e) { return BadRequest(new { error = e.Message }); }
     }
@@ -770,7 +828,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("{id}/browser/size")]
     public async Task<IActionResult> BrowserResize([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserSize body)
     {
-        if (!CanSeeBrowser(threadKey)) return NotFound();
+        if (!CanSeeBrowser(threadKey))
+            return NotFound();
         await BrowserHost.Resize(threadKey, body.Width, body.Height);
         return Ok();
     }
@@ -784,22 +843,26 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("{id}/browser/close")]
     public async Task<IActionResult> BrowserClose([FromRoute(Name = "id")] string threadKey)
     {
-        if (!CanSeeBrowser(threadKey)) return NotFound();
+        if (!CanSeeBrowser(threadKey))
+            return NotFound();
         await BrowserHost.Close(threadKey); return Ok();
     }
 
     [HttpPost("~/api/v1/commands")]
     public async Task<IActionResult> RunCommand([FromBody] CommandRequest req)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
-        if (string.IsNullOrWhiteSpace(req.Input)) return BadRequest("Input is required.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
+        if (string.IsNullOrWhiteSpace(req.Input))
+            return BadRequest("Input is required.");
         if (req.ThreadKey is not null)
         {
             // The same rule as every thread route: a live thread must be yours, a saved one too, and a key nobody has used
             // can only be one the server hands out.
             if (Llm.Threads.TryGetValue(req.ThreadKey, out LLM.Thread? target)) { if (!CanAccessThread(target)) return StatusCode(403); }
             else if (Llm.GetPersistedInfo(req.ThreadKey) is { } savedThread) { if (!CanAccessOwner(savedThread.OwnerId)) return StatusCode(403); }
-            else if (!User.IsInRole(Auth.Roles.Admin) && !Auth.ThreadAccess.IsClientKey(req.ThreadKey)) return StatusCode(403);
+            else if (!User.IsAdmin() && !Auth.ThreadAccess.IsClientKey(req.ThreadKey))
+                return StatusCode(403);
         }
 
         bool isMaster = User.FindFirstValue(ClaimTypes.NameIdentifier) == Shared.MasterUserId;
@@ -807,14 +870,17 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (result is null) return BadRequest(new { error = $"Unknown command: {req.Input}" });
         return Ok(new { result });
     }
+    /// ##########################
 
-    // ── Attachments ─────────────────────────────────────────────────────────────
 
-    private static readonly HashSet<string> ImageMimes = new(StringComparer.OrdinalIgnoreCase)
+    /// ##########################
+    ///     Attachments
+    /// ##########################
+    private static readonly HashSet<string> imageMimes = new(StringComparer.OrdinalIgnoreCase)
         { "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp" };
 
     // Mime types that are binary and cannot be read as plain text.
-    private static readonly HashSet<string> BinaryMimes = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> binaryMimes = new(StringComparer.OrdinalIgnoreCase)
         { "application/pdf", "application/zip", "application/x-zip-compressed",
           "application/octet-stream", "application/x-rar-compressed", "application/x-7z-compressed",
           "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -826,12 +892,15 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [RequestSizeLimit(100L * 1024 * 1024)]
     public async Task<IActionResult> AddAttachment([FromRoute(Name = "id")] string threadKey, IFormFile file)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
-        if (file is null || file.Length == 0) return BadRequest("No file provided.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
+        if (file is null || file.Length == 0)
+            return BadRequest("No file provided.");
 
         // Only the file's own name is ever used: a client can send "../../x" or a full path as the filename.
         string fileName = Path.GetFileName(file.FileName);
-        if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or ".." || ProjectStore.IsProtectedPath(fileName)) return BadRequest("The file has no usable name.");
+        if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or ".." || ProjectStore.IsProtectedPath(fileName))
+            return BadRequest("The file has no usable name.");
 
         string mime = file.ContentType ?? "application/octet-stream";
         bool isZip  = mime is "application/zip" or "application/x-zip-compressed"
@@ -842,8 +911,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                         && !root.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase)
             ? root
             : Paths.ScratchpadDir(threadKey);
+    /// ##########################
 
-        // ── Zip: extract each text file into the target directory ─────────────────
+
+        /// ##########################
+        ///     Zip: extract each text file into the target directory
+        /// ##########################
         if (isZip)
         {
             using MemoryStream zipStream = new();
@@ -860,7 +933,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 return BadRequest(new { error = "That zip is too big to unpack (5000 files or 200 MB at most)." });
             foreach (ZipArchiveEntry entry in archive.Entries)
             {
-                if (string.IsNullOrEmpty(entry.Name)) continue;
+                if (string.IsNullOrEmpty(entry.Name))
+                    continue;
                 if (entry.Name.StartsWith('.'))        continue;
                 if (IsSkippedZipPath(entry.FullName))  continue;
 
@@ -881,13 +955,17 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
             return Ok(new { zip = fileName, extracted, skipped });
         }
+        /// ##########################
 
-        // ── Normal single file ────────────────────────────────────────────────────
+
+        /// ##########################
+        ///     Normal single file
+        /// ##########################
         // PDF, Word, Excel and PowerPoint are binary but Ari reads them (read_file / read_document), so they are accepted here.
         string ext = Path.GetExtension(fileName);
         bool readableDocument = ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) || ext.Equals(".docx", StringComparison.OrdinalIgnoreCase)
                              || ext.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) || ext.Equals(".pptx", StringComparison.OrdinalIgnoreCase);
-        if (BinaryMimes.Contains(mime) && !readableDocument)
+        if (binaryMimes.Contains(mime) && !readableDocument)
             return StatusCode(415, new { error = $"{Path.GetExtension(fileName).TrimStart('.').ToUpper()} files cannot be attached — binary formats are not supported." });
 
         // All files land on the filesystem (scratchpad or project dir); ARI reads them via read_file.
@@ -899,6 +977,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         pendingFileNotes.GetOrAdd(threadKey, _ => new()).Add(fileName);
 
         return Ok(new { name = fileName });
+        /// ##########################
     }
 
     /// <summary>Extensions treated as plain text and extracted from zips.</summary>
@@ -915,7 +994,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpDelete("{id}/files")]
     public IActionResult RemoveFile([FromRoute(Name = "id")] string threadKey, [FromQuery] string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return BadRequest("path is required.");
+        if (string.IsNullOrWhiteSpace(path))
+            return BadRequest("path is required.");
 
         string rootAbs = Path.GetFullPath(FindThread(threadKey)?.FilesystemRoot ?? Paths.ScratchpadDir(threadKey));
         string absPath = Path.GetFullPath(Path.Combine(rootAbs, path));
@@ -925,7 +1005,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             || ProjectStore.PassesThroughLink(rootAbs, absPath))
             return BadRequest("Access denied.");
 
-        if (System.IO.File.Exists(absPath)) System.IO.File.Delete(absPath);
+        if (System.IO.File.Exists(absPath))
+            System.IO.File.Delete(absPath);
         return Ok();
     }
 
@@ -954,8 +1035,9 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         return Ok(this.Page(diskFiles.ToList()));
     }
 
-    // ── Promote scratchpad to project ──────────────────────────────────────────
-
+    /// ##########################
+    ///     Promote scratchpad to project
+    /// ##########################
     [HttpPost("{id}/promote")]
     public IActionResult PromoteToProject([FromRoute(Name = "id")] string threadKey, [FromBody] PromoteToProjectRequest req)
     {
@@ -982,7 +1064,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
         Project? project = projectStore.Get(summary.Id);
         // The project belongs to whoever made it, so a guest keeps access to their own promoted files.
-        if (project is not null && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int promoterId) && !User.IsInRole(Auth.Roles.Admin))
+        if (project is not null && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int promoterId) && !User.IsAdmin())
         {
             projectStore.Update(project with { OwnerId = promoterId });
             project = projectStore.Get(summary.Id);
@@ -994,7 +1076,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (Directory.Exists(scratchpadDir))
         {
             // If CreateServerFolder already created the destination, remove it so Move can replace it.
-            if (Directory.Exists(destDir)) Directory.Delete(destDir, recursive: true);
+            if (Directory.Exists(destDir))
+                Directory.Delete(destDir, recursive: true);
             Directory.Move(scratchpadDir, destDir);
         }
 
@@ -1003,15 +1086,19 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
         return Ok(new { projectId = summary.Id, name = summary.Name });
     }
+    /// ##########################
 
-    // ── Rebind to a project ────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Rebind to a project
+    /// ##########################
     /// <summary>Moves an existing conversation onto another project, or off any project (null id). Every open client
     /// hears it as threadBound, the same as when Ari calls bind_project herself.</summary>
     [HttpPut("{id}/project")]
     public IActionResult SetThreadProject([FromRoute(Name = "id")] string threadKey, [FromBody] SetThreadProjectRequest? req)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         if (string.IsNullOrWhiteSpace(req?.ProjectId))
         {
             projectStore.ThreadProjects.TryRemove(threadKey, out _);
@@ -1025,23 +1112,29 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (!svc.BindThread(threadKey, project.Id)) return NotFound(new { error = "Project not found." });
         return Ok(new { projectId = project.Id });
     }
+    /// ##########################
 
-    // ── Message Attachments (ephemeral — cleared after send) ────────────────────
 
+    /// ##########################
+    ///     Message Attachments (ephemeral — cleared after send)
+    /// ##########################
     [HttpPost("{id}/messageAttachments")]
     [RequestSizeLimit(25L * 1024 * 1024)]
     public async Task<IActionResult> AddMessageAttachment([FromRoute(Name = "id")] string threadKey, IFormFile file)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
-        if (file is null || file.Length == 0) return BadRequest("No file provided.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
+        if (file is null || file.Length == 0)
+            return BadRequest("No file provided.");
 
         string fileName = Path.GetFileName(file.FileName);
-        if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or ".." || ProjectStore.IsProtectedPath(fileName)) return BadRequest("The file has no usable name.");
+        if (string.IsNullOrWhiteSpace(fileName) || fileName is "." or ".." || ProjectStore.IsProtectedPath(fileName))
+            return BadRequest("The file has no usable name.");
 
         string mime    = file.ContentType ?? "application/octet-stream";
-        bool   isImage = ImageMimes.Contains(mime);
+        bool   isImage = imageMimes.Contains(mime);
 
-        if (!isImage && BinaryMimes.Contains(mime))
+        if (!isImage && binaryMimes.Contains(mime))
             return StatusCode(415, new { error = $"{Path.GetExtension(fileName).TrimStart('.').ToUpper()} files are not supported — only images and plain text files can be attached to a message." });
 
         string content;
@@ -1109,13 +1202,15 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("{id}/messageAttachments/{attachmentId}")]
     public IActionResult GetMessageAttachmentContent([FromRoute(Name = "id")] string threadKey, [FromRoute(Name = "attachmentId")] string id)
     {
-        if (Llm is null) return StatusCode(503);
+        if (Llm is null)
+            return StatusCode(503);
 
         List<ThreadItem> items = FindThread(threadKey)?.History ?? new();
         Attachment? att = items.OfType<Prompt>()
             .SelectMany(i => i.Attachments ?? Enumerable.Empty<Attachment>())
             .FirstOrDefault(a => a.Id == id);
-        if (att is null) return NotFound();
+        if (att is null)
+            return NotFound();
 
         if (att.IsImage)
         {
@@ -1133,8 +1228,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpGet("{id}/files/content")]
     public IActionResult GetFileContent([FromRoute(Name = "id")] string threadKey, [FromQuery] string path)
     {
-        if (Llm is null) return StatusCode(503);
-        if (string.IsNullOrWhiteSpace(path)) return BadRequest("path is required.");
+        if (Llm is null)
+            return StatusCode(503);
+        if (string.IsNullOrWhiteSpace(path))
+            return BadRequest("path is required.");
 
         string root    = FindThread(threadKey)?.FilesystemRoot ?? Paths.ScratchpadDir(threadKey);
         string rootAbs = Path.GetFullPath(root);
@@ -1144,7 +1241,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             || ProjectStore.IsProtectedPath(Path.GetRelativePath(rootAbs, absPath))
             || ProjectStore.PassesThroughLink(rootAbs, absPath))
             return BadRequest("Access denied.");
-        if (!System.IO.File.Exists(absPath)) return NotFound();
+        if (!System.IO.File.Exists(absPath))
+            return NotFound();
 
         string ext = Path.GetExtension(absPath).TrimStart('.').ToLowerInvariant();
         string? shownAs = ext switch { "png" => "image/png", "jpg" or "jpeg" => "image/jpeg", "gif" => "image/gif", "webp" => "image/webp", "mp4" => "video/mp4", "webm" => "video/webm", _ => null };
@@ -1210,7 +1308,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("{id}/interrupt")]
     public IActionResult InterruptProcessing([FromRoute(Name = "id")] string threadKey)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         Llm.Interrupt(threadKey);
         return Ok();
     }
@@ -1219,7 +1318,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("{id}/edits/revert")]
     public IActionResult RevertEdits([FromRoute(Name = "id")] string threadKey, [FromQuery] int replies = 1)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         string? summary = Llm.RevertEdits(threadKey, replies);
         return summary is null ? NotFound() : Ok(new { summary });
     }
@@ -1229,10 +1329,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPost("{id}/interjections")]
     public IActionResult Interject([FromRoute(Name = "id")] string threadKey, [FromBody] InterjectRequest body)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         pendingMessageAttachments.TryGetValue(threadKey, out List<Attachment>? staged);
         bool folded = Llm.Interject(threadKey, GetUsername(), body?.Text ?? "", staged?.ToList() ?? new(), body?.ClientId);
-        if (folded) pendingMessageAttachments.TryRemove(threadKey, out _);
+        if (folded)
+            pendingMessageAttachments.TryRemove(threadKey, out _);
         return folded ? Ok() : Conflict("Thread is not streaming.");
     }
 
@@ -1240,7 +1342,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPut("{id}/persona")]
     public IActionResult ChoosePersona([FromRoute(Name = "id")] string threadKey, [FromBody] PersonaChoice body)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         if (!PersonaStore.Exists(body?.PersonaId)) return NotFound(new { error = "No such persona." });
         return Llm.SetThreadPersona(threadKey, body!.PersonaId!) ? Ok() : NotFound();
     }
@@ -1249,9 +1352,11 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpDelete("{id}")]
     public async Task<IActionResult> CloseThread([FromRoute(Name = "id")] string threadKey)
     {
-        if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
+        if (Llm is null)
+            return StatusCode(503, "ARI is not ready yet.");
         // A thread that is not live but is kept by Persistent Threads: closing it again means deleting it for good.
-        if (!Llm.Threads.ContainsKey(threadKey) && Llm.DeletePersisted(threadKey)) return Ok();
+        if (!Llm.Threads.ContainsKey(threadKey) && Llm.DeletePersisted(threadKey))
+            return Ok();
         bool closed = await Llm.CloseThreadAsync(threadKey);
         return closed ? Ok() : NotFound();
     }
@@ -1353,8 +1458,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             await Response.Body.FlushAsync(cancellationToken);
             return;
         }
+    /// ##########################
 
-        // ── Scratchpad wiring ─────────────────────────────────────────────────────
+
+        /// ##########################
+        ///     Scratchpad wiring
+        /// ##########################
         // If files have been written to this thread's scratchpad, bind it as the
         // FilesystemRoot (if no project is already bound) and inject a file listing so
         // ARI knows to use her file tools.
@@ -1426,7 +1535,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
                 // The project's name rides on the thread whether or not its files are on this server's disk, so
                 // Engram can file a code thread's decisions on the right Projects/ note.
-                if (boundThread is not null) boundThread.ProjectName = project.Name;
+                if (boundThread is not null)
+                    boundThread.ProjectName = project.Name;
 
                 // Bind FilesystemRoot on the thread every message (idempotent) so filesystem_tools/coding_tools
                 // resolve correctly. Local path (Electron) is preferred and set later via effectiveLocalPath;
@@ -1468,7 +1578,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             await writeLock.WaitAsync(CancellationToken.None);
             try
             {
-                if (cancellationToken.IsCancellationRequested) return;
+                if (cancellationToken.IsCancellationRequested)
+                    return;
                 await Response.WriteAsync(payload, CancellationToken.None);
                 await Response.Body.FlushAsync(CancellationToken.None);
             }
@@ -1500,7 +1611,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             // client didn't send one explicitly (RemoteFs keeps relying on the client-sent LocalPath,
             // sourced from the desktop app's own per-device folder store, same as before).
             // Only an admin may name a folder on this machine; for anyone else the path is ignored and only the bound project is used.
-            string? effectiveLocalPath = string.IsNullOrWhiteSpace(body.LocalPath) || !User.IsInRole(Auth.Roles.Admin) ? null : body.LocalPath;
+            string? effectiveLocalPath = string.IsNullOrWhiteSpace(body.LocalPath) || !User.IsAdmin() ? null : body.LocalPath;
             if (effectiveLocalPath is null
                 && ThreadProjects.TryGetValue(threadKey, out string? boundProjectId)
                 && projectStore.Get(boundProjectId) is { RootPath: { } rootPath })
@@ -1509,7 +1620,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             // Re-evaluated every message from the caller's own login, so the flag can't outlive a role change.
             // Also marks whose thread it is, so a guest's chat never gets the Master's memories.
             LLM.Thread chatThread = GetOrCreateThread(threadKey);
-            chatThread.IsAdminChat = User.IsInRole(Auth.Roles.Admin);
+            chatThread.IsAdminChat = User.IsAdmin();
             ToolFactories.SyncPinned(chatThread);   // owner-only pinned tools are kept for the owner, taken back from a guest
 
             if (v2) await WriteEventAsync(events.Format("message.start", new { threadId = threadKey }));
@@ -1540,7 +1651,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         {
             // The details go to the server log; the person sees only that it failed (and admins get the reason).
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ILoggerFactory>(HttpContext.RequestServices).CreateLogger("ARI.Threads").LogError(ex, "Reply failed on thread {Thread}", threadKey);
-            string failure = User.IsInRole(Auth.Roles.Admin) ? ex.Message : "Something went wrong while replying.";
+            string failure = User.IsAdmin() ? ex.Message : "Something went wrong while replying.";
             await WriteEventAsync(v2 ? events.Format("error", new { message = failure }) : $"data: [ERROR] {failure}\n\n");
         }
         finally
@@ -1548,6 +1659,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             heartbeatCts.Cancel();
             try { await heartbeat; } catch { /* ignore */ }
         }
+        /// ##########################
     }
 }
 
