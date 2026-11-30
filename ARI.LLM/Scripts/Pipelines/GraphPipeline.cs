@@ -314,7 +314,7 @@ internal sealed class GraphPipeline : Pipeline
                     };
                     foreach (PipelineGraph.Node done in graph.Nodes.Where(n => took.ContainsKey(n.Id) && n.Id != writerNode.Id))
                         loop.Steps.Add(new ReviewLoop.Step(pipLabel(done), "done", took[done.Id]));
-                    loop.Steps.Add(new ReviewLoop.Step(writer is Dialogue ? "Dialogue" : writer.Name, "wrote the reply", 0, "write"));
+                    loop.Steps.Add(new ReviewLoop.Step(writer is Dialogue ? "Dialogue" : writer.Name, "wrote the reply", 0, ReviewLoop.StepKind.Write));
                     return loop;
                 }
 

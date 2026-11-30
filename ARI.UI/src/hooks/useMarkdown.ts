@@ -298,13 +298,15 @@ const CARD_VERBS: Record<string, { active: string; done: string }> = {
     writing:    { active: "Writing",    done: "Written" },
 }
 
+type PersonaProposalStatus = "pending" | "approved" | "rejected" | "stale"
+
 // 0 streaming, 1 complete, 2 error, 3 cancelled.
 type BlockLike = {
     type: string; state?: number
     text?: string; fileName?: string; path?: string; pattern?: string; command?: string
     task?: string; project?: string; added?: number; removed?: number; patch?: string
     label?: string; blocks?: BlockLike[]
-    proposalId?: string; reason?: string; oldText?: string; newText?: string; status?: string
+    proposalId?: string; reason?: string; oldText?: string; newText?: string; status?: PersonaProposalStatus
     query?: string; results?: number; enginesDown?: number; nothingRelevant?: boolean
     url?: string; title?: string
     name?: string; wait?: boolean; replied?: boolean; count?: number; partial?: boolean; report?: string

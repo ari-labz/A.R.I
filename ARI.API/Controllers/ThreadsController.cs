@@ -207,7 +207,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 continue;
             if (hidden.Contains(saved.Key))
                 continue;
-            bool savedIsCode = saved.Pipeline == "Code";
+            bool savedIsCode = saved.Pipeline == nameof(ThreadPipeline.Code);
             threads.Add(new ThreadEntry(saved.Key, AgentName: null, IsInternal: false, LastMessageAt: saved.LastMessageAt, MessageCount: 0,
                 State: "expired", IsCodeMode: savedIsCode, Pipeline: saved.Pipeline.ToLowerInvariant(),
                 Title: saved.CustomTitle ?? saved.Title, OwnerName: OwnerNameFor(saved.OwnerId)));

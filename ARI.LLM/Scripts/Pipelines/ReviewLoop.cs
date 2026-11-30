@@ -35,7 +35,9 @@ internal sealed class ReviewLoop
     internal List<Step> Steps = new();
     internal Stopwatch Total = Stopwatch.StartNew();
 
-    internal sealed record Step(string Who, string What, double Seconds, string Kind = "");
+    internal enum StepKind { None, Write, Pass, Fail, Settle, End }
+
+    internal sealed record Step(string Who, string What, double Seconds, StepKind Kind = StepKind.None);
 
     private static readonly PathwayTool Settle = new() { Name = "Settle", Description = "You are out of attempts. End the turn and keep the reply as it now is." };
 
@@ -43,7 +45,7 @@ internal sealed class ReviewLoop
     {
         List<PathwayTool> all = Reviewer.Pathways ?? new();
         // The time since setup is how long the writer took.
-        int w = Steps.FindIndex(st => st.Kind == "write");
+        int w = Steps.FindIndex(st => st.Kind == StepKind.Write);
         if (w >= 0)
             Steps[w] = Steps[w] with { What = $"wrote the reply ({Words(currentReply())} words)", Seconds = Total.Elapsed.TotalSeconds };
         List<string> log = new();
@@ -60,7 +62,7 @@ internal sealed class ReviewLoop
             string reason = args.GetValueOrDefault("reason") ?? args.Values.FirstOrDefault() ?? "";
             bool loops = LoopPathway is not null && name.Equals(LoopPathway, StringComparison.OrdinalIgnoreCase) && !outOfRounds;
             string call = args.Count == 0 ? $"{name}()" : $"{name}({string.Join(", ", args.Values.Select(v => $"\"{Short(v)}\""))})";
-            Steps.Add(new Step(Reviewer.Name, call, sw.Elapsed.TotalSeconds, loops ? "fail" : name.Equals("Settle", StringComparison.OrdinalIgnoreCase) ? "settle" : "pass"));
+            Steps.Add(new Step(Reviewer.Name, call, sw.Elapsed.TotalSeconds, loops ? StepKind.Fail : name.Equals("Settle", StringComparison.OrdinalIgnoreCase) ? StepKind.Settle : StepKind.Pass));
             log.Add($"Attempt {attempt}: you called {call}.");
             Shared.Logger.LogInformation("[Review] ({Thread}) attempt {N}: {Call}", Chat.Key, attempt, call);
             if (!loops)
@@ -79,8 +81,8 @@ internal sealed class ReviewLoop
                 await apply(new() { new ReplyEdit(currentReply().Trim(), revised.Trim()) });
             Steps.Add(new Step(WriterLabel, $"rewrote ({Words(revised)} words) · round {fails + 1}", rw.Elapsed.TotalSeconds));
         }
-        Steps.Add(new Step("END", "sent to you", Total.Elapsed.TotalSeconds, "end"));
-        string json = JsonSerializer.Serialize(new { steps = Steps.Select(s => new { who = s.Who, what = s.What, s = Math.Round(s.Seconds, 1), kind = s.Kind }) });
+        Steps.Add(new Step("END", "sent to you", Total.Elapsed.TotalSeconds, StepKind.End));
+        string json = JsonSerializer.Serialize(new { steps = Steps.Select(s => new { who = s.Who, what = s.What, s = Math.Round(s.Seconds, 1), kind = s.Kind == StepKind.None ? "" : s.Kind.ToString().ToLowerInvariant() }) });
         appendMarker("\n<!--ari-review:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + "-->");
     }
 

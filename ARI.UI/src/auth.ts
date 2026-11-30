@@ -1,10 +1,12 @@
 import { unregisterPush } from "./push"
 const TOKEN_KEY = "ari_token"
 
+export type UserRole = "Admin" | "Guest"
+
 export interface AuthUser {
     id:                 number
     username:           string
-    role:               string
+    role:               UserRole
     displayName:        string
     mustChangePassword: boolean
 }
@@ -56,7 +58,7 @@ export function apiFetch(input: string, init?: RequestInit): Promise<Response> {
 
 export interface LoginResult {
     token:               string
-    role:                string
+    role:                UserRole
     displayName:         string
     mustChangePassword:  boolean
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useAssistantName } from "../hooks/useAssistantName"
-import { apiFetch, setToken, type AuthUser } from "../auth"
+import { apiFetch, setToken, type AuthUser, type UserRole } from "../auth"
 
 interface Props {
     startStep: "account" | "model"
@@ -9,7 +9,9 @@ interface Props {
 }
 
 interface Hardware { totalBytes: number; usableBytes: number; availableBytes: number; unified: boolean; gpu: { name: string; vramBytes: number } | null; note: string }
-interface ModelFile { path: string; name: string; sizeBytes: number; quant: string; downloadUrl: string; fit: "fits" | "tight" | "no"; maxContext: number; needBytesAt8k: number }
+type ModelFit = "fits" | "tight" | "no"
+
+interface ModelFile { path: string; name: string; sizeBytes: number; quant: string; downloadUrl: string; fit: ModelFit; maxContext: number; needBytesAt8k: number }
 interface Inspect { repo: string; kvExact: boolean; hardware: Hardware; files: ModelFile[] }
 interface Progress { phase: "idle" | "downloading" | "done" | "error"; message: string; bytesDone: number; bytesTotal: number }
 
@@ -72,7 +74,7 @@ function AccountStep({ onDone }: { onDone: (u: AuthUser, token: string) => void 
         if (password !== confirm) { setError("Passwords do not match."); return }
         setBusy(true); setError(null)
         try {
-            const r = await json<{ token: string; role: string; displayName: string }>("/api/v1/setup/account", {
+            const r = await json<{ token: string; role: UserRole; displayName: string }>("/api/v1/setup/account", {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ token, username, password }),
             })
@@ -199,4 +201,4 @@ const memBox: React.CSSProperties = { padding: "10px 12px", borderRadius: 8, bac
 const errorStyle: React.CSSProperties = { margin: "8px 0 0", padding: "10px 12px", borderRadius: 6, background: "var(--col-login-screen-line-251-background)", border: "1px solid var(--col-login-screen-line-252-border)", color: "var(--col-login-screen-line-253-text)", fontSize: 13 }
 const btn = (disabled: boolean): React.CSSProperties => ({ padding: "11px 0", borderRadius: 8, border: "none", fontSize: 14, fontWeight: 600, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.6 : 1, background: disabled ? "var(--col-login-screen-line-227-background)" : "var(--col-login-screen-line-227-colour)", color: "var(--col-login-screen-line-228-text)", width: "100%" })
 const backBtn: React.CSSProperties = { marginTop: 12, background: "transparent", border: "1.5px solid var(--col-login-screen-line-240-border)", borderRadius: 8, padding: "10px 0", cursor: "pointer", fontSize: 13, color: "var(--col-login-screen-line-242-text)" }
-const badge = (fit: string): React.CSSProperties => ({ fontSize: 11, padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap", color: "#fff", background: fit === "fits" ? "#2e8b57" : fit === "tight" ? "#c98a00" : "#b03030" })
+const badge = (fit: ModelFit): React.CSSProperties => ({ fontSize: 11, padding: "2px 8px", borderRadius: 10, whiteSpace: "nowrap", color: "#fff", background: fit === "fits" ? "#2e8b57" : fit === "tight" ? "#c98a00" : "#b03030" })

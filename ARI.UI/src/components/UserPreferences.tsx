@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { apiFetch, changePassword, logout, type AuthUser } from "../auth"
+import { apiFetch, changePassword, logout, type AuthUser, type UserRole } from "../auth"
 
 interface Session {
     sessionId:  string
@@ -427,7 +427,7 @@ const accountUsername: React.CSSProperties = {
     color:      "var(--col-user-preferences-line-371-text)",
 }
 
-function rolePill(role: string): React.CSSProperties {
+function rolePill(role: UserRole): React.CSSProperties {
     const isAdmin = role === "Admin"
     return {
         padding:      "2px 8px",

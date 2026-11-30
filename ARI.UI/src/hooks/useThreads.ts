@@ -2,13 +2,18 @@ import { useState, useCallback, useRef } from "react"
 import { env } from "../env"
 import { apiFetch } from "../auth"
 
+export type PipelineKind = "dialogue" | "code" | "speech" | "dream"
+
+// expired is a saved conversation that is no longer live.
+export type ThreadState = "unread" | "active" | "streaming" | "inactive" | "dormant" | "deleted" | "expired"
+
 export interface ThreadEntry {
     key:          string
     isInternal:   boolean
     agentName:    string | null
     isCodeMode:   boolean
-    pipeline:     string  // "dialogue" | "code" | "speech"
-    state:        string
+    pipeline:     PipelineKind
+    state:        ThreadState
     status?:      ThreadStatus
     personaId?:   string
     lastMessageAt: string
@@ -181,8 +186,9 @@ export async function loadHistory(key: string, raw = false): Promise<ThreadItem[
 
 export interface ThreadDetail {
     key:           string
-    state:         string  // "idle" | "streaming" | "dormant" | "cleanupneeded" | "deleted"
-    pipeline:      string  // "dialogue" | "code" | "speech"
+    state:         ThreadState
+    // A pipeline kind, or the id of the graph it was switched to.
+    pipeline:      PipelineKind | string
     isInternal:    boolean
     lastMessageAt: string
     history:       ThreadItem[]

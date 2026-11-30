@@ -1,6 +1,9 @@
 import type { ThreadItem } from "../hooks/useThreads"
 
-interface Step { who: string; what: string; s: number; kind?: string }
+// Empty for the writer's own steps.
+type StepKind = "" | "write" | "pass" | "fail" | "settle" | "end"
+
+interface Step { who: string; what: string; s: number; kind?: StepKind }
 
 const MARK = /<!--ari-review:([A-Za-z0-9+/=]+)-->/
 

@@ -1,8 +1,10 @@
 
 import { HUD_BANDS } from "ari-hud"
 
+export type ListenerEventType = "ready" | "partial" | "attending" | "transcript" | "thinking" | "speaking" | "say" | "done" | "played" | "error"
+
 export interface ListenerEvent {
-    type: string          // "ready" | "partial" | "attending" | "transcript" | "thinking" | "speaking" | "say" | "done" | "played" | "error"
+    type: ListenerEventType
     text?: string
     addressed?: boolean
     // On done: false when she chose to stay quiet.
