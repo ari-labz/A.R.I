@@ -395,7 +395,11 @@ public abstract class Agent
             string name = step.Name ?? "", result = step.Text ?? "";
             string Arg(string key)
             {
-                try { using JsonDocument d = JsonDocument.Parse(pendingArgs ?? "{}"); return d.RootElement.TryGetProperty(key, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : ""; }
+                try
+                {
+                    using JsonDocument d = JsonDocument.Parse(pendingArgs ?? "{}");
+                    return d.RootElement.TryGetProperty(key, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+                }
                 catch { return ""; }
             }
             bool failed = result.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || result.StartsWith("[Error", StringComparison.OrdinalIgnoreCase)
@@ -1496,7 +1500,11 @@ public abstract class Agent
                 // The DTI reads Reasoning live, not just at final commit.
                 if (thread.streamingResponse is { } sr) sr.Reasoning = thread.streamedReasoning;
             }
-            if (turn.LiveReasoning is null) { turn.LiveReasoning = new TraceStep { Kind = TraceKind.Reasoning, Text = "" }; turn.Trace.Add(turn.LiveReasoning); }
+            if (turn.LiveReasoning is null)
+            {
+                turn.LiveReasoning = new TraceStep { Kind = TraceKind.Reasoning, Text = "" };
+                turn.Trace.Add(turn.LiveReasoning);
+            }
             turn.LiveReasoning.Text = turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen);
             if (!turn.ChatHidden)
                 thread.RaiseStreaming(thread.streamedReasoning);
@@ -1814,7 +1822,11 @@ public abstract class Agent
             string visible = accumulated.Length < ARI_PREFIX.Length
                 ? (accumulated.StartsWith(ARI_PREFIX[..accumulated.Length], StringComparison.OrdinalIgnoreCase) ? "" : accumulated)
                 : (accumulated.StartsWith(ARI_PREFIX, StringComparison.OrdinalIgnoreCase) ? accumulated[ARI_PREFIX.Length..] : accumulated);
-            if (turn.LiveText is null && visible.Trim().Length > 0) { turn.LiveText = new TraceStep { Kind = TraceKind.Text, Text = "" }; turn.Trace.Add(turn.LiveText); }
+            if (turn.LiveText is null && visible.Trim().Length > 0)
+            {
+                turn.LiveText = new TraceStep { Kind = TraceKind.Text, Text = "" };
+                turn.Trace.Add(turn.LiveText);
+            }
             if (turn.LiveText is not null)
                 turn.LiveText.Text = visible;
             if (visible.Trim().Length > 0)
@@ -1863,7 +1875,11 @@ public abstract class Agent
 
         if (turn.ReasoningBuilder.Length > turn.ReasoningStartLen)
         {
-            if (turn.LiveReasoning is null) { turn.LiveReasoning = new TraceStep { Kind = TraceKind.Reasoning }; turn.Trace.Add(turn.LiveReasoning); }
+            if (turn.LiveReasoning is null)
+            {
+                turn.LiveReasoning = new TraceStep { Kind = TraceKind.Reasoning };
+                turn.Trace.Add(turn.LiveReasoning);
+            }
             turn.LiveReasoning.Text = turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen);
         }
         if (turn.LiveText is not null)
@@ -2289,7 +2305,11 @@ public abstract class Agent
                 if (activeMarker is not null && call.Name == "read_file" && result.StartsWith("[preview:", StringComparison.Ordinal))
                 {
                     string pf = "";
-                    try { using JsonDocument pvd = JsonDocument.Parse(argsJson); pf = Path.GetFileName((pvd.RootElement.TryGetProperty("path", out JsonElement ppe) ? ppe.GetString() : null)?.Trim('"', '\'', ' ') ?? ""); }
+                    try
+                    {
+                        using JsonDocument pvd = JsonDocument.Parse(argsJson);
+                        pf = Path.GetFileName((pvd.RootElement.TryGetProperty("path", out JsonElement ppe) ? ppe.GetString() : null)?.Trim('"', '\'', ' ') ?? "");
+                    }
                     catch { /* ignore */ }
                     string pfEsc     = pf.Replace("--", "&#45;&#45;");
                     string startPrev = $"<!--ari-tool-start:preview_file:{pfEsc}-->";
@@ -2619,7 +2639,11 @@ public abstract class Agent
         var size = new ToolSize(result.Length, result.Count(c => c == '\n') + 1, result.Length / CHARS_PER_TOKEN);
         string advice;
         try { advice = thread.toolTooLarge.TryGetValue(name, out Func<string, ToolSize, string>? f) ? f(argsJson, size) : Tool.DefaultTooLarge(name, size); }
-        catch (Exception ex) { advice = Tool.DefaultTooLarge(name, size); Shared.Logger.LogDebug("[{Agent}] TooLarge for {Tool} threw: {Err}", Name, name, ex.Message); }
+        catch (Exception ex)
+        {
+            advice = Tool.DefaultTooLarge(name, size);
+            Shared.Logger.LogDebug("[{Agent}] TooLarge for {Tool} threw: {Err}", Name, name, ex.Message);
+        }
 
         // Cut at a line end.
         int keep = capChars / 2;
@@ -3078,7 +3102,11 @@ public abstract class Agent
             summary = await Prompt(scratch, SummaryCompactInstruction + "\n\n" + text, new PromptOptions { MaxTokensOverride = 2000, Ct = turn.Ct });
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { Shared.Logger.LogWarning("[{Agent}] ({Thread}) couldn't summarise for compaction: {Err}", Name, thread.Key, ex.Message); return; }
+        catch (Exception ex)
+        {
+            Shared.Logger.LogWarning("[{Agent}] ({Thread}) couldn't summarise for compaction: {Err}", Name, thread.Key, ex.Message);
+            return;
+        }
         if (string.IsNullOrWhiteSpace(summary))
             return;
 

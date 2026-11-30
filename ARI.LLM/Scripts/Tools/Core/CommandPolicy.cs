@@ -106,7 +106,12 @@ public static class CommandPolicy
                     quote = null;
                 continue;
             }
-            if (c is '\'' or '"') { quote = c; cur.Append(c); continue; }
+            if (c is '\'' or '"')
+            {
+                quote = c;
+                cur.Append(c);
+                continue;
+            }
             if (c == '<' && next == '<' && i + 2 < cmd.Length && cmd[i + 2] != '<' && prev != '<')
             {
                 // The lines up to WORD are input to the command, not commands.
@@ -181,7 +186,12 @@ public static class CommandPolicy
                     cur.Clear();
                     continue;
                 }
-                if (prev == '>' || next == '>') { cur.Append(c); continue; }   // part of a redirect (2>&1, &>)
+                // Part of a redirect (2>&1, &>)
+                if (prev == '>' || next == '>')
+                {
+                    cur.Append(c);
+                    continue;
+                }
                 // A bare & runs the next command too.
                 segments.Add(cur.ToString());
                 cur.Clear();
@@ -208,7 +218,11 @@ public static class CommandPolicy
                     q = null;
                 continue;
             }
-            if (c is '\'' or '"') { q = c; continue; }
+            if (c is '\'' or '"')
+            {
+                q = c;
+                continue;
+            }
             if (c == '(') depth++;
             else if (c == ')' && --depth == 0) return i;
         }
@@ -261,8 +275,15 @@ public static class CommandPolicy
                     cur.Append(c);
                 continue;
             }
-            if (c is '\'' or '"') { quote = c; continue; }
-            if (char.IsWhiteSpace(c)) { if (cur.Length > 0) { tokens.Add(cur.ToString()); cur.Clear(); } continue; }
+            if (c is '\'' or '"')
+            {
+                quote = c;
+                continue;
+            }
+            if (char.IsWhiteSpace(c))
+            {
+                if (cur.Length > 0) { tokens.Add(cur.ToString()); cur.Clear(); } continue;
+            }
             cur.Append(c);
         }
         if (cur.Length > 0)
@@ -363,7 +384,11 @@ public static class CommandPolicy
                     quote = null;
                 continue;
             }
-            if (c is '\'' or '"') { quote = c; continue; }
+            if (c is '\'' or '"')
+            {
+                quote = c;
+                continue;
+            }
             if (c != '>')
                 continue;
             int j = i + 1;

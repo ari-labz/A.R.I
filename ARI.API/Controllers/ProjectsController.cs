@@ -85,7 +85,10 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             if (!ProjectStore.IsManagedFolder(oldRoot))
                 return BadRequest(new { error = "This project uses a folder on the server that you chose, so it can't stop keeping a server copy." });
             try { if (Directory.Exists(oldRoot)) Directory.Delete(oldRoot, recursive: true); }
-            catch (Exception e) { return StatusCode(StatusCodes.Status500InternalServerError, new { error = $"Couldn't remove the server's copy: {e.Message}" }); }
+            catch (Exception e)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new { error = $"Couldn't remove the server's copy: {e.Message}" });
+            }
         }
 
         Project updated = current with

@@ -203,7 +203,11 @@ public static class ScriptPlugins
                 if (manifestEntry is null)
                     return (null, "That package has no manifest.json.");
                 PluginManifest? manifest;
-                try { using Stream ms = manifestEntry.Open(); manifest = await JsonSerializer.DeserializeAsync<PluginManifest>(ms, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+                try
+                {
+                    using Stream ms = manifestEntry.Open();
+                    manifest = await JsonSerializer.DeserializeAsync<PluginManifest>(ms, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                }
                 catch { return (null, "manifest.json couldn't be read."); }
                 if (manifest is null || !idRx.IsMatch(manifest.Id ?? ""))
                     return (null, "manifest.json needs an id: lowercase letters, digits and underscores, like \"weather\".");

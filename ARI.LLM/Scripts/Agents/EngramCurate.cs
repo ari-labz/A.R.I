@@ -357,10 +357,18 @@ internal partial class Engram
             return false;
         // Never into or out of a group.
         static bool IsGroupNote(Note n) => n.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) || n.Type == NoteTypes.GROUP || n.Content.Contains("**Members:**") && n.Type is null;
-        if (IsGroupNote(a) || IsGroupNote(b)) { Shared.Logger.LogInformation("[Engram] curate: refused to merge '{From}' into '{Into}' (a group is not a note to merge).", a.Name, b.Name); return false; }
+        if (IsGroupNote(a) || IsGroupNote(b))
+        {
+            Shared.Logger.LogInformation("[Engram] curate: refused to merge '{From}' into '{Into}' (a group is not a note to merge).", a.Name, b.Name);
+            return false;
+        }
         string fa = a.Name.Contains('/') ? a.Name[..a.Name.IndexOf('/')] : "", fb = b.Name.Contains('/') ? b.Name[..b.Name.IndexOf('/')] : "";
         bool relIntoPerson = fa.Equals("Relationships", StringComparison.OrdinalIgnoreCase) && fb.Equals("People", StringComparison.OrdinalIgnoreCase) && a.Title.Contains(b.Title, StringComparison.OrdinalIgnoreCase);
-        if (!fa.Equals(fb, StringComparison.OrdinalIgnoreCase) && !relIntoPerson) { Shared.Logger.LogInformation("[Engram] curate: refused to merge '{From}' into '{Into}' (different kinds of note).", a.Name, b.Name); return false; }
+        if (!fa.Equals(fb, StringComparison.OrdinalIgnoreCase) && !relIntoPerson)
+        {
+            Shared.Logger.LogInformation("[Engram] curate: refused to merge '{From}' into '{Into}' (different kinds of note).", a.Name, b.Name);
+            return false;
+        }
         string text = Regex.Replace(a.Content, @"(?m)^\*\*(Groups|Members):\*\*.*\n?", "").Trim();
         if (text.Length > 0)
             Brain.EditNote(b.Name, b.Content.TrimEnd() + "\n\n" + text, b.Aliases.Concat([a.Title]).Distinct(StringComparer.OrdinalIgnoreCase).ToList());

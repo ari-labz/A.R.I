@@ -88,7 +88,11 @@ public class PdfExtractPages : Tool
             string[] ends = part.Split('-');
             if (!int.TryParse(ends[0], out int a) || (ends.Length > 1 && !int.TryParse(ends[1], out _))) return Task.FromResult($"[Error: \"{part}\" isn't a page or range.]");
             int b = ends.Length > 1 ? int.Parse(ends[1]) : a;
-            for (int p = Math.Min(a, b); p <= Math.Max(a, b); p++) { if (p < 1 || p > total) return Task.FromResult($"[Error: page {p} doesn't exist; the PDF has {total} pages.]"); keep.Add(p); }
+            for (int p = Math.Min(a, b); p <= Math.Max(a, b); p++)
+            {
+                if (p < 1 || p > total) return Task.FromResult($"[Error: page {p} doesn't exist; the PDF has {total} pages.]");
+                keep.Add(p);
+            }
         }
         if (keep.Count == 0)
             return Task.FromResult("[Error: no pages chosen.]");

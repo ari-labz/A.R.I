@@ -19,7 +19,10 @@ internal static class EditChecks
             string rel = Path.GetRelativePath(root, f);
             if (ext == ".json")
             {
-                try { using JsonDocument _ = JsonDocument.Parse(await File.ReadAllTextAsync(f, ct), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
+                try
+                {
+                    using JsonDocument _ = JsonDocument.Parse(await File.ReadAllTextAsync(f, ct), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                }
                 catch (JsonException ex) { problems.Add($"`{rel}`: not valid JSON: {ex.Message}"); }
             }
             else if (ext == ".py")

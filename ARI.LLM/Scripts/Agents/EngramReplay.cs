@@ -91,7 +91,12 @@ internal partial class Engram
                 return false;
             }
             bool? ok = await SweepDay(day.Key, day.ToList(), owner);
-            if (ok is false) { Save(file, job); return false; }   // the model didn't answer: this day again next time
+            // The model didn't answer: this day again next time
+            if (ok is false)
+            {
+                Save(file, job);
+                return false;
+            }
             job.Done.AddRange(day);
             Save(file, job);
             Shared.Logger.LogInformation("[Engram] replay: {Day:yyyy-MM-dd} done ({N} log(s)) — {Done}/{All} logs read.", day.Key, day.Count(), job.Done.Count, job.Files.Count);

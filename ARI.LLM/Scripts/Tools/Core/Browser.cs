@@ -174,7 +174,8 @@ internal static class BrowserHost
     {
         if (SessionOf(conversation) is not { } s || s.Page is not { } p) return;
         try { await p.CloseAsync(); } catch { }
-        s.Tabs.RemoveAll(t => t.IsClosed); s.Active = Math.Max(0, Math.Min(s.Active, s.Tabs.Count - 1));
+        s.Tabs.RemoveAll(t => t.IsClosed);
+        s.Active = Math.Max(0, Math.Min(s.Active, s.Tabs.Count - 1));
     }
 
     // So the picture fills the pane without scaling.

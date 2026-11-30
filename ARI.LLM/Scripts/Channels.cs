@@ -141,7 +141,10 @@ public class Channels : IDisposable
         if (channel is null)
             return;
 
-        try { await channel.Deliver(new Reply { Conversation = ConversationOf(thread), Text = text }); }
+        try
+        {
+            await channel.Deliver(new Reply { Conversation = ConversationOf(thread), Text = text });
+        }
         catch (Exception ex) { Shared.Logger.LogWarning("[Channels] Couldn't deliver a woken reply [{ThreadKey}]: {Error}", threadKey, ex.Message); }
     }
 

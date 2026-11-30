@@ -283,7 +283,11 @@ internal static class PluginHooks
             try
             {
                 Task<string?> rewrite = plugin.RewriteUserMessage(message with { Text = text });
-                if (await Task.WhenAny(rewrite, Task.Delay(rewriteWait)) != rewrite) { Shared.Logger.LogWarning("[Plugin {Id}] took too long to rewrite a message; carried on without it.", plugin.Id); continue; }
+                if (await Task.WhenAny(rewrite, Task.Delay(rewriteWait)) != rewrite)
+                {
+                    Shared.Logger.LogWarning("[Plugin {Id}] took too long to rewrite a message; carried on without it.", plugin.Id);
+                    continue;
+                }
                 if (await rewrite is { } changed && changed != text) { text = changed; Shared.Logger.LogInformation("[Plugin {Id}] rewrote a message.", plugin.Id); }
             }
             catch (Exception ex) { Shared.Logger.LogWarning("[Plugin {Id}] rewrite failed: {Err}", plugin.Id, ex.Message); }

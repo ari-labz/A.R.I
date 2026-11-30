@@ -301,7 +301,11 @@ internal sealed class ListenerSession
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { logger?.LogWarning(ex, "[Listener] speaking a finished background job failed."); }
-        finally { followUpUntil = DateTime.UtcNow + followUpWindow; await SendJson(new { type = "done" }, ct); }
+        finally
+        {
+            followUpUntil = DateTime.UtcNow + followUpWindow;
+            await SendJson(new { type = "done" }, ct);
+        }
     }
 
     private async Task RespondAsync(string userText, SpeechSteeringContext steering, CancellationToken ct)
@@ -319,7 +323,11 @@ internal sealed class ListenerSession
                     continue;
                 try
                 {
-                    if (!spoke) { spoke = true; await SendJson(new { type = "speaking" }, ct); }
+                    if (!spoke)
+                    {
+                        spoke = true;
+                        await SendJson(new { type = "speaking" }, ct);
+                    }
                     byte[] wav = await Modules.Voice.Synthesise(sentence, ct);
                     if (wav.Length > 0 && browser.State == WebSocketState.Open)
                         await browser.SendAsync(wav, WebSocketMessageType.Binary, true, ct);

@@ -64,12 +64,32 @@ internal static class MarkdownDoc
                 Flush();
                 continue;
             }
-            if (t is "\\pagebreak" or "<pagebreak>" or "---pagebreak---") { Flush(); blocks.Add(new Block { Kind = BlockKind.PageBreak }); continue; }
+            if (t is "\\pagebreak" or "<pagebreak>" or "---pagebreak---")
+            {
+                Flush();
+                blocks.Add(new Block { Kind = BlockKind.PageBreak });
+                continue;
+            }
             Match img = Regex.Match(t, @"^!\[(.*?)\]\((.+?)\)$");
-            if (img.Success) { Flush(); blocks.Add(new Block { Kind = BlockKind.Image, Runs = new List<Run> { new Run(img.Groups[1].Value, Link: img.Groups[2].Value.Trim()) } }); continue; }
-            if (Regex.IsMatch(t, @"^(-{3,}|\*{3,}|_{3,})$")) { Flush(); blocks.Add(new Block { Kind = BlockKind.Rule }); continue; }
+            if (img.Success)
+            {
+                Flush();
+                blocks.Add(new Block { Kind = BlockKind.Image, Runs = new List<Run> { new Run(img.Groups[1].Value, Link: img.Groups[2].Value.Trim()) } });
+                continue;
+            }
+            if (Regex.IsMatch(t, @"^(-{3,}|\*{3,}|_{3,})$"))
+            {
+                Flush();
+                blocks.Add(new Block { Kind = BlockKind.Rule });
+                continue;
+            }
             Match h = Regex.Match(t, @"^(#{1,6})\s+(.*?)\s*#*$");
-            if (h.Success) { Flush(); blocks.Add(new Block { Kind = BlockKind.Heading, Level = Math.Min(3, h.Groups[1].Length), Runs = Runs(h.Groups[2].Value) }); continue; }
+            if (h.Success)
+            {
+                Flush();
+                blocks.Add(new Block { Kind = BlockKind.Heading, Level = Math.Min(3, h.Groups[1].Length), Runs = Runs(h.Groups[2].Value) });
+                continue;
+            }
             if (IsTableLine(line))
             {
                 Flush();
@@ -136,7 +156,9 @@ internal static class MarkdownDoc
         string R(IEnumerable<Run> runs) => string.Concat(runs.Select(r =>
         {
             string s = Esc(r.Text);
-            if (r.Code) s = $"<code>{s}</code>"; if (r.Bold) s = $"<strong>{s}</strong>"; if (r.Italic) s = $"<em>{s}</em>";
+            if (r.Code) s = $"<code>{s}</code>";
+            if (r.Bold) s = $"<strong>{s}</strong>";
+            if (r.Italic) s = $"<em>{s}</em>";
             return r.Link is { } l ? $"<a href=\"{Esc(l)}\">{s}</a>" : s;
         }));
         sb.Append("<!doctype html><html><head><meta charset=\"utf-8\"><title>").Append(Esc(title)).Append("</title><style>")
@@ -157,8 +179,14 @@ internal static class MarkdownDoc
                 case BlockKind.Paragraph: sb.Append($"<p>{R(b.Runs)}</p>"); break;
                 case BlockKind.Bullet or BlockKind.Number:
                     string tag = b.Kind == BlockKind.Bullet ? "ul" : "ol";
-                    if (open != tag) { Close(); sb.Append($"<{tag}>"); open = tag; }
-                    sb.Append($"<li>{R(b.Runs)}</li>"); break;
+                    if (open != tag)
+                    {
+                        Close();
+                        sb.Append($"<{tag}>");
+                        open = tag;
+                    }
+                    sb.Append($"<li>{R(b.Runs)}</li>");
+                    break;
                 case BlockKind.Table:
                     sb.Append("<table>");
                     for (int r = 0; r < b.Rows.Count; r++)

@@ -50,7 +50,12 @@ internal partial class Engram
     {
         ReworkJob? job;
         try { job = JsonSerializer.Deserialize<ReworkJob>(File.ReadAllText(file), jobJson); }
-        catch (Exception ex) { Shared.Logger.LogWarning("[Engram] unreadable rework job {File}: {Err} — dropped.", Path.GetFileName(file), ex.Message); DropSnapshot(file); return true; }
+        catch (Exception ex)
+        {
+            Shared.Logger.LogWarning("[Engram] unreadable rework job {File}: {Err} — dropped.", Path.GetFileName(file), ex.Message);
+            DropSnapshot(file);
+            return true;
+        }
         if (job is null)
         {
             DropSnapshot(file);
@@ -72,7 +77,12 @@ internal partial class Engram
             int moved = 0;
             while (todo.Count > 0)
             {
-                if (!stillIdle()) { Save(file, job); Shared.Logger.LogInformation("[Engram] rework paused — ARI is busy; {Left} note(s) left.", todo.Count); return false; }
+                if (!stillIdle())
+                {
+                    Save(file, job);
+                    Shared.Logger.LogInformation("[Engram] rework paused — ARI is busy; {Left} note(s) left.", todo.Count);
+                    return false;
+                }
                 (string name, int pass) = todo.Dequeue();
                 if (Brain.GetNote(name) is not { } note) continue;
                 if (ServerDownUntil(out TimeSpan wait))
@@ -84,7 +94,12 @@ internal partial class Engram
 
                 List<string>? grown = await ReworkNote(note, job.Instructions);
                 NoteServerAnswer(grown is not null);
-                if (grown is null) { Save(file, job); return false; }   // the model didn't answer: try this note again next time
+                // The model didn't answer: try this note again next time
+                if (grown is null)
+                {
+                    Save(file, job);
+                    return false;
+                }
                 job.Done.Add(name);
                 moved += grown.Count;
                 if (pass < REWORK_MAX_PASSES)
@@ -266,7 +281,11 @@ internal partial class Engram
             if (answer is not null)
                 moves = ParseMoves(answer, blocks, note);
         }
-        if (moves.Count == 0) { Shared.Logger.LogInformation("[Engram] rework: '{Note}' is about one thing — left as it is.", note.Name); return new(); }
+        if (moves.Count == 0)
+        {
+            Shared.Logger.LogInformation("[Engram] rework: '{Note}' is about one thing — left as it is.", note.Name);
+            return new();
+        }
 
         HashSet<int> taken = moves.SelectMany(m => m.Blocks).ToHashSet();
         List<string> grown = new();
@@ -512,7 +531,11 @@ internal partial class Engram
             Shared.Logger.LogInformation("[Engram] rework call: finish={Finish}, {Used}/{Max} tokens, {Chars} answer chars.", finish, used, maxTokens, content.Length);
             return content;
         }
-        catch (Exception ex) { Shared.Logger.LogWarning("[Engram] rework call failed: {Err}", ex.Message); return null; }
+        catch (Exception ex)
+        {
+            Shared.Logger.LogWarning("[Engram] rework call failed: {Err}", ex.Message);
+            return null;
+        }
     }
     /// ##########################
 

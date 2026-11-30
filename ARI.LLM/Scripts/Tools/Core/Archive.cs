@@ -34,7 +34,8 @@ public class Archive : Tool
             {
                 if (!File.Exists(zip)) return Task.FromResult($"[Error: {zip} doesn't exist.]");
                 using ZipArchive z = ZipFile.OpenRead(zip);
-                StringBuilder sb = new(); sb.AppendLine($"{z.Entries.Count} entries:");
+                StringBuilder sb = new();
+                sb.AppendLine($"{z.Entries.Count} entries:");
                 foreach (ZipArchiveEntry e in z.Entries.Take(200))
                     sb.AppendLine($"  {e.FullName}  ({e.Length:N0} bytes)");
                 if (z.Entries.Count > 200) sb.AppendLine($"  … and {z.Entries.Count - 200} more");
@@ -53,13 +54,23 @@ public class Archive : Tool
                 foreach (ZipArchiveEntry e in z.Entries)
                 {
                     string target = System.IO.Path.GetFullPath(System.IO.Path.Combine(dest, e.FullName));
-                    if (!target.StartsWith(System.IO.Path.GetFullPath(dest) + System.IO.Path.DirectorySeparatorChar)) { skipped++; continue; }   // a path trying to climb out
+                    // A path trying to climb out
+                    if (!target.StartsWith(System.IO.Path.GetFullPath(dest) + System.IO.Path.DirectorySeparatorChar))
+                    {
+                        skipped++;
+                        continue;
+                    }
                     if (e.FullName.EndsWith('/'))
                     {
                         Directory.CreateDirectory(target);
                         continue;
                     }
-                    if (File.Exists(target) && CallThread is not null && !CallThread.CreatedFiles.Contains(target)) { skipped++; continue; }   // the user's own file
+                    // The user's own file
+                    if (File.Exists(target) && CallThread is not null && !CallThread.CreatedFiles.Contains(target))
+                    {
+                        skipped++;
+                        continue;
+                    }
                     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
                     e.ExtractToFile(target, overwrite: true);
                     SaveRules.Created(CallThread, target);

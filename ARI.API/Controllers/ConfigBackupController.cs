@@ -63,7 +63,10 @@ public class ConfigBackupController : ControllerBase
             }
             return Ok(new { restored = written, savedBefore = Path.GetFileName(safety), restartNeeded = true });
         }
-        catch (InvalidDataException) { return BadRequest(new { error = "That file isn't a valid zip." }); }
+        catch (InvalidDataException)
+        {
+            return BadRequest(new { error = "That file isn't a valid zip." });
+        }
         finally { try { System.IO.File.Delete(upload); } catch { } }
     }
 

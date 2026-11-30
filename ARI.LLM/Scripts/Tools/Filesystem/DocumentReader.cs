@@ -102,7 +102,11 @@ internal static class DocumentReader
         StringBuilder chunk = new();
         foreach (string line in sb.ToString().Split('\n'))
         {
-            if (chunk.Length + line.Length > WORD_CHUNK_CHARS && chunk.Length > 0) { parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim())); chunk.Clear(); }
+            if (chunk.Length + line.Length > WORD_CHUNK_CHARS && chunk.Length > 0)
+            {
+                parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim()));
+                chunk.Clear();
+            }
             chunk.AppendLine(line.TrimEnd('\r'));
         }
         if (chunk.ToString().Trim().Length > 0) parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim()));
@@ -146,7 +150,11 @@ internal static class DocumentReader
         foreach (IXLWorksheet ws in wb.Worksheets)
         {
             IXLRange? used = ws.RangeUsed();
-            if (used is null) { parts.Add(new DocPart($"sheet \"{ws.Name}\"", "(empty)")); continue; }
+            if (used is null)
+            {
+                parts.Add(new DocPart($"sheet \"{ws.Name}\"", "(empty)"));
+                continue;
+            }
             parts.Add(new DocPart($"sheet \"{ws.Name}\" ({used.RangeAddress})", SheetText(ws, used.FirstRow().RowNumber(), Math.Min(used.LastRow().RowNumber(), used.FirstRow().RowNumber() + SHEET_ROWS - 1), used.FirstColumn().ColumnNumber(), used.LastColumn().ColumnNumber())
                 + (used.RowCount() > SHEET_ROWS ? $"\n… {used.RowCount() - SHEET_ROWS} more rows. Read them with read_document, sheet and range, e.g. range \"A{SHEET_ROWS + 1}:{used.LastColumn().ColumnLetter()}{SHEET_ROWS * 2}\"." : "")));
         }

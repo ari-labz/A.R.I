@@ -41,7 +41,11 @@ public sealed class StreamEvents(JsonSerializerOptions json)
 
         for (int i = 0; i < now.Count; i++)
         {
-            if (i >= previous.Count) { yield return Format("block.start", new { index = i, block = now[i] }); continue; }
+            if (i >= previous.Count)
+            {
+                yield return Format("block.start", new { index = i, block = now[i] });
+                continue;
+            }
 
             string before = previous[i].ToJsonString(), after = now[i].ToJsonString();
             if (before == after)

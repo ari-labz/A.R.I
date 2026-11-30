@@ -43,7 +43,11 @@ internal sealed class ReadDocument : Tool
         {
             using JsonDocument doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
             string Get(string k) => doc.RootElement.TryGetProperty(k, out JsonElement v) && v.ValueKind != JsonValueKind.Null ? (v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.GetRawText()) : "";
-            path = Get("path").Trim('"', '\'', ' '); pages = Get("pages"); find = Get("find"); sheet = Get("sheet"); range = Get("range");
+            path = Get("path").Trim('"', '\'', ' ');
+            pages = Get("pages");
+            find = Get("find");
+            sheet = Get("sheet");
+            range = Get("range");
         }
         catch (JsonException) { return "[Error: the arguments weren't valid JSON.]"; }
         if (path.Length == 0)
@@ -79,7 +83,11 @@ internal sealed class ReadDocument : Tool
             {
                 DocPart p = d.Parts[n - 1];
                 string block = $"── {p.Label} ──\n{(p.Text.Length == 0 ? "(no text)" : p.Text)}\n";
-                if (sb.Length + block.Length > 14_000 && sb.Length > 0) { sb.AppendLine($"… stopped before {p.Label} to keep this readable. Continue with pages=\"{n}-{Math.Min(d.Parts.Count, n + 5)}\"."); break; }
+                if (sb.Length + block.Length > 14_000 && sb.Length > 0)
+                {
+                    sb.AppendLine($"… stopped before {p.Label} to keep this readable. Continue with pages=\"{n}-{Math.Min(d.Parts.Count, n + 5)}\".");
+                    break;
+                }
                 sb.AppendLine(block.Length > 14_000 ? block[..14_000] + "\n… (cut)" : block);
             }
             if (d.Note.Length > 0)

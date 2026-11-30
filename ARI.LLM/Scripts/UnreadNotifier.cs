@@ -24,7 +24,12 @@ internal sealed class UnreadNotifier
         // Nobody to ring.
         if (ownerId is null)
             return;
-        if (hasWatchers(threadKey)) { unreadSince.TryRemove(threadKey, out _); return; }   // they watched it arrive
+        // They watched it arrive
+        if (hasWatchers(threadKey))
+        {
+            unreadSince.TryRemove(threadKey, out _);
+            return;
+        }
         DateTime started = DateTime.UtcNow;
         // Already counting from an earlier unread reply.
         if (!unreadSince.TryAdd(threadKey, started))

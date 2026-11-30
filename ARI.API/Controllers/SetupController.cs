@@ -169,7 +169,10 @@ public static class SetupDownload
 
     public static bool Running => phase == "downloading";
 
-    public static object Snapshot() { lock (gate) return new { phase, message, bytesDone = done, bytesTotal = total }; }
+    public static object Snapshot()
+    {
+        lock (gate) return new { phase, message, bytesDone = done, bytesTotal = total };
+    }
 
     public static void Start(string url, string dest, long expected, ILogger log, Action onDone)
     {

@@ -31,7 +31,10 @@ public class MachineController(PersistentData persistentData) : ControllerBase
             }
             return Ok(new { text = string.Join('\n', tail) });
         }
-        catch (IOException) { return Ok(new { text = "", note = "The log is busy; try again." }); }
+        catch (IOException)
+        {
+            return Ok(new { text = "", note = "The log is busy; try again." });
+        }
     }
 
     /// ##########################

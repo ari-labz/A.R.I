@@ -20,7 +20,12 @@ internal static class ProcessRunner
             psi.ArgumentList.Add("/c");
             psi.ArgumentList.Add(command);
         }
-        else { psi.ArgumentList.Add("-lc"); psi.ArgumentList.Add(command); }   // a login shell, so PATH matches the user's terminal
+        // A login shell, so PATH matches the user's terminal
+        else
+        {
+            psi.ArgumentList.Add("-lc");
+            psi.ArgumentList.Add(command);
+        }
         return Prepare(psi, cwd);
     }
 
@@ -53,7 +58,12 @@ internal static class ProcessRunner
         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout);
         bool timedOut = false, cancelled = false;
-        try { await p.WaitForExitAsync(cts.Token); p.WaitForExit(); }   // the second call lets the output events finish
+        // The second call lets the output events finish
+        try
+        {
+            await p.WaitForExitAsync(cts.Token);
+            p.WaitForExit();
+        }
         catch (OperationCanceledException)
         {
             cancelled = ct.IsCancellationRequested;

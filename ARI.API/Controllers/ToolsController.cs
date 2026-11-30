@@ -92,7 +92,10 @@ public class ToolsController : ControllerBase
         if (string.IsNullOrWhiteSpace(body?.Code)) return BadRequest(new { error = "The script is empty." });
         if (body.Code.Length > MAX_SCRIPT_CHARS) return BadRequest(new { error = "That script is too long." });
         try { return Ok(CustomTools.Save(file, body.Code)); }
-        catch (ArgumentException e) { return BadRequest(new { error = e.Message }); }
+        catch (ArgumentException e)
+        {
+            return BadRequest(new { error = e.Message });
+        }
     }
 
     [HttpDelete("custom/{file}")]

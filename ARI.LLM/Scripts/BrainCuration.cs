@@ -251,7 +251,11 @@ internal static class BrainCuration
             return await model.Prompt(scratch, text, new PromptOptions { MaxTokensOverride = 200, Ct = ct });
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { Shared.Logger.LogWarning("[BrainCuration] couldn't ask: {Err}", ex.Message); return ""; }
+        catch (Exception ex)
+        {
+            Shared.Logger.LogWarning("[BrainCuration] couldn't ask: {Err}", ex.Message);
+            return "";
+        }
     }
 
     private static string Clip(string s) => s.Length <= 1500 ? s : s[..1500] + "…";

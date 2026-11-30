@@ -53,7 +53,12 @@ internal sealed class ToolSearch : Tool
         int loaded = 0;
         foreach (string name in names)
         {
-            if (thread.tools.ContainsKey(name)) { sb.AppendLine($"  • {name} — already loaded"); loaded++; continue; }
+            if (thread.tools.ContainsKey(name))
+            {
+                sb.AppendLine($"  • {name} — already loaded");
+                loaded++;
+                continue;
+            }
             if (!ToolFactories.TryBuild(name, thread, out Tool tool))
                 continue;
             tool.Register(thread);

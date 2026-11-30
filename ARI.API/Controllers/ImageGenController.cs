@@ -165,16 +165,31 @@ public class ImageGenController(APIConfig config) : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(q)) return Ok(new { repos = Array.Empty<string>() });
         if (CheckpointDownloads.ParseLink(q) is { } link) return Ok(new { repos = new[] { link.Repo }, link = new { repo = link.Repo, file = link.File } });
-        try { return Ok(new { repos = await CheckpointDownloads.Search(q.Trim(), ct) }); }
-        catch (Exception e) { return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Couldn't search Hugging Face: {e.Message}" }); }
+        try
+        {
+            return Ok(new { repos = await CheckpointDownloads.Search(q.Trim(), ct) });
+        }
+        catch (Exception e)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Couldn't search Hugging Face: {e.Message}" });
+        }
     }
 
     [HttpGet("models/files")]
     public async Task<IActionResult> RepoFiles([FromQuery] string repo, CancellationToken ct)
     {
-        try { return Ok(new { files = await CheckpointDownloads.Files(repo, ct) }); }
-        catch (ArgumentException e) { return BadRequest(new { error = e.Message }); }
-        catch (Exception e) { return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Couldn't read that repo: {e.Message}" }); }
+        try
+        {
+            return Ok(new { files = await CheckpointDownloads.Files(repo, ct) });
+        }
+        catch (ArgumentException e)
+        {
+            return BadRequest(new { error = e.Message });
+        }
+        catch (Exception e)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Couldn't read that repo: {e.Message}" });
+        }
     }
 
     public sealed record DownloadRequest(string? Repo, string? File, string? Link);
@@ -193,7 +208,11 @@ public class ImageGenController(APIConfig config) : ControllerBase
     public IActionResult DownloadStatus() => Ok(new { download = CheckpointDownloads.Current });
 
     [HttpDelete("models/download")]
-    public IActionResult CancelDownload() { CheckpointDownloads.Cancel(); return Ok(new { ok = true }); }
+    public IActionResult CancelDownload()
+    {
+        CheckpointDownloads.Cancel();
+        return Ok(new { ok = true });
+    }
 
     [HttpDelete("models/file/{name}")]
     public IActionResult DeleteCheckpoint(string name)

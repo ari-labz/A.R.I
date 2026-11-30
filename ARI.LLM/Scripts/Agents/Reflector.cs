@@ -46,7 +46,10 @@ internal static class ReflectSettings
 
     internal static Values Load()
     {
-        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Values>(File.ReadAllText(FilePath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new(); }
+        try
+        {
+            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Values>(File.ReadAllText(FilePath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+        }
         catch { }
         return new();
     }
@@ -111,7 +114,11 @@ internal class Reflector : Agent
             return Parse(answer, reply, userMessage);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { Shared.Logger.LogWarning("[Reflector] couldn't review a reply: {Err}", ex.Message); return new(); }
+        catch (Exception ex)
+        {
+            Shared.Logger.LogWarning("[Reflector] couldn't review a reply: {Err}", ex.Message);
+            return new();
+        }
     }
 
     // Kept only when the text to replace really is in the reply.
@@ -176,7 +183,11 @@ internal class Reflector : Agent
             return found;
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { Shared.Logger.LogWarning("[Reflector] couldn't draw proposals: {Err}", ex.Message); return new(); }
+        catch (Exception ex)
+        {
+            Shared.Logger.LogWarning("[Reflector] couldn't draw proposals: {Err}", ex.Message);
+            return new();
+        }
     }
 
     internal static void Record(string thread, ReflectMode mode, IEnumerable<ReplyEdit> edits)
@@ -227,7 +238,10 @@ internal static class ReflectionProposals
         }
     }
 
-    private static void Save(List<ReflectionProposal> all) { lock (gate) File.WriteAllText(ProposalsPath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true })); }
+    private static void Save(List<ReflectionProposal> all)
+    {
+        lock (gate) File.WriteAllText(ProposalsPath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+    }
 
     internal static bool Decide(string id, bool approve)
     {

@@ -921,7 +921,10 @@ public class VoiceController(
 
         TrainingSettings? settings;
         try { settings = JsonSerializer.Deserialize<TrainingSettings>(System.IO.File.ReadAllText(settingsFile)); }
-        catch { return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Could not parse training settings." }); }
+        catch
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Could not parse training settings." });
+        }
         if (settings is null)
             return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Could not parse training settings." });
 
@@ -1090,7 +1093,10 @@ public class VoiceController(
 
         DatasetBuilder builder;
         try { builder = DatasetBuilder.Start(vsConfig.StyleTtsPath, vsConfig.DataDir, stageDir, !req.Demucs, logger, lifetime.ApplicationStopping); }
-        catch (InvalidOperationException ex) { return Conflict(new { error = ex.Message }); }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
 
         logger.LogInformation("[Voice] Dataset processing started for stage {StageId}", req.StageId);
 
@@ -1144,7 +1150,10 @@ public class VoiceController(
             List<DatasetPart> parts = builder.Split(req.Name);
             return Ok(new { parts });
         }
-        catch (Exception ex) { return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message }); }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message });
+        }
     }
 
     [HttpPost("dataset/unsplit")]
@@ -1159,7 +1168,10 @@ public class VoiceController(
             DatasetPart? part = builder.Unsplit(req.Name);
             return Ok(new { part });
         }
-        catch (Exception ex) { return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message }); }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message });
+        }
     }
 
     [HttpPost("dataset/build")]

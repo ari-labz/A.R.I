@@ -214,7 +214,11 @@ internal static class SubagentManager
                 stoppedBecause = "A conversation you opened reported back while you were waiting. Read it; you can wait again afterwards.";
                 break;
             }
-            if (DateTime.Now >= until)   { stoppedBecause = $"Stopped waiting after {seconds}s. Wait again, or carry on and the results will reach you when they're ready."; break; }
+            if (DateTime.Now >= until)
+            {
+                stoppedBecause = $"Stopped waiting after {seconds}s. Wait again, or carry on and the results will reach you when they're ready.";
+                break;
+            }
             if (ct.IsCancellationRequested)
             {
                 stoppedBecause = "Your turn was stopped.";

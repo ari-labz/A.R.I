@@ -169,7 +169,11 @@ public static class PreviewFormatter
         for (int i = 0; i < lines.Count; i++)
         {
             string t = lines[i];
-            foreach (char c in t) { if (c == '{' || c == '[') depth++; else if (c == '}' || c == ']') depth--; }
+            foreach (char c in t)
+            {
+                if (c == '{' || c == '[') depth++;
+                else if (c == '}' || c == ']') depth--;
+            }
             if (depth <= 2)
             {
                 Match m = jsonKey.Match(t);

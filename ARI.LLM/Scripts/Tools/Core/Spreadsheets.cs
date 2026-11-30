@@ -23,7 +23,11 @@ internal static class Xlsx
         for (int i = 0; i < line.Length; i++)
         {
             char c = line[i];
-            if (quoted) { if (c == '"' && i + 1 < line.Length && line[i + 1] == '"') { cur.Append('"'); i++; } else if (c == '"') quoted = false; else cur.Append(c); }
+            if (quoted)
+            {
+                if (c == '"' && i + 1 < line.Length && line[i + 1] == '"') { cur.Append('"'); i++; } else if (c == '"') quoted = false;
+                else cur.Append(c);
+            }
             else if (c == '"' && cur.Length == 0) quoted = true;
             else if (c == ',')
             {
@@ -86,7 +90,13 @@ public class WriteXlsx : Tool
         int row = 0, sheets = 0, cells = 0;
         foreach (string line in Content.Replace("\r", "").Split('\n'))
         {
-            if (line.StartsWith("##")) { ws = wb.AddWorksheet(line.TrimStart('#').Trim() is { Length: > 0 } n ? n[..Math.Min(n.Length, 31)] : $"Sheet{sheets + 1}"); row = 0; sheets++; continue; }
+            if (line.StartsWith("##"))
+            {
+                ws = wb.AddWorksheet(line.TrimStart('#').Trim() is { Length: > 0 } n ? n[..Math.Min(n.Length, 31)] : $"Sheet{sheets + 1}");
+                row = 0;
+                sheets++;
+                continue;
+            }
             if (line.Trim().Length == 0 && ws is null)
                 continue;
             if (ws is null)
@@ -176,7 +186,11 @@ public class EditXlsx : Tool
                     continue;
                 }
                 int eq = line.IndexOf('=');
-                if (eq <= 0) { problems.Add($"\"{line}\": expected  CELL = value"); continue; }
+                if (eq <= 0)
+                {
+                    problems.Add($"\"{line}\": expected  CELL = value");
+                    continue;
+                }
                 string target = line[..eq].Trim(), value = line[(eq + 1)..].Trim();
                 string sheetName = wb.Worksheets.First().Name, cell = target;
                 if (target.Contains('!'))
@@ -184,7 +198,11 @@ public class EditXlsx : Tool
                     sheetName = target[..target.LastIndexOf('!')].Trim('\'', ' ');
                     cell = target[(target.LastIndexOf('!') + 1)..].Trim();
                 }
-                if (!wb.TryGetWorksheet(sheetName, out IXLWorksheet? sheet)) { problems.Add($"\"{line}\": no sheet called {sheetName}"); continue; }
+                if (!wb.TryGetWorksheet(sheetName, out IXLWorksheet? sheet))
+                {
+                    problems.Add($"\"{line}\": no sheet called {sheetName}");
+                    continue;
+                }
                 Xlsx.SetValue(sheet.Cell(cell), value);
                 done++;
             }

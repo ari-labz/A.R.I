@@ -103,7 +103,8 @@ public class Ssh : Tool
         if (action == "remove_host")
         {
             if (SshHosts.Find(Host) is not { } gone) return $"[Error: there is no saved machine called {Host}.]";
-            SshHosts.Remove(gone.Name); return $"Removed {gone.Name}.";
+            SshHosts.Remove(gone.Name);
+            return $"Removed {gone.Name}.";
         }
 
         if (SshHosts.Find(Host) is not { } h)
@@ -120,7 +121,8 @@ public class Ssh : Tool
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("ssh"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: false))
                     psi.ArgumentList.Add(o);
-                psi.ArgumentList.Add($"{h.User}@{h.Address}"); psi.ArgumentList.Add(Command);
+                psi.ArgumentList.Add($"{h.User}@{h.Address}");
+                psi.ArgumentList.Add(Command);
                 return await Exec(psi, timeout, h);
             }
             case "upload":
@@ -133,7 +135,8 @@ public class Ssh : Tool
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: true))
                     psi.ArgumentList.Add(o);
-                psi.ArgumentList.Add(local); psi.ArgumentList.Add($"{h.User}@{h.Address}:{Dest}");
+                psi.ArgumentList.Add(local);
+                psi.ArgumentList.Add($"{h.User}@{h.Address}:{Dest}");
                 string r = await Exec(psi, timeout, h);
                 return r.StartsWith("[") ? r : $"Copied {Path.GetFileName(local)} to {h.Name}:{Dest}.";
             }
@@ -150,7 +153,8 @@ public class Ssh : Tool
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: true))
                     psi.ArgumentList.Add(o);
-                psi.ArgumentList.Add($"{h.User}@{h.Address}:{Source}"); psi.ArgumentList.Add(full);
+                psi.ArgumentList.Add($"{h.User}@{h.Address}:{Source}");
+                psi.ArgumentList.Add(full);
                 string r = await Exec(psi, timeout, h);
                 if (r.StartsWith("["))
                     return r;

@@ -60,7 +60,10 @@ internal static class DocumentVenv
         await p.StandardInput.WriteAsync(stdin);
         p.StandardInput.Close();
         Task<string> o = p.StandardOutput.ReadToEndAsync(), e = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(120_000)) { try { p.Kill(true); } catch { } return (-1, "", "Timed out after 2 minutes."); }
+        if (!p.WaitForExit(120_000))
+        {
+            try { p.Kill(true); } catch { } return (-1, "", "Timed out after 2 minutes.");
+        }
         return (p.ExitCode, await o, await e);
     }
 

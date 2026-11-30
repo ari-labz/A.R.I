@@ -58,7 +58,11 @@ public sealed class WebPushModule : IWebPushModule
     public void RemoveSubscription(string endpoint, int userId)
     {
         // Only the device's current owner can remove it.
-        if (subs.TryGetValue(endpoint, out StoredSubscription? sub) && sub.UserId == userId && subs.TryRemove(endpoint, out _)) { Save(); log.LogInformation("[WebPush] subscription removed ({Count} left).", subs.Count); }
+        if (subs.TryGetValue(endpoint, out StoredSubscription? sub) && sub.UserId == userId && subs.TryRemove(endpoint, out _))
+        {
+            Save();
+            log.LogInformation("[WebPush] subscription removed ({Count} left).", subs.Count);
+        }
     }
 
     public async Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null)

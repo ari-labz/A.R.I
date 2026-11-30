@@ -69,7 +69,11 @@ internal sealed class ShowVisual : Tool
 
     internal override Func<string, string>? DisplayAfter => args =>
     {
-        try { (string title, string html) = Parse(args); return html.Trim().Length < 10 || thread.Medium == ThreadMedium.Channel ? "" : $"\n<!--ari-visual:{thread.Key}:{Slug(title)}-->"; }
+        try
+        {
+            (string title, string html) = Parse(args);
+            return html.Trim().Length < 10 || thread.Medium == ThreadMedium.Channel ? "" : $"\n<!--ari-visual:{thread.Key}:{Slug(title)}-->";
+        }
         catch { return ""; }
     };
 }

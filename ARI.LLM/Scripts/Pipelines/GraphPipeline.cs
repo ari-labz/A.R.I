@@ -268,7 +268,10 @@ internal sealed class GraphPipeline : Pipeline
                     {
                         if (agentName == SystemAgents.Walker) agent.OnStepCompletePipeline ??= AskToWriteUp;
                         int maxTokens = agentName == SystemAgents.Walker ? RECALL_MAX_TOKENS : 0;
-                        try { result = await agent.Prompt(own ?? NewScratch(agent), userText, new PromptOptions { Username = username, Ct = cts.Token, MaxTokensOverride = maxTokens }); }
+                        try
+                        {
+                            result = await agent.Prompt(own ?? NewScratch(agent), userText, new PromptOptions { Username = username, Ct = cts.Token, MaxTokensOverride = maxTokens });
+                        }
                         catch
                         {
                             if (own is not null && own.History.Count > checkpoint)

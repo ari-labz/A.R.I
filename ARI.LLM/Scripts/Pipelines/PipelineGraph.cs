@@ -199,7 +199,11 @@ internal sealed class PipelineGraph
         foreach (Node n in Nodes.Where(n => n.Type == NodeType.Agent))
         {
             string[]? ports = n.Agent is null ? null : env.PortsOf(n.Agent);
-            if (ports is null) { problems.Add($"Agent '{n.Agent}' is not loaded (is it switched off?)."); continue; }
+            if (ports is null)
+            {
+                problems.Add($"Agent '{n.Agent}' is not loaded (is it switched off?).");
+                continue;
+            }
             foreach (string port in ports.Where(port => !IsOptional(n.Agent!, port)))
                 if (!Edges.Any(e => e.To == n.Id && e.Port.Equals(port, StringComparison.OrdinalIgnoreCase)))
                     problems.Add($"{n.Agent}: {{{port}}} has nothing wired in.");
@@ -224,8 +228,16 @@ internal sealed class PipelineGraph
         foreach (Node n in Nodes.Where(n => n.Type == NodeType.Pipeline))
         {
             PipelineGraph? sub = n.Pipeline is null ? null : env.PipelineById(n.Pipeline);
-            if (sub is null) { problems.Add($"Pipeline '{n.Pipeline}' doesn't exist."); continue; }
-            if (chain.Contains(sub.Id)) { problems.Add($"Pipeline '{sub.Name}' ends up running itself."); continue; }
+            if (sub is null)
+            {
+                problems.Add($"Pipeline '{n.Pipeline}' doesn't exist.");
+                continue;
+            }
+            if (chain.Contains(sub.Id))
+            {
+                problems.Add($"Pipeline '{sub.Name}' ends up running itself.");
+                continue;
+            }
             foreach (string inner in sub.Validate(env, asSub: true, chain))
                 problems.Add($"In '{sub.Name}': {inner}");
         }

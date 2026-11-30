@@ -165,8 +165,16 @@ public static class CompiledPlugins
             object? instance = type.GetConstructor([typeof(IPluginHost)]) is { } withHost ? withHost.Invoke([Host])
                 : type.GetConstructor(Type.EmptyTypes) is { } plain ? plain.Invoke([])
                 : null;
-            if (instance is not IPlugin plugin) { alc.Unload(); return $"{type.Name} needs a constructor taking IPluginHost, or none."; }
-            if (!plugin.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) { alc.Unload(); return $"The plugin says its id is \"{plugin.Id}\" but the package says \"{id}\"."; }
+            if (instance is not IPlugin plugin)
+            {
+                alc.Unload();
+                return $"{type.Name} needs a constructor taking IPluginHost, or none.";
+            }
+            if (!plugin.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+            {
+                alc.Unload();
+                return $"The plugin says its id is \"{plugin.Id}\" but the package says \"{id}\".";
+            }
 
             byId[id] = new Loaded { Plugin = plugin, Alc = alc, Version = manifest.Version ?? "" };
             PluginRegistry.Register(plugin);

@@ -634,7 +634,11 @@ public class Thread
     /// ##########################
     public void AddMessageAttachment(Attachment attachment)
     {
-        lock (pendingMessageAtts) { pendingMessageAtts.RemoveAll(a => a.Name == attachment.Name); pendingMessageAtts.Add(attachment); }
+        lock (pendingMessageAtts)
+        {
+            pendingMessageAtts.RemoveAll(a => a.Name == attachment.Name);
+            pendingMessageAtts.Add(attachment);
+        }
     }
 
     public bool RemoveMessageAttachment(string name)

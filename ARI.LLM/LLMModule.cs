@@ -1172,7 +1172,11 @@ public class LLMModule : ILLMModule, IDisposable
                     continue;
                 }
                 if (DateTime.UtcNow - lastBusy < TimeSpan.FromMinutes(2) || Reflector.Current is not { } reflector) continue;
-                try { int n = await BrainCuration.Suggest(reflector, 3, CancellationToken.None); if (n > 0) logger.LogInformation("[BrainCuration] left {N} suggestion(s) for the brain.", n); }
+                try
+                {
+                    int n = await BrainCuration.Suggest(reflector, 3, CancellationToken.None);
+                    if (n > 0) logger.LogInformation("[BrainCuration] left {N} suggestion(s) for the brain.", n);
+                }
                 catch (Exception ex) { logger.LogWarning("[BrainCuration] suggestion pass failed: {Err}", ex.Message); }
                 List<string> lines = ReflectionProposals.Unanalysed(8, out int total);
                 if (lines.Count == 0)
@@ -1224,7 +1228,11 @@ public class LLMModule : ILLMModule, IDisposable
                 // Gives the server a minute before retrying a snapshot the model couldn't answer.
                 if (!done) await Task.Delay(TimeSpan.FromMinutes(1));
             }
-            catch (Exception ex) { logger.LogWarning("[Idle] memory queue: {Err}", ex.Message); await Task.Delay(TimeSpan.FromMinutes(1)); }
+            catch (Exception ex)
+            {
+                logger.LogWarning("[Idle] memory queue: {Err}", ex.Message);
+                await Task.Delay(TimeSpan.FromMinutes(1));
+            }
         }
     }
 
@@ -1293,7 +1301,11 @@ public class LLMModule : ILLMModule, IDisposable
             return await awareness.IsAddressed(transcript, context, ct);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { logger.LogWarning(ex, "[Awareness] evaluation failed; assuming addressed."); return true; }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "[Awareness] evaluation failed; assuming addressed.");
+            return true;
+        }
     }
 
     public async Task<bool> EvaluateTextAwareness(string threadKey, string latestMessage, CancellationToken ct = default)
@@ -1309,7 +1321,11 @@ public class LLMModule : ILLMModule, IDisposable
             return await awareness.ShouldRespond(recent, latestMessage, ct);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { logger.LogWarning(ex, "[Awareness] text evaluation failed; assuming addressed."); return true; }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "[Awareness] text evaluation failed; assuming addressed.");
+            return true;
+        }
     }
 
     public Task<string> Prompt(string threadKey, string prompt, string username, string? platformContext = null, List<Attachment>? messageAttachments = null, InferencePriority priority = InferencePriority.Normal)
@@ -1391,7 +1407,11 @@ public class LLMModule : ILLMModule, IDisposable
                 wakeStreak.AddOrUpdate(threadKey, 0, (_, n) => Math.Max(0, n - 1));
         }
         catch (OperationCanceledException) { return; }   // the user sent a message mid-wake; it carries on from there
-        catch (Exception ex) { logger.LogWarning(ex, "[Wake] ({Thread}) failed: {Err}", threadKey, ex.Message); return; }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "[Wake] ({Thread}) failed: {Err}", threadKey, ex.Message);
+            return;
+        }
         finally { waking.TryRemove(threadKey, out _); }
 
         ThreadWoke?.Invoke(threadKey, reply);

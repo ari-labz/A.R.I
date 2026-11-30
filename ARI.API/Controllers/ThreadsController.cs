@@ -756,7 +756,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     {
         if (!CanSeeBrowser(threadKey))
             return NotFound();
-        try { return await BrowserHost.Snapshot(threadKey) is { } shot ? File(shot.Jpeg, "image/jpeg") : NotFound(); }
+        try
+        {
+            return await BrowserHost.Snapshot(threadKey) is { } shot ? File(shot.Jpeg, "image/jpeg") : NotFound();
+        }
         catch { return StatusCode(StatusCodes.Status503ServiceUnavailable); }
     }
 
@@ -773,7 +776,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY);
             return Ok();
         }
-        catch (Exception e) { return BadRequest(new { error = e.Message }); }
+        catch (Exception e)
+        {
+            return BadRequest(new { error = e.Message });
+        }
     }
 
     public record BrowserSize(int Width, int Height);

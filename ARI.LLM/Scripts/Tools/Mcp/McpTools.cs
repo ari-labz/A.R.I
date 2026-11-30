@@ -51,7 +51,11 @@ internal static class McpTools
                 return;
             Config? config;
             try { config = JsonSerializer.Deserialize<Config>(File.ReadAllText(ConfigPath), json); }
-            catch (JsonException e) { Shared.Logger.LogWarning("[MCP] McpServers.json isn't valid: {Err}", e.Message); return; }
+            catch (JsonException e)
+            {
+                Shared.Logger.LogWarning("[MCP] McpServers.json isn't valid: {Err}", e.Message);
+                return;
+            }
             foreach (ServerConfig sc in config?.Servers ?? new())
             {
                 if (!sc.Enabled || string.IsNullOrWhiteSpace(sc.Name) || string.IsNullOrWhiteSpace(sc.Command))
@@ -65,7 +69,11 @@ internal static class McpTools
                         byName[ToolName(sc.Name, tool.Name)] = (server, tool);
                     Shared.Logger.LogInformation("[MCP] {Server}: {Count} tool(s).", sc.Name, server.Tools.Count);
                 }
-                catch (Exception e) { server.State = "failed: " + e.Message.Split('\n')[0]; Shared.Logger.LogWarning("[MCP] {Server} didn't start: {Err}", sc.Name, e.Message); }
+                catch (Exception e)
+                {
+                    server.State = "failed: " + e.Message.Split('\n')[0];
+                    Shared.Logger.LogWarning("[MCP] {Server} didn't start: {Err}", sc.Name, e.Message);
+                }
             }
         }
         finally { reloading.Release(); }
@@ -124,7 +132,11 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
         TaskCompletionSource<JsonElement> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         pending[id] = tcs;
         await Send(new { jsonrpc = "2.0", id, method, @params });
-        if (await Task.WhenAny(tcs.Task, Task.Delay(timeout)) != tcs.Task) { pending.TryRemove(id, out _); throw new TimeoutException($"{Name} didn't answer {method} in {timeout.TotalSeconds:0}s."); }
+        if (await Task.WhenAny(tcs.Task, Task.Delay(timeout)) != tcs.Task)
+        {
+            pending.TryRemove(id, out _);
+            throw new TimeoutException($"{Name} didn't answer {method} in {timeout.TotalSeconds:0}s.");
+        }
         return await tcs.Task;
     }
 

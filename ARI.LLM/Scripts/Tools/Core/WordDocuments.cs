@@ -120,7 +120,8 @@ internal static class WordWriter
             DocumentFormat.OpenXml.Wordprocessing.Run wr = new(rp, new Text(r.Text) { Space = SpaceProcessingModeValues.Preserve });
             if (r.Link is { } url)
             {
-                rp.Color = new Color { Val = "0563C1" }; rp.Underline = new Underline { Val = UnderlineValues.Single };
+                rp.Color = new Color { Val = "0563C1" };
+                rp.Underline = new Underline { Val = UnderlineValues.Single };
                 string id = main.AddHyperlinkRelationship(new Uri(url, UriKind.RelativeOrAbsolute), true).Id;
                 p.Append(new Hyperlink(wr) { Id = id });
             }
@@ -183,7 +184,8 @@ internal static class WordWriter
                     int at = line.IndexOf("=>", StringComparison.Ordinal);
                     string find = line[8..at].Trim().Trim('"'), with = line[(at + 2)..].Trim().Trim('"');
                     int n = ReplaceText(body, find, with);
-                    if (n == 0) problems.Add($"\"{find}\" isn't in the document"); else done++;
+                    if (n == 0) problems.Add($"\"{find}\" isn't in the document");
+                    else done++;
                 }
                 else if (line.StartsWith("delete ", StringComparison.OrdinalIgnoreCase))
                 {
@@ -237,7 +239,8 @@ internal static class WordWriter
                     t.Space = SpaceProcessingModeValues.Preserve;
                     placed = true;
                 }
-                joined = string.Concat(texts.Select(t => t.Text)); count++;
+                joined = string.Concat(texts.Select(t => t.Text));
+                count++;
                 if (with.Contains(find))
                     break;
             }
