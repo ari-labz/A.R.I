@@ -13,7 +13,6 @@ public class FfmpegPlugin : ScriptPlugin
     }
 }
 
-/// <summary>Runs ffmpeg or ffprobe and hands back what it printed.</summary>
 public static class FfmpegRun
 {
     public static string Program(string ffmpegPath, bool probe)

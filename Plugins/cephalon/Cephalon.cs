@@ -64,7 +64,7 @@ public class CephalonPlugin : ScriptPlugin
         _         => "Unknown action.",
     };
 
-    /// <summary>Reads the owner's lines out of ARI's saved conversations ("[date time] Name: text", continuing until the next speaker) into the samples.</summary>
+    // A line continues until the next speaker starts one.
     internal string ImportPastChats()
     {
         if (Owner.Length == 0)
@@ -115,7 +115,6 @@ public class CephalonPlugin : ScriptPlugin
         return added == 0 ? "Nothing new to import." : $"Imported {added} of your messages from past conversations. Press Update now to build the profile from them.";
     }
 
-    /// <summary>Rebuilds each part of the profile from the newest messages and, if allowed, the owner's brain notes, then the persona.</summary>
     internal async Task<string> Refresh()
     {
         if (Owner.Length == 0)
@@ -141,10 +140,10 @@ public class CephalonPlugin : ScriptPlugin
             {
                 string current = File.Exists(PartFile(part)) ? File.ReadAllText(PartFile(part)) : "";
                 string answer = (await AskModel(PromptFor(part, words, brain, current))).Trim();
-                // a failed or empty answer never replaces a good part
+                // A failed or empty answer never replaces a good part.
                 if (answer.Length < 120)
                     continue;
-                // the persona carries all four parts, so each stays short
+                // The persona carries all four parts, so each stays short.
                 if (answer.Length > MaxPart)
                     answer = answer[..Math.Max(answer.LastIndexOf("\n\n", MaxPart), MaxPart / 2)].TrimEnd();
                 if (current.Length > 0)
@@ -190,7 +189,6 @@ public class CephalonPlugin : ScriptPlugin
                (current.Length > 0 ? $"THE CURRENT VERSION OF THIS PART (keep what still holds, correct what the new material shows, add what is new):\n{current}" : "");
     }
 
-    /// <summary>The persona: the four parts with how to speak as them, honestly.</summary>
     internal string PersonaText()
     {
         var sb = new System.Text.StringBuilder();
@@ -202,7 +200,7 @@ public class CephalonPlugin : ScriptPlugin
         return sb.ToString();
     }
 
-    /// <summary>The owner's person note and the notes it links to, clipped, so the model reads what the brain knows about them.</summary>
+    // Clipped, so the model reads what the brain knows about them without the whole graph.
     private static string BrainAbout(string owner)
     {
         try

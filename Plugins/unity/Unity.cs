@@ -13,7 +13,6 @@ public class UnityPlugin : ScriptPlugin
     }
 }
 
-/// <summary>Talks to the AriBridge script running inside the Unity editor.</summary>
 public static class UnityBridge
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(40) };

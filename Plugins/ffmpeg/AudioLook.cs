@@ -27,7 +27,7 @@ public class AudioLook : Tool
             "[0:a]aformat=channel_layouts=mono,asplit=2[a][b];[a]showwavespic=s=1200x240:colors=0x5fb3c8[w];[b]showspectrumpic=s=1200x320:legend=0:color=magma:fscale=log[s];[w][s]vstack=inputs=2",
             "-frames:v", "1", picture }, 120);
 
-        // silencedetect and the loudness summary are printed on stderr, which FfmpegRun.Run only returns on failure, so this reads stderr itself.
+        // FfmpegRun.Run only returns stderr on failure, and silencedetect and the loudness summary print there.
         var psi = new System.Diagnostics.ProcessStartInfo(ffmpeg) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
         foreach (string a in new[] { "-v", "info", "-nostats", "-i", file, "-af", $"silencedetect=noise={db}dB:d={min.ToString(inv)},ebur128", "-f", "null", "-" }) psi.ArgumentList.Add(a);
         string log;
