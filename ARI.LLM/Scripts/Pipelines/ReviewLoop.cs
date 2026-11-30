@@ -7,8 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>One of a reviewer agent's pathway tools: a name, the arguments it takes, and the sentence the agent reads about it. Calling one
-/// does nothing by itself; it only says which way the pipeline goes next.</summary>
 public sealed class PathwayTool
 {
     public string       Name        { get; set; } = "";
@@ -18,25 +16,19 @@ public sealed class PathwayTool
     internal string Signature => $"{Name}({string.Join(", ", Args)})";
 }
 
-/// <summary>
-/// Draft, reflect, send in a pipeline graph. The reply agent streams to the user as usual; when it has finished writing, the reviewer
-/// wired to its output reads the reply and calls one of its pathway tools. Pass (or any pathway with no wire) ends the turn. A pathway
-/// wired back to the writer, such as Fail(reason), gives the writer another go with the reason on its critique input; the new version
-/// is turned into edits the user watches being made. The wire's round limit is a safety net: once it is used up the reviewer is offered
-/// only the ending pathways and Settle(), and decides itself.
-/// </summary>
 internal sealed class ReviewLoop
 {
-    /// <summary>The loop for the reply being written in this async flow, if its pipeline has one.</summary>
     internal static readonly AsyncLocal<ReviewLoop?> Active = new();
 
     internal required Thread Chat;
     internal required CustomAgent Reviewer;
     internal required Agent Writer;
     internal required string ReviewerReplyPort;
-    internal required Func<Dictionary<string, string>> ReviewerInputs;   // its other inputs, read when it runs
+    // Its other inputs, read when it runs.
+    internal required Func<Dictionary<string, string>> ReviewerInputs;
     internal required string Message;
-    internal string?              LoopPathway;      // the pathway wired back to the writer (e.g. Fail)
+    // The pathway wired back to the writer, such as Fail.
+    internal string?              LoopPathway;
     internal string               CritiquePort = "critique";
     internal int MaxRounds = 2;
     internal DateTime UserSentAt = DateTime.Now;
@@ -47,12 +39,10 @@ internal sealed class ReviewLoop
 
     private static readonly PathwayTool Settle = new() { Name = "Settle", Description = "You are out of attempts. End the turn and keep the reply as it now is." };
 
-    /// <summary>Runs the review, round by round, inside the writer's turn. <paramref name="currentReply"/> reads the reply as it stands,
-    /// <paramref name="apply"/> shows edits being made to it, and <paramref name="appendMarker"/> adds the run's timeline to the message.</summary>
     internal async Task Run(Func<string> currentReply, Func<List<ReplyEdit>, Task> apply, Action<string> appendMarker, CancellationToken ct)
     {
         List<PathwayTool> all = Reviewer.Pathways ?? new();
-        // The writer has just finished: the time since this loop was set up is how long it took.
+        // The time since setup is how long the writer took.
         int w = Steps.FindIndex(st => st.Kind == "write");
         if (w >= 0) Steps[w] = Steps[w] with { What = $"wrote the reply ({Words(currentReply())} words)", Seconds = Total.Elapsed.TotalSeconds };
         List<string> log = new();
@@ -92,7 +82,6 @@ internal sealed class ReviewLoop
         appendMarker("\n<!--ari-review:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + "-->");
     }
 
-    /// <summary>One question to the reviewer, for loops that run outside a reply's turn (the Code pipeline).</summary>
     internal Task<(string, Dictionary<string, string>)> AskOnce(string reply, int attempt, bool outOfRounds, CancellationToken ct)
     {
         List<PathwayTool> all = Reviewer.Pathways ?? new();
@@ -103,12 +92,11 @@ internal sealed class ReviewLoop
 
     private string WriterLabel => Writer is Dialogue ? "Dialogue" : Writer.Name;
 
-    /// <summary>Asks the reviewer. It may call any of the offered pathways; the first call wins. If it calls none it is asked once more, and
-    /// failing that the first offered pathway is taken.</summary>
+    // The first call wins.
     private async Task<(string, Dictionary<string, string>)> Ask(string reply, int attempt, bool outOfRounds, List<PathwayTool> offered, List<string> log, CancellationToken ct)
     {
         (string Name, Dictionary<string, string> Args)? chosen = null;
-        // Not read-only: the read-only filter would hide the pathway tools, which change nothing anyway; they are the only tools here.
+        // The read-only filter would hide the pathway tools.
         Thread scratch = new(ThreadPipeline.Dialogue, $"review:{Guid.NewGuid():N}") { Internal = true };
         foreach (PathwayTool p in offered)
         {
@@ -160,7 +148,6 @@ internal sealed class ReviewLoop
         return chosen is { } c ? (c.Name, c.Args) : (offered[0].Name, new Dictionary<string, string>());
     }
 
-    /// <summary>The writer's second go: the reply it wrote, the reviewer's reason (its critique input), and an instruction to change only that.</summary>
     private async Task<string> Rewrite(string reply, string reason, CancellationToken ct)
     {
         Thread scratch = new(ThreadPipeline.Dialogue, $"rewrite:{Guid.NewGuid():N}") { Internal = true, ReadOnlyTools = true };
@@ -179,7 +166,7 @@ internal sealed class ReviewLoop
     private static int Words(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 }
 
-/// <summary>Turns a reply and its revised version into a few exact edits, so the change can be shown being made rather than the reply being replaced.</summary>
+// So the change can be shown being made.
 internal static class ReplyDiff
 {
     private static readonly Regex Token = new(@"\s+|[^\s]+", RegexOptions.Compiled);
@@ -194,9 +181,9 @@ internal static class ReplyDiff
         for (int i = a.Length - 1; i >= 0; i--)
             for (int j = b.Length - 1; j >= 0; j--)
                 lcs[i, j] = a[i] == b[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
-        if (lcs[0, 0] < a.Length * 0.4) return new() { new ReplyEdit(before, after) };   // mostly rewritten: one replacement reads better
+        // Mostly rewritten, so one replacement reads better.
+        if (lcs[0, 0] < a.Length * 0.4) return new() { new ReplyEdit(before, after) };
 
-        // Walk the alignment into hunks of [a range) -> [b range).
         List<(int A0, int A1, int B0, int B1)> hunks = new();
         int x = 0, y = 0;
         while (x < a.Length || y < b.Length)
@@ -219,7 +206,7 @@ internal static class ReplyDiff
         List<ReplyEdit> edits = new();
         foreach ((int a0, int a1, int b0, int b1) in hunks)
         {
-            // Widen with unchanged words either side until the old text is there exactly once (an insertion needs a word to hang on).
+            // Until the old text appears exactly once, so the edit can't land in the wrong place.
             int l = a0, r = a1;
             string Old() => string.Concat(a[l..r]);
             for (int grow = 0; grow < 12 && (Old().Trim().Length == 0 || Count(before, Old()) != 1); grow++)
@@ -249,12 +236,6 @@ internal static class ReplyDiff
     }
 }
 
-/// <summary>
-/// The Code pipeline's review loop. A reviewer wired to the Coder in the Code graph reads what changed (the diff), the coding conventions and
-/// the Coder's report once a turn has changed files. Hard rules (CodeRules.json: patterns that must never appear in added lines) fail it
-/// without asking anyone; otherwise the reviewer judges. Fail(reason) gives the Coder another turn with the reason, up to the wire's limit.
-/// Every Fail is logged with the other corrections, so the idle suggestion pass can propose new conventions from them.
-/// </summary>
 internal static class CodeReview
 {
     internal sealed record Rule(string Pattern, string Why);
@@ -277,7 +258,6 @@ internal static class CodeReview
         catch { return defaultRules.ToList(); }
     }
 
-    /// <summary>The changes to the files the Coder touched this turn: a git diff where the project is a repository on this disk, else the list of files.</summary>
     internal static string Changes(string? root, IEnumerable<string> touched)
     {
         List<string> files = touched.Distinct().ToList();
@@ -299,7 +279,6 @@ internal static class CodeReview
         return "Files changed this turn:\n" + string.Join("\n", files.Select(f => "- " + f));
     }
 
-    /// <summary>The first hard rule an added line breaks, as a reason, or null.</summary>
     internal static string? HardRuleBroken(string diff)
     {
         string[] added = diff.Split('\n').Where(l => l.StartsWith('+') && !l.StartsWith("+++")).ToArray();
@@ -309,7 +288,6 @@ internal static class CodeReview
         return null;
     }
 
-    /// <summary>Runs the review after a Code turn that changed files. <paramref name="again"/> runs the Coder once more with the reviewer's reason and returns its report.</summary>
     internal static async Task Run(Thread thread, string message, string report, string? root, Func<List<string>> filesThisTurn, Func<string, Task<string>> again, Func<string, CustomAgent?> agentByName, CancellationToken ct)
     {
         PipelineGraph? graph = LLMModule.CodeGraph;
@@ -356,9 +334,6 @@ internal static class CodeReview
     }
 }
 
-/// <summary>code_rule: turns a correction into a rule the code reviewer holds every future change to. A hard rule is a pattern that must never
-/// appear in an added line (CodeRules.json) and fails the review outright; a soft one is a preference added to the coding conventions, which
-/// the reviewer weighs. This is how the rules are refined over time from what the owner likes and doesn't.</summary>
 internal sealed class CodeRuleTool : Tool
 {
     private const string LEARNED_HEADING = "## Learned from corrections";

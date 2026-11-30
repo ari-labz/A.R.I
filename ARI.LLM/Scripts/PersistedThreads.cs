@@ -6,16 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Full-fidelity snapshots of conversations, for the Persistent Threads setting. A snapshot is one JSON-lines file per
-/// thread in <see cref="Paths.PersistedThreads"/>: line one is the thread's metadata, every line after it is one history
-/// item. Attachment bodies live beside it in <c>{key}.files/</c>. It is rewritten after every completed exchange and once
-/// more when the thread expires, so what is on disk is what was in memory — a thread loaded from it (to view, or to carry
-/// on) has the same history, the same context window and the same owner.
-///
-/// This is deliberately not the UI's thread JSON, which leaves out the reasoning, the tool trace the model's context is
-/// rebuilt from, hidden items and attachment bodies. Dialogue and Code threads.
-/// </summary>
 internal static class PersistedThreads
 {
     private const int SCHEMA_VERSION = 1;
@@ -29,8 +19,7 @@ internal static class PersistedThreads
     /// ##########################
     ///     What gets saved
     /// ##########################
-    /// <summary>A user-facing Dialogue or Code conversation that belongs to somebody. Discord chats, internal worker threads and
-    /// threads nobody owns are never saved.</summary>
+    // Discord channels and internal threads are never saved.
     internal static bool IsEligible(Thread t) =>
         (t.Pipeline == ThreadPipeline.Dialogue || t.Pipeline == ThreadPipeline.Code) && !t.Internal && t.OwnerId is not null
         && t.HasUserMessages && t.Medium != ThreadMedium.Channel;
@@ -66,8 +55,6 @@ internal static class PersistedThreads
         public int ContextStart { get; set; }
         public int TurnSerial { get; set; }
         public int ItemCount { get; set; }
-        // Messages Engram had swept, out of the snapshot's messages (the user's and ARI's replies). Older snapshots have
-        // neither and count as fully swept.
         public int? EngramSwept { get; set; }
         public int? Messages { get; set; }
         public DateTime SavedAt { get; set; }
@@ -83,14 +70,13 @@ internal static class PersistedThreads
 
     private sealed class ItemRec
     {
-        public string   T       { get; set; } = "";          // prompt | internalPrompt | response | commandInput | commandResponse | engramEvent
+        public string   T       { get; set; } = "";
         public DateTime Ts { get; set; }
         public bool Visible { get; set; } = true;
         public string? Author { get; set; }
         public string?  Text    { get; set; }                // prompt / internalPrompt / commandInput(Input) / commandResponse(Response)
         public List<AttachmentRec>? Attachments { get; set; }
 
-        // Response
         public string? State { get; set; }
         public string?  Content         { get; set; }        // the reply as markup; ContentBlock.Parse turns it back into blocks
         public bool Continued { get; set; }
@@ -111,7 +97,6 @@ internal static class PersistedThreads
         public string? Reasoning { get; set; }
         public List<TraceStep>? Trace { get; set; }
 
-        // EngramEvent
         public List<NoteChange>? Changes { get; set; }
     }
     /// ##########################
@@ -144,8 +129,7 @@ internal static class PersistedThreads
         {
             Directory.CreateDirectory(Paths.PersistedThreads);
 
-            // A snapshot is taken while the thread is quiet (after an exchange, or at expiry). Anything still streaming
-            // would be half a reply, so it is left out.
+            // Taken while the thread is quiet so nothing is half-written.
             List<ThreadItem> items = thread.History.ToList().Where(i => i is not Response { State: State.Streaming }).ToList();
 
             Meta meta = new()
@@ -168,9 +152,6 @@ internal static class PersistedThreads
         }
     }
 
-    /// <summary>Writes the conversation as it stands to <paramref name="file"/> in the same format, whether or not it is ever saved
-    /// as a thread; Engram's memory queue keeps its snapshots this way. <paramref name="swept"/> is how many of its messages earlier
-    /// snapshots already hold. Attachments are left out: memory reads only the words.</summary>
     internal static void WriteSnapshot(Thread thread, string file, int swept)
     {
         List<ThreadItem> items = thread.History.ToList().Where(i => i is not Response { State: State.Streaming }).ToList();
@@ -254,7 +235,7 @@ internal static class PersistedThreads
     /// ##########################
     internal static bool Exists(string key) => File.Exists(FileFor(key));
 
-    /// <summary>Records how far Engram has swept a saved thread, rewriting only its metadata line. A no-op when the thread isn't saved.</summary>
+    // Only the metadata line is rewritten.
     internal static void SetEngramSwept(string key, int swept)
     {
         try
@@ -281,11 +262,8 @@ internal static class PersistedThreads
         }
     }
 
-    /// <summary>The metadata line of one saved thread, or null if there is no usable file.</summary>
     internal static Meta? ReadMeta(string key) => ReadMetaFile(FileFor(key));
 
-    /// <summary>Sets a saved (not live) thread's custom title in place — rewrites only the meta line, keeps every item.
-    /// Returns false when the file is missing or unreadable.</summary>
     internal static bool UpdateCustomTitle(string key, string? customTitle)
     {
         try
@@ -314,7 +292,6 @@ internal static class PersistedThreads
         }
     }
 
-    /// <summary>Every saved thread's metadata, newest first.</summary>
     internal static List<Meta> ListMeta()
     {
         if (!Directory.Exists(Paths.PersistedThreads))
@@ -338,13 +315,10 @@ internal static class PersistedThreads
         catch { return null; }
     }
 
-    /// <summary>The metadata line of a file written by <see cref="WriteSnapshot"/>.</summary>
     internal static Meta? ReadSnapshotMeta(string file) => ReadMetaFile(file);
 
-    /// <summary>Fills <paramref name="thread"/> (a freshly created, empty Dialogue thread) from its saved snapshot.</summary>
     internal static bool Restore(string key, Thread thread) => RestoreFile(key, FileFor(key), thread);
 
-    /// <summary>Fills <paramref name="thread"/> from any file in the saved-thread format, such as one of Engram's queued snapshots.</summary>
     internal static bool RestoreFile(string key, string file, Thread thread)
     {
         if (!File.Exists(file))
@@ -382,7 +356,7 @@ internal static class PersistedThreads
 
             thread.ContextStart    = meta.ContextStart;
             thread.LastMessageAt   = meta.LastMessageAt;
-            // Messages after the saved sweep mark (a shutdown before Engram got to them) still need sweeping.
+            // A shutdown before Engram got to them must not lose them.
             int conversation = Engram.ConversationCount(thread);
             thread.EngramProcessed = (meta.EngramSwept ?? conversation) >= conversation;
             return true;
@@ -450,7 +424,6 @@ internal static class PersistedThreads
     /// ##########################
     ///     Delete
     /// ##########################
-    /// <summary>Removes one saved thread for good: its snapshot, its attachments and its scratchpad.</summary>
     internal static void Delete(string key)
     {
         try
@@ -472,7 +445,6 @@ internal static class PersistedThreads
         }
     }
 
-    /// <summary>Removes every saved thread. Returns how many there were.</summary>
     internal static int DeleteAll()
     {
         int count = 0;

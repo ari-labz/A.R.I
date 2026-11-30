@@ -15,15 +15,9 @@ namespace ARI.LLM;
 
 public sealed record ToolDiagnostic(string Severity, string Id, int Line, int Column, string Message);
 
-/// <summary>One script file: what it compiled to, or why it didn't. Name is null when it didn't compile.</summary>
 public sealed record CustomToolInfo(string File, string? Name, string? Description, bool Compiled, List<ToolDiagnostic> Diagnostics,
                                     bool Enabled, bool Async, string Group);
 
-/// <summary>
-/// Custom tools: C# scripts in the CustomTools folder, each holding one class marked [Tool]. Saving or dropping a
-/// file compiles it with Roslyn into its own collectible assembly and registers the tool straight away; editing
-/// replaces it, deleting removes it. A script that doesn't compile is reported, never fatal. See Documentation/Server/Custom-Tools.md.
-/// </summary>
 public static class CustomTools
 {
     private sealed class Loaded
@@ -46,16 +40,12 @@ public static class CustomTools
     private static FileSystemWatcher? watcher;
     private static int generation;
 
-    // Scripts need no using lines for the everyday namespaces.
     internal const string GLOBAL_USINGS =
         "global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; " +
         "global using System.Net.Http; global using System.Text; global using System.Text.Json; global using System.Text.RegularExpressions; " +
         "global using System.Threading; global using System.Threading.Tasks; global using ARI.LLM;";
 
-    // A script can use anything inside ARI itself, internal or not: a copy of a built-in tool needs the same helpers the original
-    // uses, and these are the owner's own tools. This declares the attribute the runtime honours and switches the compiler's
-    // accessibility check off. (The compiler setting is an internal one, reached by reflection, so a Roslyn update could break it
-    // and then the only effect is that copies of built-ins that use internals stop compiling.)
+    // A copy of a built-in needs the same access the built-in has.
     internal const string ACCESS_SHIM =
         "[assembly: System.Runtime.CompilerServices.IgnoresAccessChecksTo(\"ARI.LLM\")] [assembly: System.Runtime.CompilerServices.IgnoresAccessChecksTo(\"ARI.Common\")] " +
         "namespace System.Runtime.CompilerServices { [System.AttributeUsage(System.AttributeTargets.Assembly, AllowMultiple = true)] " +
@@ -66,7 +56,7 @@ public static class CustomTools
         try
         {
             typeof(CSharpCompilationOptions).GetProperty("TopLevelBinderFlags", BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(options, (uint)1 << 22);
-            // Without this the compiler doesn't even read internal members out of ARI's assemblies.
+            // Without this the compiler doesn't even read internal members.
             typeof(CompilationOptions).GetProperty("MetadataImportOptions", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(options, MetadataImportOptions.All);
         }
         catch (Exception e) { Shared.Logger.LogWarning(e, "[CustomTools] Couldn't switch off the accessibility check."); }
@@ -144,7 +134,6 @@ public static class CustomTools
 
     public static string? ReadCode(string file) => fileRx.IsMatch(file) && File.Exists(Path.Combine(Folder, file)) ? File.ReadAllText(Path.Combine(Folder, file)) : null;
 
-    /// <summary>Writes the script, compiles it and, if it compiled, makes the tool live. Returns the result either way.</summary>
     public static CustomToolInfo Save(string file, string code)
     {
         if (!fileRx.IsMatch(file))
@@ -169,7 +158,6 @@ public static class CustomTools
         return true;
     }
 
-    /// <summary>Calls a custom tool by name with JSON arguments, outside any conversation. For trying one from the control panel.</summary>
     public static async Task<string> TestCall(string name, string argsJson, CancellationToken ct = default)
     {
         if (Find(name) is not { } l) return $"[Error: there is no custom tool called {name}.]";
@@ -181,9 +169,6 @@ public static class CustomTools
         return (await instance.RunLifecycle(argsJson, cts.Token)).Text;
     }
 
-    /// <summary>A starting point for editing a built-in tool: a custom tool with the same name, description and
-    /// parameters that replaces the built-in once saved, with the original source kept below as a comment. Built-ins use
-    /// ARI's internals, which scripts can't see, so the copy starts as a stub and Run is yours to write.</summary>
     public static (string File, string Code)? Fork(string name)
     {
         if (ToolRegistry.Detail(name) is not { } d) return null;
@@ -222,8 +207,6 @@ public static class CustomTools
         return (file, sb.ToString());
     }
 
-    /// <summary>A built-in written in the [Tool]/[Param] style is already a custom tool in all but name, so its own class, with
-    /// Overrides = true added, is a working copy. Other built-ins take constructor arguments and can't be copied this way.</summary>
     private static (string File, string Code)? RealCopy(string name, string file)
     {
         if (ToolSources.For(name) is not { } src) return null;
@@ -296,14 +279,15 @@ public static class CustomTools
         lock (gate)
         {
             string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
-            // the watcher noticing our own save
+            // The watcher noticing our own save.
             if (!save && byFile.TryGetValue(file, out Loaded? same) && same.Hash == hash)
                 return;
 
             (Loaded? loaded, List<ToolDiagnostic> diags) = Build(file, code, hash);
             if (loaded is null)
             {
-                failed[file] = diags;   // keep running the last good version, if there was one
+                // Keeps running the last good version, if there was one.
+                failed[file] = diags;
                 Shared.Logger.LogWarning("[CustomTools] {File} didn't compile: {First}", file, diags.FirstOrDefault()?.Message ?? "unknown");
                 return;
             }
@@ -336,7 +320,8 @@ public static class CustomTools
         foreach (Diagnostic d in result.Diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning))
         {
             LinePosition at = d.Location.GetLineSpan().StartLinePosition;
-            string where = d.Location.SourceTree?.FilePath is { } path && path != file ? $"[{path}] " : "";   // a problem outside the script itself, e.g. a missing reference
+            // A problem outside the script itself, such as a missing reference.
+            string where = d.Location.SourceTree?.FilePath is { } path && path != file ? $"[{path}] " : "";
             diags.Add(new ToolDiagnostic(d.Severity.ToString(), d.Id, d.Location.SourceTree is null ? 1 : at.Line + 1, at.Character + 1, where + d.GetMessage()));
         }
         if (!result.Success)
@@ -392,9 +377,10 @@ public static class CustomTools
             string n = Path.GetFileName(p);
             return n.StartsWith("System.", StringComparison.Ordinal) || n is "netstandard.dll" or "mscorlib.dll" or "Microsoft.CSharp.dll";
         }).ToList();
-        paths.Add(typeof(Tool).Assembly.Location);     // ARI.LLM: Tool, [Tool], [Param]
-        paths.Add(typeof(Shared).Assembly.Location);   // ARI.Common: Shared.Logger, Paths
-        paths.Add(typeof(BrainVault.Brain).Assembly.Location);   // ARI.Brain: reading notes (plugins could already read the files themselves)
+        paths.Add(typeof(Tool).Assembly.Location);
+        paths.Add(typeof(Shared).Assembly.Location);
+        // Plugins could already read the files themselves.
+        paths.Add(typeof(BrainVault.Brain).Assembly.Location);
         return references = paths.Where(p => p.Length > 0).Distinct().Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
     }
     /// ##########################
@@ -403,9 +389,7 @@ public static class CustomTools
     /// ##########################
     ///     The tool Ari holds
     /// ##########################
-    /// <summary>What gets registered on a thread. It holds only the tool's name: each call looks up the current
-    /// compiled version, so an edit takes effect even in a conversation that loaded the tool earlier, and makes
-    /// a fresh instance, so calls never share fields.</summary>
+    // Each call looks up the current version.
     private sealed class CustomToolHost(string name, Thread thread) : Tool
     {
         internal override string Name => name;
@@ -415,7 +399,7 @@ public static class CustomTools
         internal override Task<ToolResult> Execute(string argsJson)
         {
             if (Find(name) is not { } l) return Task.FromResult<ToolResult>($"[Error: the {name} tool has been removed.]");
-            // The instance to run comes from the current compiled version, so an edit takes effect at once.
+            // So an edit takes effect on the next call.
             Tool prototype;
             try { prototype = (Tool)Activator.CreateInstance(l.Type)!; }
             catch (Exception e) { return Task.FromResult<ToolResult>($"[Error: couldn't start {name}: {e.Message}]"); }

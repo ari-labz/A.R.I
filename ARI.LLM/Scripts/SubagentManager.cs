@@ -5,12 +5,6 @@ using System.Text;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Runs and tracks subagents for each thread. spawn_agent starts one in the background and returns at once;
-/// wait_for_agent holds the parent's turn open (no generation) until its agents finish, the user interjects,
-/// or the wait times out. A result nobody waited for is handed to the parent at its next step boundary, so
-/// it arrives mid-turn or at the start of the next turn, whichever comes first.
-/// </summary>
 internal static class SubagentManager
 {
     internal const int MAX_RUNNING_PER_THREAD = 2;
@@ -19,26 +13,21 @@ internal static class SubagentManager
     internal static readonly TimeSpan MaxRunTime = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan waitPoll = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>The agent that runs subagent tasks. Null when not configured, which hides the tools.</summary>
+    // Null hides the tools.
     internal static Subagent? Agent { get; set; }
 
-    /// <summary>Builds a subagent bound to a named server and optional slot ("Utility Server" or "Main Server/Subagents"), so a task can be
-    /// sent to a model that is free. Returns null and the places that exist when the name doesn't match.</summary>
     internal static Func<string?, string?, (Subagent? Agent, string Places)>? AgentOn { get; set; }
 
-    /// <summary>The servers a subagent can be sent to, each with the model it runs, as one line for the tool description.</summary>
     internal static Func<string>? ServerList { get; set; }
 
-    // Tools a subagent may never get, whatever the parent has: control flow that belongs to the parent's own
-    // turn, and anything that could widen its toolset (request_tools would let it load groups its parent
-    // never had, sidestepping the subset rule).
+    // Control flow belongs to the parent.
     private static readonly HashSet<string> neverInherited = new(StringComparer.Ordinal)
     {
         "spawn_agent", "wait_for_agent", "cancel_agent", "list_tools", "request_tools", "tool_search",
         "plan_proposed", "start_build", "replan", "wake",
     };
 
-    // Given when spawn_agent names no tools: look, don't touch. Plus any web search tool a plugin provides (see DefaultToolsNow).
+    // Look, don't touch.
     private static readonly string[] defaultTools =
     {
         "read_file", "preview_file", "list_directory", "search_files", "find_files",
@@ -56,7 +45,8 @@ internal static class SubagentManager
         internal required DateTime Started;
         internal bool Delivered;
         internal bool Cancelled;
-        internal string?                          Worktree;   // isolated: its own git worktree, until merged or discarded
+        // Isolated in its own git worktree until merged or discarded.
+        internal string?                          Worktree;
         internal string? Branch;
 
         internal bool Finished => Task.IsCompleted;
@@ -80,17 +70,12 @@ internal static class SubagentManager
 
     private static readonly ConcurrentDictionary<string, ThreadRuns> byThread = new();
 
-    /// <summary>How many subagents this conversation has ever started (a woken turn that starts none isn't a loop).</summary>
     internal static int StartedCount(string threadKey) => byThread.TryGetValue(threadKey, out ThreadRuns? s) ? s.NextId : 0;
 
-    /// <summary>Subagents are offered to conversations, not to internal threads (no nesting) or Discord
-    /// server channels (anyone there could direct them).</summary>
+    // No nesting.
     internal static bool AvailableFor(Thread t) =>
         Agent is not null && !t.Internal && !t.IsSharedChannel;
 
-    /// <summary>Starts a subagent on its own internal thread with a title, a task prompt and optional context (it
-    /// starts with a blank memory, so context carries whatever it needs from this conversation). Returns the run,
-    /// or an error message.</summary>
     internal static Run? Find(Thread parent, int id)
     {
         if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
@@ -150,7 +135,6 @@ internal static class SubagentManager
             Branch   = branch,
         };
         lock (state) state.Runs.Add(run);
-        // A result nobody is waiting for wakes the parent if it's idle by then.
         run.Task.ContinueWith(_ => ParentReports.Nudge?.Invoke(parent.Key), TaskScheduler.Default);
 
         Shared.Logger.LogInformation("[Subagents] ({Thread}) started agent {Id} \"{Title}\" with [{Tools}]: {Task}",
@@ -163,8 +147,6 @@ internal static class SubagentManager
         return (run, msg.ToString());
     }
 
-    /// <summary>Copies the allowed tools from the parent's live tool table onto the child. A subagent can never
-    /// hold a tool its parent doesn't currently have.</summary>
     private static (List<string> Given, List<string> Refused) InheritTools(Thread parent, Thread child, IReadOnlyList<string>? requested, Thread? rebuildIn = null)
     {
         bool explicitList = requested is { Count: > 0 };
@@ -193,15 +175,13 @@ internal static class SubagentManager
                 child.tools[name] = entry;
                 given.Add(name);
             }
-            // defaults the parent lacks are skipped quietly
+            // Defaults the parent lacks are skipped quietly.
             else if (explicitList)
                 refused.Add(name);
         }
         return (given, refused);
     }
 
-    /// <summary>The holding pattern. Returns when every listed agent has finished, the user interjects, the
-    /// wait times out, or the parent turn is cancelled. Reports each agent's state either way.</summary>
     internal static async Task<string> Wait(Thread parent, IReadOnlyList<int>? ids, int maxSeconds, CancellationToken ct)
     {
         if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
@@ -257,7 +237,6 @@ internal static class SubagentManager
         return sb.ToString().TrimEnd();
     }
 
-    /// <summary>Titles of the agents a wait with these ids would cover (all undelivered when ids is empty).</summary>
     internal static List<string> Titles(Thread parent, IReadOnlyList<int>? ids)
     {
         if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
@@ -276,7 +255,8 @@ internal static class SubagentManager
             if (r is null)   return $"No agent {id} here.";
             if (r.Finished)  return $"Agent {id} \"{r.Title}\" had already finished.";
             r.Cancelled = true;
-            r.Delivered = true;   // nothing left to hand over
+            // Nothing left to hand over.
+            r.Delivered = true;
             r.Cts.Cancel();
             return $"Agent {id} \"{r.Title}\" cancelled.";
         }
@@ -289,8 +269,6 @@ internal static class SubagentManager
         lock (state) return state.Runs.Any(r => r.Finished && !r.Delivered);
     }
 
-    /// <summary>Results that finished without anyone waiting, marked delivered as they're taken. Folded into
-    /// the parent at its next step boundary. Null when there's nothing new.</summary>
     internal static string? TakeUnwaitedResults(Thread parent)
     {
         if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
@@ -310,6 +288,6 @@ internal static class SubagentManager
             : "[Results from agents you started, which finished while you weren't waiting]\n" + string.Join("\n\n", reports);
     }
 
-    // Drop delivered runs; ids keep counting up so a stale id can't point at a new agent.
+    // Ids keep counting up so a stale id can't point at a new agent.
     private static void Prune(ThreadRuns state) => state.Runs.RemoveAll(r => r.Finished && r.Delivered);
 }
