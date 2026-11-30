@@ -263,6 +263,10 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         return Ok(new { ok = true });
     }
 
-    public sealed class LlamaCppChange { public string? Path { get; set; } public bool? SuppressUpdatePrompt { get; set; } }
+    public sealed class LlamaCppChange
+    {
+        public string? Path { get; set; }
+        public bool? SuppressUpdatePrompt { get; set; }
+    }
     /// ##########################
 }

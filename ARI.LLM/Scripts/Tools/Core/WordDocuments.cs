@@ -47,7 +47,9 @@ internal static class WordWriter
     {
         switch (b.Kind)
         {
-            case BlockKind.Heading: yield return Para(main, b.Runs, style: $"Heading{b.Level}"); break;
+            case BlockKind.Heading:
+                yield return Para(main, b.Runs, style: $"Heading{b.Level}");
+                break;
             case BlockKind.Paragraph: yield return Para(main, b.Runs);
             break;
             case BlockKind.Bullet: yield return Para(main, b.Runs, style: "ListParagraph", num: 1, level: b.Level);
@@ -60,7 +62,9 @@ internal static class WordWriter
             case BlockKind.Image:
                 yield return Picture(main, b, folder);
                 break;
-            case BlockKind.PageBreak: yield return new Paragraph(new DocumentFormat.OpenXml.Wordprocessing.Run(new Break { Type = BreakValues.Page })); break;
+            case BlockKind.PageBreak:
+                yield return new Paragraph(new DocumentFormat.OpenXml.Wordprocessing.Run(new Break { Type = BreakValues.Page }));
+                break;
             case BlockKind.Table:
                 Table t = new(new TableProperties(new TableStyle { Val = "TableGrid" }, new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct }));
                 for (int r = 0; r < b.Rows.Count; r++)

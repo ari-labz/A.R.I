@@ -300,11 +300,35 @@ public abstract class FileCard : Card
     protected internal override void Fill(string label) => FileName = label;
 }
 
-public sealed class Reading    : FileCard { protected override string ToolName => "read_file";    protected override (string, string) Verbs => ("Reading",    "Read");      }
-public sealed class Previewing : FileCard { protected override string ToolName => "preview_file"; protected override (string, string) Verbs => ("Previewing", "Previewed"); }
-public sealed class Deleting   : FileCard { protected override string ToolName => "delete_file";  protected override (string, string) Verbs => ("Deleting",   "Deleted");   }
-public sealed class Moving     : FileCard { protected override string ToolName => "move_file";    protected override (string, string) Verbs => ("Moving",     "Moved");     }
-public sealed class Reverting  : FileCard { protected override string ToolName => "revert_file";  protected override (string, string) Verbs => ("Reverting",  "Reverted");  }
+public sealed class Reading : FileCard
+{
+    protected override string ToolName => "read_file";
+    protected override (string, string) Verbs => ("Reading", "Read");
+}
+
+public sealed class Previewing : FileCard
+{
+    protected override string ToolName => "preview_file";
+    protected override (string, string) Verbs => ("Previewing", "Previewed");
+}
+
+public sealed class Deleting : FileCard
+{
+    protected override string ToolName => "delete_file";
+    protected override (string, string) Verbs => ("Deleting", "Deleted");
+}
+
+public sealed class Moving : FileCard
+{
+    protected override string ToolName => "move_file";
+    protected override (string, string) Verbs => ("Moving", "Moved");
+}
+
+public sealed class Reverting : FileCard
+{
+    protected override string ToolName => "revert_file";
+    protected override (string, string) Verbs => ("Reverting", "Reverted");
+}
 
 public sealed class Listing : Card
 {
@@ -695,8 +719,17 @@ public abstract class DiffCard : FileCard
     }
 }
 
-public sealed class Editing : DiffCard { protected override string ToolName => "edit_file";  protected override (string, string) Verbs => ("Editing", "Edited"); }
-public sealed class Writing : DiffCard { protected override string ToolName => "write_file"; protected override (string, string) Verbs => ("Writing", "Wrote");  }
+public sealed class Editing : DiffCard
+{
+    protected override string ToolName => "edit_file";
+    protected override (string, string) Verbs => ("Editing", "Edited");
+}
+
+public sealed class Writing : DiffCard
+{
+    protected override string ToolName => "write_file";
+    protected override (string, string) Verbs => ("Writing", "Wrote");
+}
 
 public sealed class Subthread : ContentBlock
 {

@@ -1144,7 +1144,9 @@ internal partial class Engram : MemoryAgent, IDisposable
                     lastSaid[u.AuthorName ?? ""] = said;
                     sb.AppendLine($"{u.AuthorName}: {(code ? ForCodeTranscript(said) : said)}");
                     break;
-                case Response r: sb.AppendLine($"ARI: {(code ? ForCodeTranscript(r.ContentText) : r.ContentText)}"); break;
+                case Response r:
+                    sb.AppendLine($"ARI: {(code ? ForCodeTranscript(r.ContentText) : r.ContentText)}");
+                    break;
             }
         }
         return sb.ToString();

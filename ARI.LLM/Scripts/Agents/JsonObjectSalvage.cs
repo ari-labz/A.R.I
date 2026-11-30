@@ -30,7 +30,9 @@ internal static class JsonObjectSalvage
             }
             switch (c)
             {
-                case '"': inString = true; break;
+                case '"':
+                    inString = true;
+                    break;
                 case '{':
                     if (depth == 0)
                         objStart = i;

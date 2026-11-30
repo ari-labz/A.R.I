@@ -190,8 +190,12 @@ internal static class MarkdownDoc
                 Close();
             switch (b.Kind)
             {
-                case BlockKind.Heading: sb.Append($"<h{b.Level}>{R(b.Runs)}</h{b.Level}>"); break;
-                case BlockKind.Paragraph: sb.Append($"<p>{R(b.Runs)}</p>"); break;
+                case BlockKind.Heading:
+                    sb.Append($"<h{b.Level}>{R(b.Runs)}</h{b.Level}>");
+                    break;
+                case BlockKind.Paragraph:
+                    sb.Append($"<p>{R(b.Runs)}</p>");
+                    break;
                 case BlockKind.Bullet or BlockKind.Number:
                     string tag = b.Kind == BlockKind.Bullet ? "ul" : "ol";
                     if (open != tag)

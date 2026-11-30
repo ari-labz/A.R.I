@@ -238,10 +238,14 @@ public class ConvertDocument : Tool
         {
             switch (n.Name.ToLowerInvariant())
             {
-                case "h1" or "h2" or "h3" or "h4" or "h5" or "h6": sb.AppendLine().AppendLine($"{new string('#', n.Name[1] - '0')} {Clean(n)}").AppendLine(); return;
+                case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
+                    sb.AppendLine().AppendLine($"{new string('#', n.Name[1] - '0')} {Clean(n)}").AppendLine();
+                    return;
                 case "p": sb.AppendLine(Clean(n)).AppendLine();
                 return;
-                case "li": sb.AppendLine($"- {Clean(n)}"); return;
+                case "li":
+                    sb.AppendLine($"- {Clean(n)}");
+                    return;
                 case "br": sb.AppendLine();
                 return;
                 case "hr": sb.AppendLine("---").AppendLine();
