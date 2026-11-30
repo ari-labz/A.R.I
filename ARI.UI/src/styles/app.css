@@ -1941,3 +1941,8 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .part-rate .part-rate-down:hover, .part-rate .part-rate-down.on { color: #C0503F; background: rgba(192,80,63,.14); }
 ::highlight(ari-part-up)   { background-color: rgba(47,138,99,.22); text-decoration: underline 2px rgba(47,138,99,.9); }
 ::highlight(ari-part-down) { background-color: rgba(192,80,63,.20); text-decoration: underline 2px rgba(192,80,63,.9); }
+
+/* A video Ari delivered plays in the reply. */
+.tool-card--video { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
+.tool-card-video { width: 100%; max-height: 520px; border-radius: 10px; background: #000; }
+.tool-card-video-dl { font-size: 12px; color: var(--col-msg-time-colour); }
