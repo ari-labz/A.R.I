@@ -1187,15 +1187,26 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (string.IsNullOrWhiteSpace(path))
             return BadRequest("path is required.");
 
-        string root    = FindThread(threadKey)?.FilesystemRoot ?? Paths.ScratchpadDir(threadKey);
-        string rootAbs = Path.GetFullPath(root);
-        string absPath = Path.GetFullPath(Path.Combine(rootAbs, path));
-        // Without the trailing separator "/x/Foo" would also accept "/x/Foo-secret".
-        if (!absPath.StartsWith(rootAbs.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-            || ProjectStore.IsProtectedPath(Path.GetRelativePath(rootAbs, absPath))
-            || ProjectStore.PassesThroughLink(rootAbs, absPath))
-            return BadRequest("Access denied.");
-        if (!System.IO.File.Exists(absPath))
+        string scratchpad = Paths.ScratchpadDir(threadKey);
+        // Pictures Ari makes or shows live in the scratchpad even when the chat is bound to a project folder.
+        string[] roots = FindThread(threadKey)?.FilesystemRoot is { } bound && bound != scratchpad ? [bound, scratchpad] : [scratchpad];
+        string? absPath = null;
+        foreach (string root in roots)
+        {
+            string rootAbs   = Path.GetFullPath(root);
+            string candidate = Path.GetFullPath(Path.Combine(rootAbs, path));
+            // Without the trailing separator "/x/Foo" would also accept "/x/Foo-secret".
+            if (!candidate.StartsWith(rootAbs.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || ProjectStore.IsProtectedPath(Path.GetRelativePath(rootAbs, candidate))
+                || ProjectStore.PassesThroughLink(rootAbs, candidate))
+                return BadRequest("Access denied.");
+            if (System.IO.File.Exists(candidate))
+            {
+                absPath = candidate;
+                break;
+            }
+        }
+        if (absPath is null)
             return NotFound();
 
         string ext = Path.GetExtension(absPath).TrimStart('.').ToLowerInvariant();
