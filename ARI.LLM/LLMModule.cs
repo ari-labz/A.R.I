@@ -162,7 +162,8 @@ public class LLMModule : ILLMModule, IDisposable
         }
 
 
-        realBrainConfig = brainConfig;
+        // A copy: DevMode points brainConfig at the sandbox, and switching it off must find the real brain.
+        realBrainConfig = brainConfig is null ? null : new BrainConfig { Enabled = brainConfig.Enabled, VaultPath = brainConfig.VaultPath, BackupPath = brainConfig.BackupPath, MaxBackups = brainConfig.MaxBackups };
         if (Shared.DevMode)
             ClearDevThreads();
         if (brainConfig is not null)
