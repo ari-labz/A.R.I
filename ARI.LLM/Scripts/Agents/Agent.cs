@@ -338,7 +338,7 @@ public abstract class Agent
             try
             {
                 JsonElement el = JsonSerializer.SerializeToElement(m);
-                if (!el.TryGetProperty("role", out JsonElement role) || role.GetString() != "tool")
+                if (!el.TryGetProperty("role", out JsonElement role) || MessageRoles.Parse(role.GetString()) != MessageRole.Tool)
                     continue;
                 string name = el.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "" : "";
                 string content = el.TryGetProperty("content", out JsonElement c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "";
@@ -507,7 +507,7 @@ public abstract class Agent
             try
             {
                 JsonElement el = JsonSerializer.SerializeToElement(m);
-                if (el.TryGetProperty("role", out JsonElement r) && r.GetString() == "user" && el.TryGetProperty("content", out JsonElement c) && c.ValueKind == JsonValueKind.String)
+                if (el.TryGetProperty("role", out JsonElement r) && MessageRoles.Parse(r.GetString()) == MessageRole.User && el.TryGetProperty("content", out JsonElement c) && c.ValueKind == JsonValueKind.String)
                     return c.GetString() ?? "";
             }
             catch { }
@@ -545,7 +545,7 @@ public abstract class Agent
             try
             {
                 JsonElement el = JsonSerializer.SerializeToElement(m);
-                if (!el.TryGetProperty("role", out JsonElement role) || role.GetString() != "tool")
+                if (!el.TryGetProperty("role", out JsonElement role) || MessageRoles.Parse(role.GetString()) != MessageRole.Tool)
                     continue;
                 string name = el.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "tool" : "tool";
                 string content = el.TryGetProperty("content", out JsonElement c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? "" : "";
@@ -1206,24 +1206,24 @@ public abstract class Agent
         if (TakeInterjections(thread) is { } inj)
         {
             SplitResponse(turn, inj.User, inj.Raw, inj.Attachments, inj.ClientId);
-            turn.Messages.Add(new { role = "user", content = inj.Model });
+            turn.Messages.Add(new { role = MessageRole.User, content = inj.Model });
             Shared.Logger.LogInformation("[{Agent}] ({Thread}) folded in a user interjection at step boundary.", Name, thread.Key);
         }
 
         // Results nobody waited for arrive here, mid-turn or at its end.
         if (!thread.Internal && ParentReports.TakeAll(thread.Key) is { } reports)
         {
-            turn.Messages.Add(new { role = "user", content = reports });
+            turn.Messages.Add(new { role = MessageRole.User, content = reports });
             Shared.Logger.LogInformation("[{Agent}] ({Thread}) folded in sub-thread reports at step boundary.", Name, thread.Key);
         }
         if (!thread.Internal && SubagentManager.TakeUnwaitedResults(thread) is { } agentResults)
         {
-            turn.Messages.Add(new { role = "user", content = agentResults });
+            turn.Messages.Add(new { role = MessageRole.User, content = agentResults });
             Shared.Logger.LogInformation("[{Agent}] ({Thread}) folded in subagent results at step boundary.", Name, thread.Key);
         }
 
         // So per-turn budget numbers are current.
-        turn.Messages[0] = new { role = "system", content = turn.BaseSystem + turn.ThinkSuffix };
+        turn.Messages[0] = new { role = MessageRole.System, content = turn.BaseSystem + turn.ThinkSuffix };
 
         if (SupportsCompaction)
             Compact(turn.Messages, turn.ToolResultSlots, BudgetContext, CompactHighPct, CompactLowPct, thread.Snapshots);
@@ -1266,7 +1266,7 @@ public abstract class Agent
         // Removed after the request to keep the prefix cache stable.
         string dynamicBlock    = DynamicContext(thread, turn.LastStepToolOnly);
         bool   dynamicInjected = dynamicBlock.Length > 0;
-        if (dynamicInjected) turn.Messages.Add(new { role = "user", content = dynamicBlock });
+        if (dynamicInjected) turn.Messages.Add(new { role = MessageRole.User, content = dynamicBlock });
 
         if (foldMidSystem)
             FoldMidSystem(turn.Messages);
@@ -1300,9 +1300,9 @@ public abstract class Agent
         for (int i = 1; i < messages.Count; i++)
         {
             JsonElement el = JsonSerializer.SerializeToElement(messages[i]);
-            if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("role", out JsonElement role) && role.GetString() == "system"
+            if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty("role", out JsonElement role) && MessageRoles.Parse(role.GetString()) == MessageRole.System
                 && el.TryGetProperty("content", out JsonElement content))
-                messages[i] = new { role = "user", content = content.Clone() };
+                messages[i] = new { role = MessageRole.User, content = content.Clone() };
         }
     }
 
@@ -1336,7 +1336,7 @@ public abstract class Agent
                 Shared.Logger.LogWarning("[{Agent}] ({Thread}) Tool call JSON parse failure — injecting recovery hint.", Name, thread.Key);
                 string hint = "One of your tool call arguments contained characters (such as unescaped double-quotes in XML/XAML content) that made the JSON invalid. " +
                               "Please retry: escape all double-quotes inside string values as \\\" and avoid raw newlines inside JSON strings.";
-                turn.Messages.Add(new { role = "user", content = hint });
+                turn.Messages.Add(new { role = MessageRole.User, content = hint });
                 return null;
             }
 
@@ -1485,8 +1485,8 @@ public abstract class Agent
                     string capturedThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
                         ? "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).TrimEnd() + "\n</think>\n"
                         : "";
-                    turn.Messages.Add(new { role = "assistant", content = capturedThink });
-                    turn.Messages.Add(new { role = "user", content = midInj.Model });
+                    turn.Messages.Add(new { role = MessageRole.Assistant, content = capturedThink });
+                    turn.Messages.Add(new { role = MessageRole.User, content = midInj.Model });
                     turn.ReasoningStartLen = turn.ReasoningBuilder.Length;
                     turn.ThinkingRedirect  = true;
                     Shared.Logger.LogInformation("[{Agent}] ({Thread}) folded in a user interjection mid-think.", Name, thread.Key);
@@ -1512,8 +1512,8 @@ public abstract class Agent
                         string hardCutThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
                             ? "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).TrimEnd() + "\n</think>\n"
                             : "";
-                        turn.Messages.Add(new { role = "assistant", content = hardCutThink });
-                        turn.Messages.Add(new { role = "user", content = turn.PendingThinkRedirect ?? BUDGET_STEER_MESSAGE });
+                        turn.Messages.Add(new { role = MessageRole.Assistant, content = hardCutThink });
+                        turn.Messages.Add(new { role = MessageRole.User, content = turn.PendingThinkRedirect ?? BUDGET_STEER_MESSAGE });
                         turn.ReasoningStartLen    = turn.ReasoningBuilder.Length;
                         turn.PendingThinkRedirect = null;
                         turn.ThinkingRedirect     = true;
@@ -1537,8 +1537,8 @@ public abstract class Agent
                     {
                         Shared.Logger.LogWarning("[{Agent}] ({Thread}) runaway thinking past {N} tokens with no sentence end; forcing the stop.", Name, thread.Key, stepTokens);
                         string cut = "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).TrimEnd() + "\n</think>\n";
-                        turn.Messages.Add(new { role = "assistant", content = cut });
-                        turn.Messages.Add(new { role = "user", content = RUNAWAY_STEER_MESSAGE });
+                        turn.Messages.Add(new { role = MessageRole.Assistant, content = cut });
+                        turn.Messages.Add(new { role = MessageRole.User, content = RUNAWAY_STEER_MESSAGE });
                         turn.ReasoningStartLen    = turn.ReasoningBuilder.Length;
                         turn.PendingThinkRedirect = null;
                         turn.ThinkingRedirect     = true;
@@ -1554,8 +1554,8 @@ public abstract class Agent
                         string steerThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
                             ? "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).TrimEnd() + "\n</think>\n"
                             : "";
-                        turn.Messages.Add(new { role = "assistant", content = steerThink });
-                        turn.Messages.Add(new { role = "user", content = turn.PendingThinkRedirect });
+                        turn.Messages.Add(new { role = MessageRole.Assistant, content = steerThink });
+                        turn.Messages.Add(new { role = MessageRole.User, content = turn.PendingThinkRedirect });
                         turn.ReasoningStartLen = turn.ReasoningBuilder.Length;
                         turn.PendingThinkRedirect = null;
                         turn.ThinkingRedirect = true;
@@ -1703,8 +1703,8 @@ public abstract class Agent
                 string capturedThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
                     ? "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).TrimEnd() + "\n</think>\n"
                     : "";
-                turn.Messages.Add(new { role = "assistant", content = capturedThink });
-                turn.Messages.Add(new { role = "user", content = inj.Model });
+                turn.Messages.Add(new { role = MessageRole.Assistant, content = capturedThink });
+                turn.Messages.Add(new { role = MessageRole.User, content = inj.Model });
                 turn.ReasoningStartLen = turn.ReasoningBuilder.Length;
                 turn.SteeringRedirect  = true;
                 Shared.Logger.LogInformation("[{Agent}] ({Thread}) folded in a user interjection mid-stream.", Name, thread.Key);
@@ -1718,8 +1718,8 @@ public abstract class Agent
                 string capturedThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
                     ? "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).TrimEnd() + "\n</think>\n"
                     : "";
-                turn.Messages.Add(new { role = "assistant", content = capturedThink });
-                turn.Messages.Add(new { role = "user", content = string.IsNullOrWhiteSpace(finalRedirect)
+                turn.Messages.Add(new { role = MessageRole.Assistant, content = capturedThink });
+                turn.Messages.Add(new { role = MessageRole.User, content = string.IsNullOrWhiteSpace(finalRedirect)
                     ? "[Keep thinking — the user is still speaking. Do not respond yet.]"
                     : $"[Keep thinking — the user is still speaking. Do not respond yet.]\nFurther transcript — {turn.Username}: {finalRedirect}" });
                 turn.ReasoningStartLen = turn.ReasoningBuilder.Length;
@@ -1912,8 +1912,8 @@ public abstract class Agent
                 turn.VisibleChars   = 0;
                 turn.BudgetReached  = false;
                 turn.BudgetContinues++;
-                turn.Messages.Add(new { role = "assistant", content = written });
-                turn.Messages.Add(new { role = "user", content = "[Continue exactly where you left off. Do not repeat anything or start over.]" });
+                turn.Messages.Add(new { role = MessageRole.Assistant, content = written });
+                turn.Messages.Add(new { role = MessageRole.User, content = "[Continue exactly where you left off. Do not repeat anything or start over.]" });
                 Shared.Logger.LogInformation("[{Agent}] ({Thread}) reply budget spent — continuing ({N}/{M}).", Name, thread.Key, turn.BudgetContinues, MAX_BUDGET_CONTINUES);
                 if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
                 return;
@@ -1935,8 +1935,8 @@ public abstract class Agent
             string flushThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
                 ? "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).TrimEnd() + "\n</think>\n"
                 : "";
-            turn.Messages.Add(new { role = "assistant", content = flushThink });
-            turn.Messages.Add(new { role = "user", content = turn.PendingThinkRedirect });
+            turn.Messages.Add(new { role = MessageRole.Assistant, content = flushThink });
+            turn.Messages.Add(new { role = MessageRole.User, content = turn.PendingThinkRedirect });
             turn.ReasoningStartLen = turn.ReasoningBuilder.Length;
             turn.PendingThinkRedirect = null;
             turn.ThinkingRedirect = true;
@@ -1953,8 +1953,8 @@ public abstract class Agent
             turn.TextToolLeakRetries++;
             Shared.Logger.LogWarning("[{Agent}] ({Thread}) text-format tool call detected (retry {N}/3) — steering model to emit natively.", Name, thread.Key, turn.TextToolLeakRetries);
             turn.ResponseBuilder.Clear();
-            turn.Messages.Add(new { role = "assistant", content = "" });
-            turn.Messages.Add(new { role = "user",      content = "[System] You wrote a tool call as plain text. Never output tool names or <tool_call> XML in prose — use the native function-call API." });
+            turn.Messages.Add(new { role = MessageRole.Assistant, content = "" });
+            turn.Messages.Add(new { role = MessageRole.User,      content = "[System] You wrote a tool call as plain text. Never output tool names or <tool_call> XML in prose — use the native function-call API." });
             return;
         }
 
@@ -1974,9 +1974,9 @@ public abstract class Agent
                 }
             }
 
-            turn.Messages.Add(new { role = "assistant", tool_calls = new[]
+            turn.Messages.Add(new { role = MessageRole.Assistant, tool_calls = new[]
                 { new { id = aId, type = "function", function = new { name = aName, arguments = safeArgs } } } });
-            turn.Messages.Add(new { role = "tool", tool_call_id = aId, name = aName, content = aErr });
+            turn.Messages.Add(new { role = MessageRole.Tool, tool_call_id = aId, name = aName, content = aErr });
             if (thread.liveCallInfo is { } lcAbort) lcAbort.EstimatedInputTokens += aErr.Length / CHARS_PER_TOKEN;
 
             string aLabel = aPath is not null ? Path.GetFileName(aPath.Trim('"', '\'', ' ', '\\')) : "";
@@ -1998,8 +1998,8 @@ public abstract class Agent
                 if (turn.ConsecutiveFallbacks > 3)
                     throw new LlmRequestFailedException($"Model stuck in tool_code_start fallback loop ({turn.ConsecutiveFallbacks} consecutive) — aborting.");
                 Shared.Logger.LogWarning("[{Agent}] ({Thread}) model used <|tool_code_start|> format — cannot parse, injecting correction.", Name, thread.Key);
-                turn.Messages.Add(new { role = "assistant", content = rawResponse.Replace("<|tool_code_start|>", "").Replace("<|tool_code_end|>", "").Replace("<|tool_call|>", "").Trim() });
-                turn.Messages.Add(new { role = "user", content = "[System: Your last response contained tool call markers (<|tool_code_start|> or <|tool_call|>) with no parseable arguments. Do not use these markers. Issue tool calls using only the proper JSON function-call format.]" });
+                turn.Messages.Add(new { role = MessageRole.Assistant, content = rawResponse.Replace("<|tool_code_start|>", "").Replace("<|tool_code_end|>", "").Replace("<|tool_call|>", "").Trim() });
+                turn.Messages.Add(new { role = MessageRole.User, content = "[System: Your last response contained tool call markers (<|tool_code_start|> or <|tool_call|>) with no parseable arguments. Do not use these markers. Issue tool calls using only the proper JSON function-call format.]" });
                 turn.ResponseBuilder.Clear();
                 return;
             }
@@ -2038,9 +2038,9 @@ public abstract class Agent
             }
 
             if (stepThink.Length > 0)
-                turn.Messages.Add(new { role = "assistant", content = stepThink, tool_calls = toolCallList });
+                turn.Messages.Add(new { role = MessageRole.Assistant, content = stepThink, tool_calls = toolCallList });
             else
-                turn.Messages.Add(new { role = "assistant", tool_calls = toolCallList });
+                turn.Messages.Add(new { role = MessageRole.Assistant, tool_calls = toolCallList });
 
             return;
         }
@@ -2058,7 +2058,7 @@ public abstract class Agent
                 stepInjection = OnStepCompletePipeline(thread, stepText, hadTools);
             if (stepInjection is not null)
             {
-                string stepRole = UseSystemContinuation ? "system" : "user";
+                MessageRole stepRole = UseSystemContinuation ? MessageRole.System : MessageRole.User;
                 turn.Messages.Add(new { role = stepRole, content = stepInjection });
                 turn.ResponseBuilder.Clear();
                 return;
@@ -2079,7 +2079,7 @@ public abstract class Agent
                 if (finalNudge is not null)
                 {
                     turn.ContinueNudges++;
-                    turn.Messages.Add(new { role = "user", content = finalNudge });
+                    turn.Messages.Add(new { role = MessageRole.User, content = finalNudge });
                     turn.ResponseBuilder.Clear();
                     return;
                 }
@@ -2091,7 +2091,7 @@ public abstract class Agent
         {
             turn.EmptyRetried = true;
             Shared.Logger.LogWarning("[{Agent}] ({Thread}) empty reply — asking once more.", Name, thread.Key);
-            turn.Messages.Add(new { role = "user", content = "[System] Your last reply was empty. Answer the user's message now." });
+            turn.Messages.Add(new { role = MessageRole.User, content = "[System] Your last reply was empty. Answer the user's message now." });
             return;
         }
 
@@ -2368,7 +2368,7 @@ public abstract class Agent
                 productiveBatch = true;
 
             int addedIndex = turn.Messages.Count;
-            turn.Messages.Add(new { role = "tool", tool_call_id = call.Id, name = call.Name, content = result });
+            turn.Messages.Add(new { role = MessageRole.Tool, tool_call_id = call.Id, name = call.Name, content = result });
             // If compaction stubs this output later, the dedup ledger must be cleared.
             string? readPath = null;
             if (call.Name is "read_file" or "preview_file")
@@ -2398,7 +2398,7 @@ public abstract class Agent
             List<object> parts = new() { new { type = "text", text = "Here is the image you just read:" } };
             foreach (ToolResult img in turn.PendingImages)
                 parts.Add(new { type = "image_url", image_url = new { url = $"data:{img.MediaType};base64,{Convert.ToBase64String(img.Bytes)}" } });
-            turn.Messages.Add(new { role = "user", content = (object)parts });
+            turn.Messages.Add(new { role = MessageRole.User, content = (object)parts });
             turn.PendingImages.Clear();
         }
         /// ##########################
@@ -2417,7 +2417,7 @@ public abstract class Agent
             {
                 if (await EditChecks.Run(abs, editRoot, thread.Ct) is { } found)
                 {
-                    turn.Messages.Add(new { role = "user", content = found });
+                    turn.Messages.Add(new { role = MessageRole.User, content = found });
                     Shared.Logger.LogInformation("[{Agent}] ({Thread}) edit check: {Found}", Name, thread.Key, found.Length > 200 ? found[..200] + "…" : found);
                 }
             }
@@ -2437,7 +2437,7 @@ public abstract class Agent
         if (!turn.SearchBlocked && turn.ProductiveSearches >= ResearchGate.SEARCH_HARD_LIMIT)
         {
             turn.SearchBlocked = true;
-            turn.Messages.Add(new { role = "user", content =
+            turn.Messages.Add(new { role = MessageRole.User, content =
                 $"[Research gate — {turn.ProductiveSearches} searches done] Searching is now unavailable for the rest of this turn. " +
                 "You may still read pages you have already found. Answer from what you have gathered; say plainly which parts " +
                 "you could not confirm rather than apologising or padding. Writing to the user ends the turn, so give the " +
@@ -2448,7 +2448,7 @@ public abstract class Agent
         else if (!turn.SearchBlocked && turn.ProductiveSearches >= ResearchGate.SEARCH_SOFT_LIMIT && !turn.SearchSoftGateFired)
         {
             turn.SearchSoftGateFired = true;
-            turn.Messages.Add(new { role = "user", content =
+            turn.Messages.Add(new { role = MessageRole.User, content =
                 $"[Research gate — {turn.ProductiveSearches} searches done] Stop searching and start reading. If a result looks " +
                 "right, open it with fetch_page rather than searching again — you have plenty of reads left. " +
                 "Keep searching only if a specific fact is still missing; if you already have enough to answer, answer now." });
@@ -2458,7 +2458,7 @@ public abstract class Agent
         if (!turn.ReadBlocked && turn.PagesRead >= ResearchGate.READ_LIMIT)
         {
             turn.ReadBlocked = true;
-            turn.Messages.Add(new { role = "user", content =
+            turn.Messages.Add(new { role = MessageRole.User, content =
                 $"[Research gate — {turn.PagesRead} pages read] You have read enough. Write your full answer from what you have — " +
                 "writing to the user ends the turn, so a holding message loses everything you just gathered." });
             Shared.Logger.LogInformation("[{Agent}] ({Thread}) read gate fired ({N} pages) — fetch_page withdrawn.", Name, thread.Key, turn.PagesRead);
@@ -2702,8 +2702,8 @@ public abstract class Agent
         if (opts.AugmentedPrompt is not null && collapsed.Count > 0)
             collapsed[^1] = collapsed[^1] with { Content = opts.AugmentedPrompt };
 
-        List<object> messages = new() { new { role = "system", content = baseSystem + thinkSuffix } };
-        if (thread.OpeningContext is { } opening) messages.Add(new { role = "user", content = opening });
+        List<object> messages = new() { new { role = MessageRole.System, content = baseSystem + thinkSuffix } };
+        if (thread.OpeningContext is { } opening) messages.Add(new { role = MessageRole.User, content = opening });
 
         for (int i = 0; i < collapsed.Count - 1; i++)
         {
@@ -2715,11 +2715,11 @@ public abstract class Agent
                 string IdOf(int c) => $"hist_{i}_{b}_{c}";
                 messages.Add(new
                 {
-                    role       = "assistant",
+                    role       = MessageRole.Assistant,
                     tool_calls = batch.Select((c, k) => new { id = IdOf(k), type = "function", function = new { name = c.Name, arguments = c.Args } }).ToArray(),
                 });
                 for (int k = 0; k < batch.Count; k++)
-                    messages.Add(new { role = "tool", tool_call_id = IdOf(k), name = batch[k].Name, content = batch[k].Result });
+                    messages.Add(new { role = MessageRole.Tool, tool_call_id = IdOf(k), name = batch[k].Name, content = batch[k].Result });
             }
             messages.Add(new { role = m.Role, content = m.Source?.SentText ?? $"{m.Username}: {m.Content}" });
         }
@@ -2754,8 +2754,8 @@ public abstract class Agent
                     thread.MemoryBlockStart = thread.ContextStart;
             }
 
-            messages.Add(new { role = "user", content = WithAttachments(thread, promptText, msgAtts) });
-            if (opts.ModeNudge is not null) messages.Add(new { role = "system", content = opts.ModeNudge });
+            messages.Add(new { role = MessageRole.User, content = WithAttachments(thread, promptText, msgAtts) });
+            if (opts.ModeNudge is not null) messages.Add(new { role = MessageRole.System, content = opts.ModeNudge });
         }
 
         return messages;
@@ -3009,7 +3009,7 @@ public abstract class Agent
             return;
 
         int keep = 0;
-        while (keep < turn.Messages.Count && RoleOf(turn.Messages[keep]) == "system") keep++;
+        while (keep < turn.Messages.Count && RoleOf(turn.Messages[keep]) == MessageRole.System) keep++;
         if (turn.Messages.Count - keep < 4)
             return;
 
@@ -3051,7 +3051,7 @@ public abstract class Agent
 
         int before = turn.PromptTokens;
         turn.Messages.RemoveRange(keep, turn.Messages.Count - keep);
-        turn.Messages.Add(new { role = "system", content = "[The earlier part of this session was compacted to make room. Your own summary of it:]\n" + summary.Trim() });
+        turn.Messages.Add(new { role = MessageRole.System, content = "[The earlier part of this session was compacted to make room. Your own summary of it:]\n" + summary.Trim() });
         turn.ToolResultSlots.Clear();
         turn.PromptTokens = 0;
         Shared.Logger.LogInformation("[{Agent}] ({Thread}) compacted {Tokens} tokens of history into a summary.", Name, thread.Key, before);
@@ -3059,7 +3059,7 @@ public abstract class Agent
         static string Clip(string s) => s.Length <= SUMMARY_PART_CHARS ? s : s[..SUMMARY_PART_CHARS] + "…";
     }
 
-    private static string RoleOf(object m) => m.GetType().GetProperty("role")?.GetValue(m) as string ?? "";
+    private static MessageRole? RoleOf(object m) => m.GetType().GetProperty("role")?.GetValue(m) as MessageRole?;
 
     private static string? ContentOf(object m) => m.GetType().GetProperty("content")?.GetValue(m) as string;
 
@@ -3090,7 +3090,7 @@ public abstract class Agent
             string stub = path is not null
                 ? $"[Earlier {name} of '{path}' omitted to save context — re-read it if you still need it; that is not blocked, the prior read no longer counts.]"
                 : $"[Earlier {name} output omitted to save context — re-run the tool if you need it again.]";
-            messages[idx] = new { role = "tool", tool_call_id = callId, name, content = stub };
+            messages[idx] = new { role = MessageRole.Tool, tool_call_id = callId, name, content = stub };
             total -= cur.Length - stub.Length;
             // So the model can re-read the file the guard blocked.
             if (path is not null) snapshots?.InvalidateReads(path);

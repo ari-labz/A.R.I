@@ -515,10 +515,10 @@ internal partial class Engram : MemoryAgent, IDisposable
             model    = "local",
             messages = new[]
             {
-                new { role = "system", content = (code
+                new { role = MessageRole.System, content = (code
                         ? ResolveTemplate("CodeExtractSystem", CodePrompts.EXTRACT_SYSTEM, ("projectNote", ProjectNoteName(project)))
                         : ResolveTemplate("ExtractSystem", "")) + "\n<|think_off|>" },
-                new { role = "user",   content = code
+                new { role = MessageRole.User,   content = code
                         ? ResolveTemplate("CodeExtractTask", CodePrompts.EXTRACT_TASK, ("context", context), ("transcript", transcript))
                         : ResolveTemplate("ExtractTask", "", ("context", context), ("transcript", transcript)) }
             },
@@ -914,8 +914,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             model    = "local",
             messages = new[]
             {
-                new { role = "system", content = system + "\n<|think_off|>" },
-                new { role = "user",   content = user }
+                new { role = MessageRole.System, content = system + "\n<|think_off|>" },
+                new { role = MessageRole.User,   content = user }
             },
             stream      = false,
             max_tokens  = LOG_SUMMARY_MAX_TOKENS,

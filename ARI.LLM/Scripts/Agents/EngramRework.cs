@@ -480,7 +480,7 @@ internal partial class Engram
         object body = new
         {
             model = "local",
-            messages = new[] { new { role = "system", content = system }, new { role = "user", content = user } },
+            messages = new[] { new { role = MessageRole.System, content = system }, new { role = MessageRole.User, content = user } },
             stream = false, max_tokens = maxTokens, temperature = 0.4,
             chat_template_kwargs = new { enable_thinking = think, reasoning_effort = think ? "low" : null },   // low: decide, don't deliberate
             reasoning_effort = think ? "low" : null,

@@ -78,8 +78,8 @@ internal class Context : Agent
                 model    = "local",
                 messages = new[]
                 {
-                    new { role = "system", content = $"{resolvedPrompt}\n<|think_off|>" },
-                    new { role = "user",   content =
+                    new { role = MessageRole.System, content = $"{resolvedPrompt}\n<|think_off|>" },
+                    new { role = MessageRole.User,   content =
                         $"TODAY: {DateTime.Now:dddd, d MMMM yyyy}, {DateTime.Now:h:mm tt}\n\n" +
                         userProfile +
                         $"CURRENT CONTEXT:\n{contextBlock}\n\n" +
@@ -148,8 +148,8 @@ internal class Context : Agent
                 model    = "local",
                 messages = new[]
                 {
-                    new { role = "system", content = $"{resolvedPrompt}\n<|think_off|>" },
-                    new { role = "user",   content =
+                    new { role = MessageRole.System, content = $"{resolvedPrompt}\n<|think_off|>" },
+                    new { role = MessageRole.User,   content =
                         $"TODAY: {DateTime.Now:dddd, d MMMM yyyy}, {DateTime.Now:h:mm tt}\n\n" +
                         $"CURRENT CONTEXT:\n{contextBlock}\n\n" +
                         $"NEW SINCE LAST UPDATE:\n{transcript}\n\n" +

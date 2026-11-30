@@ -272,7 +272,7 @@ public static class SessionRecorder
                 string body = JsonSerializer.Serialize(messages[i]);
                 digests[i] = Digest(body);
                 sizes[i]   = body.Length;
-                roles[i]   = messages[i].GetType().GetProperty("role")?.GetValue(messages[i]) as string ?? "?";
+                roles[i]   = messages[i].GetType().GetProperty("role")?.GetValue(messages[i]) is MessageRole role ? role.Wire() : "?";
             }
 
             // A small local model re-reads the fixed part of every request.

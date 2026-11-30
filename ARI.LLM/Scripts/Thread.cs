@@ -402,7 +402,7 @@ public class Thread
 
             charCount += itemLen;
             kept.Add((new ThreadMessage(
-                Role:        author == "ARI" ? "assistant" : "user",
+                Role:        author == "ARI" ? MessageRole.Assistant : MessageRole.User,
                 Username:    author,
                 Content:     content,
                 ToolBatches: toolBatches,
@@ -615,7 +615,7 @@ public class Thread
     {
         foreach (ThreadMessage m in messages)
         {
-            if (m.Role == "assistant")
+            if (m.Role == MessageRole.Assistant)
                 History.Add(new Response { Content = ContentBlock.Parse(m.Content), Timestamp = DateTime.MinValue, State = LLM.State.Complete });
             else
                 History.Add(new Prompt { AuthorName = m.Username, Text = m.Content, Timestamp = DateTime.MinValue });
