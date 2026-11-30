@@ -5,12 +5,7 @@ namespace ARI.API.Setup;
 public record GpuInfo(string Name, long VramBytes);
 public record HardwareReport(long TotalBytes, long UsableBytes, long AvailableBytes, bool Unified, GpuInfo? Gpu, string Note);
 
-/// <summary>
-/// What a model has to fit into. A container's memory limit (cgroup) is respected through the .NET GC's
-/// view of "total available memory". A discrete NVIDIA GPU with its own VRAM is the real budget for
-/// inference; on unified-memory machines (DGX Spark, Apple Silicon) nvidia-smi reports no VRAM figure
-/// and the system RAM is what the GPU uses, so that is the budget.
-/// </summary>
+// A container limit is respected through the GC view of available memory; a discrete NVIDIA GPU has its own VRAM to fit into.
 public static class HardwareInfo
 {
     public static HardwareReport Detect()
@@ -22,7 +17,8 @@ public static class HardwareInfo
         GpuInfo? gpu = QueryNvidia();
         bool unified = gpu is null || gpu.VramBytes <= 0;
 
-        long reserve = Math.Max(2L << 30, total / 10);          // OS, ARI itself, headroom
+        // Headroom for the OS and ARI itself.
+        long reserve = Math.Max(2L << 30, total / 10);
         long usable;
         string note;
         if (!unified)

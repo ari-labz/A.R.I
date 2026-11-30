@@ -2,7 +2,7 @@ using ARI.Common;
 
 namespace ARI.API;
 
-/// <summary>Persists the user's display name. Used by the server as the username when no auth claim is present.</summary>
+// The username when no auth claim is present.
 public static class UserNameStore
 {
     private static readonly string filePath = Path.Combine(Paths.PersistentData, "username.txt");

@@ -4,12 +4,7 @@ using System.Text.Json;
 
 namespace ARI.API;
 
-/// <summary>
-/// Checks whether a newer server release exists on GitHub. A release counts if it is stable, or a pre-release of a 0.x
-/// version (every 0.x release is published as a pre-release while ARI is in beta); drafts never count. The result is cached
-/// and refreshed at most once every <see cref="CheckInterval"/>, so it's safe to call on every request. Any failure
-/// (offline, rate-limited, private repo without a token) leaves the previous state untouched — we never nag on a failed check.
-/// </summary>
+// Every 0.x release is published as a pre-release while ARI is pre-1.0, so those count too.
 public static class UpdateCheck
 {
     private const string OWNER = "ari-labz";
@@ -25,10 +20,8 @@ public static class UpdateCheck
     private static DateTime lastChecked = DateTime.MinValue;
     private static IReadOnlyDictionary<string, string> latestAssets = new Dictionary<string, string>();
 
-    /// <summary>The download link of one of the latest release's files, by name (e.g. ARI_Server_v0.11.4_mac.zip).</summary>
     public static string? AssetUrl(string name) => latestAssets.GetValueOrDefault(name);
 
-    /// <param name="force">Ask GitHub now instead of using a result up to <see cref="CheckInterval"/> old.</param>
     public static async Task EnsureCheckedAsync(bool force = false)
     {
         if (!force && DateTime.UtcNow - lastChecked < checkInterval)
@@ -43,7 +36,8 @@ public static class UpdateCheck
             (string Version, Dictionary<string, string> Assets)? latest = await FetchLatestAsync();
             lastChecked = DateTime.UtcNow;
             if (latest is null)
-                return;   // check failed — keep the last known state
+                // A failed check keeps the last known state.
+                return;
 
             LatestVersion = latest.Value.Version;
             latestAssets = latest.Value.Assets;
@@ -55,7 +49,6 @@ public static class UpdateCheck
         }
     }
 
-    /// <summary>The newest release that counts (see the class summary) and its files, or null if the check failed.</summary>
     private static async Task<(string Version, Dictionary<string, string> Assets)?> FetchLatestAsync()
     {
         try
@@ -65,7 +58,7 @@ public static class UpdateCheck
             req.Headers.UserAgent.ParseAdd("ARI-Server/1.0");
             req.Headers.Accept.ParseAdd("application/vnd.github+json");
 
-            // Optional — only needed while the repo is private. Public repos work token-free.
+            // Only needed while the repo is private.
             string? token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
             if (!string.IsNullOrWhiteSpace(token))
                 req.Headers.Authorization = new AuthenticationHeaderValue("token", token);
@@ -106,7 +99,6 @@ public static class UpdateCheck
         }
     }
 
-    // Returns >0 if a is newer than b.
     public static int CompareVersions(string a, string b)
     {
         int[] pa = Parse(a), pb = Parse(b);

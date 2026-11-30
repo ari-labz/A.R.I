@@ -7,13 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.API.Setup;
 
-/// <summary>
-/// First-run state: has the setup wizard been finished, has the guided tour been finished, and the
-/// one-time SetupToken that gates creating the first account (printed in the log, so only whoever can
-/// read the log can claim a fresh install). Stored in Setup.json next to the other persistent configs.
-/// An install that already has users when this file is first looked for is an existing install — both
-/// flags are set so it never sees the wizard.
-/// </summary>
+// The SetupToken is printed in the log, so only whoever can read the server log can create the first account.
 public static class SetupState
 {
     private static readonly object gate = new();
@@ -22,7 +16,6 @@ public static class SetupState
     public static bool SetupComplete { get; private set; }
     public static bool TutorialComplete { get; private set; }
     public static string? Token { get; private set; }
-    /// <summary>Id of the Master account (the one the wizard created). Null until chosen.</summary>
     public static int? MasterUserId { get; private set; }
 
     public static void Init(ILogger log)
@@ -49,7 +42,6 @@ public static class SetupState
         }
     }
 
-    /// <summary>Generates (once per boot) and logs the token while the install has no account yet.</summary>
     public static void AnnounceToken(ILogger log)
     {
         Token = $"{Chunk()}-{Chunk()}-{Chunk()}";

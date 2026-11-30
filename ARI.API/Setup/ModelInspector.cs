@@ -8,8 +8,7 @@ namespace ARI.API.Setup;
 public record ModelFile(string Path, string Name, long SizeBytes, string Quant, string DownloadUrl);
 public record RepoListing(string Repo, List<ModelFile> Files, GgufReader.KvArchParams? Arch, string? Error);
 
-/// <summary>Turns a pasted Hugging Face link into a list of single-file GGUFs with sizes, and sizes the KV cache
-/// from the first few MB of one file's header (the same GgufReader the control panel's RAM estimate uses).</summary>
+// Reads only the first few MB of a GGUF header, so sizing a model never downloads it.
 public static class ModelInspector
 {
     private static readonly HttpClient http = MakeClient();
@@ -62,7 +61,7 @@ public static class ModelInspector
                     continue;
                 if (path.Contains("mmproj", StringComparison.OrdinalIgnoreCase))
                     continue;
-                // split models: not supported by the downloader yet
+                // The downloader doesn't support split models yet.
                 if (shard.IsMatch(path))
                     continue;
                 if (onlyFile is not null && !path.Equals(onlyFile, StringComparison.OrdinalIgnoreCase))
@@ -105,15 +104,17 @@ public static class ModelInspector
         catch { return null; }
     }
 
-    public const long OVERHEAD = 1L << 30;   // compute buffers, CUDA context
+    // Compute buffers and the CUDA context.
+    public const long OVERHEAD = 1L << 30;
 
-    /// <summary>KV-cache bytes per token at 8-bit K and V — the setup wizard's default.</summary>
+    // 8-bit K and V is the setup wizard default.
     public static double KvBytesPerToken(GgufReader.KvArchParams? arch, long weightsBytes)
     {
         const double BYTES_PER_ELEM = 1.0;
         if (arch is not null)
             return (double)arch.NLayers * arch.NKvHeads * arch.HeadDim * 2 * BYTES_PER_ELEM;
-        double billions = weightsBytes * 8.0 / (4.5 * 1e9);     // same rough fallback as the control panel
+        // The same rough fallback as the control panel.
+        double billions = weightsBytes * 8.0 / (4.5 * 1e9);
         return (billions / 7.0) * 500 * 1024 * 1024 / 1024 * 0.5;
     }
 

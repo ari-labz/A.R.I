@@ -7,10 +7,8 @@ using System.Text.RegularExpressions;
 
 namespace ARI.API;
 
-/// <param name="Kind">weights, kv, python or other.</param>
 public record RamSegment(string Label, string ServerName, long Bytes, string Kind);
 
-/// <summary>Provides system RAM telemetry for the control panel.</summary>
 public class SystemInfo
 {
     private LLMModule? llm => (LLMModule?)Modules.Llm;
@@ -32,7 +30,6 @@ public class SystemInfo
 
         try
         {
-            // Total physical unified memory (CPU + GPU share the same pool on Apple Silicon)
             ProcessStartInfo psiHw = new ProcessStartInfo("/bin/sh", "-c \"sysctl -n hw.memsize\"")
             {
                 RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true
@@ -43,7 +40,7 @@ public class SystemInfo
             if (!long.TryParse(hwOut, out long totalPhysical))
                 throw new Exception("hw.memsize parse failed");
 
-            // Free + speculative pages are the only truly unused unified memory
+            // Free and speculative pages are the only truly unused unified memory.
             ProcessStartInfo psiVm = new ProcessStartInfo("/bin/sh", "-c \"vm_stat\"")
             {
                 RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true
@@ -73,10 +70,7 @@ public class SystemInfo
         catch { return Process.GetCurrentProcess().WorkingSet64; }
     }
 
-    /// <summary>What the memory in use is made of, measured. A llama server's model (and vision) file is memory-mapped, so its weights are
-    /// the files' size; its own footprint (phys_footprint, which leaves out mapped files) is the KV cache plus working buffers. Python services
-    /// are each process's footprint, counting a process once even when its workers are also Python. Whatever is left of the total is
-    /// "Other apps and file cache", so the segments always add up to <see cref="GetTotalRamBytes"/>.</summary>
+    // A llama server maps its model files, so its weights are the files' size rather than its own footprint.
     public List<RamSegment> GetRamBreakdown()
     {
         long totalSystem = GetTotalRamBytes();
@@ -118,8 +112,7 @@ public class SystemInfo
         catch { return 0; }
     }
 
-    // Sum of the top-level Python processes. Forked workers (e.g. DataLoader) report the parent's Metal allocations again, so a Python process
-    // whose parent is also Python is skipped.
+    // Forked workers (such as DataLoader) report the parent's Metal allocations again, so a Python child of Python is skipped.
     private static long PythonServicesBytes()
     {
         List<Process> pythons = Process.GetProcessesByName("python")
@@ -197,7 +190,7 @@ public class SystemInfo
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             {
-                // Apple Silicon shares unified memory — report total physical RAM as "VRAM"
+                // Apple Silicon shares unified memory, so total RAM is reported as VRAM.
                 ProcessStartInfo psi = new ProcessStartInfo("/bin/sh", "-c \"system_profiler SPDisplaysDataType -json\"")
                     { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
                 using Process p = Process.Start(psi)!;
@@ -205,7 +198,6 @@ public class SystemInfo
                 p.WaitForExit();
 
                 using JsonDocument doc = JsonDocument.Parse(json);
-                // Fetch total physical RAM once — Apple Silicon shares it as unified GPU/CPU memory
                 long hwMemsize = 0;
                 ProcessStartInfo hwPsi = new ProcessStartInfo("/bin/sh", "-c \"sysctl -n hw.memsize\"")
                     { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
@@ -226,7 +218,6 @@ public class SystemInfo
 
                     if (builtin)
                     {
-                        // Apple Silicon — unified memory pool shared between CPU and GPU
                         vram = hwMemsize;
                     }
                     else if (display.TryGetProperty("sppci_vram", out JsonElement vramStr))
@@ -244,7 +235,7 @@ public class SystemInfo
             }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
             {
-                // Try nvidia-smi first for NVIDIA GPUs (accurate VRAM)
+                // nvidia-smi is accurate for NVIDIA VRAM; WMI is not.
                 try
                 {
                     ProcessStartInfo nv = new ProcessStartInfo("nvidia-smi", "--query-gpu=name,memory.total --format=csv,noheader,nounits")
@@ -268,7 +259,6 @@ public class SystemInfo
                 }
                 catch { }
 
-                // Fallback to WMI for non-NVIDIA or if nvidia-smi failed
                 if (gpus.Count == 0)
                 {
                     ProcessStartInfo wmi = new ProcessStartInfo("cmd.exe", "/c wmic path win32_VideoController get Name,AdapterRAM /format:csv")
@@ -368,9 +358,7 @@ public class SystemInfo
     /// ##########################
     ///     Linux
     /// ##########################
-    // /proc/meminfo describes the whole machine (inside Docker too). On a machine whose GPU shares system memory, such as a
-    // DGX Spark, the models a server loads come out of this same pool, so "in use" includes them. A container started with a
-    // memory limit is measured against that limit instead, from its cgroup.
+    // On a machine whose GPU shares system memory, such as a DGX Spark, loaded models come out of this same pool.
 
     private const string CGROUP_DIR = "/sys/fs/cgroup";
 
@@ -385,7 +373,7 @@ public class SystemInfo
         catch { return null; }
     }
 
-    /// <summary>/proc/meminfo's fields in bytes (it gives kB).</summary>
+    // /proc/meminfo gives kB.
     internal static Dictionary<string, long> MemInfo(string text)
     {
         Dictionary<string, long> fields = new(StringComparer.Ordinal);
@@ -415,7 +403,7 @@ public class SystemInfo
         return m.TryGetValue("SwapTotal", out long total) && m.TryGetValue("SwapFree", out long free) ? Math.Max(0, total - free) / 1024.0 / 1024.0 : 0;
     }
 
-    /// <summary>The container's memory limit in bytes, or null when there is none ("max" in cgroup v2, a huge number in v1).</summary>
+    // cgroup v2 says max when there is no limit; v1 gives a huge number.
     internal static long? CgroupLimit(string dir)
     {
         string? v2 = ReadTrimmed(Path.Combine(dir, "memory.max"));

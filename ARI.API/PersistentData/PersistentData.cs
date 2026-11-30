@@ -18,7 +18,7 @@ public sealed class AgentDefinition
     public string  ServerName        { get; set; } = "";
     public string  AgentPrompt       { get; set; } = "";
     public Dictionary<string, string>? PromptTemplates { get; set; }
-    // Modelled here or Save() drops them: the Coder's per-phase prompts, and Curiosity's rulebook opt-out.
+    // Modelled here or Save() drops them.
     public Dictionary<string, PhaseConfig>? Phases { get; set; }
     public bool? UseGraphRulebook { get; set; }
     public bool Enabled { get; set; } = true;
@@ -40,27 +40,19 @@ public sealed class AgentDefinition
     public int BudgetThinking { get; set; }
     public int BudgetResponse { get; set; } = -1;
     public int MaxToolCalls { get; set; }
-    // BudgetContext is no longer settable here — it's derived from the agent's bound slot (Server.cs
-    // NamedSlot.ContextLimit), not agent config. See Agent.BudgetContext.
+    // BudgetContext comes from the bound slot, not agent config.
     public bool NativeTools { get; set; }
     public SamplerSettings? SamplerSettings { get; set; }
     public bool SupportsCompaction { get; set; }
     public int CompactHighPct { get; set; } = 80;
     public int CompactLowPct { get; set; } = 60;
-    // Dialogue-specific
     public int? ShortTermMemoryLimit { get; set; }
-    // Engram-specific
     public int? SweepIntervalMinutes { get; set; }
     public int? RecursiveBrainSearchDepth { get; set; }
     // Exchanges before an interval sweep; 0/null disables it. Control panel Brain tab slider.
     public int? TurnsBeforeSweep { get; set; }
 }
 
-/// <summary>
-/// Persists LLM data across three files under AppDataRoot/Server/:
-///   Servers.json, Models.json, Agents.json
-/// All mutations go through this class. Thread-safe per-file.
-/// </summary>
 public class PersistentData
 {
     private sealed class ServersFile
@@ -283,8 +275,7 @@ public class PersistentData
     public void UpdateSharedPrompts(SharedPromptsFile updated) =>
         MergeShared(JsonSerializer.SerializeToNode(updated, jsonOpts)!.AsObject());
 
-    /// <summary>The Shared section exactly as it is in the file (Budgets and ToolSystem included, which the typed
-    /// model does not carry), with top-level keys in camelCase for the control panel.</summary>
+    // Budgets and ToolSystem included, which the typed model does not carry.
     public JsonObject GetSharedForUi()
     {
         lock (agentsLock)
@@ -311,9 +302,7 @@ public class PersistentData
     /// ##########################
     ///     Non-destructive edits
     /// ##########################
-    // Agents.json carries more than AgentDefinition models (sampler values, Priority, PreloadedTools, budgets,
-    // Shared.Budgets/ToolSystem …). Rewriting it from the typed model silently deleted all of that, so edits are
-    // merged into the file's own JSON instead and everything they don't mention is left exactly as it was.
+    // Rewriting Agents.json from the typed model would silently drop what it doesn't carry.
 
     private static readonly JsonDocumentOptions docOpts = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
@@ -332,8 +321,7 @@ public class PersistentData
         _ => false,
     };
 
-    /// <summary>Objects merge key by key (names matched case-insensitively); anything else replaces. A key the file
-    /// does not have yet is only added when it carries a real value, so saving never litters it with defaults.</summary>
+    // A missing key is only added when it carries a real value, so saving never litters the file.
     private static void MergeInto(JsonObject target, JsonObject patch)
     {
         foreach ((string k, JsonNode? v) in patch)
@@ -351,7 +339,6 @@ public class PersistentData
         }
     }
 
-    /// <summary>Applies the given fields to one agent in Agents.json. The agent's name is never changed.</summary>
     public bool MergeAgent(string name, JsonObject patch)
     {
         lock (agentsLock)
@@ -372,7 +359,6 @@ public class PersistentData
         }
     }
 
-    /// <summary>Applies the given fields to the Shared section of Agents.json (creating it if missing).</summary>
     public void MergeShared(JsonObject patch)
     {
         lock (agentsLock)
@@ -386,8 +372,7 @@ public class PersistentData
         }
     }
 
-    /// <summary>Adds a control-panel-made agent to Agents.json (merged into the raw file, so nothing else in it is touched).
-    /// False if the name is taken.</summary>
+    // Merged into the raw file so nothing else in it is touched.
     public bool CreateCustomAgent(string name, string serverName, string? slotName, string prompt, bool readOnly = false)
     {
         lock (agentsLock)
@@ -407,7 +392,6 @@ public class PersistentData
         }
     }
 
-    /// <summary>One agent's Agents.json entry as JSON text, or null if there is no such agent.</summary>
     public string? GetAgentEntryJson(string name)
     {
         lock (agentsLock)
@@ -420,7 +404,6 @@ public class PersistentData
         }
     }
 
-    /// <summary>Deletes a control-panel-made agent. Shipped agents are never removed by this.</summary>
     public bool RemoveCustomAgent(string name)
     {
         lock (agentsLock)
@@ -447,7 +430,6 @@ public class PersistentData
     private string PipelinesPath => Path.Combine(dir, "Pipelines.json");
     private readonly object pipelinesLock = new();
 
-    /// <summary>Pipelines.json as written, or null if the user has never saved one.</summary>
     public JsonObject? GetPipelinesRaw()
     {
         lock (pipelinesLock)

@@ -4,11 +4,7 @@ using Microsoft.Extensions.Primitives;
 
 namespace ARI.API;
 
-/// <summary>
-/// A "name" (a model, a stage, a saved setup, an engine) is one plain file-name-like word, never a path. This is the one
-/// check for that, and a filter that applies it to every part of an address and to the query values that name things,
-/// so no controller has to remember to.
-/// </summary>
+// A name (a model, a stage, a saved setup, an engine) is one file-name-like word, never a path, so it can never escape its folder.
 public static class SafeNames
 {
     public static bool IsSafe(string? name)

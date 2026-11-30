@@ -36,8 +36,7 @@ public class VoiceController(
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> chunkCounters = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> assembleLocks = new();
 
-    /// <summary>Wipes all staging data. Called on startup so uploads/processing output
-    /// never persist across restarts or reboots — the user keeps only the zip they download.</summary>
+    // Run on startup so uploads never persist across restarts; the user keeps only the zip they downloaded.
     public static void ClearStaging()
     {
         try { if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, recursive: true); }
@@ -76,7 +75,7 @@ public class VoiceController(
         string safeName  = Path.GetFileName(name);
         string chunkPath = Path.Combine(stageDir, $"{safeName}.part{chunk}");
 
-        // Write chunk fully before incrementing the counter — guarantees file is closed when count is read
+        // The file must be closed before the pieces are counted.
         await using (FileStream fs = System.IO.File.Create(chunkPath))
             await Request.Body.CopyToAsync(fs);
 
@@ -85,7 +84,7 @@ public class VoiceController(
         int    completedCount = Directory.GetFiles(stageDir, $"{safeName}.part*").Length;
         logger.LogInformation("[Voice] Chunk {Chunk}/{Total} written for {Name} ({Done} done)", chunk + 1, totalChunks, safeName, completedCount);
 
-        // Only assemble once all chunks are fully written — atomic counter guarantees no partial files
+        // Assembled only once every piece is fully written, so no partial file is ever read.
         if (completedCount == totalChunks)
         {
             string assembleKey = $"{stageId}:{safeName}:assemble";
@@ -127,7 +126,6 @@ public class VoiceController(
         }
     }
 
-    /// <summary>Start a training job from a previously uploaded staging path.</summary>
     [HttpPost("training")]
     public async Task<IActionResult> StartTraining([FromBody] TrainRequest req)
     {
@@ -151,7 +149,7 @@ public class VoiceController(
             int port = engine switch { "IndexTTS" => 8026, "KokoroRVC" => 8027, _ => 8021 };
             string baseUrl = $"http://localhost:{port}";
 
-            // Copy staging data into voice dir so it survives for resume
+            // Copied into the voice folder so it survives for a resume.
             string voiceDir = Path.Combine(vsConfig.VoicesPath, engine, req.ModelName);
             Directory.CreateDirectory(voiceDir);
             await EnsureEngineServer(engine, port, voiceDir);
@@ -212,7 +210,6 @@ public class VoiceController(
         return Ok(new { jobId = job.JobId, modelName = job.ModelName });
     }
 
-    /// <summary>SSE stream of training progress events.</summary>
     [HttpGet("training/progress")]
     public async Task StreamProgress(CancellationToken ct)
     {
@@ -252,7 +249,7 @@ public class VoiceController(
                 wrote = true;
             }
 
-            // Send an SSE comment every 30 s so a reverse proxy/tunnel in front of ARI doesn't close the idle connection
+            // A reverse proxy or tunnel in front of ARI closes an idle connection.
             if (Environment.TickCount64 - lastKeepalive > 30_000)
             {
                 await Response.WriteAsync(": keepalive\n\n", ct);
@@ -268,7 +265,7 @@ public class VoiceController(
         }
     }
 
-    /// <summary>Current job status (for polling fallback).</summary>
+    // For clients that can't hold the progress stream open.
     [HttpGet("training")]
     public IActionResult GetStatus()
     {
@@ -394,8 +391,6 @@ public class VoiceController(
         return Ok(new { sentences });
     }
 
-    /// <summary>The voice ARI is speaking with right now, and how: model, engine, whether it is ready, the voice to
-    /// start with next time, and the speed and pause settings (null if the voice module isn't running).</summary>
     [HttpGet("playback")]
     public IActionResult GetPlayback()
     {
@@ -413,8 +408,7 @@ public class VoiceController(
 
     public sealed record PlaybackPatch(float? Speed, float? PauseScale, string? DefaultModel, string? Engine);
 
-    /// <summary>Change how ARI speaks: speed and pauses, and/or which voice to start with next time (<c>defaultModel</c>,
-    /// for <c>engine</c>, or StyleTTS2 if none is given). Send only what changes.</summary>
+    // Send only the fields to change.
     [HttpPatch("playback")]
     public IActionResult PatchPlayback([FromBody] PlaybackPatch req)
     {
@@ -771,11 +765,8 @@ public class VoiceController(
         }
     }
 
-    // Returns the highest epoch number found in the model's Checkpoints folder,
-    // or from loose epoch_2nd_*.pth files if Checkpoints doesn't exist yet.
     private static int? LatestSavedEpoch(string modelDir)
     {
-        // Check organised Checkpoints/<N>_epochs/ folder names first
         string checkpointsDir = Path.Combine(modelDir, "Checkpoints");
         if (Directory.Exists(checkpointsDir))
         {
@@ -791,13 +782,11 @@ public class VoiceController(
             if (fromFolders is not null)
                 return fromFolders;
 
-            // Current layout: loose epoch_2nd_NNNNN.pth files inside Checkpoints/ (mid-training)
             int? fromCheckpointsDir = LatestEpochFromLooseFiles(checkpointsDir);
             if (fromCheckpointsDir is not null)
                 return fromCheckpointsDir;
         }
 
-        // Legacy layout: loose epoch_2nd_NNNNN.pth files directly in the model dir
         return LatestEpochFromLooseFiles(modelDir) ?? LatestEpochFromTrainLog(modelDir);
     }
 
@@ -848,9 +837,7 @@ public class VoiceController(
         List<object> points    = new List<object>();
         List<int> pauses    = new List<int>();
         int lastEpoch = 0;
-        // Epoch [N/total] — tracks current epoch from log lines
         Regex epochRe   = new Regex(@"Epoch \[(\d+)/", RegexOptions.Compiled);
-        // Old-format: "Validation loss: X, Dur loss: Y, F0 loss: Z"
         Regex oldValRe  = new Regex(
             @"Validation loss:\s*([\d.]+),\s*Dur loss:\s*([\d.]+),\s*F0 loss:\s*([\d.]+)",
             RegexOptions.Compiled);
@@ -859,7 +846,6 @@ public class VoiceController(
         {
             foreach (string rawLine in System.IO.File.ReadLines(logPath))
             {
-                // Strip INFO timestamp prefix if present
                 string line = rawLine;
                 if (line.StartsWith("INFO:", StringComparison.Ordinal))
                 {
@@ -868,7 +854,6 @@ public class VoiceController(
                         line = line[(colon + 2)..];
                 }
 
-                // Track epoch from step lines
                 Match em = epochRe.Match(line);
                 if (em.Success && int.TryParse(em.Groups[1].Value, out int ep))
                     lastEpoch = ep;
@@ -941,7 +926,7 @@ public class VoiceController(
         int effectiveEpochs      = req.Epochs      ?? settings.Epochs;
         int effectiveSaveEveryN  = req.SaveEveryNEpochs ?? settings.SaveEveryNEpochs;
 
-        // Persist updated targets so a future resume picks them up
+        // So a future resume picks up the new targets.
         if (req.Epochs.HasValue || req.SaveEveryNEpochs.HasValue)
         {
             TrainingSettings updated = settings with { Epochs = effectiveEpochs, SaveEveryNEpochs = effectiveSaveEveryN };
@@ -1021,8 +1006,7 @@ public class VoiceController(
     /// ##########################
     ///     Audio Transcription
     /// ##########################
-    // Chunks uploaded audio and transcribes with Whisper so users can review/edit
-    // transcripts before training any voice engine.
+    // So users can review and edit transcripts before training any voice engine.
 
     [HttpPost("dataset/transcribe")]
     public IActionResult StartTranscription([FromBody] DatasetProcessRequest req)
@@ -1085,8 +1069,7 @@ public class VoiceController(
     /// ##########################
     ///     Dataset Builder
     /// ##########################
-    // Processes uploaded clips (demucs + Whisper, split into parts) so the panel can
-    // A/B the original against the cleaned variant and download a chosen dataset.
+    // So the panel can A/B the original against the cleaned clip and download a chosen dataset.
 
     [HttpPost("dataset/process")]
     public IActionResult ProcessDataset([FromBody] DatasetProcessRequest req)
@@ -1108,7 +1091,7 @@ public class VoiceController(
 
         logger.LogInformation("[Voice] Dataset processing started for stage {StageId}", req.StageId);
 
-        // Free RAM/GPU while demucs + Whisper run, then bring the llama servers back.
+        // Frees RAM and GPU while demucs and Whisper run.
         _ = Task.Run(async () =>
         {
             if (llm is not null) await llm.StopAllServersAsync();

@@ -6,16 +6,10 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.API;
 
-/// <summary>
-/// The real implementation of IProjectService (ARI.Common), registered into Modules.Projects at
-/// startup. ProjectsController delegates Create/Rename here too, so the REST path and the tool-call
-/// path (project_tools in ARI.LLM) share exactly one "create/rename a project" code path instead of
-/// two that could drift apart.
-/// </summary>
+// ProjectsController delegates here too, so the REST path and the tool-call path behave the same.
 public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http.IHttpContextAccessor? http = null) : IProjectService
 {
-    /// <summary>The brain is the owner's memory. A project made or renamed by a guest, or with a name that is not a plain
-    /// name, never writes a note into it. (Tools ARI runs herself have no web request, and are allowed.)</summary>
+    // The brain is the owner's memory, so a guest or an unsafe name never writes a note into it.
     private bool MayWriteBrainNote(string name)
         => SafeNames.IsSafe(name) && (http?.HttpContext?.User is not { Identity.IsAuthenticated: true } user || user.IsAdmin());
 
@@ -32,8 +26,7 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
         string? rootPath;
         if (!string.IsNullOrWhiteSpace(path))
         {
-            // An explicit path always means direct server-side disk access — no desktop app involved,
-            // regardless of what backend the caller also passed.
+            // An explicit path always means direct server disk access, whatever backend was also passed.
             resolvedBackend = StorageBackend.ServerFs;
             rootPath        = ProjectStore.CreateServerFolderAt(path);
         }
@@ -112,8 +105,7 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
     /// ##########################
     ///     Brain note (Projects/[Name])
     /// ##########################
-    // Deterministic, structural fields only (type/category/backend) — the descriptive summary is
-    // Engram's job over time, same tending discipline as any other note, never overwritten here.
+    // Structural fields only: the summary is Engram's to tend and is never overwritten here.
 
     private static void EnsureBrainNote(Project project)
     {
@@ -124,8 +116,7 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
             if (Brain.GetNote("Projects") is null)
                 Brain.AddNote("Projects", "Hub for every project Ari knows about.", Array.Empty<string>(), type: "hub");
             Brain.AddNote($"Projects/{project.Name}", ProjectNoteBody(project), Array.Empty<string>(), type: "project");
-            // The hub links DOWN to each direct child (GraphRulebook) — deterministic, idempotent,
-            // safe to call even if other hubs in the vault also happen to be missing a member link.
+            // Idempotent, so it's safe even if other hubs are missing member links too.
             GraphMaintenance.EnsureHubChildLinks();
         }
         catch (Exception ex)
@@ -141,7 +132,7 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
         try
         {
             Note? existing = Brain.GetNote(oldName);
-            // no note to rename (e.g. brain wasn't ready at creation)
+            // The brain may not have been ready when the project was created.
             if (existing is null)
                 return;
             Brain.EditNote(oldName, existing.Content, existing.Aliases, newName: $"Projects/{newName}", type: "project");

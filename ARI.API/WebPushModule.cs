@@ -6,15 +6,9 @@ using WebPush;
 
 namespace ARI.API;
 
-/// <summary>
-/// Web Push delivery for the PWA. Owns the VAPID keypair and the set of browser push subscriptions,
-/// both persisted under ~/.ari/Server. Ari's proactive path calls <see cref="SendPushNotification"/> to
-/// ring the phone of the person a thread belongs to; the notification body carries the message and (optionally) a deep-link URL.
-/// </summary>
 public sealed class WebPushModule : IWebPushModule
 {
-    // UserId/IsAdmin say whose device this is, so a push only goes to the person it is for. A record saved before
-    // these existed has UserId 0 and is dropped on load: nobody can tell whose it was.
+    // A record saved before UserId existed has 0 and is dropped on load, since nobody can tell whose it was.
     private sealed record StoredSubscription(string Endpoint, string P256dh, string Auth, int UserId = 0, bool IsAdmin = false);
     private sealed record VapidKeys(string PublicKey, string PrivateKey);
 
@@ -69,8 +63,7 @@ public sealed class WebPushModule : IWebPushModule
 
     public async Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null)
     {
-        // A push goes to the devices of the person it is for: a thread's owner. A thread with no owner (a public Discord
-        // chat, an integration) has nobody to ring, so it sends nothing.
+        // A thread with no owner (a public Discord chat, an integration) has nobody to ring.
         StoredSubscription[] targets = int.TryParse(ownerUserId, out int owner)
             ? subs.Values.Where(s => s.UserId == owner).ToArray()
             : [];
@@ -92,22 +85,18 @@ public sealed class WebPushModule : IWebPushModule
         List<string> dead = new();
         foreach (StoredSubscription s in targets)
         {
-            // Last path segment (the token) is enough to tell subscriptions apart in the log without
-            // dumping the full endpoint URL every time.
+            // The token tells subscriptions apart without dumping the whole endpoint URL.
             string device = s.Endpoint.Length > 24 ? s.Endpoint[^24..] : s.Endpoint;
             try
             {
                 await client.SendNotificationAsync(new PushSubscription(s.Endpoint, s.P256dh, s.Auth), payload, vapid);
-                // A 2xx from the push service means it accepted the message for delivery — that's as
-                // far as the server can ever confirm; whether the OS/browser actually surfaces it on
-                // the device is outside this process (battery optimization, the PWA not being
-                // installed to the home screen, notifications disabled at the OS level, etc.).
+                // Acceptance is as far as the server can ever confirm; whether the device shows it is out of our hands.
                 log.LogInformation("[WebPush] accepted by push service ({Tag}).", device);
             }
             catch (WebPushException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Gone
                                                             or System.Net.HttpStatusCode.NotFound)
             {
-                // 404/410 — the browser dropped this subscription; prune it.
+                // 404 or 410: the browser dropped this subscription.
                 log.LogWarning("[WebPush] subscription gone ({Tag}, {Status}) — pruning.", device, ex.StatusCode);
                 dead.Add(s.Endpoint);
             }

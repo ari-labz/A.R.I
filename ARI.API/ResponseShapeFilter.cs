@@ -3,13 +3,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace ARI.API;
 
-/// <summary>
-/// Gives every answer from the API one shape, so a client never has to guess:
-///   a failure is always <c>{ "error": "what went wrong" }</c> with a status of 400 or more;
-///   a success that has nothing to hand back is <c>{ "ok": true }</c>; any other success is the thing itself.
-/// A controller can keep writing <c>BadRequest("text")</c>, <c>NotFound()</c> or <c>Ok()</c>; this turns them into the
-/// shape above on the way out. Files, redirects and streams are left alone.
-/// </summary>
+// One shape for every answer, so a client never has to guess.
 public sealed class ResponseShapeFilter : IAlwaysRunResultFilter
 {
     public void OnResultExecuting(ResultExecutingContext context)
@@ -22,8 +16,7 @@ public sealed class ResponseShapeFilter : IAlwaysRunResultFilter
                     : new ObjectResult(new { ok = true }) { StatusCode = plain.StatusCode == 204 ? 200 : plain.StatusCode };
                 break;
 
-            // A failure that already says what went wrong in an "error" field is kept as written (it may carry extras,
-            // such as how many sign-in attempts are left).
+            // It may carry extras, such as how many sign-in attempts are left.
             case ObjectResult { StatusCode: >= 400 } failed when failed.Value is not ProblemDetails && HasErrorField(failed.Value):
                 break;
 
@@ -31,7 +24,7 @@ public sealed class ResponseShapeFilter : IAlwaysRunResultFilter
                 context.Result = Failure(failed.StatusCode!.Value, MessageOf(failed.Value, failed.StatusCode.Value));
                 break;
 
-            // A framework-made validation failure (bad JSON, wrong type) has no explicit status; it carries ProblemDetails.
+            // A framework validation failure has no explicit status.
             case ObjectResult { Value: ProblemDetails problem }:
                 context.Result = Failure(problem.Status ?? 400, MessageOf(problem, problem.Status ?? 400));
                 break;

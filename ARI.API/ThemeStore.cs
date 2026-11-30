@@ -4,8 +4,7 @@ using ARI.Common;
 
 namespace ARI.API;
 
-/// <summary>Colour overrides chosen in the control panel: colour name (a key in ARI.UI/public/colours.json)
-/// to a CSS colour. Anything not overridden keeps the value from colours.json.</summary>
+// Anything not overridden keeps its value from colours.json.
 public sealed class Theme
 {
     public Dictionary<string, string> Overrides { get; set; } = new();
@@ -35,7 +34,6 @@ public static class ThemeStore
         }
     }
 
-    /// <summary>Returns an error message, or null when saved.</summary>
     public static string? Set(Theme t)
     {
         foreach ((string k, string v) in t.Overrides ?? [])
@@ -56,7 +54,7 @@ public static class ThemeStore
         lock (Lock) { if (File.Exists(filePath)) File.Delete(filePath); }
     }
 
-    // A hand-edited file with bad entries just drops those entries rather than breaking the UI.
+    // A hand-edited file with bad entries drops those entries rather than breaking the UI.
     private static Dictionary<string, string> Clean(Dictionary<string, string>? src) =>
         (src ?? []).Where(kv => Name.IsMatch(kv.Key) && Colour.IsMatch(kv.Value ?? "")).ToDictionary(kv => kv.Key, kv => kv.Value);
 }
