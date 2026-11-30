@@ -33,7 +33,10 @@
           text: 'The Language model is running. Head back to the home page and say hello to ARI.' },
     ];
 
-    function byId(id) { for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return STEPS[i]; return null; }
+    function byId(id) {
+        for (var i = 0; i < STEPS.length; i++) if (STEPS[i].id === id) return STEPS[i];
+        return null;
+    }
     function cur() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
     function setCur(id) { try { id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY); } catch (e) {} }
     function authHeaders() {
@@ -61,7 +64,11 @@
         if (pollTimer) clearInterval(pollTimer);
         if (waitTimer) clearInterval(waitTimer);
         pollTimer = waitTimer = null;
-        if (ui) { ui.spot.remove(); ui.card.remove(); ui = null; }
+        if (ui) {
+            ui.spot.remove();
+            ui.card.remove();
+            ui = null;
+        }
     }
 
     function place(el) {
@@ -69,7 +76,9 @@
         var card = u.card;
         if (!el) {
             u.spot.style.cssText += ';left:50%;top:50%;width:0;height:0;';
-            card.style.left = '50%'; card.style.top = '50%'; card.style.transform = 'translate(-50%,-50%)';
+            card.style.left = '50%';
+            card.style.top = '50%';
+            card.style.transform = 'translate(-50%,-50%)';
             return;
         }
         card.style.transform = '';
@@ -78,14 +87,29 @@
         var vw = window.innerWidth, vh = window.innerHeight;
         var big = r.height > vh * 0.7;      // a whole tab: highlight just its top strip
         var h = big ? Math.min(r.height, 120) : r.height;
-        u.spot.style.left = (r.left - pad) + 'px'; u.spot.style.top = (r.top - pad) + 'px';
-        u.spot.style.width = (r.width + pad * 2) + 'px'; u.spot.style.height = (h + pad * 2) + 'px';
+        u.spot.style.left = (r.left - pad) + 'px';
+        u.spot.style.top = (r.top - pad) + 'px';
+        u.spot.style.width = (r.width + pad * 2) + 'px';
+        u.spot.style.height = (h + pad * 2) + 'px';
         var cw = 320, ch = card.offsetHeight || 160;
         var left, top;
-        if (big) { left = vw - cw - 24; top = Math.max(12, vh - ch - 24); if (left < r.left) left = r.left + 12; }
-        else if (r.right + cw + 24 < vw) { left = r.right + 16; top = r.top; }
-        else if (r.left - cw - 24 > 0)   { left = r.left - cw - 16; top = r.top; }
-        else                              { left = Math.max(12, (vw - cw) / 2); top = r.bottom + 16; }
+        if (big) {
+            left = vw - cw - 24;
+            top = Math.max(12, vh - ch - 24);
+            if (left < r.left) left = r.left + 12;
+        }
+        else if (r.right + cw + 24 < vw) {
+            left = r.right + 16;
+            top = r.top;
+        }
+        else if (r.left - cw - 24 > 0) {
+            left = r.left - cw - 16;
+            top = r.top;
+        }
+        else {
+            left = Math.max(12, (vw - cw) / 2);
+            top = r.bottom + 16;
+        }
         top = Math.min(Math.max(12, top), vh - ch - 12);
         card.style.left = Math.min(Math.max(12, left), vw - cw - 12) + 'px';
         card.style.top = top + 'px';
@@ -103,23 +127,38 @@
     function finishTour() {
         setCur(null);
         teardown();
-        var h = authHeaders(); h['Content-Type'] = 'application/json';
+        var h = authHeaders();
+        h['Content-Type'] = 'application/json';
         fetch('/api/v1/admin/setup', { method: 'PATCH', headers: h, body: JSON.stringify({ tutorialComplete: true }), credentials: 'same-origin' }).catch(function () {});
     }
 
-    function go(id) { setCur(id); show(); }
-    function nextOf(step) { var i = STEPS.indexOf(step); return STEPS[i + 1] ? STEPS[i + 1].id : null; }
+    function go(id) {
+        setCur(id);
+        show();
+    }
+    function nextOf(step) {
+        var i = STEPS.indexOf(step);
+        return STEPS[i + 1] ? STEPS[i + 1].id : null;
+    }
 
     function show() {
         teardown();
-        var id = cur(); if (!id) return;
-        var step = byId(id); if (!step) { setCur(null); return; }
+        var id = cur();
+        if (!id) return;
+        var step = byId(id); if (!step) {
+            setCur(null);
+            return;
+        }
         if (step.page !== page) return;               // the other page will pick it up
 
         var tries = 0;
         function attempt() {
             var el = step.sel ? document.querySelector(step.sel) : null;
-            if (step.sel && (!el || el.getBoundingClientRect().width === 0)) { if (++tries > 60) return; setTimeout(attempt, 250); return; }
+            if (step.sel && (!el || el.getBoundingClientRect().width === 0)) {
+                if (++tries > 60) return;
+                setTimeout(attempt, 250);
+                return;
+            }
             render(step, el);
         }
         attempt();
@@ -144,7 +183,10 @@
         row.appendChild(n);
 
         if (step.final) {
-            row.appendChild(btn('Go to the home page', true, function () { finishTour(); location.href = '/'; }));
+            row.appendChild(btn('Go to the home page', true, function () {
+                finishTour();
+                location.href = '/';
+            }));
         } else {
             row.appendChild(btn('Skip tour', false, function () { finishTour(); }));
             if (!step.click && !step.waitLlm) row.appendChild(btn('Next', true, function () { go(nextOf(step)); }));
@@ -175,7 +217,10 @@
     }
 
     window.ariTour = {
-        start: function () { setCur(STEPS[0].id); show(); },
+        start: function () {
+            setCur(STEPS[0].id);
+            show();
+        },
         resume: show,
     };
 

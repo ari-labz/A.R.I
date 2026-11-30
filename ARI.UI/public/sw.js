@@ -34,7 +34,10 @@ self.addEventListener('notificationclick', e => {
                 answered = await new Promise(resolve => {
                     const channel = new MessageChannel();
                     const timer = setTimeout(() => resolve(false), 1200);
-                    channel.port1.onmessage = () => { clearTimeout(timer); resolve(true); };
+                    channel.port1.onmessage = () => {
+                        clearTimeout(timer);
+                        resolve(true);
+                    };
                     try { client.postMessage({ type: 'ari-open-thread', thread }, [channel.port2]); } catch { clearTimeout(timer); resolve(false); }
                 });
             }
