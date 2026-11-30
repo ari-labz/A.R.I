@@ -107,7 +107,8 @@ public static class PreviewFormatter
                 string bases = t.Groups[3].Success ? t.Groups[3].Value.Trim() : "";
                 outp.Add((i + 1, bases.Length > 0 ? $"{kind} {name} : {bases}" : $"{kind} {name}"));
                 // Its body opens at the next brace.
-                if (kind == "enum") enumDepth = depth;
+                if (kind == "enum")
+                    enumDepth = depth;
             }
             // Enum members aren't fields or methods.
             else if (enumDepth < 0 || depth <= enumDepth)
@@ -182,7 +183,8 @@ public static class PreviewFormatter
             foreach (char c in t)
             {
                 if (c == '{' || c == '[') depth++;
-                else if (c == '}' || c == ']') depth--;
+                else if (c == '}' || c == ']')
+                    depth--;
             }
             if (depth <= 2)
             {

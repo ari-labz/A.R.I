@@ -437,7 +437,8 @@ internal partial class Engram
         string canon = GroupCanon(g);
         if (Brain.AllNotes().FirstOrDefault(n => GroupCanon(n.Title) == canon) is { } same) return same.Title;
         foreach (string known in BrainShape.KnownGroups())
-            if (GroupCanon(known) == canon) return known;
+            if (GroupCanon(known) == canon)
+                return known;
         return Brain.GetNote(g)?.Title ?? g;
     }
 

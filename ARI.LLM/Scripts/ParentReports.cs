@@ -29,7 +29,8 @@ internal static class ParentReports
                 all.Add(r);
             Report? hit = all.FirstOrDefault(r => r.FromKey == fromKey);
             foreach (Report r in all)
-                if (!ReferenceEquals(r, hit)) q.Enqueue(r);
+                if (!ReferenceEquals(r, hit))
+                    q.Enqueue(r);
             return hit?.Text;
         }
     }

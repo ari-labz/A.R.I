@@ -128,7 +128,8 @@ public static class ModelInspector
             return 0;
         int best = 0;
         foreach (int c in ContextSteps)
-            if (kvPerToken * c <= free) best = c;
+            if (kvPerToken * c <= free)
+                best = c;
         return best;
     }
 }

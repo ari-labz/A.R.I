@@ -74,7 +74,8 @@ internal sealed class EditHistory
                 {
                     if (e.Backup is null)
                     {
-                        if (File.Exists(e.Path)) File.Delete(e.Path);
+                        if (File.Exists(e.Path))
+                            File.Delete(e.Path);
                         removed.Add(e.Path);
                     }
                     else

@@ -107,7 +107,8 @@ public static class BrainShape
                 names.Add((title, title));
         }
         foreach ((string title, string alias) in Database.AliasPairs())
-            if (Usable(alias)) names.Add((alias, title));
+            if (Usable(alias))
+                names.Add((alias, title));
         // Longest first, so "Mac Studio" wins over "Mac".
         names = names.OrderByDescending(n => n.Needle.Length).ToList();
 

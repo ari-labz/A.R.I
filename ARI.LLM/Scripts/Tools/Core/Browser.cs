@@ -57,7 +57,8 @@ internal static class BrowserHost
         if (ExecutablePath() is { } chosen) return chosen;
         BrowserFetcher fetcher = new(new BrowserFetcherOptions { Path = Path.Combine(Paths.AppData, "Browser") });
         foreach (InstalledBrowser? have in fetcher.GetInstalledBrowsers())
-            if (File.Exists(have.GetExecutablePath())) return have.GetExecutablePath();
+            if (File.Exists(have.GetExecutablePath()))
+                return have.GetExecutablePath();
         try
         {
             Shared.Logger.LogInformation("[Browser] Getting ARI's own Chromium (one time: about 150 MB to download, about 550 MB on disk)…");
@@ -100,7 +101,8 @@ internal static class BrowserHost
         for (int wait = 0; wait < 6; wait++)
         {
             lock (s.Downloads)
-                if (s.Downloads.Count > 0) break;
+                if (s.Downloads.Count > 0)
+                    break;
             await Task.Delay(400);
         }
         (string Url, string Name, IPage Page)[] items;

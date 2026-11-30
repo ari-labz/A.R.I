@@ -528,7 +528,8 @@ internal sealed class Coder : Agent
                 if (!errors.TryGetValue(kv.Key, out List<string>? l))
                     errors[kv.Key] = l = new();
                 foreach (string e in kv.Value)
-                    if (!l.Contains(e)) l.Add(e);
+                    if (!l.Contains(e))
+                        l.Add(e);
             }
         }
         if (!anyRan)           return "[System: the project could not be built on this machine — skip the build and write your summary.]";

@@ -451,7 +451,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             thread = null;
             LLM.Thread? Find(LLM.Thread t) => t.Children.Select(c => string.Equals(c.Key, threadKey, StringComparison.OrdinalIgnoreCase) ? c : Find(c)).FirstOrDefault(c => c is not null);
             foreach (LLM.Thread root in Llm.Threads.Values)
-                if ((thread = Find(root)) is not null) break;
+                if ((thread = Find(root)) is not null)
+                    break;
             if (thread is null)
                 return NotFound();
         }

@@ -27,7 +27,8 @@ public class MachineController(PersistentData persistentData) : ControllerBase
             while ((line = reader.ReadLine()) is not null)
             {
                 tail.Enqueue(line);
-                if (tail.Count > keep) tail.Dequeue();
+                if (tail.Count > keep)
+                    tail.Dequeue();
             }
             return Ok(new { text = string.Join('\n', tail) });
         }

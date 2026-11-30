@@ -812,7 +812,8 @@ public class LLMModule : ILLMModule, IDisposable
         {
             Dictionary<string, string> merged = new(agent.PromptTemplates ?? new());
             foreach ((string k, System.Text.Json.Nodes.JsonNode? v) in tpl)
-                if (v is not null) merged[k] = v.GetValue<string>();
+                if (v is not null)
+                    merged[k] = v.GetValue<string>();
             agent.PromptTemplates = merged;
         }
         if (patch["think"]?.GetValue<bool>() is { } think) agent.Think = think;

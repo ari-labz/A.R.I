@@ -131,9 +131,11 @@ internal sealed class PipelineGraph
             if (gone.Count == 0)
                 continue;
             foreach (JsonNode? n in nodes.ToList())
-                if (gone.Contains(n!["id"]!.GetValue<string>())) nodes.Remove(n);
+                if (gone.Contains(n!["id"]!.GetValue<string>()))
+                    nodes.Remove(n);
             foreach (JsonNode? e in edges.ToList())
-                if (gone.Contains(e!["from"]!.GetValue<string>()) || gone.Contains(e["to"]!.GetValue<string>())) edges.Remove(e);
+                if (gone.Contains(e!["from"]!.GetValue<string>()) || gone.Contains(e["to"]!.GetValue<string>()))
+                    edges.Remove(e);
             changed = true;
         }
         return changed;

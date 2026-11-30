@@ -405,7 +405,8 @@ internal partial class Engram : MemoryAgent, IDisposable
         get
         {
             lock (pendingQueue)
-                if (pendingQueue.Count > 0) return true;
+                if (pendingQueue.Count > 0)
+                    return true;
             return !sweepingThreads.IsEmpty || !reflexDraining.IsEmpty || (Directory.Exists(QueueDir) && QueuedSnapshots().Count > 0);
         }
     }
