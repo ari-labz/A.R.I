@@ -2,9 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-// Documents are written as a small, forgiving subset of Markdown, which the model produces reliably and the document tools turn into
-// Word, PDF or slides. Supported: # headings (1-3), paragraphs, - or * bullets (indent two spaces to nest), 1. numbered lists, **bold**,
-// *italic*, `code`, [text](url), a picture on its own line ![caption](chart.png) from the working folder, | tables | with a --- separator row, a line of --- for a divider, and a line "\pagebreak" for a new page.
+// A forgiving subset of Markdown, which models write reliably.
 internal enum BlockKind { Heading, Paragraph, Bullet, Number, Table, Rule, PageBreak, Image }
 
 internal sealed record Run(string Text, bool Bold = false, bool Italic = false, bool Code = false, string? Link = null);
@@ -12,9 +10,11 @@ internal sealed record Run(string Text, bool Bold = false, bool Italic = false, 
 internal sealed class Block
 {
     internal BlockKind Kind;
-    internal int Level;                                 // heading level 1-3, or list nesting depth
+    // Heading level 1-3, or list nesting depth.
+    internal int Level;
     internal List<Run> Runs = new();
-    internal List<List<List<Run>>> Rows = new();        // tables: rows of cells of runs; the first row is the header
+    // The first row is the header.
+    internal List<List<List<Run>>> Rows = new();
 }
 
 internal static class MarkdownDoc
@@ -96,7 +96,6 @@ internal static class MarkdownDoc
 
     internal static string PlainText(IEnumerable<Run> runs) => string.Concat(runs.Select(r => r.Text));
 
-    /// <summary>The bytes of a picture named in the Markdown (a path in the working folder), or null if it isn't there or isn't a PNG/JPEG.</summary>
     internal static (byte[] Bytes, string Mime, int Width, int Height)? LoadImage(string? folder, string path)
     {
         try

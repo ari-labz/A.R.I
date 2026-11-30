@@ -6,8 +6,6 @@ using ARI.BrainVault;
 
 namespace ARI.LLM;
 
-// "What was I doing on the 20th of February 2025?" — everything the brain holds for one day: that day's conversation log, the notes
-// written that day, and notes that name the date.
 internal sealed class MemoriesOn : Tool
 {
     private static readonly Regex created = new(@"^created: (\d{4}-\d{2}-\d{2})", RegexOptions.Multiline | RegexOptions.Compiled);

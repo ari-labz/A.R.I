@@ -37,7 +37,7 @@ public class HttpRequest : Tool
             if (i <= 0)
                 continue;
             string name = line[..i].Trim(), value = line[(i + 1)..].Trim();
-            // belongs to the body
+            // Belongs to the body.
             if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
                 continue;
             req.Headers.TryAddWithoutValidation(name, value);

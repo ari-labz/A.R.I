@@ -3,15 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-// Skills are how-to notes Ari writes for herself: when she works out how to do something, she saves the steps and reads
-// them next time instead of starting again. Plain markdown files, so the owner can read and edit them too.
 internal static class SkillStore
 {
     internal static string Folder => Path.Combine(Common.Paths.PersistentData, "Skills");
     internal static readonly Regex NameRx = new(@"^[a-z0-9][a-z0-9_-]{1,40}$", RegexOptions.Compiled);
 
-    // Two layouts: Skills/<name>.md (hers), and Skills/<name>/SKILL.md with its own files beside it (the shared SKILL.md format
-    // other agents use, which imports arrive in).
     internal static string FolderOf(string name) => Path.Combine(Folder, name);
     internal static string PathOf(string name)
     {
@@ -45,7 +41,6 @@ internal static class SkillStore
 
     internal static string Body(string text) => Regex.Replace(text, @"^---\s*\n[\s\S]*?\n---\s*\n?", "").Trim();
 
-    /// <summary>The note, plus where its files are when it is a folder skill, so she can run its scripts.</summary>
     internal static string Read(string name)
     {
         string body = Body(File.ReadAllText(PathOf(name)));

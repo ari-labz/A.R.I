@@ -2,8 +2,6 @@ using System.Text;
 
 namespace ARI.LLM;
 
-// How Ari writes tools for herself. A tool is a C# script saved into the custom tools folder; it compiles at once and she
-// can try it straight away. Owner's app chats only: a script runs with full access to this machine.
 [Tool("tool_docs", "How to write a tool of your own: the format, the lifecycle methods, and a worked example. Read it before your first write_tool.", Access = ToolAccess.Read)]
 public class ToolDocs : Tool
 {

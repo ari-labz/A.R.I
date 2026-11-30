@@ -3,8 +3,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>A wake message a dream decided on but chose to send later (after her master wakes up, say). Kept in HeldWake.json so a
-/// restart doesn't lose it. While one is waiting, no new dream starts: the night's decision is made, and she waits to say it.</summary>
 internal sealed record HeldWake(string Content, string Context, string Title, string Topic, DateTime SendAt)
 {
     private static readonly object gate = new();
@@ -27,7 +25,7 @@ internal sealed record HeldWake(string Content, string Context, string Title, st
         lock (gate) File.WriteAllText(FilePath, JsonSerializer.Serialize(wake, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    /// <summary>Takes the held message out, so only one caller ever sends it.</summary>
+    // So only one caller ever sends it.
     internal static HeldWake? Take()
     {
         lock (gate)

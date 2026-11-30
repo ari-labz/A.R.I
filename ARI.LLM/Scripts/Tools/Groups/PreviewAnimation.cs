@@ -3,10 +3,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>Lets Ari see an animation she made the way an animator checks one: frame by frame. The page (an .html file in the working folder,
-/// or HTML given directly) runs on a clock that only moves when a frame is taken, so each frame is exactly that moment, and the frames come back
-/// as one labelled contact sheet she can look at. Alongside them she gets the animation rulebook (AnimationRules.md in the data folder), which
-/// starts with the classic principles and grows with what the owner teaches her through add_rule.</summary>
 internal sealed class PreviewAnimation : Tool
 {
     private readonly Thread thread;

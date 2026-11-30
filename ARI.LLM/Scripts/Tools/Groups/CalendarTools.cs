@@ -3,9 +3,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-// create_event / create_reminder / list_events / delete_entry — reach the calendar only through
-// ICalendarModule (ARI.Common), never a direct reference to ARI.Calendar's domain classes. Recurrence
-// is passed as flat parameters rather than a nested object, matching every other tool's schema style.
 
 internal static class CalendarRecurrence
 {
@@ -129,15 +126,13 @@ internal sealed class CreateReminder : Tool
             return Task.FromResult<ToolResult>("Error: 'prompt' is required.");
         if (!ToolArgs.TryDateTime(root, "trigger_time", out DateTime triggerTime))
             return Task.FromResult<ToolResult>("Error: 'trigger_time' must be a valid ISO date/time.");
-        // A past trigger_time almost always means the date was miscalculated (wrong year, wrong
-        // month) rather than a deliberate choice — reject it instead of silently firing the moment
-        // it's created. Call get_time and recompute rather than retrying with the same value.
+        // A past trigger time almost always means the date was miscalculated.
         if (triggerTime <= DateTime.Now)
             return Task.FromResult<ToolResult>($"Error: trigger_time ({triggerTime:g}) is in the past — the current date/time is {DateTime.Now:g}. Call get_time and recompute.");
         string? context = root.TryGetProperty("context", out JsonElement c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
         string? notes = root.TryGetProperty("notes", out JsonElement n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
 
-        // Remember the conversation it was asked in, so the reminder answers there rather than in a new thread nobody is looking at.
+        // So the reminder answers in the conversation it was set in.
         if (Agent.CurrentThreadKey.Value is { Length: > 0 } from) context = LLMModule.TagReminderThread(context, from);
         long id = calendar.CreateReminder(title, triggerTime, prompt, context, notes, CalendarRecurrence.FromArgs(root));
         return Task.FromResult<ToolResult>($"Created reminder '{title}' [{id}] for {triggerTime:g}.");

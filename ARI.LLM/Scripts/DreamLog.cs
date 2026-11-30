@@ -2,10 +2,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Appends summary-level records for each dream session to a timestamped file under DreamLogs/.
-/// Tool names only — no arguments, no results, no inner monologue.
-/// </summary>
 internal sealed class DreamLog
 {
     private static string LogDir => Path.Combine(Paths.PersistentData, "Logs", "DreamLogs");

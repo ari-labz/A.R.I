@@ -4,10 +4,6 @@ using System;
 
 namespace ARI.LLM;
 
-/// <summary>Reveals an image already sitting in the thread's scratchpad to the user — typically one
-/// generate_image just saved and the model has looked at via the vision path. Nothing reaches the user
-/// until this runs. Lets the model look before it leaps — retry with a new prompt instead of showing a
-/// bad result, or give up instead of presenting nothing.</summary>
 internal sealed class PresentImage : Tool
 {
     private readonly Thread boundThread;
@@ -59,7 +55,7 @@ internal sealed class PresentImage : Tool
         if (!File.Exists(path))
             return $"No file named '{filename}' found in the scratchpad.";
 
-        // On a chat service there's no app to raise an image event to — send the image as an attachment instead.
+        // A chat service has no app to raise an image event to.
         if (boundThread.Medium == ThreadMedium.Channel)
         {
             if (Modules.Llm is not LLMModule llm)

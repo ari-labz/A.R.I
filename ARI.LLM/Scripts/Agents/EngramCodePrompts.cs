@@ -1,12 +1,5 @@
 namespace ARI.LLM;
 
-/// <summary>
-/// Engram's prompts for sweeping a CODE thread. They sit beside the conversational prompts in Agents.json
-/// (<c>PromptTemplates</c>) and are overridden by the same-named keys there — <c>CodeClassifierTask</c>,
-/// <c>CodeExtractSystem</c>, <c>CodeExtractTask</c>, <c>CodeSaveTask</c>, <c>CodeLogSummarySystem</c> — so an
-/// existing install picks these up without editing its Agents.json. The point of all of them: record what was
-/// done and decided, and where the project stands — never the code itself, which the repo already holds.
-/// </summary>
 internal static class CodePrompts
 {
     internal const string CLASSIFIER_TASK =

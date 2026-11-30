@@ -5,8 +5,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>Draws something in the chat itself: a chart, diagram, table, small calculator or any page of HTML, shown under the message
-/// in a sandboxed frame. The page is also kept as an .html file in the working folder so the person can download it.</summary>
 internal sealed class ShowVisual : Tool
 {
     private readonly Thread thread;
@@ -69,7 +67,6 @@ internal sealed class ShowVisual : Tool
         return (ToolResult)($"Shown to the user under your message as \"{title}\". They can see it and use it now. Say in a sentence what it shows; don't repeat its contents. To change it, call show_visual again with the same title. It is also saved as {Path.GetFileName(file)}.");
     }
 
-    // The marker the chat window turns into the frame; the file name comes from the title, so it needs no state.
     internal override Func<string, string>? DisplayAfter => args =>
     {
         try { (string title, string html) = Parse(args); return html.Trim().Length < 10 || thread.Medium == ThreadMedium.Channel ? "" : $"\n<!--ari-visual:{thread.Key}:{Slug(title)}-->"; }

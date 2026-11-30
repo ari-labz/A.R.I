@@ -72,7 +72,7 @@ internal sealed class FetchPage : Tool
 
     private static async Task<string> FetchReddit(string url)
     {
-        // Rewrite to old.reddit.com — plain HTML, no JS required, no login wall.
+        // old.reddit.com is plain HTML, with no JS or login needed.
         url = ToOldReddit(url);
 
         try
@@ -119,7 +119,6 @@ internal sealed class FetchPage : Tool
 
             if (content.Length < PageReader.MIN_MEANINGFUL_CHARS)
             {
-                // A short, plain page (a notice, a price list) has nothing the article extractor recognises; read its visible words instead.
                 string plain = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(
                     System.Text.RegularExpressions.Regex.Replace(html, @"(?is)<(script|style|noscript|head)\b.*?</\1>|<!--.*?-->", " "), @"(?s)<[^>]+>", " "));
                 plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();

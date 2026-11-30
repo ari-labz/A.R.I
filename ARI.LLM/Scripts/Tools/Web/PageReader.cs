@@ -2,7 +2,6 @@ using SmartReader;
 
 namespace ARI.LLM;
 
-// Extracts readable text from HTML using Mozilla Readability (via SmartReader).
 internal static class PageReader
 {
     internal const int MIN_MEANINGFUL_CHARS = 200;

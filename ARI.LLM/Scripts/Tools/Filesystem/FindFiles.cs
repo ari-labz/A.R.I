@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>find_files tool — thin wrapper that delegates to the thread's <see cref="FileSystem"/>.</summary>
 internal sealed class FindFiles : Tool
 {
     private readonly FileSystem fs;

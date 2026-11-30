@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>move_file tool — thin wrapper that delegates to the thread's <see cref="FileSystem"/>.</summary>
 internal sealed class MoveFile : Tool
 {
     private readonly FileSystem fs;

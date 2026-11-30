@@ -2,11 +2,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>Spawns a scratchpad — an EPHEMERAL filesystem for THIS thread, deleted when the thread ends. A
-/// scratchpad is not a project: a project is a persistent filesystem a conversation is scoped to; a scratchpad
-/// is throwaway space for writing files or juggling several files without needing a project at all. It becomes
-/// the thread's filesystem root (the same field a project would set) and hot-loads filesystem_tools so
-/// write_file / read_file / deliver_file work this turn.</summary>
 internal sealed class CreateScratchpad : Tool
 {
     private readonly Thread thread;

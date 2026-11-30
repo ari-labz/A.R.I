@@ -3,9 +3,7 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>A Jupyter notebook read is a type of read. A raw .ipynb is JSON the model shouldn't wade
-/// through, so this flattens it to the cell sources in order. A malformed notebook falls back to
-/// base.Decode — plain text.</summary>
+// A raw .ipynb is JSON that buries the code.
 internal sealed class ReadNotebook : Read
 {
     internal ReadNotebook(FileSystem fs) : base(fs) { }
@@ -30,7 +28,6 @@ internal sealed class ReadNotebook : Read
         catch { return base.Decode(raw, path); }
     }
 
-    /// <summary>A cell's "source" is a JSON string or an array of line strings; join either into one block.</summary>
     private static string Source(JsonElement cell)
     {
         if (!cell.TryGetProperty("source", out JsonElement src))

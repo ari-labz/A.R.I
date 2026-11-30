@@ -3,13 +3,7 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Ground truth for "how long has it actually been since we talked" — reads timestamps straight
-/// from ChatLogs rather than the Brain vault. Vault notes are Engram's distilled output, written
-/// only once a conversation thread goes dormant, so a conversation from ten minutes ago may not be
-/// in there yet; treating that gap as "they've gone quiet" is exactly the mistake this exists to
-/// prevent. Returns timestamps only, not message content — the content record stays Engram's job.
-/// </summary>
+// So she doesn't guess how long it has been since they talked.
 internal sealed partial class RecentActivity : Tool
 {
     internal override string     Name   => "recent_activity";
@@ -26,7 +20,6 @@ internal sealed partial class RecentActivity : Tool
         }
     };
 
-    // Any line a person wrote: every chat-log line is "[hh:mm:ss] Speaker:", and ARI's own lines are the only ones from "ARI".
     [GeneratedRegex(@"^\[(\d{2}:\d{2}:\d{2})\] (?!ARI\b)[^:\n]+:", RegexOptions.Multiline)]
     private static partial Regex MasterLine();
 

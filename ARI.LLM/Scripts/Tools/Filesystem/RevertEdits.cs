@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>revert_edits: undo every file change from her last reply (or last few) in this conversation, across all file tools.</summary>
 internal sealed class RevertEdits : Tool
 {
     private readonly Thread thread;

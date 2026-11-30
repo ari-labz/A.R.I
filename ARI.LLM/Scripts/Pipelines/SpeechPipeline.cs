@@ -12,8 +12,6 @@ internal sealed class SpeechPipeline : Pipeline
     private readonly Context? context;
     private readonly Engram? engram;
 
-    // Pending speech steering contexts, keyed by thread key.
-    // Set by LLMModule before ExecuteAsync, consumed and cleared in RunAsync.
     private readonly ConcurrentDictionary<string, SpeechSteeringContext?> pendingSteering = new();
 
     protected override Agent PrimaryAgent => talkingAgent;
@@ -61,8 +59,7 @@ internal sealed class SpeechPipeline : Pipeline
         Shared.Logger.LogInformation("[Speech] ({Thread}) prompt\n\"{Prompt}\"", threadKey, effectivePrompt);
 
         string? contextSummary = context?.GetContext(threadKey);
-        // Same rule as the Dialogue and Code pipelines: a guest's conversation gets no memories, and a guarded one
-        // (a server channel, a stranger's DM) only gets filtered ones.
+        // A guest's conversation never reaches the brain.
         PrivacyMode privacyMode = thread.IsGuarded ? PrivacyMode.Guarded : PrivacyMode.Unrestricted;
 
         string? recallBlock = null;
@@ -81,7 +78,7 @@ internal sealed class SpeechPipeline : Pipeline
             }
             catch (Exception ex)
             {
-                // Same as Dialogue: a failed recall costs the memories, not the reply.
+                // A failed recall costs the memories, not the reply.
                 Shared.Logger.LogError(ex, "[Memory] ({Thread}) Failed to retrieve memories from {Platform}, replying without them: {Error}", threadKey, platformContext ?? "unknown", ex.Message);
                 recallBlock = null;
             }

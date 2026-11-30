@@ -4,8 +4,7 @@ using DocumentFormat.OpenXml.Wordprocessing;
 
 namespace ARI.LLM;
 
-// Where a document tool may save. A file that was already there when the conversation started (an upload, the user's own CV) is never changed
-// in place: the tool refuses and says to save under a new name. Files Ari made herself in this conversation can be rewritten freely.
+// A file that was already there is never overwritten.
 internal static class SaveRules
 {
     internal static string Resolve(string workingFolder, string path, string extension, Thread? thread, out string? refusal)
@@ -24,7 +23,7 @@ internal static class SaveRules
 
 internal static class AfterWriting
 {
-    /// <summary>Added to what a document writer returns, so the check happens just as she finishes writing, when it matters.</summary>
+    // So the check happens just after the write.
     internal const string CHECK = " Before you hand it over, check it against what the user gave you: anything you added or assumed (a job title, a skill, a duration, a number, a licence type) and every figure you worked out yourself must be removed, fixed, or named in your reply.";
 }
 
@@ -156,7 +155,7 @@ internal static class WordWriter
         main.AddNewPart<NumberingDefinitionsPart>().Numbering = n;
     }
 
-    /// <summary>Edits applied to a copy of a Word file, so the original's formatting and everything else in it stays as it was.</summary>
+    // So the original's formatting survives.
     internal static (int Done, List<string> Problems) Edit(string path, IEnumerable<string> edits)
     {
         using WordprocessingDocument doc = WordprocessingDocument.Open(path, true);
@@ -202,8 +201,7 @@ internal static class WordWriter
         return (done, problems);
     }
 
-    // Text in Word is split into runs wherever formatting changes, so a phrase can span several. Find it in the paragraph's joined text and
-    // rewrite it into the first run it touches, leaving the others' formatting alone.
+    // Word splits text into runs wherever formatting changes.
     private static int ReplaceText(Body body, string find, string with)
     {
         int count = 0;

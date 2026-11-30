@@ -2,10 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>Clones a repository from any host into the project — the one git operation GitMulti can't cover,
-/// since GitMulti only discovers repos that already exist on disk. Takes a full clone URL (https or ssh, any
-/// host) or 'owner/name' as shorthand for GitHub. A connected GitHub account authenticates github.com clones
-/// (via AriGit.Run); other hosts use the machine's own git credentials.</summary>
 internal sealed class GitClone : Tool
 {
     private readonly string projectRoot;
@@ -39,7 +35,7 @@ internal sealed class GitClone : Tool
     {
         JsonElement a = Parse(argsJson);
         string source = Str(a, "source").Trim();
-        // older calls named it 'repo'
+        // Older calls named it repo.
         if (source.Length == 0)
             source = Str(a, "repo").Trim();
         if (source.Length == 0)
@@ -62,7 +58,7 @@ internal sealed class GitClone : Tool
         if (Directory.Exists(dest))
             return $"'{folder}' already exists in this project.";
 
-        // GitHub auth (github.com only) is added by AriGit.Run.
+        // AriGit.Run adds GitHub auth.
         (int code, string outp, string err) = await Task.Run(() => AriGit.Run(projectRoot, ["clone", url, dest]));
         if (code != 0)
             return $"git clone exited {code}:\n{Truncate((outp + "\n" + err).Trim(), 1500)}";

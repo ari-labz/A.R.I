@@ -1,7 +1,5 @@
 namespace ARI.LLM;
 
-/// <summary>Per-turn sampler override returned by <see cref="Agent.ResolveSampler"/>, or set statically
-/// via <see cref="Agent.SamplerSettings"/>. Null members fall through to the bound server baseline.</summary>
 public sealed class SamplerSettings
 {
     public double? Temperature { get; init; }

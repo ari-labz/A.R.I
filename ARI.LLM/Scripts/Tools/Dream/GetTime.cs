@@ -1,9 +1,5 @@
 namespace ARI.LLM;
 
-/// <summary>
-/// Returns the current local date and time. Useful before deciding to wake — check the time
-/// so you don't interrupt your master in the middle of the night.
-/// </summary>
 internal sealed class GetTime : Tool
 {
     internal override string     Name   => "get_time";

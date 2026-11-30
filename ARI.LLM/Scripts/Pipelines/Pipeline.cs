@@ -42,8 +42,7 @@ internal abstract class Pipeline
             ? $"{prev.Text}\n{prompt}"
             : prompt;
 
-        // internalPrompt: the framework is speaking, not the user (a dialogue→coder handoff). It's added as an
-        // InternalPrompt — in the model's context, hidden from the chat UI, and not a user line for Engram.
+        // The framework is speaking, not the user.
         if (internalPrompt)
         {
             effectivePrompt = prompt;
@@ -61,11 +60,9 @@ internal abstract class Pipeline
             SessionRecorder.ChatLine(thread, threadKey, username, prompt, messageAttachments);
         }
 
-        // Everything this prompt sets off — Memory's recall, Context's summariser, the primary agent,
-        // any sub-thread — records under one exchange id, so the fan-out reassembles from its separate
-        // files later. The scope is async-local, so concurrent threads never share one.
         using IDisposable? exchange = SessionRecorder.BeginExchange(threadKey, username, prompt);
-        thread.Edits.BeginTurn();   // this reply's file changes undo as one step
+        // This reply's file changes undo as one step.
+        thread.Edits.BeginTurn();
 
         try
         {
@@ -81,8 +78,6 @@ internal abstract class Pipeline
         finally
         {
             liveCalls.TryRemove(threadKey, out _);
-            // A message sent while she was busy but before any agent started (recall, summarising) is queued; if no agent picked it up,
-            // keep it in the chat so the next turn reads it.
             while (thread.Interjections.TryDequeue(out (string User, string Text, List<Attachment> Attachments, string? ClientId) late))
             {
                 thread.History.Add(new Prompt { AuthorName = late.User, Text = late.Text, ClientId = late.ClientId, Attachments = late.Attachments.Count > 0 ? late.Attachments : null });

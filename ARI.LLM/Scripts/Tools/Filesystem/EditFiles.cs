@@ -4,8 +4,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>edit_files: one change across several files that lands whole or not at all. Each file's edits are the same as edit_file's; if any
-/// file's edits fail, every file already changed in this call is put back as it was, so the project is never left half-changed.</summary>
 internal sealed class EditFiles : Tool
 {
     private readonly FileSystem fs;

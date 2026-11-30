@@ -4,8 +4,7 @@ using ClosedXML.Excel;
 
 namespace ARI.LLM;
 
-// Making and editing Excel files. Ari can only write text, so a workbook is described as text: sheets, then rows of comma-separated
-// values, where a value starting with = is a formula. Files land in the conversation's working folder; hand one over with deliver_file.
+// Ari can only write text, so a workbook is described as text.
 internal static class Xlsx
 {
     internal static string Resolve(string workingFolder, string path)
@@ -16,7 +15,6 @@ internal static class Xlsx
         return full;
     }
 
-    /// <summary>One comma-separated line, with "quoted, values" and "" for a quote inside one.</summary>
     internal static List<string> SplitCsv(string line)
     {
         List<string> cells = new(); StringBuilder cur = new(); bool quoted = false;
@@ -36,7 +34,6 @@ internal static class Xlsx
         return cells;
     }
 
-    /// <summary>Puts a value in a cell as the kind it looks like: formula, number, true/false, date, or text.</summary>
     internal static void SetValue(IXLCell cell, string raw)
     {
         string v = raw.Trim();
@@ -135,7 +132,7 @@ public class EditXlsx : Tool
     {
         string full = Xlsx.Resolve(WorkingFolder, Path);
         if (!File.Exists(full)) return Task.FromResult($"[Error: {full} doesn't exist. Create it with write_xlsx.]");
-        // The user's own workbook is never changed in place: the edits go to a copy.
+        // The user's own workbook is never changed in place.
         if (CallThread is not null && !CallThread.CreatedFiles.Contains(full))
         {
             string name = string.IsNullOrWhiteSpace(SaveAs) ? System.IO.Path.GetFileNameWithoutExtension(full) + " - edited.xlsx" : SaveAs;

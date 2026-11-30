@@ -3,15 +3,12 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-// Reads the transcripts ChatHistoryLogger keeps (one file per conversation) so Ari can look at what was said elsewhere when
-// she's missing context. Owner only: these are people's private conversations.
 internal static class ChatTranscripts
 {
     internal static readonly Regex Stamp = new(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] ", RegexOptions.Multiline | RegexOptions.Compiled);
 
     internal static string Folder => Common.Paths.ChatHistory;
 
-    /// <summary>Splits a transcript into its messages: each starts with a [timestamp] and may run over several lines.</summary>
     internal static List<string> Messages(string text)
     {
         MatchCollection ms = Stamp.Matches(text);

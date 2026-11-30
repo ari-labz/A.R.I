@@ -3,20 +3,12 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Loads a deferred tool group, OR a single standalone tool, onto the calling thread (issue #126).
-/// Generic and agent-agnostic: any thread can ask for any group or tool name. Whether it actually gets
-/// tools back depends only on ToolFactories — which needs context (Thread.FilesystemRoot etc.) that may
-/// or may not be bound on this thread — never on which agent is asking. Grouping only exists so several
-/// tools can be pulled in one call; nothing is reachable ONLY through a group. See ToolFactories.cs for
-/// the construction logic.
-/// </summary>
 internal sealed class RequestTools : Tool
 {
     private readonly Thread thread;
     internal RequestTools(Thread thread) => this.thread = thread;
 
-    // Loading a tool is not itself a change; what a loaded tool may do is limited per agent (see Agent.MayUse).
+    // Loading a tool is not itself a change.
     internal override ToolAccess Access => ToolAccess.Read;
     internal override string Name => "request_tools";
     internal override object Schema => new

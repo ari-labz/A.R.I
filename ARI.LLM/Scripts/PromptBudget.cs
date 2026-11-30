@@ -5,10 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>How big the fixed part of each agent's prompt is (system prompt + tool list), checked against a budget. A small local
-/// model re-reads all of it whenever the tool list changes, so a pipeline that grows past its budget is logged as a warning.
-/// Budgets in prompt_budgets.json ({"Dialogue": 9000, …}, in tokens); defaults below. Sizes are also in DTI (system_tokens,
-/// tool_schema_tokens) on every request.</summary>
 internal static class PromptBudget
 {
     private static readonly Dictionary<string, int> Defaults = new(StringComparer.OrdinalIgnoreCase)
@@ -38,7 +34,7 @@ internal static class PromptBudget
     {
         int tokens = (systemChars + toolChars) / 4;
         int budget = BudgetFor(agent);
-        // Log when the size moves by more than ~5%, so the log shows growth without a line per request.
+        // So the log shows growth without a line per message.
         if (lastLogged.TryGetValue(agent, out int prev) && Math.Abs(prev - tokens) < Math.Max(200, prev / 20))
             return;
         lastLogged[agent] = tokens;

@@ -4,8 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-// PowerPoint files need real layout code, so they're built by python-pptx inside a venv ARI makes for itself on first use (like the voice and
-// listener venvs). Nothing is installed by hand; a fresh install does the same one-time setup.
+// PowerPoint files need real layout code, so python-pptx builds them.
 internal static class DocumentVenv
 {
     private static readonly SemaphoreSlim gate = new(1, 1);
@@ -21,7 +20,7 @@ internal static class DocumentVenv
             if (File.Exists(Marker) && File.Exists(Python))
                 return Python;
             Shared.Logger.LogInformation("[Documents] Setting up ARI's document tools (one time: a small Python environment with python-pptx)…");
-            // Any Python 3 will do here, so this uses ARI's own rather than asking for a version.
+            // Any Python 3 will do, so ARI's own is used.
             await PythonRuntime.EnsureVenv(Folder, await PythonRuntime.Default());
             await Run(Python, "-m pip install -q --disable-pip-version-check python-pptx");
             File.WriteAllText(Marker, DateTime.UtcNow.ToString("O"));
@@ -30,7 +29,6 @@ internal static class DocumentVenv
         finally { gate.Release(); }
     }
 
-    /// <summary>Adds a Python package to the document environment once (the chart tool needs matplotlib), the same way the first setup does.</summary>
     internal static async Task EnsurePackage(string package)
     {
         string py = await Ensure();

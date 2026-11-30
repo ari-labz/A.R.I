@@ -6,9 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>Turns a tool class's [Param] members into the schema Ari reads, and her text arguments back into those
-/// members. Ari only ever types text, so the schema says "string" for everything and the conversion to int, bool,
-/// enums and lists happens here, with an error she can act on when it doesn't fit.</summary>
 internal static class ToolParams
 {
     internal sealed record Param(string Name, MemberInfo Member, Type Type, string Description, bool Optional, string[]? Options);
@@ -77,7 +74,8 @@ internal static class ToolParams
             if (string.IsNullOrWhiteSpace(text))
             {
                 if (!p.Optional) throw new ToolArgException($"missing required parameter '{p.Name}' ({p.Description}).");
-                continue;   // leave whatever default the field has
+                // Leaves whatever default the field has.
+                continue;
             }
             if (p.Options is { Length: > 0 } opts && !IsList(p.Type) && !opts.Contains(text.Trim(), StringComparer.OrdinalIgnoreCase))
                 throw new ToolArgException($"'{p.Name}' must be one of: {string.Join(", ", opts)}.");
@@ -96,8 +94,7 @@ internal static class ToolParams
         if (IsList(t))
         {
             Type elem = t.IsArray ? t.GetElementType()! : t.GetGenericArguments()[0];
-            // A list is described to the model as comma-separated text, but models often send a JSON array as text ("[\"a.png\"]").
-            // Read that as the array it is, or the brackets and quotes end up inside the first value.
+            // Models often send a list as a JSON array anyway.
             string[] parts = JsonArrayText(text) ?? text.Split(new[] { ',', '\n' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             Array arr = Array.CreateInstance(elem, parts.Length);
             for (int i = 0; i < parts.Length; i++) arr.SetValue(One(p.Name, parts[i], elem), i);

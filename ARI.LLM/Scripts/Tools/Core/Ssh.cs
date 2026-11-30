@@ -5,8 +5,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>The machines the owner has let Ari log in to. Kept in SshHosts.json in the server's data folder: a name, an address, a user, a port and the path of
-/// a private key file. Ari only ever names a host; she never sees the key, and she can only reach hosts on this list.</summary>
 internal static class SshHosts
 {
     internal sealed record Host(string Name, string Address, string User, int Port, string? KeyFile);

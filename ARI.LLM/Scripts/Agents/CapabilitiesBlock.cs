@@ -2,10 +2,7 @@ using System.Text;
 
 namespace ARI.LLM;
 
-/// <summary>Ari's "what you can do", generated from what is actually switched on for this conversation, so it can't go stale or promise
-/// something that isn't there: the tools she holds, a map of everything else she can load (by group, with the tool names), what exists but
-/// is off here and why, and how to treat a request she can or can't do. Built from the pinned tools and the groups, not from whatever she
-/// has loaded so far, so it stays the same through a conversation and the prompt stays cached.</summary>
+// Generated from what is actually switched on, so it never claims what isn't there.
 internal static class CapabilitiesBlock
 {
     private const int BLURB_LENGTH = 100;
@@ -64,7 +61,6 @@ internal static class CapabilitiesBlock
         return sb.ToString().TrimEnd();
     }
 
-    /// <summary>The map on its own, for tool_search to hand back when nothing matched.</summary>
     internal static string Overview(Thread thread)
     {
         StringBuilder sb = new();
@@ -72,7 +68,6 @@ internal static class CapabilitiesBlock
         return sb.ToString().TrimEnd();
     }
 
-    /// <summary>One line per tool group she can load here, with its tool names, then what exists but is off or unavailable and why.</summary>
     private static void AppendMap(StringBuilder sb, Thread thread, bool owner)
     {
         List<string> lines = new();
@@ -132,7 +127,7 @@ internal static class CapabilitiesBlock
     }
 }
 
-/// <summary>The machine ARI is running on, read once at start-up: its name, chip, memory and the user's home folder.</summary>
+// Read once at start-up.
 internal static class MachineFacts
 {
     internal static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

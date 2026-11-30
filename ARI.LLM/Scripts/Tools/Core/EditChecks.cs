@@ -4,9 +4,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>After a batch of file edits in a bound project, checks the changed files the quick way and tells Ari what broke, so she
-/// fixes errors now rather than assuming her edit was right. TypeScript (tsc --noEmit on the nearest tsconfig), Python (compile),
-/// JSON (parse). C# is too slow to build after every batch: she is reminded to run build_project instead. Silent when all is well.</summary>
 internal static class EditChecks
 {
     private static readonly TimeSpan limit = TimeSpan.FromSeconds(60);
@@ -35,13 +32,13 @@ internal static class EditChecks
                 csharp = true;
         }
 
-        // One tsc run per tsconfig, reporting only errors in the files she changed.
+        // Only errors in the files she changed, so old errors don't distract.
         foreach (IGrouping<string, string> group in absFiles.Where(f => Path.GetExtension(f).ToLowerInvariant() is ".ts" or ".tsx")
                      .GroupBy(f => Nearest(f, root, "tsconfig.json") ?? "").Where(g => g.Key.Length > 0))
         {
             string dir = Path.GetDirectoryName(group.Key)!;
             string tsc = Path.Combine(dir, "node_modules", ".bin", "tsc");
-            // dependencies not installed: nothing to check against
+            // Dependencies not installed, so there is nothing to check against.
             if (!File.Exists(tsc))
                 continue;
             (int code, string output) = await Exec(tsc, dir, ct, "--noEmit", "-p", group.Key, "--pretty", "false");

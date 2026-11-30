@@ -2,11 +2,7 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// The only tool available in dream mode that causes a side-effect: ending the dream and sending a
-/// message to the user. Content is what ARI says; Context briefs the new conversation thread so ARI's
-/// waking self already knows what prompted her to reach out.
-/// </summary>
+// The only dream tool with a side effect.
 internal sealed class Wake : Tool
 {
     internal override string     Name   => "wake";
@@ -60,8 +56,6 @@ internal sealed class Wake : Tool
         return Task.FromResult(ToolResult.AsWake(content, context, title, topic, sendAt));
     }
 
-    /// <summary>"09:00" is the next time it's 09:00; a full date and time is taken as it is. Null when it can't be read, is in the past, or is
-    /// more than a day ahead (a held message is for "later tonight" or "in the morning", not next week).</summary>
     internal static DateTime? ParseSendAt(string when, DateTime now)
     {
         DateTime at;

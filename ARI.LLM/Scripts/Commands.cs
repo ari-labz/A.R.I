@@ -77,8 +77,7 @@ internal class CommandService
             return "Brain is not available.";
         Shared.Logger.LogInformation("[Commands] Brain purge requested.");
 
-        // A purge can't be undone, so back up first and refuse to purge if that fails. An already-empty brain is left
-        // alone: backing it up would push a real backup out of the rotation.
+        // A purge can't be undone, so back up first.
         string backup = "";
         if (BrainBackup.NoteCount() > 0)
         {

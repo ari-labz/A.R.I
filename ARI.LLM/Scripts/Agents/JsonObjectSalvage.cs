@@ -1,14 +1,8 @@
 namespace ARI.LLM;
 
-/// <summary>
-/// Pulls the COMPLETE top-level objects out of a JSON array that may have been cut off mid-way — a model that hit
-/// its token cap leaves <c>[{...},{...},{"entity":"x","exc</c>, which no JSON parser accepts, so the whole answer
-/// used to be thrown away. String- and escape-aware, so braces inside excerpts don't confuse it.
-/// </summary>
+// A cut-off array still yields every object that closed.
 internal static class JsonObjectSalvage
 {
-    /// <summary>The text of each fully closed <c>{...}</c> object directly inside the first array in
-    /// <paramref name="content"/>. An unfinished trailing object is dropped.</summary>
     internal static List<string> CompleteObjects(string content)
     {
         List<string> objects = new();
@@ -16,7 +10,8 @@ internal static class JsonObjectSalvage
         if (arrayStart < 0)
             return objects;
 
-        int  depth     = 0;   // brace depth inside the array
+        // Brace depth inside the array.
+        int  depth     = 0;
         int  objStart  = -1;
         bool inString  = false;
         bool escaped   = false;
@@ -47,7 +42,7 @@ internal static class JsonObjectSalvage
                     }
                     break;
                 case ']':
-                    // the array closed properly
+                    // The array closed properly.
                     if (depth == 0)
                         return objects;
                     break;

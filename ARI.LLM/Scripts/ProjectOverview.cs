@@ -2,10 +2,6 @@ using System.Text;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// A short map of a project folder — its top two levels, build/dependency folders skipped — put in a
-/// project thread's context at the start so ARI knows what's there without being asked to look.
-/// </summary>
 internal static class ProjectOverview
 {
     private const int MAX_ENTRIES = 80;
@@ -30,7 +26,7 @@ internal static class ProjectOverview
         try { entries = Directory.EnumerateFileSystemEntries(dir).Order(StringComparer.OrdinalIgnoreCase).ToList(); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { return; }
 
-        // Folders first, then files — the shape of a project reads from its folders.
+        // The shape of a project reads from its folders.
         foreach (string entry in entries.Where(Directory.Exists).Concat(entries.Where(File.Exists)))
         {
             string name = Path.GetFileName(entry);

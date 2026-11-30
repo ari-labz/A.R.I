@@ -3,13 +3,7 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Short-term record of what recent dreams have already woken the master about. Purely a same-week
-/// dedup aid — not a durable record. A hard "don't bring this up" belongs in the Brain as a normal
-/// memory note (Engram's job), not here; this only stops a *different* dream from independently
-/// re-raising something a *recent* one already said, before anyone's had a chance to reply.
-/// Bounded by both count and age, so it never grows into something that needs its own maintenance.
-/// </summary>
+// So dreams don't wake the owner about the same thing twice.
 internal static class WakeHistory
 {
     private const int MAX_ENTRIES = 20;
@@ -32,8 +26,6 @@ internal static class WakeHistory
         }
     }
 
-    /// <summary>Short text block for injection into the dream's context. Empty string if there's
-    /// nothing recent enough to matter.</summary>
     internal static string Digest()
     {
         List<Entry> entries;

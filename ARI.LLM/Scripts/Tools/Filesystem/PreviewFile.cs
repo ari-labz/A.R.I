@@ -2,10 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// preview_file tool — thin wrapper that delegates to the thread's <see cref="FileSystem"/>. Returns a
-/// lightweight structural outline (line count, size, landmarks) so the model can orient before a ranged read.
-/// </summary>
 internal sealed class PreviewFile : Tool
 {
     private readonly FileSystem fs;

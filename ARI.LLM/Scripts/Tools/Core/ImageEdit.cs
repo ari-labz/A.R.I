@@ -35,7 +35,7 @@ public class EditImage : Tool
         string payload = JsonSerializer.Serialize(new { source = src, output = full, edits = (Edits ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray() });
         (int code, string output, string err) = await DocumentVenv.RunScript(SOURCE, payload, WorkingFolder, "image_edit.py");
         if (code != 0) return $"[Error: couldn't edit the picture: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
-        // only "info" edits: nothing was saved
+        // Only info edits, so nothing was saved.
         if (!output.Contains("Result is"))
             return output.Trim();
         SaveRules.Created(CallThread, full);

@@ -2,13 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Moves the whole conversation onto another pipeline: today, from Dialogue to Code. Routing is deterministic (a bound
-/// git project pins the thread to Code); this is the way to switch when a coding request lands on a Dialogue thread
-/// anyway, with or without a project bound. The tool only flags the thread. <see cref="LLMModule"/> moves it once this
-/// dialogue turn has finished, so she gets to say one line to the user first, and the full history comes with it.
-/// Nothing ever moves a thread back by itself. Registered on Dialogue threads only.
-/// </summary>
 internal sealed class SwitchPipeline : Tool
 {
     private readonly Thread thread;
@@ -41,8 +34,7 @@ internal sealed class SwitchPipeline : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        // A desktop-attached project's file tools live on the client's websocket and don't survive the thread being
-        // rebuilt as a Code thread; the user switches those with the pipeline selector instead.
+        // Its file tools live on the client's websocket, so they carry over.
         if (thread.HasClientTools)
             return Task.FromResult<ToolResult>("This conversation's project lives on the user's desktop app, which I can't switch from here. " +
                 "Tell the user to switch this thread to Code with the pipeline selector.");

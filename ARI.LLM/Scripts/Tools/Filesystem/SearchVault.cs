@@ -2,12 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// search_vault — regex search over a project's ObsidianGraph notes. A thin, note-flavored adapter
-/// over the same search FileSystem.Search already does for search_files (glob forced to *.md, always
-/// case-insensitive since prose isn't code-cased) — no index, no database, nothing shared with the
-/// brain vault (ARI.Brain). Zero-config for the model: one 'query' field instead of pattern/path/glob.
-/// </summary>
 internal sealed class SearchVault : Tool
 {
     private readonly FileSystem fs;

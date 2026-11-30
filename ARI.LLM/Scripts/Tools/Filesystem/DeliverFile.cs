@@ -2,10 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>Gives the user a downloadable copy of a file ARI has written. It doesn't move or read the file —
-/// ARI writes it with write_file (into her scratchpad or the bound project), then calls deliver_file to
-/// surface it in the chat as a download card. The card is emitted as a marker in the reply content, keyed by
-/// thread so the download endpoint can resolve it against the thread's file root.</summary>
 internal sealed class DeliverFile : Tool
 {
     private readonly string threadKey;
@@ -43,8 +39,6 @@ internal sealed class DeliverFile : Tool
         return Task.FromResult<ToolResult>($"Delivered {Path.GetFileName(path)} to the user as a download. They can see it now: if you have already said what is in it, stop here and do not say it again.");
     }
 
-    // The card is a self-contained marker: <!--ari-file:{threadKey}:{path}-->. The UI builds the download
-    // link from the thread key and path. Escaped like the other tool markers so the delimiters survive.
     internal override Func<string, string>? Display => args =>
     {
         string path = ExtractPath(args);

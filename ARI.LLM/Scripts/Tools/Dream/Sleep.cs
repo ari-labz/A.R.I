@@ -2,11 +2,8 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>Lets a dream go quiet until a set time and then carry on, with a note to itself about what to pick up. Nothing runs while she
-/// sleeps (the GPU rests too), and talking to her ends the sleep early.</summary>
 internal sealed class Sleep : Tool
 {
-    /// <summary>The sleep she asked for in the dream that is ending, picked up by the dream orchestrator. Null when she didn't ask.</summary>
     internal static (DateTime Until, string Note)? Requested { get; set; }
 
     internal override string     Name   => "sleep";

@@ -3,12 +3,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// propose_persona_edit — Ari's route from "I won't do that again" to a change that actually holds. A
-/// correction made in conversation dies with the thread; the persona file is what shapes her in every
-/// future one. This tool proposes an edit to it and stops. Nothing is written until the user approves the
-/// diff in chat, and the tool result says so explicitly so she doesn't report the change as done.
-/// </summary>
 internal sealed class ProposePersonaEdit : Tool
 {
     private readonly Thread thread;
@@ -59,7 +53,7 @@ internal sealed class ProposePersonaEdit : Tool
         if (oldText.Length == 0 && newText.Trim().Length == 0)
             return Task.FromResult<ToolResult>("[Error: nothing to change — give old_text, new_text, or both.]");
 
-        // Proposals edit the main persona only. A conversation speaking as another persona doesn't rewrite Ari's.
+        // Proposals edit the main persona only.
         if ((thread.PersonaId ?? PersonaStore.DefaultId) != PersonaStore.MAIN_ID)
             return Task.FromResult<ToolResult>("[Error: this conversation is speaking as a different persona, and persona edits only apply to the main one.]");
 
@@ -85,8 +79,7 @@ internal sealed class ProposePersonaEdit : Tool
           + "and why, then stop — do not claim your persona has changed, and do not propose anything further this turn.");
     }
 
-    // Emitted only after a successful call (see Agent's tool loop), so a rejected or malformed proposal
-    // never leaves an approval card sitting in the transcript.
+    // Emitted only after a successful call, so a failed one shows no card.
     internal override Func<string, string>? DisplayAfter => args =>
         $"<!--ari-persona-edit:{PersonaProposalStore.IdFor(thread.Key, Arg(args, "old_text"), Arg(args, "new_text"))}-->";
 

@@ -1,10 +1,5 @@
 namespace ARI.LLM;
 
-/// <summary>
-/// Produces the starting instruction injected into the dream's system prompt each turn.
-/// Alternates between directing ARI to explore her projects or search her brain, so she
-/// covers different territory across dream sessions rather than repeating the same entry point.
-/// </summary>
 internal static class DreamAnchor
 {
     private static readonly Random rng = new();
@@ -19,12 +14,6 @@ internal static class DreamAnchor
 
     internal static string Pull() => startingPoints[rng.Next(startingPoints.Length)];
 
-    /// <summary>
-    /// Pull() plus grounding context every dream turn should start from: the actual current date/time
-    /// (so nothing has to guess or invent one — see the Sept 2026 incident where a dream fabricated a
-    /// conflicting date header that was never in its prompt) and a digest of what recent dreams have
-    /// already woken the master about (so a fresh dream doesn't independently re-raise the same thing).
-    /// </summary>
     internal static string PullWithGrounding()
     {
         string time   = $"Right now it's {DateTime.Now:dddd, d MMMM yyyy — HH:mm}.";
