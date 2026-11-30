@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>The reflect stage's settings (see <see cref="Reflector"/>): whether replies are reviewed, and how an edit looks on screen.</summary>
 [ApiController]
 public class ReflectController : ControllerBase
 {

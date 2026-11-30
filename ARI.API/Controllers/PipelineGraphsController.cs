@@ -7,15 +7,14 @@ using System.Text.Json.Nodes;
 
 namespace ARI.API.Controllers;
 
-/// <summary>The control panel's pipeline editor: the graphs in Pipelines.json. A pipeline is a way of building a reply, picked per
-/// thread; saving is live. The built-in Default can be edited but never removed, and has to stay valid.</summary>
+// Saving is live. The built-in Default can be edited but never deleted.
 [Route("api/v1/admin/pipelineGraphs")]
 [ApiController]
 public class PipelineGraphsController(PersistentData persistentData) : ControllerBase
 {
     private LLMModule? Llm => (LLMModule?)Modules.Llm;
 
-    /// <summary>What ships: the same two steps the built-in Dialogue pipeline runs — recall memories, then reply with them.</summary>
+    // The same two steps the built-in Dialogue pipeline runs.
     private static JsonObject Seed(bool withMemory = true)
     {
         JsonObject seed = JsonNode.Parse("""
@@ -41,7 +40,7 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
         foreach (JsonNode? n in seed["pipelines"]![0]!["nodes"]!.AsArray().Where(n => n!["onError"] is not null)) n!["onError"] = PipelineGraph.MemoryUnavailableText;
         if (withMemory)
             return seed;
-        // No Memory agent on this install: Dialogue answers straight from the conversation.
+        // With no Memory agent, Dialogue answers straight from the conversation.
         JsonObject graph = seed["pipelines"]![0]!.AsObject();
         JsonArray nodes = graph["nodes"]!.AsArray(), edges = graph["edges"]!.AsArray();
         foreach (JsonNode? n in nodes.Where(n => n!["id"]!.GetValue<string>() == "mem").ToList()) nodes.Remove(n);
@@ -55,7 +54,7 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
         JsonObject data = persistentData.GetPipelinesRaw() ?? Seed(Llm?.AgentPorts().ContainsKey("Memory") ?? true);
         PipelineGraph.UpgradeLegacyDefault(data);
         AddShipped(data);
-        // An agent deleted since this was saved can't stay in a pipeline: take it out and keep the file in step.
+        // An agent deleted since this was saved is taken out, and the file kept in step.
         if (Llm is not null && PipelineGraph.RemoveMissingAgents(data, name => Llm.AgentPorts().ContainsKey(name)))
         {
             persistentData.SavePipelinesRaw(data);
@@ -77,12 +76,11 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
             return BadRequest(new { error = "Expected { active, pipelines: [...] }." });
 
         Dictionary<string, List<string>> problems = Problems(body);
-        // The pipelines ARI ships can be edited but not deleted: Default is where every thread starts, and the others are steps
-        // its own pipelines use.
+        // Shipped pipelines can be edited but not deleted: the others are steps Default uses.
         if (body["pipelines"] is JsonArray sent && PipelineGraph.ShippedIds.FirstOrDefault(id => !sent.Any(p => p?["id"]?.GetValue<string>() == id)) is { } missing)
             return BadRequest(new { error = $"The shipped pipeline '{missing}' can't be deleted." });
 
-        // Default is the reply type every thread starts on and falls back to, so it must stay and must be able to run.
+        // Every thread starts on and falls back to Default, so it must stay and must be able to run.
         if (!problems.TryGetValue(PipelineGraph.DefaultId, out List<string>? defaultProblems))
             return BadRequest(new { error = "The Default pipeline can't be deleted." });
         if (defaultProblems.Count > 0)
@@ -93,7 +91,7 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
         return Ok(new { ok = true, problems });
     }
 
-    /// <summary>Adds the pipelines ARI ships that the saved file doesn't have yet, so they show up in the editor.</summary>
+    // So they show up in the editor.
     private static void AddShipped(JsonObject data)
     {
         if (data["pipelines"] is not JsonArray list)

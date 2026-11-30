@@ -14,16 +14,16 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     [HttpGet]
     public IActionResult GetAll()
     {
-        // Admins see everything, with the owner's name beside each; everyone else sees only their own.
+        // Admins see everything, with the owner's name beside each.
         Dictionary<int, string> names = IsAdmin() ? users.GetAll().ToDictionary(u => u.Id, u => u.Username) : [];
         IEnumerable<Project> mine = IsAdmin() ? store.GetAll() : store.GetByOwner(CallerId());
         return Ok(this.Page(mine.Select(p => Shape(p, names)).ToList()));
     }
 
-    /// <summary>The one shape a project is sent in. Where it lives on the server's disk, and whose it is, are for admins only.</summary>
+    // Where it lives on disk, and whose it is, are for admins only.
     private object Shape(Project p, Dictionary<int, string>? names = null)
     {
-        // A project's backend is sent as its name ("ServerFs"), not the number it is stored as.
+        // The backend is sent as its name, not the number it is stored as.
         if (!IsAdmin())
             return new { p.Id, p.Name, p.Description, p.Instructions, p.CreatedAt, p.Category, Backend = p.Backend.ToString(), p.ServerCopy };
         string owner = p.OwnerId == 0 ? "admin"
@@ -38,7 +38,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (string.IsNullOrWhiteSpace(req.Name))
             return BadRequest(new { error = "Name is required." });
 
-        // A project made in the desktop app starts with its files on that machine only; one made on the web keeps them here.
+        // A desktop project keeps its files on that machine only; a web one keeps them here.
         bool serverCopy = req.ServerCopy ?? true;
         Common.ProjectSummary? summary = projects.Create(req.Name!, req.Category, serverCopy ? "ServerFs" : "RemoteFs");
         if (summary is null) return BadRequest(new { error = "Failed to create project." });
@@ -61,7 +61,6 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         return Ok(Shape(created));
     }
 
-    /// <summary>Change a project. Send only what changes.</summary>
     [HttpPatch("{id}")]
     public IActionResult Update(string id, [FromBody] CreateProjectRequest req)
     {
@@ -80,8 +79,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         Project current = store.Get(id) ?? existing;
         bool serverCopy = req.ServerCopy ?? current.ServerCopy;
 
-        // Stopping the server copy deletes the folder this server made for it. A folder an admin pointed the project at is theirs, so
-        // that is refused rather than deleted.
+        // A folder an admin pointed the project at is theirs, so stopping the server copy is refused rather than deleting it.
         if (!serverCopy && current.ServerCopy && current.RootPath is { } oldRoot)
         {
             if (!ProjectStore.IsManagedFolder(oldRoot))
@@ -97,7 +95,6 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             Category     = req.Category?.Trim() ?? current.Category,
             ChatPipeline = CleanPipeline(req.ChatPipeline) ?? current.ChatPipeline,
             ServerCopy   = serverCopy,
-            // With a server copy the project has a folder here (made now if it is being switched on); without one, none.
             Backend      = serverCopy ? StorageBackend.ServerFs : StorageBackend.RemoteFs,
             RootPath     = serverCopy ? current.RootPath ?? ProjectStore.CreateServerFolder(id, name) : null,
         };
@@ -114,7 +111,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (!CanAccess(project))
             return StatusCode(403);
         store.Delete(id);
-        // Threads that were attached to it no longer point at a project that is gone.
+        // So no thread points at a project that is gone.
         foreach (string key in store.ThreadProjects.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList()) store.ThreadProjects.TryRemove(key, out _);
         return Ok();
     }
@@ -227,7 +224,6 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         return Ok();
     }
 
-    /// <summary>Resolves and validates a project + subdirectory for the file-browsing endpoints.</summary>
     private (Project?, string?, IActionResult?) ResolveDir(string id, string path)
     {
         Project? project = store.Get(id);
@@ -245,14 +241,14 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         return (project, abs, null);
     }
 
-    /// <summary>Resolves a project-relative path to an absolute one, refusing traversal outside root.</summary>
+    // Refuses traversal outside the project root.
     private static string? ResolvePath(string root, string relPath)
     {
         string abs = Path.GetFullPath(Path.Combine(root, relPath ?? ""));
         string rootFull = Path.GetFullPath(root);
         if (abs != rootFull && !abs.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             return null;
-        // ARI's own git bookkeeping is off limits, and so is anything that is really a link pointing outside the project.
+        // ARI's own git bookkeeping is off limits, and so is any link pointing outside the project.
         if (ProjectStore.IsProtectedPath(Path.GetRelativePath(rootFull, abs)))
             return null;
         if (ProjectStore.PassesThroughLink(rootFull, abs))
@@ -270,15 +266,14 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     private int CallerId()
     {
         string? sub = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return int.TryParse(sub, out int id) ? id : -1;   // -1 matches no owner (0 means "the admin")
+        // -1 matches no owner; 0 means the admin.
+        return int.TryParse(sub, out int id) ? id : -1;
     }
 
-    // A pipeline id is a short slug; anything else is ignored rather than stored. An id that later stops existing
-    // falls back to "auto" when a chat is made (see ThreadsController.NewThread).
+    // An id that later stops existing falls back to "auto" when a chat is made.
     private static string? CleanPipeline(string? id) =>
         id?.Trim() is { Length: > 0 and <= 80 } t && t.All(c => char.IsLetterOrDigit(c) || c is '-' or '_') ? t.ToLowerInvariant() : null;
 
-    // Admins can access any project; guests can only access their own.
     private bool CanAccess(Project p) => IsAdmin() || p.OwnerId == CallerId();
     /// ##########################
 }

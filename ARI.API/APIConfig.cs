@@ -6,8 +6,6 @@ public class APIConfig
     public int Port { get; init; } = 5000;
     public string LogPath { get; init; } = "";
 
-    /// <summary>Set to true only when ARI sits behind a reverse proxy or tunnel you control (Cloudflare, Tailscale
-    /// serve, nginx...). Then the client's address and whether it used HTTPS are taken from the proxy's
-    /// X-Forwarded headers. Left false, those headers are ignored, because anyone could forge them.</summary>
+    // Only behind a reverse proxy you control: the client address and HTTPS are then taken from its forwarded headers.
     public bool TrustForwardedHeaders { get; init; }
 }

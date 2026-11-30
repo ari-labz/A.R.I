@@ -5,7 +5,7 @@ namespace ARI.API.Controllers;
 [ApiController]
 public class ThemeController : ControllerBase
 {
-    // Read is public (AuthMiddleware.AnonPaths) so the login screen is themed too — colours aren't secret.
+    // Public so the login screen is themed too: colours aren't secret.
     [HttpGet("api/v1/theme")]
     public IActionResult Get() => Ok(ThemeStore.Get());
 

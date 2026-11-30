@@ -22,10 +22,6 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
 {
     private LLMModule? Llm => (LLMModule?)Modules.Llm;
 
-    /// <summary>
-    /// SSE stream of the ARI.log tail — sends the last 100 lines on connect,
-    /// then streams new lines as they are appended.
-    /// </summary>
     [HttpGet("system/log")]
     public async Task StreamLog(CancellationToken cancellationToken)
     {
@@ -41,19 +37,17 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
             return;
         }
 
-        // Send tail of existing content first
         string[] initial = ReadTail(logPath, 100);
         foreach (string line in initial)
             await Response.WriteAsync($"data: {EscapeSse(line)}\n\n", cancellationToken);
         await Response.Body.FlushAsync(cancellationToken);
 
-        // Watch for new lines
         long position = new FileInfo(logPath).Length;
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(500, cancellationToken);
             long newLength = new FileInfo(logPath).Length;
-            // the log was rotated: start from the top of the new file
+            // The log was rotated, so start from the top of the new file.
             if (newLength < position)
                 position = 0;
             if (newLength <= position)
@@ -115,8 +109,7 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
     [HttpGet("system/hardware")]
     public IActionResult GetHardware()
     {
-        // One report for everyone who wants to know about the machine: the wizard and the memory chart use the
-        // usable/unified figures, the control panel's model page uses the raw RAM and GPU list.
+        // One report for every caller: the wizard and memory chart use the usable figures, the model page the raw RAM.
         HardwareReport report = HardwareInfo.Detect();
         long totalRam = systemInfo.GetTotalPhysicalRamBytes();
         List<SystemInfo.GpuInfo> gpus = systemInfo.GetGpus();
@@ -138,7 +131,6 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         {
             foreach (LLMModule.LlmCallStat c in Llm.CallStats())
             {
-                // Emit Vision row before the agent row when image tokens were spent
                 if (c.HadImageAttachments && c.EstimatedImageTokens > 0)
                 {
                     int imgPct = c.ImageTokenLimit > 0
@@ -186,8 +178,7 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         List<object> contextStats = new();
         if (Llm is not null)
         {
-            // Collect all user-facing threads across Dialogue and Code, deduped by key.
-            // For threads present in both agents, prefer the Code label.
+            // A thread present under both agents keeps the Code label.
             foreach (KeyValuePair<string, LLM.Thread> kvp in Llm.Threads
                          .Where(t => t.Value.Pipeline == ThreadPipeline.Code || t.Value.Pipeline == ThreadPipeline.Dialogue))
             {
@@ -259,8 +250,6 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         return Ok(new { version, server = Shared.LlamaServer });
     }
 
-    /// <summary>Change how ARI manages llama.cpp. <c>path</c> points ARI at an install; <c>suppressUpdatePrompt</c> set
-    /// to true stops the "update available" prompt. Send only what changes.</summary>
     [HttpPatch("llamacpp")]
     public IActionResult ChangeLlamaCpp([FromBody] LlamaCppChange req)
     {

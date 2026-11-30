@@ -21,8 +21,7 @@ public record ModuleInfo(string Key, string Name, string Description, bool Enabl
 [ApiController]
 public class ModulesController(ILogger<ModulesController> logger) : ControllerBase
 {
-    // Description and display order for the Modules tab. The keys match AriConfig.json's
-    // "Modules" object, which is the only place a module's on/off state is stored.
+    // Keys match AriConfig.json's Modules object, the only place a module's on/off state is stored.
     private static readonly (string Key, string Name, string Description, bool Required)[] catalogue =
     [
         ("LLM", "Language model",
@@ -45,8 +44,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
     {
         "LLM"            => Modules.Llm            is not null,
         "Voice"          => Modules.Voice          is not null,
-        // VoiceSynthesisModule is always registered (it's also the training-job tracker), so its
-        // presence alone doesn't mean the module is "on" — IsSetupComplete does.
+        // Always registered as the training tracker, so only setup being complete means it is on.
         "VoiceSynthesis" => Modules.VoiceSynthesis?.IsSetupComplete ?? false,
         "Listener"       => Modules.Listener       is not null,
         "Brain"          => Modules.Brain          is not null,
@@ -66,11 +64,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
 
         List<ModuleInfo> result = catalogue.Select(m =>
         {
-            // A module added after someone's AriConfig.json was first written (Calendar, say) has no
-            // node in their file at all. ARI.API can't reference ARI.Core's strongly-typed AriConfig
-            // to ask what that module's real default is (that dependency runs the other way), so an
-            // absent node instead trusts whatever is actually running right now — a module that is
-            // live is definitionally enabled, whatever the file does or doesn't say.
+            // A module newer than the user's AriConfig.json has no node yet, and ARI.API can't ask ARI.Core for the default.
             bool? explicitlySet = modules[m.Key]?["Enabled"]?.GetValue<bool>();
             bool running = IsRunning(m.Key);
             return new ModuleInfo(m.Key, m.Name, m.Description,
@@ -98,9 +92,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
         if (modules is null || root is null)
             return StatusCode(500, new { error });
 
-        // A module added to ARI after this file was first written (Calendar, say) has no node here
-        // yet — create one rather than failing, so the very first toggle a user makes on a new
-        // module doesn't error out.
+        // A module newer than this file has no node yet, so the first toggle creates one rather than failing.
         if (modules[entry.Key] is not JsonObject moduleNode)
         {
             moduleNode = new JsonObject();
@@ -122,8 +114,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
 
         try
         {
-            // Rewrite through the parsed tree so every other setting — ports, paths and any
-            // ${SECRET} placeholders — comes back out exactly as it went in.
+            // Rewritten through the parsed tree so every other setting, including ${SECRET} placeholders, comes back exactly as it went in.
             string json = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             ConfigFile.Write(path, json);
         }
@@ -133,9 +124,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
             return StatusCode(500, new { error = $"Could not save AriConfig.json: {ex.Message}" });
         }
 
-        // Apply it live if the module knows how to start/stop itself — most do. A null result means
-        // it actually happened; any other string is either "can't do this hot" or a genuine failure,
-        // and either way the change is still saved above for next boot.
+        // Null means it happened live; any other text is "needs a restart" or a real failure.
         string? lifecycleResult = Modules.Lifecycle is { } lifecycle
             ? await (req.Enabled ? lifecycle.StartModule(entry.Key) : lifecycle.StopModule(entry.Key))
             : "No running instance to apply this to.";

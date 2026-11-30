@@ -35,7 +35,6 @@ public class ServersController(PersistentData persistentData) : ControllerBase
         return Ok(server);
     }
 
-    /// <summary>Change a server. Send only what changes (<c>currentModelName</c> is the model it loads when it starts).</summary>
     [HttpPatch("{id:guid}")]
     public IActionResult UpdateServer(Guid id, [FromBody] JsonObject changes)
     {
@@ -107,7 +106,7 @@ public class ServersController(PersistentData persistentData) : ControllerBase
         return Ok(new { ok = true });
     }
 
-    /// <summary>Load a different model onto a running server now (and remember it as the one to load next time).</summary>
+    // Also remembered as the model to load next time.
     [HttpPost("{id:guid}/switch")]
     public IActionResult Switch(Guid id, [FromBody] SwitchModelRequest req)
     {

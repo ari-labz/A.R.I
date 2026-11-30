@@ -33,12 +33,12 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         return Ok(new { agents, shared, servers });
     }
 
-    /// <summary>Names that belong to shipped agents, so a custom agent can never shadow one.</summary>
+    // A custom agent can never shadow a shipped one.
     private static readonly string[] reservedNames = ["Dialogue", "Coder", "Context", "Awareness", "Memory", "Engram", "Curiosity", "Subagent", "Dreamer", "Shared"];
 
     public sealed record NewAgent(string Name, string? ServerName, string? SlotName, string? AgentPrompt, bool ReadOnly = false);
 
-    /// <summary>Creates a custom agent and adds it to the running server, so a pipeline can use it straight away.</summary>
+    // Added to the running server so a pipeline can use it straight away.
     [HttpPost]
     public IActionResult CreateAgent([FromBody] NewAgent req)
     {
@@ -54,7 +54,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         return Ok(new { ok = true });
     }
 
-    /// <summary>Deletes a custom agent. Shipped agents cannot be deleted, only switched off.</summary>
+    // Shipped agents can't be deleted, only switched off.
     [HttpDelete("{id}")]
     public IActionResult DeleteAgent(string id)
     {
@@ -63,7 +63,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         if (!persistentData.RemoveCustomAgent(id))
             return NotFound(new { error = $"'{id}' is not a custom agent." });
         Llm?.RemoveCustomAgent(id);
-        // Take the agent out of every pipeline that used it, so no step is left pointing at nothing.
+        // No pipeline step is left pointing at nothing.
         if (persistentData.GetPipelinesRaw() is { } pipelines && PipelineGraph.RemoveMissingAgents(pipelines, name => !name.Equals(id, StringComparison.OrdinalIgnoreCase)))
         {
             persistentData.SavePipelinesRaw(pipelines);
@@ -72,8 +72,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         return Ok(new { ok = true });
     }
 
-    /// <summary>Saves the prompts owned by no single agent (the MemoryAgent block, the Budgets footer).
-    /// Read at startup, so it takes effect on restart.</summary>
+    // Read at startup, so it takes effect on restart.
     [HttpPatch("shared")]
     public IActionResult UpdateShared([FromBody] JsonObject req)
     {
@@ -84,7 +83,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
     [HttpPatch("{id}")]
     public IActionResult UpdateAgent(string id, [FromBody] JsonObject req)
     {
-        // Merged into the file rather than replacing the agent, so fields the panel doesn't know about survive.
+        // Merged rather than replaced, so fields the panel doesn't know about survive.
         string name = id;
         if (!persistentData.MergeAgent(name, req))
             return NotFound(new { error = $"Agent '{name}' not found." });
@@ -95,10 +94,10 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
             Llm.ApplyAgentPatch(name, req);
             if (server is not null)
                 Llm.AssignAgentServer(name, server);
-            // null or empty: any free slot on its server
+            // Null or empty means any free slot on its server.
             if (req.ContainsKey("slotName"))
                 Llm.AssignAgentSlot(name, slot);
-            // A custom agent is rebuilt from its saved entry, so an edited prompt applies to the next run too.
+            // Rebuilt from its saved entry so an edited prompt applies to the next run too.
             if (Llm.Agents.TryGetValue(name, out Agent? live) && live.GetType().Name == "CustomAgent")
                 LoadLive(name);
         }
@@ -106,7 +105,6 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
         return Ok(new { ok = true });
     }
 
-    /// <summary>Loads (or reloads) a custom agent from its saved entry into the running server.</summary>
     private void LoadLive(string name)
     {
         if (Llm is null || persistentData.GetAgentEntryJson(name) is not { } json) return;

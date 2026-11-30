@@ -81,7 +81,6 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
                 autoStart       = s.BootStartup,
                 unifiedCache    = s.UnifiedCache,
 
-                // Sampler defaults — the control panel's server modal edits these directly.
                 temperature      = s.Temperature,
                 topP             = s.TopP,
                 topK             = s.TopK,
@@ -121,7 +120,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
     {
         if (!SafeNames.IsSafe(model.Name))
             return BadRequest(new { error = "name is required and must be a plain name." });
-        // A model file is found under the models folder, so its path may not be absolute or climb out of it.
+        // A model path may not be absolute or climb out of the models folder.
         model.Path ??= ""; model.MmprojPath ??= "";
         if (Path.IsPathRooted(model.Path) || model.Path.Contains("..") || Path.IsPathRooted(model.MmprojPath) || model.MmprojPath.Contains(".."))
             return BadRequest(new { error = "path must stay inside the models folder." });
@@ -131,8 +130,6 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         return Ok(model);
     }
 
-    /// <summary>Change a model, named by its name. Send only what changes; <c>notes</c> are the model's free-text notes,
-    /// <c>supportsThinking</c> says whether it emits a reasoning chain (takes effect when its server next starts).</summary>
     [HttpPatch("{id}")]
     public IActionResult UpdateModel(string id, [FromBody] JsonObject changes)
     {
@@ -156,9 +153,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
 
     private static readonly HttpClient hfClient = new() { Timeout = TimeSpan.FromSeconds(20) };
 
-    /// <summary>The file list of a Hugging Face repo, fetched by the server rather than the browser. Model downloads
-    /// already happen on this machine, so it is the one place that is known to reach Hugging Face — a browser behind a
-    /// work proxy, an extension or a cross-site rule can't be relied on to.</summary>
+    // Fetched by the server, which already downloads models and so is known to reach Hugging Face.
     [HttpGet("hf-tree")]
     public async Task<IActionResult> HfTree([FromQuery] string? repo, CancellationToken ct)
     {
@@ -167,7 +162,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         try
         {
             using HttpResponseMessage r = await hfClient.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main", ct);
-            // Hugging Face answers 401, not 404, for a repo that doesn't exist (or is private and gated).
+            // Hugging Face answers 401, not 404, for a repo that doesn't exist or is gated.
             if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
                 return NotFound(new { error = "Repo not found (or it's private)." });
             if (!r.IsSuccessStatusCode) return StatusCode(502, new { error = $"Hugging Face answered HTTP {(int)r.StatusCode}." });
@@ -179,10 +174,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         }
     }
 
-    /// <summary>Removes a model from the registry. With <c>deleteFile=true</c> its files are deleted from disk too: the
-    /// weights, the vision projector, and any leftover partial download. Nothing is touched when a running server is using
-    /// the model, a file another model entry also points at is kept, and only files inside the models folder are ever
-    /// deleted. The registry entry goes last, so a refusal or a failed delete leaves everything as it was.</summary>
+    // Nothing is touched when another model still uses the same file.
     [HttpDelete("{id}")]
     public IActionResult DeleteModel(string id, [FromQuery] bool deleteFile = false)
     {
@@ -226,7 +218,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
                         System.IO.File.Delete(file);
                         deleted.Add(Path.GetRelativePath(root, file));
                     }
-                    // A model kept in its own sub-folder leaves the folder behind once its files are gone.
+                    // A model kept in its own folder leaves it behind once its files are gone.
                     string? dir = Path.GetDirectoryName(full);
                     if (dir is not null && dir.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                         && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
@@ -243,9 +235,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         return Ok(new { ok = true, freedBytes, deleted, kept });
     }
 
-    /// <summary>The one global reasoning-effort dial (0/1/2 = low/medium/xhigh). Universal across all agents;
-    /// scales each agent's thinking budget and drives the reasoning_effort wire field on supporting models.
-    /// See Documentation/Server/ARI.LLM/Reasoning-Effort.</summary>
+    // One dial for every agent: it scales thinking budgets and drives the reasoning_effort field where supported.
     [HttpGet("~/api/v1/reasoningEffort")]
     public IActionResult GetReasoningEffort() => Ok(new
     {
@@ -253,8 +243,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         level       = ReasoningEffortStore.Level,
         levels      = ReasoningEffortStore.Levels,
         multipliers = ReasoningEffortStore.Multipliers,
-        // Per-pipeline support: the composer shows the dial only when the model that will actually answer
-        // supports reasoning_effort — Dialogue's model in Default mode, Coder's in Code mode.
+        // The composer shows the dial only when the model that will answer supports it.
         support     = new
         {
             dialogue = AgentModelSupportsEffort("Dialogue"),
@@ -262,7 +251,6 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         },
     });
 
-    /// <summary>Whether the model bound to the named agent's server is online and supports reasoning_effort.</summary>
     private bool AgentModelSupportsEffort(string agentName)
     {
         if (llm is null || !llm.Agents.TryGetValue(agentName, out Agent? agent))

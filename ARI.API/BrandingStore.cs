@@ -3,9 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace ARI.API;
 
-/// <summary>Custom logos uploaded from the control panel. Each slot replaces one of the built-in images:
-/// the server answers requests for that image's URL with the uploaded file instead, so every page, the
-/// login screen and the service worker pick it up without any UI change.</summary>
+// An uploaded logo is served at the built-in image's URL, so every page and the login screen pick it up with no code change.
 public static class BrandingStore
 {
     public sealed record Slot(string Key, string Label, string DefaultPath, string Used);
@@ -33,7 +31,6 @@ public static class BrandingStore
     public static Slot? FindByPath(string path) =>
         Slots.FirstOrDefault(s => string.Equals(s.DefaultPath, path, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The uploaded file for a slot, or null when the built-in image is in use.</summary>
     public static (string Path, string ContentType)? Custom(string key)
     {
         lock (Lock)
@@ -50,7 +47,7 @@ public static class BrandingStore
         }
     }
 
-    /// <summary>Returns an error message, or null when saved. The type comes from the file's contents, not its name.</summary>
+    // The type comes from the file's contents, not its name.
     public static string? Save(string key, Stream data)
     {
         using MemoryStream buffer = new();
@@ -74,9 +71,7 @@ public static class BrandingStore
 
     public static void Reset(string key) { lock (Lock) Clear(key); }
 
-    /// <summary>What a slot actually shows: its own upload, or (for the sidebar and header logos) the
-    /// light-background upload when that is the only one — so a single uploaded logo rebrands the sidebar too.
-    /// The sidebar copy is turned white by the UI (Derived), since it sits on a dark background.</summary>
+    // A single uploaded logo rebrands the sidebar too.
     public static (string Path, string ContentType, bool Derived)? Resolve(string key)
     {
         if (Custom(key) is { } own) return (own.Path, own.ContentType, false);
@@ -86,7 +81,6 @@ public static class BrandingStore
 
     public static DateTime? Version(string key) => Resolve(key) is { } r ? File.GetLastWriteTimeUtc(r.Path) : null;
 
-    /// <summary>True when the sidebar logo is the light logo and needs turning white.</summary>
     public static bool SidebarDerived => Resolve("logo-dark") is { Derived: true };
 
     private static void Clear(string key)
@@ -113,7 +107,6 @@ public static class BrandingStore
         return null;
     }
 
-    /// <summary>Serves the uploaded file for the built-in logo URLs, ahead of the static files.</summary>
     public static async Task Middleware(HttpContext ctx, Func<Task> next)
     {
         if ((HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method))
@@ -129,7 +122,7 @@ public static class BrandingStore
                 await ctx.Response.SendFileAsync(custom.Path);
                 return;
             }
-            // The header logo has no image of its own by default: it is the standard logo.
+            // The header logo is the standard logo unless one is uploaded for it.
             if (slot.Key == "logo-header")
                 ctx.Request.Path = "/images/logo-black.png";
         }

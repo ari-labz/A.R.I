@@ -4,8 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>Everything about the person who is signed in: who they are, their display name, username, password and
-/// the devices they are signed in on. Signing in and out is under /auth.</summary>
 [Route("api/v1/me")]
 [ApiController]
 public class MeController(UserStore users) : ControllerBase
@@ -33,7 +31,7 @@ public class MeController(UserStore users) : ControllerBase
         });
     }
 
-    /// <summary>Send only what changes. Changing the username or the password needs the current password.</summary>
+    // Changing the username or the password needs the current password.
     public record MePatch(string? DisplayName, string? Username, string? NewPassword, string? CurrentPassword);
 
     [HttpPatch]
@@ -44,7 +42,7 @@ public class MeController(UserStore users) : ControllerBase
 
         string? displayName = req.DisplayName?.Trim();
         if (displayName is { Length: 0 }) return BadRequest(new { error = "Display name cannot be empty." });
-        // A name people see in conversations must not be someone else's, or a guest could pass as the Master.
+        // A name people see must not be someone else's, or a guest could pass as the Master.
         if (displayName is not null && users.GetAll().Any(u => u.Id != user.Id
                 && (u.Username.Equals(displayName, StringComparison.OrdinalIgnoreCase) || u.DisplayName.Equals(displayName, StringComparison.OrdinalIgnoreCase))))
             return Conflict(new { error = "Another person already uses that name." });
@@ -62,12 +60,12 @@ public class MeController(UserStore users) : ControllerBase
         // With a temporary password the one thing to do is replace it.
         if (user.MustChangePassword && req.NewPassword is null)
             return BadRequest(new { error = "Choose a new password first." });
-        // A name must not be someone else's name, whether that is their username or their display name.
+        // A name must not be anyone else's username or display name.
         if (username is not null && !username.Equals(user.Username, StringComparison.OrdinalIgnoreCase)
             && users.GetAll().Any(u => u.Id != user.Id && u.DisplayName.Equals(username, StringComparison.OrdinalIgnoreCase)))
             return Conflict(new { error = "Another person already uses that name." });
 
-        // Everything is checked before anything is changed, so a refused request changes nothing.
+        // Everything is checked first, so a refused request changes nothing.
         if (username is not null && !username.Equals(user.Username, StringComparison.Ordinal) && !users.SetUsername(user.Id, username))
             return Conflict(new { error = "That username is already taken." });
         if (displayName is not null)
@@ -77,13 +75,13 @@ public class MeController(UserStore users) : ControllerBase
         if (req.NewPassword is not null)
         {
             users.SetPassword(user.Id, AuthService.HashPassword(req.NewPassword), mustChange: false);
-            // The new password is enforced everywhere: every other device is signed out.
+            // The new password is enforced everywhere, so every other device is signed out.
             foreach (UserSession s in users.GetSessionsForUser(user.Id))
                 if (s.SessionId != mySession)
                     users.RevokeSession(s.SessionId);
         }
 
-        // The sign-in token carries the old username, so after a rename every device signs in again to pick up the new one.
+        // The sign-in token carries the old username, so every device signs in again to pick up the new one.
         if (username is not null)
         {
             users.RevokeAllSessionsForUser(user.Id);
@@ -102,7 +100,7 @@ public class MeController(UserStore users) : ControllerBase
         if (session is null || session.UserId != user.Id)
             return NotFound();
 
-        // The session being used right now is ended with /auth/logout.
+        // The session in use is ended with /auth/logout instead.
         string? mySession = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
         if (session.SessionId == mySession)
             return BadRequest(new { error = "Use /api/v1/auth/logout to end your current session." });
@@ -114,9 +112,6 @@ public class MeController(UserStore users) : ControllerBase
     /// ##########################
     ///     Personal access tokens
     /// ##########################
-    // A long-lived key for a script or a third-party app, like a GitHub token. It does what its owner can do, and nothing
-    // more, and it stops working the moment it is deleted. It is shown once, when it is made. Making and deleting tokens
-    // needs a signed-in session, so a token can't be used to make more tokens.
 
     public record NewToken(string? Name);
 

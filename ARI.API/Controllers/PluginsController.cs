@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>Control-panel endpoints for the Plugins page. A plugin describes its own settings and actions; this only lists them, applies changes and switches plugins on and off.</summary>
+// A plugin describes its own settings and actions; this only lists them and applies changes.
 [Route("api/v1/admin/plugins")]
 [ApiController]
 public class PluginsController : ControllerBase
@@ -12,7 +12,7 @@ public class PluginsController : ControllerBase
     [HttpGet]
     public IActionResult List() => Ok(new { plugins = PluginRegistry.All.Select(Card) });
 
-    /// <summary>Changes the settings in the body (send only what changes; "enabled" is understood by every plugin). A running plugin restarts so the change takes effect at once.</summary>
+    // A running plugin restarts so the change takes effect at once.
     [HttpPatch("{id}/settings")]
     public async Task<IActionResult> SetSettings(string id, [FromBody] Dictionary<string, JsonElement> changes)
     {
@@ -36,7 +36,7 @@ public class PluginsController : ControllerBase
         return Ok(new { message = await plugin.RunActionAsync(key) });
     }
 
-    /// <summary>Removes a plugin that was written as source (its folder is deleted). The ones that ship with ARI can't be removed.</summary>
+    // The ones that ship with ARI can't be removed.
     [HttpDelete("{id}")]
     public async Task<IActionResult> Remove(string id)
     {
@@ -44,7 +44,7 @@ public class PluginsController : ControllerBase
         return await LLM.ScriptPlugins.DeleteAsync(id) ? Ok(new { ok = true }) : NotFound(new { error = $"There is no plugin called {id}." });
     }
 
-    /// <summary>Looks at the plugin folders again, for a plugin dropped in by hand.</summary>
+    // For a plugin dropped in by hand.
     [HttpPost("reload")]
     public async Task<IActionResult> Reload()
     {
@@ -52,7 +52,7 @@ public class PluginsController : ControllerBase
         return Ok(new { plugins = PluginRegistry.All.Select(Card) });
     }
 
-    /// <summary>The plugin packed into one .ari file (a zip of its code, picture and manifest; never its settings). Only plugins written as source can be packed.</summary>
+    // Never its settings. Only plugins written as source can be packed.
     [HttpGet("{id}/package")]
     public IActionResult Package(string id)
     {
@@ -60,7 +60,7 @@ public class PluginsController : ControllerBase
         return LLM.ScriptPlugins.Export(id) is { } bytes ? File(bytes, "application/zip", id + ".ari") : NotFound(new { error = $"There is no plugin called {id}." });
     }
 
-    /// <summary>Installs or updates a plugin from an .ari file sent as the request body. It arrives switched off.</summary>
+    // It arrives switched off.
     [HttpPost("install")]
     [RequestSizeLimit(LLM.CompiledPlugins.MaxCompiledBytes)]
     public async Task<IActionResult> Install()
@@ -73,7 +73,6 @@ public class PluginsController : ControllerBase
     /// ##########################
     ///     The store
     /// ##########################
-    /// <summary>Every plugin the catalogs list, with what is installed here. ?refresh=true reads the catalogs again.</summary>
     [HttpGet("catalog")]
     public async Task<IActionResult> Catalog([FromQuery] bool refresh = false)
     {
@@ -94,7 +93,7 @@ public class PluginsController : ControllerBase
 
     public sealed record InstallFromCatalog(string Id, string? Version);
 
-    /// <summary>Downloads a plugin from a catalog, checks it and installs it (switched off).</summary>
+    // Installed switched off.
     [HttpPost("catalog/install")]
     public async Task<IActionResult> CatalogInstall([FromBody] InstallFromCatalog body)
     {
@@ -102,7 +101,7 @@ public class PluginsController : ControllerBase
         return error is null ? Ok(new { ok = true, id = body.Id, plugins = PluginRegistry.All.Select(Card) }) : BadRequest(new { error });
     }
 
-    /// <summary>A catalog plugin's picture, fetched by ARI so the page doesn't depend on where the catalog keeps it.</summary>
+    // Fetched by ARI so the page doesn't depend on where the catalog keeps it.
     [HttpGet("catalog/{id}/icon")]
     public async Task<IActionResult> CatalogIcon(string id)
     {
@@ -120,7 +119,6 @@ public class PluginsController : ControllerBase
 
     public sealed record CatalogSources(List<string> Extra);
 
-    /// <summary>The catalogs besides the default one: a list of https addresses (or full file paths).</summary>
     [HttpPut("catalog/sources")]
     public IActionResult SetSources([FromBody] CatalogSources body)
     {
@@ -128,12 +126,11 @@ public class PluginsController : ControllerBase
         return problem is null ? Ok(new { sources = ARI.LLM.PluginCatalog.Sources() }) : BadRequest(new { error = problem });
     }
 
-    /// <summary>The plugin's picture. A plugin without one gets a letter tile from the page.</summary>
+    // A plugin without one gets a letter tile from the page.
     [HttpGet("{id}/icon")]
     public IActionResult Icon(string id) =>
         PluginRegistry.Find(id) is { Icon: { Length: > 0 } png } ? File(png, "image/png") : NotFound();
 
-    /// <summary>One of the plugin's source files as plain text, for the code viewer.</summary>
     [HttpGet("{id}/source")]
     public IActionResult SourceFile(string id, [FromQuery] string file)
     {

@@ -4,11 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// The approval gate on persona self-edits. Ari can propose a change to how she carries herself; only a
-/// call to approve here ever writes Persona.md. It changes the one persona every conversation uses, so it is
-/// an admin action like any other edit of the persona.
-/// </summary>
+// Ari can propose a change to how she carries herself, but only an approval here ever writes Persona.md.
 [Route("api/v1/admin/personaProposals")]
 [ApiController]
 public class PersonaProposalsController : ControllerBase
@@ -19,11 +15,7 @@ public class PersonaProposalsController : ControllerBase
     public IActionResult Get(string id)
         => PersonaProposalStore.Find(id) is { } p ? Ok(p) : NotFound();
 
-    /// <summary>
-    /// Applies the proposed change. The next turn in any thread rebuilds its system prompt from the file,
-    /// so the new persona is live immediately — and because the persona sits at the very top of that
-    /// prompt, the change moves the cache prefix and the thread re-prefills on its own.
-    /// </summary>
+    // Every thread rebuilds its system prompt from the file on its next turn, so the new persona is live at once.
     [HttpPost("{id}/approve")]
     public IActionResult Approve(string id)
     {
@@ -42,7 +34,7 @@ public class PersonaProposalsController : ControllerBase
         return Ok(new { ok = true });
     }
 
-    /// <summary>Nudges the proposing thread so its watchers re-fetch and the card repaints as decided.</summary>
+    // So the proposing thread's card repaints as decided.
     private void Refresh(string id)
     {
         if (PersonaProposalStore.Find(id) is { } proposal) Llm?.NotifyThreadUpdated(proposal.ThreadKey);

@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>The "Update automatically" switch and "Check now" button in the control panel, and why they can or can't act on this run.</summary>
 [Route("api/v1/admin/autoUpdate")]
 [ApiController]
 public class AutoUpdateController : ControllerBase
@@ -34,8 +33,7 @@ public class AutoUpdateController : ControllerBase
         : Environment.GetEnvironmentVariable("APP_INSTALL_ROOT") is null ? "This server runs from source rather than an install, so there's nothing for it to update."
         : null;
 
-    /// <summary>"Check now": asks GitHub straight away. With "Update automatically" on, also wakes the updater so a newer
-    /// version is downloaded and switched to (after the usual quiet wait) without waiting for the hourly check.</summary>
+    // With automatic updates on, this also wakes the updater instead of waiting for its hourly check.
     [HttpPost("check")]
     public async Task<IActionResult> CheckNow()
     {

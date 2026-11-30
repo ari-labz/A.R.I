@@ -6,13 +6,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// What the servers page needs that no single server knows: a server's llama-server log and saved sampler profiles. Admin only (under the admin route).
-/// </summary>
+// What the servers page needs that no single server knows.
 [ApiController]
 public class MachineController(PersistentData persistentData) : ControllerBase
 {
-    /// <summary>The end of a server's llama-server log, as text. <c>?lines=</c> is how many (default 300, at most 2000).</summary>
     [HttpGet("api/v1/admin/servers/{id:guid}/logs")]
     public IActionResult Logs(Guid id, [FromQuery] int lines = 300)
     {
@@ -53,7 +50,6 @@ public class MachineController(PersistentData persistentData) : ControllerBase
     [HttpGet("api/v1/admin/sampler-profiles")]
     public IActionResult ListProfiles() { lock (profilesLock) return Ok(LoadProfiles()); }
 
-    /// <summary>Saves (or replaces) a profile: the body is the sampler values as a JSON object.</summary>
     [HttpPut("api/v1/admin/sampler-profiles/{name}")]
     public IActionResult SaveProfile(string name, [FromBody] JsonObject values)
     {

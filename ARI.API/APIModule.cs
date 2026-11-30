@@ -42,7 +42,8 @@ public class APIModule : IAsyncDisposable
 
     public async Task Start(CancellationToken cancellationToken)
     {
-        VoiceController.ClearStaging();   // voice uploads/processing output are non-persistent
+        // Voice uploads and processing output don't survive a restart.
+        VoiceController.ClearStaging();
 
         WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -67,10 +68,9 @@ public class APIModule : IAsyncDisposable
             .PersistKeysToFileSystem(new DirectoryInfo(keysDir))
             .SetApplicationName("ARI");
 
-        // Web Push (PWA notifications). Owns the VAPID keypair + subscription store; Ari's proactive
-        // path rings the phone via Modules.WebPush. Registered statically so controllers reach it like Llm.
+        // Registered statically so controllers reach it the same way they reach Llm.
         string pushDir = Paths.Push;
-        // VAPID subject is just a contact field on the push keypair — a generic mailto is fine.
+        // The VAPID subject is only a contact field, so a generic mailto is fine.
         WebPushModule webPush = new(loggerFactory.CreateLogger<WebPushModule>(), pushDir, "mailto:owner@localhost");
         Modules.Register(webPush: webPush);
 
@@ -84,7 +84,6 @@ public class APIModule : IAsyncDisposable
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton<ProjectServiceAdapter>();
 
-        // Clear stale staging folders from a previous run
         string stagingRoot = Path.Combine(Path.GetTempPath(), "ari-voice-staging");
         if (Directory.Exists(stagingRoot))
             try { Directory.Delete(stagingRoot, recursive: true); } catch { /* best-effort */ }
@@ -92,17 +91,14 @@ public class APIModule : IAsyncDisposable
         builder.Services.AddControllers(options => { options.Filters.Add<ResponseShapeFilter>(); options.Filters.Add<SafeNames.Filter>(); })
             .AddApplicationPart(typeof(ThreadsController).Assembly);
 
-        // ARI gates every route (REST and WebSocket) behind its own JWT+session auth — see
-        // AuthMiddleware and the explicit checks around the WebSocket upgrades below. A reverse proxy
-        // in front is still good defense-in-depth for WAN exposure, but is no longer load-bearing.
+        // Every route sits behind ARI's own auth; a reverse proxy in front is still good defence.
 
         app = builder.Build();
 
-        // ARI.LLM's project_tools reach project creation/binding only through this interface — never
-        // a direct reference to ProjectStore/ProjectServiceAdapter (the wrong dependency direction).
+        // Through this interface, never a direct reference: ARI.LLM must not depend on ARI.API.
         Modules.Register(projects: app.Services.GetRequiredService<ProjectServiceAdapter>());
 
-        // Ensure every project has a server-managed folder — migrates legacy RemoteFs projects.
+        // Older RemoteFs projects get a server-managed folder.
         app.Services.GetRequiredService<ProjectStore>().MigrateToServerFs();
 
         app.UseExceptionHandler(errorApp => errorApp.Run(async ctx =>
@@ -132,13 +128,11 @@ public class APIModule : IAsyncDisposable
                 "</body></html>");
         }));
 
-        // Asset filenames are content-hashed, so they can be cached forever; the documents that POINT at
-        // them must never be, or a rebuild is invisible until the browser is manually cleared.
+        // Asset names are content-hashed so they cache forever; the documents pointing at them must never cache, or a rebuild stays invisible.
         Action<StaticFileResponseContext> cacheHeaders = ctx =>
         {
             string file = ctx.File.Name;
-            // The logo images, colours and theme script are changed from the control panel (BrandingStore, ThemeStore),
-            // so they revalidate instead of being cached for a year.
+            // Changed from the control panel, so they revalidate instead of caching for a year.
             if (file is "index.html" or "sw.js" or "controlpanel.html" or "brain.html" or "logo-black.png" or "logo-white.png" or "BlackCode.png"
                 or "theme.js" or "colours.css" or "colours.json")
             {
@@ -152,11 +146,10 @@ public class APIModule : IAsyncDisposable
             }
         };
 
-        // Uploaded logos replace the built-in image URLs (see BrandingStore); must run before the static files.
+        // Before the static files, so an uploaded logo replaces the built-in one.
         app.Use(BrandingStore.Middleware);
 
-        // Rewrite bare "/" to "/index.html" before the auth middleware runs, so the browser can
-        // fetch the SPA shell without a token (the JS inside handles auth state itself).
+        // Before auth, so the browser can fetch the app shell without a token; the app handles signing in itself.
         app.UseDefaultFiles(new DefaultFilesOptions
         {
             FileProvider = new PhysicalFileProvider(Paths.WwwRoot),
@@ -170,16 +163,13 @@ public class APIModule : IAsyncDisposable
             OnPrepareResponse = cacheHeaders,
         });
 
-        // Desktop client WebSocket — MUST be before UseRouting. Aggressive keepalive: the desktop client's
-        // socket was observed dropping mid-turn during long silent stretches (model decoding, no traffic),
-        // losing in-flight tool calls; protocol-level pings keep intermediaries from idling it out.
+        // Must come before UseRouting. A short keepalive because the desktop socket dropped mid-turn during long silent stretches.
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
         app.Use(async (ctx, next) =>
         {
             if (ctx.Request.Path == "/api/v1/client" || ctx.Request.Path == "/api/v1/listener/stream")
             {
-                // A page on some other site (or another port on this machine) must not be able to open these sockets with
-                // the visitor's cookie: when the browser says where the page came from, it has to be this server.
+                // A page on another site or port must not open these sockets with the visitor's cookie.
                 if (ctx.Request.Headers.Origin.ToString() is { Length: > 0 } origin
                     && (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? originUri) || !originUri.Authority.Equals(ctx.Request.Host.Value, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -187,10 +177,7 @@ public class APIModule : IAsyncDisposable
                     await ctx.Response.WriteAsJsonAsync(new { error = "Cross-site connections are not allowed." });
                     return;
                 }
-                // These sockets are accepted before UseMiddleware<AuthMiddleware>() runs (WebSocket
-                // upgrades can't carry the normal pipeline's response), so authenticate here explicitly —
-                // same JWT+session check as every REST endpoint. Unauthenticated requests never reach
-                // AcceptWebSocketAsync.
+                // Accepted before AuthMiddleware runs, so the same JWT and session check is made here.
                 UserStore   store = ctx.RequestServices.GetRequiredService<UserStore>();
                 AuthService auth  = ctx.RequestServices.GetRequiredService<AuthService>();
                 System.Security.Claims.ClaimsPrincipal? principal = AuthMiddleware.Authenticate(ctx, store, auth);
@@ -218,7 +205,7 @@ public class APIModule : IAsyncDisposable
                     return;
                 }
 
-                // Binding tools to a thread is using that thread: only its owner (or an admin) may.
+                // Binding tools to a thread is using it, so only its owner or an admin may.
                 if (ctx.Request.Query["threadKey"].ToString() is { Length: > 0 } wanted && !ThreadAccess.CanUse(ctx.User, llmSvc, wanted))
                 {
                     ctx.Response.StatusCode = 403;
@@ -231,7 +218,6 @@ public class APIModule : IAsyncDisposable
                 return;
             }
 
-            // Audio ingress for the Speech pipeline — browser mic / client streams PCM here.
             if (ctx.Request.Path == "/api/v1/listener/stream")
             {
                 if (!ctx.WebSockets.IsWebSocketRequest)
@@ -240,8 +226,7 @@ public class APIModule : IAsyncDisposable
                     return;
                 }
 
-                // The spoken replies are written into a thread, so the caller must be allowed to use it: its owner,
-                // or an admin. And a name sent by the client is never trusted: the speaker is whoever signed in.
+                // The replies are written into a thread, so the caller must be allowed to use it; the speaker is whoever signed in, never a name the client sends.
                 string threadKey = ctx.Request.Query["threadKey"].ToString();
                 LLMModule? llmForAudio = (LLMModule?)Modules.Llm;
                 if (string.IsNullOrWhiteSpace(threadKey))
@@ -275,10 +260,7 @@ public class APIModule : IAsyncDisposable
         app.UseRouting();
 
         app.MapControllers();
-        // The fallback runs its OWN static-file middleware and ignores the options set above, so browsing
-        // to "/" served index.html with default caching. That is why a rebuilt UI kept loading the old
-        // bundle: the page was fresh on disk and a month old in the browser.
-        // An address under /api/ that no route owns is a real "not found", never the web page.
+        // The fallback runs its own static-file middleware and ignores the cache options above, which is why a rebuilt UI kept loading the old bundle.
         app.MapFallback("/api/{**rest}", async ctx =>
         {
             ctx.Response.StatusCode = StatusCodes.Status404NotFound;
@@ -290,7 +272,7 @@ public class APIModule : IAsyncDisposable
             OnPrepareResponse = cacheHeaders,
         });
 
-        // Build the user store now (not on the first request) so a fresh install's Setup Token is in the log at boot.
+        // Built now rather than on the first request, so a fresh install's setup token is in the boot log.
         app.Services.GetRequiredService<UserStore>();
 
         await app.StartAsync(cancellationToken);

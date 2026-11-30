@@ -5,24 +5,19 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// Saves and restores everything about how this install is set up, except the Brain: settings, agents, servers, persona,
-/// feedback, plugins, custom tools, accounts and conversations. A restore on a fresh install brings her back as she was; the
-/// Brain has its own backups. Admin only (it is under the admin route). Secrets in Keys/ are left out unless asked for.
-/// </summary>
+// Everything except the Brain, which has its own backups.
 [Route("api/v1/admin/config")]
 [ApiController]
 public class ConfigBackupController : ControllerBase
 {
-    // folders under the server's data folder that are saved. Everything else (the Brain, logs, downloaded tools and voice models,
-    // projects, scratchpads, previous backups) is either the Brain, rebuildable, or too big to belong in a settings backup.
+    // Everything else is the Brain, rebuildable, or too large to belong in a settings backup.
     private static readonly string[] folders =
         { "PersistentData", "Personas", "CustomTools", "Plugins", "Scripts", "Templates", "Feedback", "Branding", "LLMConfigs", "HiddenThreads",
           "PersistedThreads", "ChatHistory", "Push", "PromptBackups", "Skills" };
 
     private static string Root => Paths.ServerDir("");
 
-    /// <summary>The settings backup as a zip. <c>?keys=true</c> also includes the Keys folder (API tokens, secrets).</summary>
+    // ?keys=true also includes the Keys folder.
     [HttpGet("export")]
     public IActionResult Export([FromQuery] bool keys = false)
     {
@@ -32,8 +27,7 @@ public class ConfigBackupController : ControllerBase
         return File(stream, "application/zip", $"ARI-Config-{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.zip");
     }
 
-    /// <summary>Puts a settings backup back. The current settings are saved to Backups first, so a wrong restore can be undone.
-    /// ARI has to be restarted afterwards: most of this is read once at start-up.</summary>
+    // The current settings are saved first so a wrong restore can be undone; most of this is read at start-up, so ARI must restart.
     [HttpPost("restore")]
     [RequestSizeLimit(1_000_000_000)]
     public async Task<IActionResult> Restore(IFormFile? file)
@@ -57,7 +51,7 @@ public class ConfigBackupController : ControllerBase
                 if (entry.FullName.EndsWith('/') || entry.Length == 0 && entry.Name.Length == 0)
                     continue;
                 string target = Path.GetFullPath(Path.Combine(Root, entry.FullName));
-                // Nothing may land outside the server's data folder, and the Brain is never written by a settings restore.
+                // Nothing may land outside the data folder, and a settings restore never writes the Brain.
                 if (!target.StartsWith(rootFull, StringComparison.Ordinal))
                     continue;
                 string top = entry.FullName.Split('/', '\\')[0];
@@ -77,7 +71,6 @@ public class ConfigBackupController : ControllerBase
     {
         using ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
 
-        // Top-level settings files: .json, .md, .db (accounts, calendar) and their write-ahead logs, with any .bak copies.
         foreach (string file in Directory.EnumerateFiles(Root))
         {
             string name = Path.GetFileName(file);
@@ -100,7 +93,7 @@ public class ConfigBackupController : ControllerBase
 
     private static void AddFile(ZipArchive zip, string path, string entryName, bool includeKeys)
     {
-        // secrets.env sits among the settings files; it only goes in with the keys.
+        // secrets.env only goes in with the keys.
         if (!includeKeys && Path.GetFileName(path).Equals("secrets.env", StringComparison.OrdinalIgnoreCase))
             return;
         try

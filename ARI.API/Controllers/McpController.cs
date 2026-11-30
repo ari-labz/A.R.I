@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>The MCP servers ARI runs (McpServers.json): the list as text to edit, each server's state and tools, and a reload.</summary>
 [Route("api/v1/admin/mcp")]
 [ApiController]
 public class McpController : ControllerBase

@@ -4,9 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>The Tools tab: every tool with its group, whether it is switched on, and whether it runs async (the
-/// model carries on while it works and gets the result later). Changes apply to the next tool load and the next
-/// call; see <see cref="ToolRegistry"/>.</summary>
 [Route("api/v1/admin/tools")]
 [ApiController]
 public class ToolsController : ControllerBase
@@ -22,7 +19,7 @@ public class ToolsController : ControllerBase
 
     public sealed record ShellSettingsBody(bool AutoApprove, List<string>? Allow);
 
-    /// <summary>The shell's approval setting: off asks the owner before anything that isn't read-only; on runs everything.</summary>
+    // Off asks the owner before anything that isn't read-only; on runs everything.
     [HttpGet("shell-settings")]
     public IActionResult GetShellSettings() => Ok(new { autoApprove = ShellGateAccess.AutoApprove, allow = ShellGateAccess.AllowList });
 
@@ -36,7 +33,6 @@ public class ToolsController : ControllerBase
 
     public sealed record BulkPatch(List<string>? Names, ToolPatch? Patch);
 
-    /// <summary>One change applied to many tools: switch them on or off, set async, or move them to a group.</summary>
     [HttpPatch]
     public IActionResult PatchMany([FromBody] BulkPatch? body)
     {
@@ -50,7 +46,7 @@ public class ToolsController : ControllerBase
     public IActionResult Detail(string name)
         => ToolRegistry.Detail(name) is { } d ? Ok(d) : NotFound(new { error = $"No tool called '{name}'." });
 
-    /// <summary>A custom-tool starting point made from a built-in tool. Nothing is saved until the admin saves it.</summary>
+    // Nothing is saved until the admin saves it.
     [HttpPost("{name}/fork")]
     public IActionResult Fork(string name)
         => CustomTools.Fork(name) is { } f ? Ok(new { file = f.File, code = f.Code }) : NotFound(new { error = $"No tool called '{name}'." });
@@ -89,8 +85,7 @@ public class ToolsController : ControllerBase
     public IActionResult GetCustomCode(string file)
         => CustomTools.ReadCode(file) is { } code ? Ok(new { code }) : NotFound(new { error = "No such script." });
 
-    /// <summary>Saves and compiles a script. A script that doesn't compile is still saved (so nothing typed is lost);
-    /// the response says so, and the last version that did compile keeps running.</summary>
+    // Saved even when it doesn't compile, so nothing typed is lost; the last version that compiled keeps running.
     [HttpPut("custom/{file}")]
     public IActionResult SaveCustom(string file, [FromBody] CodeBody? body)
     {
@@ -104,7 +99,7 @@ public class ToolsController : ControllerBase
     public IActionResult DeleteCustom(string file)
         => CustomTools.Delete(file) ? Ok(new { ok = true }) : NotFound(new { error = "No such script." });
 
-    /// <summary>Calls a custom tool once with JSON arguments, outside any conversation, so it can be tried from the editor.</summary>
+    // Outside any conversation, so it can be tried from the editor.
     [HttpPost("custom/test")]
     public async Task<IActionResult> TestCustom([FromBody] TestBody? body, CancellationToken ct)
         => string.IsNullOrWhiteSpace(body?.Name)

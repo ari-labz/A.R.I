@@ -3,10 +3,7 @@ using System.Text.Json;
 
 namespace ARI.API;
 
-/// <summary>
-/// The "Update automatically" setting and what the last automatic update did, kept in AutoUpdate.json in the data
-/// folder. Off by default. ARI.Core's AutoUpdate reads it each hour, or straight away after "Check now"; see Documentation/Installer/Auto-Update.md.
-/// </summary>
+// Off by default.
 public static class AutoUpdateStore
 {
     public sealed class State
@@ -19,18 +16,15 @@ public static class AutoUpdateStore
 
     private static readonly SemaphoreSlim wake = new(0, 1);
 
-    /// <summary>True while ARI.Core's updater is checking, downloading or waiting for a quiet moment.</summary>
     public static volatile bool Busy;
 
-    /// <summary>"Check now": wakes the updater so it checks straight away instead of at its next hourly check. False when a
-    /// request is already waiting.</summary>
+    // False when a check is already waiting.
     public static bool RequestCheck()
     {
         try { wake.Release(); return true; }
         catch (SemaphoreFullException) { return false; }
     }
 
-    /// <summary>Waits until <paramref name="max"/> has passed or a check is requested, whichever comes first.</summary>
     public static Task WaitForNextCheck(TimeSpan max, CancellationToken ct) => wake.WaitAsync(max, ct);
 
     private static readonly string filePath = Path.Combine(Paths.PersistentData, "AutoUpdate.json");

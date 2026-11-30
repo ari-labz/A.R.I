@@ -14,12 +14,19 @@ public sealed record FeedbackTurn(string Role, string Author, DateTime Timestamp
 /// led to it — rather than referenced. Threads are deleted after a few days of dormancy and session
 /// records are pruned at 30 days; a pointer into either would rot long before the dataset is worth using.
 /// </summary>
+// Saved as "up" and "down", so existing feedback files read back unchanged.
+[JsonConverter(typeof(JsonStringEnumConverter<Vote>))]
+public enum Vote
+{
+    [JsonStringEnumMemberName("up")] Up,
+    [JsonStringEnumMemberName("down")] Down,
+}
+
 public sealed record ResponseFeedback
 {
     public required string Id { get; init; }
 
-    /// <summary>"up" or "down".</summary>
-    public required string Vote { get; set; }
+    public required Vote Vote { get; set; }
 
     /// <summary>Why the user liked or disliked it. Optional — the vote is recorded on click, the note
     /// arrives after, if at all.</summary>
@@ -132,7 +139,7 @@ public static class FeedbackStore
     }
 
     /// <summary>Changes the vote and/or note on an existing rating. Null leaves that field alone.</summary>
-    public static ResponseFeedback? Update(string id, string? vote, string? note)
+    public static ResponseFeedback? Update(string id, Vote? vote, string? note)
     {
         lock (Lock)
         {
@@ -140,7 +147,8 @@ public static class FeedbackStore
             int i = all.FindIndex(f => f.Id == id);
             if (i < 0) return null;
 
-            if (vote is not null) all[i].Vote = vote;
+            if (vote is { } newVote)
+                all[i].Vote = newVote;
             if (note is not null) all[i].Note = note;
             all[i].UpdatedAt = DateTime.Now;
 

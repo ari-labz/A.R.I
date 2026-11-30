@@ -4,10 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// Admin-only endpoints for user management and the IP blocklist.
-/// All routes require the caller to have the Admin role (enforced by the /api/v1/admin/ path rule in AuthMiddleware).
-/// </summary>
+// Admin-only by living under /api/v1/admin/.
 [Route("api/v1/admin/users")]
 [ApiController]
 public class AdminUsersController(UserStore users) : ControllerBase
@@ -142,7 +139,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
     /// ##########################
     ///     Personal access tokens (admin view)
     /// ##########################
-    /// <summary>Every token anyone has made (never the token itself), so an admin can see what has access and cut it off.</summary>
+    // Never the tokens themselves: enough for an admin to see what has access and cut it off.
     [HttpGet("/api/v1/admin/tokens")]
     public IActionResult AllTokens()
     {

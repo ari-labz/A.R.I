@@ -7,11 +7,10 @@ namespace ARI.API.Controllers;
 [ApiController]
 public class BrandingController : ControllerBase
 {
-    // Public (AuthMiddleware.AnonPaths): the UI needs it before sign-in to style the sidebar logo and show her name.
+    // Public: the UI needs it before sign-in to style the sidebar logo and show her name.
     [HttpGet("api/v1/branding")]
     public IActionResult State() => Ok(new { sidebarDerived = BrandingStore.SidebarDerived, name = AssistantName.Name, spokenName = AssistantName.SpokenName });
 
-    /// <summary>What the AI is called: Name is how it's written, SpokenName how it's said (the voice wake word).</summary>
     [HttpGet("api/v1/admin/assistant-name")]
     public IActionResult GetName() => Ok(new { name = AssistantName.Name, spokenName = AssistantName.SpokenName,
                                                defaultName = AssistantName.DEFAULT_NAME, defaultSpokenName = AssistantName.DEFAULT_SPOKEN_NAME });

@@ -91,7 +91,6 @@ public class ImageGenController(APIConfig config) : ControllerBase
         if (req.Width       is { } width)       ig["Width"]       = width;
         if (req.Height      is { } height)      ig["Height"]      = height;
 
-        // Write back under whichever key exists
         if (modules["ImageGen"] is not null) modules["ImageGen"] = ig;
         else if (modules["imagegen"] is not null) modules["imagegen"] = ig;
         else modules["ImageGen"] = ig;
@@ -99,7 +98,7 @@ public class ImageGenController(APIConfig config) : ControllerBase
         ConfigFile.Write(path,
             root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
-        // The model and the drawing defaults apply to the next image; the server settings wait for a restart.
+        // The model and drawing defaults apply to the next image; the server settings wait for a restart.
         if (Live is { } live)
         {
             if (req.Checkpoint is { } c)  live.Checkpoint = c;
@@ -124,8 +123,7 @@ public class ImageGenController(APIConfig config) : ControllerBase
         Remote = Live?.IsRemote ?? false,
     });
 
-    /// <summary>The checkpoints the server can draw with: the files in the managed ComfyUI's folder, or whatever a
-    /// remote ComfyUI says it has.</summary>
+    // A remote ComfyUI is asked for its own list.
     [HttpGet("models")]
     public async Task<IActionResult> ListCheckpoints(CancellationToken ct)
     {
@@ -154,7 +152,7 @@ public class ImageGenController(APIConfig config) : ControllerBase
         return Ok(new { remote = false, active, checkpoints = local });
     }
 
-    // The saved choice, for when the module isn't running to ask.
+    // For when the module isn't running to ask.
     private static string ConfiguredCheckpoint()
     {
         try { return ImageGenNode(JsonNode.Parse(System.IO.File.ReadAllText(Paths.AriConfig))!)?["Checkpoint"]?.GetValue<string>() ?? ""; }
@@ -165,7 +163,6 @@ public class ImageGenController(APIConfig config) : ControllerBase
     public async Task<IActionResult> Search([FromQuery] string q, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(q)) return Ok(new { repos = Array.Empty<string>() });
-        // A pasted file link goes straight to its repo.
         if (CheckpointDownloads.ParseLink(q) is { } link) return Ok(new { repos = new[] { link.Repo }, link = new { repo = link.Repo, file = link.File } });
         try { return Ok(new { repos = await CheckpointDownloads.Search(q.Trim(), ct) }); }
         catch (Exception e) { return StatusCode(502, new { error = $"Couldn't search Hugging Face: {e.Message}" }); }

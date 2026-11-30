@@ -163,13 +163,12 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
         if (!System.IO.File.Exists(zipPath))
             return NotFound(new { error = "Config not found." });
 
-        // Stop all running servers
         if (llm is not null)
         {
             await llm.StopAllServersAsync();
         }
 
-        // Extract over PersistentData (skip meta.json, merge Discord.json)
+        // meta.json is skipped and Discord.json merged rather than replaced.
         Directory.CreateDirectory(persistentDir);
         try
         {
@@ -179,7 +178,6 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
             {
                 if (entry.Name == "meta.json")
                     continue;
-                // only the files a saved setup is made of
                 if (!configFiles.Contains(entry.Name))
                     continue;
 
@@ -197,7 +195,6 @@ public class LLMConfigController(PersistentData persistentData) : ControllerBase
             return BadRequest(new { error = "That saved setup is damaged." });
         }
 
-        // Restart servers that have BootStartup = true
         if (llm is not null)
         {
             List<Model> models   = persistentData.GetModels().ToList();

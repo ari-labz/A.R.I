@@ -11,8 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>First-run wizard backend, the part that needs no sign-in: is there an account yet, and make the first one.
-/// The rest of the wizard is at /admin/setup and needs the admin session that /setup/account hands back.</summary>
+// The part of the wizard that needs no sign-in.
 [Route("api/v1/setup")]
 [ApiController]
 public class SetupController(UserStore users, AuthService auth, ILoggerFactory loggerFactory) : ControllerBase
@@ -56,7 +55,8 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         user = users.GetById(user.Id)!;
         users.ClearFailedAttempts(ip);
         SetupState.ClearToken();
-        SetupState.SetMaster(user.Id);   // the account made here is the Master, for good
+        // The account made here is the Master, for good.
+        SetupState.SetMaster(user.Id);
         log.LogInformation("[Setup] Admin account '{User}' created.", name);
 
         string sessionId = Guid.NewGuid().ToString();
@@ -68,8 +68,6 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
     }
 }
 
-/// <summary>The first-run wizard's admin-only steps: look at a model link, download the model, watch the download, and
-/// record how far the wizard has got. Under /admin/, so admin only.</summary>
 [Route("api/v1/admin/setup")]
 [ApiController]
 public class AdminSetupController(PersistentData persistentData, ILoggerFactory loggerFactory) : ControllerBase
@@ -149,8 +147,7 @@ public class AdminSetupController(PersistentData persistentData, ILoggerFactory 
 
     public record SetupPatch(bool? SetupComplete, bool? TutorialComplete);
 
-    /// <summary>Records how far the first-run wizard has got. <c>setupComplete</c> true means "continue without a model for
-    /// now"; <c>tutorialComplete</c> false lets an admin run the tutorial again (accounts and models are kept).</summary>
+    // setupComplete true means "continue without a model for now"; tutorialComplete false lets an admin run the tutorial again.
     [HttpPatch]
     public IActionResult Change([FromBody] SetupPatch req)
     {
@@ -161,7 +158,7 @@ public class AdminSetupController(PersistentData persistentData, ILoggerFactory 
     }
 }
 
-/// <summary>One background model download at a time, with progress the wizard polls.</summary>
+// One background download at a time, with progress the wizard polls.
 public static class SetupDownload
 {
     private static readonly object gate = new();

@@ -6,29 +6,23 @@ using System.Globalization;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// Response ratings — the thumbs up/down beside each of Ari's replies, and the Response Feedback tab in
-/// the control panel that browses them. Snapshotting happens here rather than client-side because only
-/// the server holds the clean, markup-free text the model actually produced.
-/// </summary>
+// Snapshots are taken here rather than in the browser so they hold exactly what the model saw.
 [Route("api/v1/feedback")]
 [ApiController]
 public class FeedbackController : ControllerBase
 {
     private LLMModule? Llm => (LLMModule?)Modules.Llm;
 
-    /// <summary>How many user prompts of lead-up to snapshot: the one this response answered, plus the two
-    /// exchanges before it — enough to tell later why a reply read well or badly.</summary>
+    // The rated reply's prompt plus the two exchanges before it: enough to tell later why it read well or badly.
     private const int CONTEXT_PROMPTS = 3;
 
-    /// <summary>Hard ceiling on snapshotted turns, so a long tool-heavy run can't bloat one record.</summary>
+    // So a long tool-heavy run can't bloat one record.
     private const int CONTEXT_MAX_ITEMS = 12;
 
     /// ##########################
     ///     Chat UI
     /// ##########################
-    /// <summary>Records (or replaces) a rating on one response. The vote is what matters and is saved on
-    /// click; the note is optional and usually arrives a moment later via PATCH.</summary>
+    // The vote is saved on click; the optional note usually follows a moment later via PATCH.
     [HttpPost]
     public IActionResult Rate([FromBody] RateRequest req)
     {
@@ -36,8 +30,7 @@ public class FeedbackController : ControllerBase
             return StatusCode(503, "ARI is not ready yet.");
         if (!UserSettings.Feedback.Enabled) return StatusCode(403, new { error = "Feedback is switched off in the control panel." });
 
-        string vote = (req.Vote ?? "").Trim().ToLowerInvariant();
-        if (vote != "up" && vote != "down")
+        if (ParseVote(req.Vote) is not { } vote)
             return BadRequest("vote must be 'up' or 'down'.");
 
         if (string.IsNullOrWhiteSpace(req.ThreadKey) ||
@@ -46,7 +39,7 @@ public class FeedbackController : ControllerBase
         if (!CanAccess(thread))
             return StatusCode(403);
 
-        // The same filter GET /threads/{id}/messages applies, so the client's index lines up with this list.
+        // The same filter the messages endpoint applies, so the client's index lines up.
         List<ThreadItem> visible = thread.History
             .Where(i => i.IsVisible && i is not Response { State: State.Cancelled })
             .ToList();
@@ -57,13 +50,11 @@ public class FeedbackController : ControllerBase
         if (visible[index] is not Response response)
             return BadRequest("That item is not a response.");
 
-        // ContextText is prose only — no tool-card markup. It is what the model produced and what any
-        // future finetune would be trained against.
+        // Prose only, no tool-card markup: what the model produced and what a finetune would train on.
         string text = response.ContextText ?? response.ContentText;
         if (string.IsNullOrWhiteSpace(text))
             return BadRequest("That response has no text to rate.");
-        // A part rating: the selected text, whitespace collapsed. It comes from the rendered reply, so markdown symbols may differ from the
-        // raw text; it is kept as the user saw it.
+        // Taken from the rendered reply, so it is kept as the user saw it.
         string? excerpt = string.IsNullOrWhiteSpace(req.Excerpt) ? null : System.Text.RegularExpressions.Regex.Replace(req.Excerpt.Trim(), @"\s+", " ");
         if (excerpt is { Length: > 2000 }) return BadRequest("Select a shorter part to rate (2000 characters at most).");
 
@@ -86,11 +77,9 @@ public class FeedbackController : ControllerBase
         return Ok(saved);
     }
 
-    /// <summary>Whether ratings are switched on, for the chat UI to show or hide the thumbs and the select-to-rate pop-up.</summary>
     [HttpGet("enabled")]
     public IActionResult Enabled() => Ok(new { enabled = UserSettings.Feedback.Enabled });
 
-    /// <summary>Ratings already recorded in a thread, so the chat UI can light up the right thumb on load.</summary>
     [HttpGet("~/api/v1/threads/{id}/feedback")]
     public IActionResult ForThread([FromRoute(Name = "id")] string threadKey) =>
         Llm is null ? StatusCode(503, "ARI is not ready yet.") :
@@ -107,12 +96,10 @@ public class FeedbackController : ControllerBase
             responseTimestamp = f.ResponseTimestamp,
         }).ToList();
 
-    /// <summary>Admins can rate anything; everyone else only threads they own.</summary>
     private bool CanAccess(LLM.Thread thread) =>
         User.IsAdmin()
         || thread.OwnerId == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
-    /// <summary>A rating can be changed or withdrawn by an admin, or by someone who owns the thread it was left in.</summary>
     private bool CanTouchRating(string id)
     {
         if (User.IsAdmin())
@@ -126,18 +113,17 @@ public class FeedbackController : ControllerBase
     /// ##########################
     ///     Control panel
     /// ##########################
-    /// <summary>The whole dataset, newest first. Optional <c>vote</c> filter ("up"/"down").</summary>
     [HttpGet("~/api/v1/admin/feedback")]
     public IActionResult List([FromQuery] string? vote)
     {
         List<ResponseFeedback> all = FeedbackStore.Load();
 
-        // Counts are of the whole set, not the filtered view — the tab shows them as totals.
-        int up   = all.Count(f => f.Vote == "up");
-        int down = all.Count(f => f.Vote == "down");
+        // Totals of the whole set, not the filtered view.
+        int up = all.Count(f => f.Vote == Vote.Up);
+        int down = all.Count(f => f.Vote == Vote.Down);
 
         if (!string.IsNullOrWhiteSpace(vote))
-            all = all.Where(f => f.Vote == vote.ToLowerInvariant()).ToList();
+            all = all.Where(f => f.Vote == ParseVote(vote)).ToList();
 
         return Ok(new
         {
@@ -150,8 +136,8 @@ public class FeedbackController : ControllerBase
     [HttpPatch("{id}")]
     public IActionResult Edit(string id, [FromBody] EditRequest req)
     {
-        string? vote = req.Vote?.Trim().ToLowerInvariant();
-        if (vote is not null && vote != "up" && vote != "down")
+        Vote? vote = ParseVote(req.Vote);
+        if (req.Vote is not null && vote is null)
             return BadRequest("vote must be 'up' or 'down'.");
 
         if (!CanTouchRating(id))
@@ -165,7 +151,7 @@ public class FeedbackController : ControllerBase
         !CanTouchRating(id) ? StatusCode(403) :
         FeedbackStore.Remove(id) ? Ok(new { ok = true }) : NotFound();
 
-    /// <summary>Every rating as JSONL — the raw dataset, ready to be reshaped into training pairs.</summary>
+    // Ready to be reshaped into training pairs.
     [HttpGet("~/api/v1/admin/feedback/export")]
     public IActionResult Export()
     {
@@ -181,11 +167,7 @@ public class FeedbackController : ControllerBase
     /// ##########################
     ///     Helpers
     /// ##########################
-    /// <summary>
-    /// Finds the rated response. The timestamp is the real identity — the index is only a hint, and it
-    /// drifts whenever the thread grew between render and click. Falls back to the index when no
-    /// timestamp was sent.
-    /// </summary>
+    // The timestamp is the real identity: the index drifts whenever the thread grew between render and click.
     private static int ResolveIndex(List<ThreadItem> visible, int messageIndex, string? timestamp)
     {
         if (!string.IsNullOrWhiteSpace(timestamp) &&
@@ -199,8 +181,6 @@ public class FeedbackController : ControllerBase
         return messageIndex >= 0 && messageIndex < visible.Count ? messageIndex : -1;
     }
 
-    /// <summary>Walks back from the rated response collecting the lead-up, stopping after
-    /// <see cref="CONTEXT_PROMPTS"/> user prompts. Returns oldest first.</summary>
     private static List<FeedbackTurn> BuildContext(List<ThreadItem> visible, int index)
     {
         List<FeedbackTurn> turns = new();
@@ -227,6 +207,13 @@ public class FeedbackController : ControllerBase
         return turns;
     }
     /// ##########################
+
+    private static Vote? ParseVote(string? text) => text?.Trim().ToLowerInvariant() switch
+    {
+        "up" => Vote.Up,
+        "down" => Vote.Down,
+        _ => null,
+    };
 }
 
 public record RateRequest(string ThreadKey, int MessageIndex, string? Timestamp, string? Vote, string? Note, string? Excerpt = null);

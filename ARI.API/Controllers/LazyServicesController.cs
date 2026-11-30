@@ -7,9 +7,6 @@ using System.Text.Json.Nodes;
 
 namespace ARI.API.Controllers;
 
-/// <summary>Voice and image generation: whether each loads when first needed (and unloads after sitting idle) or loads when ARI starts
-/// and stays loaded, what is loaded now, and the idle time. An idle time of 0 in the config means "stays loaded". Changes are saved to the
-/// config and apply when ARI next starts.</summary>
 [Route("api/v1/admin/lazyServices")]
 [ApiController]
 public class LazyServicesController : ControllerBase
@@ -33,7 +30,7 @@ public class LazyServicesController : ControllerBase
         bool imageOn = Modules.ImageGen is not null;
         bool imageRunning = (Modules.ImageGen as ImageGenModule)?.IsRunning ?? false;
 
-        // 0 means stays loaded; the idle box still shows a sensible time for when it's switched back to load-when-needed.
+        // 0 means stays loaded; the idle box still shows a sensible time for switching back.
         return Ok(new[]
         {
             new { id = "voice", name = "Voice", enabled = voiceOn, running = voiceRunning, onDemand = voiceMinutes > 0,
@@ -43,7 +40,7 @@ public class LazyServicesController : ControllerBase
         });
     }
 
-    /// <param name="OnDemand">False: load at startup and stay loaded. True or missing: load when first needed and unload after IdleMinutes.</param>
+    // OnDemand false loads at startup and stays loaded; true or missing loads on first use.
     public sealed record IdleRequest(string Id, int IdleMinutes, bool? OnDemand = null);
 
     [HttpPut]

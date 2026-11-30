@@ -32,11 +32,7 @@ public class InfoController : ControllerBase
         return _protocol;
     }
 
-    /// <summary>
-    /// Whether any model server is online, so the client can say so rather than let someone type into a
-    /// composer that cannot answer. On a fresh install nothing is running by design — the demo server
-    /// ships with bootStartup off so the user picks their model before anything is downloaded.
-    /// </summary>
+    // So the client can say nothing is running rather than let someone type into a composer that can't answer.
     [HttpGet("ready")]
     public IActionResult GetReady()
     {
@@ -65,7 +61,7 @@ public class InfoController : ControllerBase
     }
 }
 
-/// <summary>"Is ARI answering?" for Docker, a reverse proxy or a monitor. Needs no sign-in and says nothing else.</summary>
+// For Docker, a reverse proxy or a monitor: needs no sign-in and says nothing else.
 [Route("api/v1/health")]
 [ApiController]
 public class HealthController : ControllerBase

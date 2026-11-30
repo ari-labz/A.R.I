@@ -2,13 +2,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API;
 
-/// <summary>
-/// Optional paging for any list: add <c>?limit=50&amp;offset=100</c> to take a slice. With neither, you get the whole list,
-/// so existing callers are unaffected. The total size always comes back in the <c>X-Total-Count</c> header.
-/// </summary>
+// With no limit or offset the whole list comes back, so existing callers are unaffected.
 public static class Paging
 {
-    /// <summary>The most one slice can hold.</summary>
     public const int MAX_LIMIT = 1000;
 
     public static List<T> Page<T>(this ControllerBase controller, IReadOnlyList<T> all)

@@ -3,26 +3,20 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// ARI's calendar. Events and reminders are both "entries" with their own id: list them, and create, read, change
-/// or delete one at /entries. An entry's <c>kind</c> ("event" or "reminder") says which it is.
-/// </summary>
 [Route("api/v1/admin/calendar")]
 [ApiController]
 public class CalendarController : ControllerBase
 {
     public sealed record RecurrenceBody(string Frequency, int Interval = 1, List<string>? DaysOfWeek = null, DateTime? Until = null, int? Count = null);
 
-    /// <summary>One shape for both kinds. Events use start/end/isWholeDay; reminders use triggerTime/prompt/context.
-    /// On a change (PATCH) any field left out stays as it was; <c>kind</c> can't be changed.</summary>
+    // One shape for both kinds; on PATCH any field left out stays as it was, and kind can't change.
     public sealed record EntryBody(
         string? Kind, string? Title, string? Notes, RecurrenceBody? Recurrence,
         DateTime? Start, DateTime? End, bool? IsWholeDay,
         DateTime? TriggerTime, string? Prompt, string? Context,
         int? RemindBeforeMinutes = null);
 
-    /// <summary>Either pass `from`/`to` to browse an explicit window (what the control panel's month/week/day views use),
-    /// or `days` to look forward/back from today (the default, 42).</summary>
+    // from/to browse an explicit window (the panel's month, week and day views); days looks forward or back from today.
     [HttpGet]
     public IActionResult List([FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null, [FromQuery] int days = 42)
     {
@@ -104,7 +98,7 @@ public class CalendarController : ControllerBase
         return calendar.DeleteEntry(id) ? Ok(new { ok = true }) : NotFound(new { error = "No such calendar entry." });
     }
 
-    /// <summary>Null if the repeat is acceptable, otherwise the message to show.</summary>
+    // Null when acceptable, otherwise the message to show.
     private static string? CheckRecurrence(RecurrenceBody? req)
     {
         if (req is null || string.Equals(req.Frequency, "none", StringComparison.OrdinalIgnoreCase))

@@ -6,19 +6,14 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// Control-panel endpoints for managing brain backups: list, create, and restore.
-/// Restore is additive (recreates missing notes, overwrites present ones to the snapshot) and
-/// never deletes, so it is safe to run against a damaged graph.
-/// </summary>
+// Restore only adds and overwrites, never deletes, so it is safe to run on a live brain.
 [Route("api/v1/admin/brain")]
 [ApiController]
 public class BrainController : ControllerBase
 {
     private LLMModule? Llm => (LLMModule?)Modules.Llm;
 
-    /// <summary>A read-only look at how tidy the graph is: dead ends, orphans, probable duplicates, untyped and stale notes.
-    /// Titles and counts only. Nothing is changed; the owner decides what to fix.</summary>
+    // Titles and counts only: nothing is changed, and the owner decides what to fix.
     [HttpGet("health")]
     public IActionResult Health()
     {
@@ -32,7 +27,6 @@ public class BrainController : ControllerBase
         });
     }
 
-    /// <summary>Every note's name (folder/title), for browsing the brain by folder. Read-only.</summary>
     [HttpGet("notes")]
     public IActionResult Notes()
     {
@@ -41,8 +35,7 @@ public class BrainController : ControllerBase
         return Ok(Brain.GetPaths().Select(p => p.EndsWith(".md") ? p[..^3] : p).OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
     }
 
-    /// <summary>The whole brain as a graph for the Brain page: every note (name, title, top folder, type, length) and every link
-    /// between two notes. Titles and links only; a note's text is fetched one at a time from <see cref="Note"/>. Read-only.</summary>
+    // Titles and links only; a note's text is fetched one at a time when opened.
     [HttpGet("graph")]
     public IActionResult Graph()
     {
@@ -81,7 +74,6 @@ public class BrainController : ControllerBase
         static bool IsGroup(Note n) { try { return n.Type == "group" || n.Content.Contains("**Members:**"); } catch { return false; } }
     }
 
-    /// <summary>One note to read: its title, type, whether it's private, and its text. Read-only.</summary>
     [HttpGet("note")]
     public IActionResult Note([FromQuery] string path)
     {
@@ -92,8 +84,7 @@ public class BrainController : ControllerBase
 
     public sealed record ReworkRequest(List<string>? Scope, string? Instructions);
 
-    /// <summary>Asks Engram to reshape the brain: split notes that hold many subjects into small linked ones, give shared names notes of
-    /// their own and group notes into theme hubs. It runs while ARI is idle and commits every step, so it can be undone with git.</summary>
+    // Runs while Ari is idle.
     [HttpPost("rework")]
     public IActionResult Rework([FromBody] ReworkRequest? r)
     {
@@ -104,13 +95,11 @@ public class BrainController : ControllerBase
     [HttpGet("rework")]
     public IActionResult ReworkStatus() => Ok(new { queued = Llm?.QueuedBrainReworks ?? 0 });
 
-    /// <summary>The curator's pending suggestions for the brain (merge, type, link).</summary>
     [HttpGet("proposals")]
     public IActionResult Proposals() => Ok(BrainCuration.List().Where(p => p.Status == "pending").OrderByDescending(p => p.Created));
 
     public sealed record ProposalDecision(string Id, bool Approve);
 
-    /// <summary>Approve (make the change) or dismiss one suggestion.</summary>
     [HttpPost("proposals")]
     public IActionResult Decide([FromBody] ProposalDecision d)
     {
@@ -119,7 +108,6 @@ public class BrainController : ControllerBase
         return p is null ? NotFound() : Ok(new { status = p.Status, result = p.Result });
     }
 
-    /// <summary>Asks the curator for suggestions now, instead of waiting for an idle moment.</summary>
     [HttpPost("proposals/scan")]
     public async Task<IActionResult> ScanNow()
     {
@@ -128,7 +116,6 @@ public class BrainController : ControllerBase
         return Ok(new { added = n });
     }
 
-    /// <summary>Lists available backups, newest first.</summary>
     [HttpGet("backups")]
     public IActionResult Backups()
     {
@@ -145,7 +132,6 @@ public class BrainController : ControllerBase
         return Ok(this.Page(backups.ToList()));
     }
 
-    /// <summary>Creates a new backup of the current brain.</summary>
     [HttpPost("backups")]
     public IActionResult CreateBackup()
     {
@@ -155,7 +141,6 @@ public class BrainController : ControllerBase
 
     public record RestoreRequest(string File);
 
-    /// <summary>Restores notes from the named backup (additive, never deletes).</summary>
     [HttpPost("restore")]
     public IActionResult Restore([FromBody] RestoreRequest request)
     {

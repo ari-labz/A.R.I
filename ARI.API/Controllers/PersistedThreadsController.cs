@@ -4,8 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>The saved conversations that Persistent Threads produces (how many, how big, delete them all). Whether the
-/// feature is on is a setting: <c>persistedThreadsEnabled</c> at /admin/settings. Under /admin/, so admin only.</summary>
+// Whether the feature is on is a setting (persistedThreadsEnabled); this is only the saved data.
 [Route("api/v1/admin/persistedThreads")]
 [ApiController]
 public class PersistedThreadsController : ControllerBase
@@ -19,7 +18,6 @@ public class PersistedThreadsController : ControllerBase
         return Ok(new { count, bytes });
     }
 
-    /// <summary>Deletes every saved conversation for good.</summary>
     [HttpDelete]
     public IActionResult DeleteAll()
     {

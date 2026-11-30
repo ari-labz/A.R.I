@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
 
-/// <summary>The personas Ari can speak in. Anyone signed in can list them; the owner edits them under /admin/personas.</summary>
+// Anyone signed in can list them; only the owner edits them.
 [ApiController]
 public class PersonasController : ControllerBase
 {
@@ -42,7 +42,6 @@ public class PersonasController : ControllerBase
     [HttpDelete("api/v1/admin/personas/{id}")]
     public IActionResult Delete(string id) => PersonaStore.Delete(id) ? Ok() : NotFound();
 
-    /// <summary>Which persona new conversations start with.</summary>
     [HttpPut("api/v1/admin/personas-default")]
     public IActionResult SetDefault([FromBody] ChoiceBody body)
     {

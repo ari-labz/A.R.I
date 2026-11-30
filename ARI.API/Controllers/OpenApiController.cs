@@ -8,10 +8,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// A machine-readable description of every route (OpenAPI 3), built from the routes themselves so it can't drift from the
-/// code: address, verb, what goes in the address and query, the shape of the body, and who may call it.
-/// </summary>
+// Built from the routes themselves so it can't drift from the code.
 [Route("api/v1/openapi.json")]
 [ApiController]
 public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : ControllerBase
@@ -26,7 +23,7 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
             if (route.HttpMethod is null || route.RelativePath is null)
                 continue;
             string path = "/" + route.RelativePath.Split('?')[0].TrimStart('/');
-            // Route constraints ({id:int}) are not part of the OpenAPI address.
+            // Route constraints like {id:int} aren't part of an OpenAPI address.
             path = System.Text.RegularExpressions.Regex.Replace(path, @"\{([^}:]+)(:[^}]*)?\}", "{$1}");
 
             List<object> parameters = [];
@@ -72,7 +69,7 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
                     ["default"] = new { description = "Failure: { \"error\": \"what went wrong\" } with a status of 400 or more." },
                 },
             };
-            // Routes that read the request themselves (a file upload, a raw git bundle) still have a body worth describing.
+            // Routes that read the request themselves (an upload, a git bundle) still have a body worth describing.
             body ??= (method, path) switch
             {
                 ("post", "/api/v1/projects/{id}/files") => new { required = true, content = new Dictionary<string, object> { ["multipart/form-data"] = new { schema = new { type = "object", properties = new { file = new { type = "string", format = "binary" } } } } } },
@@ -81,14 +78,14 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
                 _ => null,
             };
             if (body is not null) operation["requestBody"] = body;
-            if (openPaths.Contains(path)) operation["security"] = Array.Empty<object>();   // no sign-in needed
+            if (openPaths.Contains(path)) operation["security"] = Array.Empty<object>();
 
             if (!paths.TryGetValue(path, out SortedDictionary<string, object>? verbs))
                 paths[path] = verbs = new();
             verbs[method] = operation;
         }
 
-        // The two WebSockets are not routes MVC knows about.
+        // The two WebSockets aren't routes MVC knows about.
         AddSocket(paths, "/api/v1/client", "ARI Desktop connects here so ARI can use its files and tools. Query: threadKey.");
         AddSocket(paths, "/api/v1/listener/stream", "The microphone stream. Query: threadKey, source.");
 
@@ -103,15 +100,12 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
         });
     }
 
-    /// <summary>The lists that accept limit and offset.</summary>
     private static readonly HashSet<string> pagedLists = new()
         { "/api/v1/threads", "/api/v1/threads/{id}/messages", "/api/v1/projects", "/api/v1/admin/users", "/api/v1/admin/sessions", "/api/v1/admin/feedback", "/api/v1/admin/debug/threads", "/api/v1/admin/blocklist", "/api/v1/admin/llmConfigs", "/api/v1/admin/brain/backups", "/api/v1/admin/debug/sessions", "/api/v1/threads/{id}/files" };
 
-    /// <summary>Routes that need no sign-in (see AuthMiddleware).</summary>
     private static readonly HashSet<string> openPaths = new(StringComparer.OrdinalIgnoreCase)
         { "/api/v1/auth/login", "/api/v1/auth/logout", "/api/v1/theme", "/api/v1/branding", "/api/v1/setup/status", "/api/v1/setup/account", "/api/v1/health" };
 
-    /// <summary>"GetThreadStatus" becomes "Get thread status".</summary>
     private static string Humanise(string name)
         => System.Text.RegularExpressions.Regex.Replace(name, "(?<=[a-z0-9])(?=[A-Z])", " ").ToLowerInvariant() is { Length: > 0 } t ? char.ToUpperInvariant(t[0]) + t[1..] : name;
 
@@ -131,7 +125,6 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
     private static string TagOf(string path)
     {
         string[] parts = path.Trim('/').Split('/');
-        // /api/v1/admin/<area>/... groups by area; /api/v1/<area>/... by area.
         int i = parts.Length > 3 && parts[2] == "admin" ? 3 : 2;
         return parts.Length > i ? (i == 3 ? "admin/" : "") + parts[i] : "api";
     }

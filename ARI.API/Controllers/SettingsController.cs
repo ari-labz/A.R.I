@@ -8,10 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.API.Controllers;
 
-/// <summary>
-/// Every general setting in one place: read them all with GET, change any of them with PATCH (send only what changes).
-/// Under /admin/, so admin only.
-/// </summary>
 [Route("api/v1/admin/settings")]
 [ApiController]
 public class SettingsController(PersistentData persistentData, ILogger<SettingsController> logger) : ControllerBase
@@ -20,7 +16,7 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
 
     public record LoggingSettings(bool Enabled, bool IncludeFullRequests, bool IncludeToolResults, int RetentionDays);
 
-    /// <summary>Any field left out (null) is left as it was.</summary>
+    // A field left out stays as it was.
     public record SettingsPatch(
         string? UserName,
         string? Conventions,
@@ -80,7 +76,7 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
         if (patch.DreamingEnabled is { } dreaming) Modules.Llm!.DreamingEnabled = dreaming;
         if (engram is not null)
         {
-            // Saved to Agents.json AND applied to the running Engram, so no restart is needed.
+            // Applied to the running Engram as well, so no restart is needed.
             engram.TurnsBeforeSweep = patch.EngramTurns!.Value;
             persistentData.UpdateAgent(engram);
             Llm?.SetEngramTurnInterval(patch.EngramTurns.Value);
@@ -99,19 +95,14 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
             safeModePrompt = SafeModePromptStore.Get(),
             persona        = PersonaStore.Get(),
             dreamingEnabled = Modules.Llm?.DreamingEnabled ?? false,
-            // The one global dial for how hard ARI thinks: 0/1/2 = low/medium/xhigh. Anyone signed in can read it at /reasoningEffort.
             reasoningEffort = ReasoningEffortStore.Step,
-            // Whether closed conversations are kept so they can be reopened later. The saved ones are at /admin/persistedThreads.
             persistedThreadsEnabled = UserSettings.PersistedThreads.Enabled,
-            // Whether replies can be rated (thumbs and select-to-rate). Anyone signed in can read it at /feedback/enabled.
             feedbackEnabled = UserSettings.Feedback.Enabled,
-            // Whether Engram may remember conversations that are not the Master's own: server channels, DMs with other people, guests.
             engramOthers = UserSettings.EngramOthers.Enabled,
-            // Engram writes to a throwaway copy of the brain while this is on; switch it from the control panel header or Ctrl+Shift+D.
             devMode = Shared.DevMode,
-            // How many completed exchanges a thread builds up before Engram sweeps it mid-conversation. 0 = off.
+            // 0 turns mid-conversation sweeps off.
             engramTurns    = Llm?.GetEngramTurnInterval() ?? persistentData.GetAgent("Engram")?.TurnsBeforeSweep ?? 5,
-            // The session recorder (DTI, dream and chat logs): what it keeps and for how long. Read when ARI starts.
+            // Read when ARI starts.
             logging = new
             {
                 enabled             = rec?["Enabled"]?.GetValue<bool>()             ?? true,
