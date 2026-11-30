@@ -19,7 +19,14 @@ internal sealed class EditHistory
 
     private string Manifest => Path.Combine(dir, "manifest.jsonl");
 
-    internal void BeginTurn() { lock (gate) { turn++; savedThisTurn.Clear(); } }
+    internal void BeginTurn()
+    {
+        lock (gate)
+        {
+            turn++;
+            savedThisTurn.Clear();
+        }
+    }
 
     internal void Before(string absPath)
     {

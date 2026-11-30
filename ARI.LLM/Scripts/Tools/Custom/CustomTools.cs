@@ -96,7 +96,11 @@ public static class CustomTools
             watcher.Changed += (_, e) => Debounce(e.Name);
             watcher.Created += (_, e) => Debounce(e.Name);
             watcher.Deleted += (_, e) => Debounce(e.Name);
-            watcher.Renamed += (_, e) => { Debounce(e.OldName); Debounce(e.Name); };
+            watcher.Renamed += (_, e) =>
+            {
+                Debounce(e.OldName);
+                Debounce(e.Name);
+            };
             Shared.Logger.LogInformation("[CustomTools] {Count} tool(s) loaded from {Dir}.", byFile.Count, Folder);
         }
         catch (Exception e) { Shared.Logger.LogError(e, "[CustomTools] Couldn't start; custom tools are unavailable."); }

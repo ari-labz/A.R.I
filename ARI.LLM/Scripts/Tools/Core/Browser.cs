@@ -68,7 +68,11 @@ internal static class BrowserHost
         catch (Exception e)
         {
             Shared.Logger.LogWarning(e, "[Browser] Couldn't download Chromium.");
-            if (InstalledChrome() is { } fallback) { Shared.Logger.LogInformation("[Browser] Using the Chrome installed at {Path} instead.", fallback); return fallback; }
+            if (InstalledChrome() is { } fallback)
+            {
+                Shared.Logger.LogInformation("[Browser] Using the Chrome installed at {Path} instead.", fallback);
+                return fallback;
+            }
             throw new InvalidOperationException("The browser isn't set up yet: ARI couldn't download its own Chromium (check the internet connection and try again) and there's no Chrome on this machine to use instead.");
         }
     }
@@ -159,7 +163,12 @@ internal static class BrowserHost
             lock (session.Downloads)
                 session.Downloads.Add((url, name, page));
         };
-        page.Dialog += async (_, e) => { session.LastDialog = $"{e.Dialog.DialogType}: {e.Dialog.Message}"; try { await e.Dialog.Accept(); } catch { } };
+        page.Dialog += async (_, e) =>
+        {
+            session.LastDialog = $"{e.Dialog.DialogType}: {e.Dialog.Message}";
+            try { await e.Dialog.Accept(); }
+            catch { }
+        };
         await page.SetViewportAsync(session.Viewport);
         session.Tabs.Add(page);
         session.Active = session.Tabs.Count - 1;
@@ -168,7 +177,12 @@ internal static class BrowserHost
 
     internal static Session? SessionOf(string conversation) => sessions.TryGetValue(conversation, out Session? s) && s.Tabs.Any(t => !t.IsClosed) ? s : null;
 
-    internal static async Task<IPage> OpenTab(string conversation) { await gate.WaitAsync(); try { return await NewTab(sessions.GetOrAdd(conversation, _ => new Session())); } finally { gate.Release(); } }
+    internal static async Task<IPage> OpenTab(string conversation)
+    {
+        await gate.WaitAsync();
+        try { return await NewTab(sessions.GetOrAdd(conversation, _ => new Session())); }
+        finally { gate.Release(); }
+    }
 
     internal static async Task CloseTab(string conversation)
     {
@@ -538,7 +552,11 @@ internal sealed class BrowserTool : Tool
                     List<string> got = await BrowserHost.CollectDownloads(thread.Key, Directory.CreateDirectory(folder).FullName);
                     if (got.Count > 0) said += $" Downloaded into your working folder: {string.Join(", ", got)}.";
                 }
-                if (BrowserHost.SessionOf(thread.Key) is { LastDialog: { } d } ss) { said += $" A pop-up appeared and was accepted ({d})."; ss.LastDialog = null; }
+                if (BrowserHost.SessionOf(thread.Key) is { LastDialog: { } d } ss)
+                {
+                    said += $" A pop-up appeared and was accepted ({d}).";
+                    ss.LastDialog = null;
+                }
                 return said;
             }
             switch (action)

@@ -19,7 +19,13 @@ internal sealed class ReadDocument : Tool
         "pages", "find", "sheet", "range") { }
 
     internal ReadDocument(FileSystem fs, string name, string? only, string description, params string[] extras)
-    { this.fs = fs; this.name = name; this.only = only; this.description = description; this.extras = extras; }
+    {
+        this.fs = fs;
+        this.name = name;
+        this.only = only;
+        this.description = description;
+        this.extras = extras;
+    }
 
     internal override string Name => name;
     internal override ToolAccess Access => ToolAccess.Read;

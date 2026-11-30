@@ -133,7 +133,17 @@ public static class PreviewFormatter
             }
 
             // After classifying this line.
-            foreach (char c in raw) { if (c == '{') depth++; else if (c == '}') { depth--; if (enumDepth >= 0 && depth <= enumDepth) enumDepth = -1; } }
+            foreach (char c in raw)
+            {
+                if (c == '{')
+                    depth++;
+                else if (c == '}')
+                {
+                    depth--;
+                    if (enumDepth >= 0 && depth <= enumDepth)
+                        enumDepth = -1;
+                }
+            }
         }
         return outp;
     }

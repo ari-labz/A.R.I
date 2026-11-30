@@ -513,8 +513,8 @@ internal sealed class ServerFileSystem : FileSystem
                     return $"This edit{label} replaces {en - s + 1} lines at once ({s}-{en}). Edit only the line(s) that actually change — pass an 'edits' array with one tight item per changed spot (start_line==end_line for a single line); don't re-type the surrounding unchanged code, it gets dropped. For a genuine whole-block rewrite use write_file. (Deleting a range with an empty new_string, or replacing it with at most half as many lines, is allowed at any size.)";
                 int offStart = lineStarts[s - 1];
                 int offEnd;
-                bool hadNL;
-                if (en < totalLines) { offEnd = lineStarts[en]; hadNL = true; } else { offEnd = buf0.Length; hadNL = false; }
+                bool hadNL = en < totalLines;
+                offEnd = hadNL ? lineStarts[en] : buf0.Length;
                 string rep = ed.New;
                 if (rep.Length > 0)
                     rep = MatchIndent(rep, LeadingWhitespace(buf0, offStart));

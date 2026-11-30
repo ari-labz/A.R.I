@@ -54,7 +54,13 @@ internal static class MarkdownDoc
         List<Block> blocks = new();
         string[] lines = markdown.Replace("\r", "").Split('\n');
         List<string> para = new();
-        void Flush() { if (para.Count > 0) { blocks.Add(new Block { Kind = BlockKind.Paragraph, Runs = Runs(string.Join(" ", para)) }); para.Clear(); } }
+        void Flush()
+        {
+            if (para.Count == 0)
+                return;
+            blocks.Add(new Block { Kind = BlockKind.Paragraph, Runs = Runs(string.Join(" ", para)) });
+            para.Clear();
+        }
 
         for (int i = 0; i < lines.Length; i++)
         {
@@ -168,7 +174,13 @@ internal static class MarkdownDoc
           .Append("th,td{border:1px solid #bbb;padding:4pt 6pt;text-align:left;font-size:10pt}th{background:#eef2f4}hr{border:0;border-top:1px solid #ccc;margin:10pt 0}")
           .Append("code{font-family:Menlo,monospace;background:#f2f2f2;padding:0 2pt}.pb{page-break-after:always}</style></head><body>");
         string? open = null;
-        void Close() { if (open is not null) { sb.Append($"</{open}>"); open = null; } }
+        void Close()
+        {
+            if (open is null)
+                return;
+            sb.Append($"</{open}>");
+            open = null;
+        }
         foreach (Block b in Parse(markdown))
         {
             if (b.Kind is not (BlockKind.Bullet or BlockKind.Number))

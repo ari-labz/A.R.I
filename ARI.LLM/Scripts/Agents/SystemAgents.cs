@@ -53,7 +53,12 @@ internal static class SystemAgents
                 agents.Remove(old);
                 changed = true;
             }
-            foreach (JsonObject gone in agents.OfType<JsonObject>().Where(a => NameOf(a).Equals("Refactor", StringComparison.OrdinalIgnoreCase)).ToList()) { agents.Remove(gone); changed = true; }   // Dreaming replaced it
+            // Dreaming replaced Refactor.
+            foreach (JsonObject gone in agents.OfType<JsonObject>().Where(a => NameOf(a).Equals("Refactor", StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                agents.Remove(gone);
+                changed = true;
+            }
             JsonObject? renamed = agents.OfType<JsonObject>().FirstOrDefault(a => NameOf(a).Equals("Memory Walker", StringComparison.OrdinalIgnoreCase));
             if (renamed is not null && !agents.OfType<JsonObject>().Any(a => NameOf(a).Equals(Walker, StringComparison.OrdinalIgnoreCase)))
             {

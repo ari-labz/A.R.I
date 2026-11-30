@@ -9,7 +9,11 @@ internal sealed class EditFile : Tool
 {
     private readonly FileSystem fs;
     private readonly IReadOnlyCollection<string>? allowedPaths;
-    internal EditFile(FileSystem fs, IReadOnlyCollection<string>? allowedPaths = null) { this.fs = fs; this.allowedPaths = allowedPaths; }
+    internal EditFile(FileSystem fs, IReadOnlyCollection<string>? allowedPaths = null)
+    {
+        this.fs = fs;
+        this.allowedPaths = allowedPaths;
+    }
 
     internal override string Name => "edit_file";
 
