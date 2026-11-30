@@ -473,7 +473,7 @@ internal sealed class Coder : Agent
         foreach (Response r in child.History.OfType<Response>())
             foreach (TraceStep s in r.Trace ?? Enumerable.Empty<TraceStep>())
             {
-                if (s.Kind != "tool_result" || s.Name is not ("edit_file" or "edit_files" or "write_file" or "revert_file" or "move_file" or "delete_file"))
+                if (s.Kind != TraceKind.ToolResult || s.Name is not ("edit_file" or "edit_files" or "write_file" or "revert_file" or "move_file" or "delete_file"))
                     continue;
                 string t = (s.Text ?? "").TrimStart();
                 lastMutatingFailed = t.StartsWith("[Blocked") || t.StartsWith("[Error") || t.StartsWith("[System") || t.StartsWith("Error");
@@ -496,7 +496,7 @@ internal sealed class Coder : Agent
         foreach (Response r in child.History.OfType<Response>())
             foreach (TraceStep s in r.Trace ?? Enumerable.Empty<TraceStep>())
             {
-                if (s.Kind != "tool_result" || s.Name is not ("edit_file" or "edit_files" or "write_file" or "move_file" or "delete_file"))
+                if (s.Kind != TraceKind.ToolResult || s.Name is not ("edit_file" or "edit_files" or "write_file" or "move_file" or "delete_file"))
                     continue;
                 string t = (s.Text ?? "").TrimStart();
                 if (!t.StartsWith("[Error") && !t.StartsWith("[System") && !t.StartsWith("SAFETY MODE") && !t.StartsWith("Error"))

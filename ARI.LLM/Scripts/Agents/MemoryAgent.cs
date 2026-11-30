@@ -234,7 +234,7 @@ internal abstract class MemoryAgent : Agent
     {
         bool committed = thread.History.OfType<Response>()
             .SelectMany(r => r.Trace ?? Enumerable.Empty<TraceStep>())
-            .Any(s => s.Kind == "tool_result" && s.Name == "git"
+            .Any(s => s.Kind == TraceKind.ToolResult && s.Name == "git"
                       // Only a commit returns this.
                       && (s.Text?.StartsWith("Committed", StringComparison.Ordinal) ?? false));
         if (committed)
@@ -249,6 +249,6 @@ internal abstract class MemoryAgent : Agent
     protected static bool EpochCalled(Thread thread, string tool) =>
         thread.History.OfType<Response>()
             .SelectMany(r => r.Trace ?? Enumerable.Empty<TraceStep>())
-            .Any(s => s.Kind == "tool_result" && s.Name == tool);
+            .Any(s => s.Kind == TraceKind.ToolResult && s.Name == tool);
     /// ##########################
 }

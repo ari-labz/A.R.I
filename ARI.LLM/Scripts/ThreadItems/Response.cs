@@ -4,12 +4,23 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
+[JsonConverter(typeof(JsonStringEnumConverter<TraceKind>))]
+public enum TraceKind
+{
+    [JsonStringEnumMemberName("prompt")] Prompt,
+    [JsonStringEnumMemberName("reasoning")] Reasoning,
+    [JsonStringEnumMemberName("text")] Text,
+    [JsonStringEnumMemberName("tool_call")] ToolCall,
+    [JsonStringEnumMemberName("tool_result")] ToolResult,
+}
+
 public sealed class TraceStep
 {
-    public string  Kind { get; set; } = "";
-    public string? Text { get; set; }   // prompt / reasoning / tool_result / text body
-    public string? Name { get; set; }   // tool name (tool_call, tool_result)
-    public string? Args { get; set; }   // tool args JSON (tool_call)
+    public TraceKind Kind { get; set; }
+    public string? Text { get; set; }
+    public string? Name { get; set; }
+    // JSON, on a tool call.
+    public string? Args { get; set; }
 }
 
 public sealed class WebSource

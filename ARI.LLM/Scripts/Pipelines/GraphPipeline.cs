@@ -354,7 +354,7 @@ internal sealed class GraphPipeline : Pipeline
         List<string> titles = new();
         foreach (Response response in items.OfType<Response>())
             foreach (TraceStep step in response.Trace?.ToList() ?? [])
-                if (step is { Kind: "tool_result", Name: "recall_memory" } && step.Text?.StartsWith("# ") == true)
+                if (step is { Kind: TraceKind.ToolResult, Name: "recall_memory" } && step.Text?.StartsWith("# ") == true)
                     titles.Add(step.Text[2..].Split('\n')[0].Trim());
         return titles.Distinct().ToList();
     }

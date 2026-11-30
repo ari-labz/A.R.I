@@ -269,12 +269,24 @@ public static class ToolRegistry
 // The model gets an immediate started message and the result later.
 internal static class AsyncToolJobs
 {
+    internal enum JobState { Running, Finished, Failed, Cancelled }
+
     internal sealed class Job
     {
-        internal required string Label, ToolName, Thread; internal required DateTime Started; internal required CancellationTokenSource Cancel;
-        internal string State = "running"; internal string? Result; internal DateTime? Finished;
-        internal string Summary => $"{Label}: {State}" + (Finished is { } f ? $" after {(f - Started).TotalSeconds:0.#}s" : $" for {(DateTime.Now - Started).TotalSeconds:0}s");
+        internal required string Label;
+        internal required string ToolName;
+        internal required string Thread;
+        internal required DateTime Started;
+        internal required CancellationTokenSource Cancel;
+        internal JobState State = JobState.Running;
+        internal string? Result;
+        internal DateTime? Finished;
+
+        internal string StateText => State.ToString().ToLowerInvariant();
+        internal string Summary => $"{Label}: {StateText}" + (Finished is { } f ? $" after {(f - Started).TotalSeconds:0.#}s" : $" for {(DateTime.Now - Started).TotalSeconds:0}s");
     }
+
+    private const int MAX_KEPT_JOBS = 30;
 
     private static readonly TimeSpan maxRunTime = TimeSpan.FromMinutes(30);
     private static readonly ConcurrentDictionary<string, int> nextId = new();
@@ -293,8 +305,11 @@ internal static class AsyncToolJobs
 
     internal static string Cancel(Job job)
     {
-        if (job.State != "running") return $"{job.Label} had already {job.State}.";
-        job.State = "cancelled"; job.Finished = DateTime.Now; job.Cancel.Cancel();
+        if (job.State != JobState.Running)
+            return $"{job.Label} had already {job.StateText}.";
+        job.State = JobState.Cancelled;
+        job.Finished = DateTime.Now;
+        job.Cancel.Cancel();
         return $"{job.Label} cancelled; its result will be ignored.";
     }
 
@@ -303,7 +318,14 @@ internal static class AsyncToolJobs
         string label = $"{tool.Name} #{nextId.AddOrUpdate(thread.Key, 1, (_, n) => n + 1)}";
         string key   = thread.Key;
         Job job = new() { Label = label, ToolName = tool.Name, Thread = key, Started = DateTime.Now, Cancel = new CancellationTokenSource() };
-        lock (jobs) { if (!jobs.TryGetValue(key, out List<Job>? l)) jobs[key] = l = new(); l.Add(job); if (l.Count > 30) l.RemoveAt(0); }
+        lock (jobs)
+        {
+            if (!jobs.TryGetValue(key, out List<Job>? list))
+                jobs[key] = list = new();
+            list.Add(job);
+            if (list.Count > MAX_KEPT_JOBS)
+                list.RemoveAt(0);
+        }
 
         TimeSpan limit = TimeSpan.FromSeconds(Math.Max(maxRunTime.TotalSeconds, tool.TimeoutSeconds + 60));
         _ = Task.Run(async () =>
@@ -319,21 +341,29 @@ internal static class AsyncToolJobs
                     : result.Kind == ToolResult.ContentKind.Image && result.VisionNote.Length > 0
                         ? result.VisionNote + "\n(The picture isn't attached to this report: open the saved file with read_file to look at it.)"
                     : "it produced something that isn't text, which can't be handed over after the fact";
-                job.State = "finished";
+                job.State = JobState.Finished;
             }
-            catch (OperationCanceledException) { job.Result = "cancelled"; return; }   // already reported to her by the cancel itself
+            // Already reported to her by the cancel itself.
+            catch (OperationCanceledException)
+            {
+                job.Result = "cancelled";
+                return;
+            }
             catch (TimeoutException)
             {
                 // Stops the tool too, so it doesn't keep working for nobody.
                 job.Cancel.Cancel();
-                text = $"it ran past its {limit.TotalMinutes:0}-minute limit and was given up on"; job.State = "failed";
+                text = $"it ran past its {limit.TotalMinutes:0}-minute limit and was given up on";
+                job.State = JobState.Failed;
             }
             catch (Exception e)
             {
                 Shared.Logger.LogWarning(e, "[Tools] ({Thread}) async {Job} failed", key, label);
-                text = $"it failed: {e.Message}"; job.State = "failed";
+                text = $"it failed: {e.Message}";
+                job.State = JobState.Failed;
             }
-            job.Result = text; job.Finished = DateTime.Now;
+            job.Result = text;
+            job.Finished = DateTime.Now;
             ParentReports.Send(key, $"tool:{label}", $"[Result of {label}, which you started in the background]\n{text}");
         });
 

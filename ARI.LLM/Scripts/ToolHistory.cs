@@ -28,7 +28,7 @@ internal static class ToolHistory
 
         foreach (TraceStep step in trace)
         {
-            if (step.Kind == "tool_call" && step.Name is { } name)
+            if (step.Kind == TraceKind.ToolCall && step.Name is { } name)
             {
                 if (resultsSeen)
                 {
@@ -37,7 +37,7 @@ internal static class ToolHistory
                 }
                 current.Add((name, step.Args ?? "{}", null));
             }
-            else if (step.Kind == "tool_result")
+            else if (step.Kind == TraceKind.ToolResult)
             {
                 int i = current.FindIndex(c => c.Result is null && c.Name == step.Name);
                 if (i >= 0) current[i] = current[i] with { Result = step.Text ?? "" };

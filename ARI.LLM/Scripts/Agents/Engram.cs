@@ -707,7 +707,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         int commits = 0, blocked = 0;
         for (int i = 0; i < trace.Count; i++)
         {
-            if (trace[i].Kind != "tool_call" || trace[i].Name is not ("create_memory" or "edit_memory"))
+            if (trace[i].Kind != TraceKind.ToolCall || trace[i].Name is not ("create_memory" or "edit_memory"))
                 continue;
             string toolName = trace[i].Name!;
             string? name = null;
@@ -718,7 +718,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             }
             catch { }
 
-            TraceStep? result = trace.Skip(i + 1).FirstOrDefault(s => s.Kind == "tool_result" && s.Name == toolName);
+            TraceStep? result = trace.Skip(i + 1).FirstOrDefault(s => s.Kind == TraceKind.ToolResult && s.Name == toolName);
             bool wasBlocked = result?.Text?.StartsWith("[Blocked]", StringComparison.Ordinal) ?? false;
             if (wasBlocked)
             {

@@ -82,7 +82,7 @@ public class Thread
             if (!KeepToolResults && response != streamingResponse)
                 continue;
             foreach (TraceStep step in trace.ToList())
-                if (step.Kind == "tool_result" && step.Text?.Contains(text, StringComparison.Ordinal) == true)
+                if (step.Kind == TraceKind.ToolResult && step.Text?.Contains(text, StringComparison.Ordinal) == true)
                     return true;
         }
         return false;

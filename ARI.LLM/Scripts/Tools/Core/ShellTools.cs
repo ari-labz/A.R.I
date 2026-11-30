@@ -140,9 +140,9 @@ public class Jobs : Tool
     // So a quick job answers in one call.
     private async Task<string> StatusOf(AsyncToolJobs.Job tool)
     {
-        for (int waited = 0; tool.State == "running" && waited < 60 && !Cancelled.IsCancellationRequested; waited++)
+        for (int waited = 0; tool.State == AsyncToolJobs.JobState.Running && waited < 60 && !Cancelled.IsCancellationRequested; waited++)
             await Task.Delay(500, Cancelled).ContinueWith(_ => { });
-        return $"{tool.Summary}\n" + (tool.State == "running"
+        return $"{tool.Summary}\n" + (tool.State == AsyncToolJobs.JobState.Running
             ? "Still running. Its result will reach you on its own when it finishes: rather than asking again, do something else or end your reply."
             : $"Result:\n{tool.Result}");
     }

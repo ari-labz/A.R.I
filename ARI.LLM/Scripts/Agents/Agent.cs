@@ -376,13 +376,13 @@ public abstract class Agent
         string? pendingName = null, pendingArgs = null;
         foreach (TraceStep step in turn.Trace.ToList())
         {
-            if (step.Kind == "tool_call")
+            if (step.Kind == TraceKind.ToolCall)
             {
                 pendingName = step.Name;
                 pendingArgs = step.Args;
                 continue;
             }
-            if (step.Kind != "tool_result" || step.Name != pendingName)
+            if (step.Kind != TraceKind.ToolResult || step.Name != pendingName)
                 continue;
             string name = step.Name ?? "", result = step.Text ?? "";
             string Arg(string key)
@@ -854,7 +854,7 @@ public abstract class Agent
         ///     Build turn
         /// ##########################
         Response       ariResponse = new() { Timestamp = DateTime.Now, IsVisible = !opts.ChatHidden };
-        List<TraceStep> trace      = new() { new TraceStep { Kind = "prompt", Text = prompt } };
+        List<TraceStep> trace      = new() { new TraceStep { Kind = TraceKind.Prompt, Text = prompt } };
         ariResponse.Trace = trace;
         thread.History.Add(ariResponse);
         thread.RaiseUpdated();
@@ -1467,7 +1467,7 @@ public abstract class Agent
                 // The DTI reads Reasoning live, not just at final commit.
                 if (thread.streamingResponse is { } sr) sr.Reasoning = thread.streamedReasoning;
             }
-            if (turn.LiveReasoning is null) { turn.LiveReasoning = new TraceStep { Kind = "reasoning", Text = "" }; turn.Trace.Add(turn.LiveReasoning); }
+            if (turn.LiveReasoning is null) { turn.LiveReasoning = new TraceStep { Kind = TraceKind.Reasoning, Text = "" }; turn.Trace.Add(turn.LiveReasoning); }
             turn.LiveReasoning.Text = turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen);
             if (!turn.ChatHidden)
                 thread.RaiseStreaming(thread.streamedReasoning);
@@ -1591,7 +1591,7 @@ public abstract class Agent
                         turn.Trace.Remove(turn.LiveText);
                         turn.LiveText = null;
                     }
-                    turn.Trace.Add(new TraceStep { Kind = "text", Text = preText });
+                    turn.Trace.Add(new TraceStep { Kind = TraceKind.Text, Text = preText });
                     if (!SuppressLog) Shared.Logger.LogInformation("[{Agent}] ({Thread}) \"{Text}\"", Name, thread.Key, preText);
                 }
                 turn.ResponseBuilder.Clear();
@@ -1785,7 +1785,7 @@ public abstract class Agent
             string visible = accumulated.Length < ARI_PREFIX.Length
                 ? (accumulated.StartsWith(ARI_PREFIX[..accumulated.Length], StringComparison.OrdinalIgnoreCase) ? "" : accumulated)
                 : (accumulated.StartsWith(ARI_PREFIX, StringComparison.OrdinalIgnoreCase) ? accumulated[ARI_PREFIX.Length..] : accumulated);
-            if (turn.LiveText is null && visible.Trim().Length > 0) { turn.LiveText = new TraceStep { Kind = "text", Text = "" }; turn.Trace.Add(turn.LiveText); }
+            if (turn.LiveText is null && visible.Trim().Length > 0) { turn.LiveText = new TraceStep { Kind = TraceKind.Text, Text = "" }; turn.Trace.Add(turn.LiveText); }
             if (turn.LiveText is not null)
                 turn.LiveText.Text = visible;
             if (visible.Trim().Length > 0)
@@ -1834,7 +1834,7 @@ public abstract class Agent
 
         if (turn.ReasoningBuilder.Length > turn.ReasoningStartLen)
         {
-            if (turn.LiveReasoning is null) { turn.LiveReasoning = new TraceStep { Kind = "reasoning" }; turn.Trace.Add(turn.LiveReasoning); }
+            if (turn.LiveReasoning is null) { turn.LiveReasoning = new TraceStep { Kind = TraceKind.Reasoning }; turn.Trace.Add(turn.LiveReasoning); }
             turn.LiveReasoning.Text = turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen);
         }
         if (turn.LiveText is not null)
@@ -1907,7 +1907,7 @@ public abstract class Agent
                     turn.Trace.Remove(turn.LiveText);
                     turn.LiveText = null;
                 }
-                turn.Trace.Add(new TraceStep { Kind = "text", Text = written });
+                turn.Trace.Add(new TraceStep { Kind = TraceKind.Text, Text = written });
                 turn.ResponseBuilder.Clear();
                 turn.VisibleChars   = 0;
                 turn.BudgetReached  = false;
@@ -2144,7 +2144,7 @@ public abstract class Agent
             string argsJson = call.Args.ToString();
             string result;
 
-            turn.Trace.Add(new TraceStep { Kind = "tool_call", Name = call.Name, Args = argsJson });
+            turn.Trace.Add(new TraceStep { Kind = TraceKind.ToolCall, Name = call.Name, Args = argsJson });
             if (this is Dreamer dreaming)
                 dreaming.NoteToolCall(call.Name);
             SessionRecorder.ToolCall(turn.Rec, turn.RecStep, call.Id, call.Name, argsJson);
@@ -2361,7 +2361,7 @@ public abstract class Agent
             if (call.Name is "edit_file" or "edit_files" or "write_file" && !ToolCallParser.IsError(result) && !result.StartsWith("No change", StringComparison.Ordinal))
                 foreach (string p in EditedPaths(argsJson)) editedThisBatch.Add(p);
 
-            turn.Trace.Add(new TraceStep { Kind = "tool_result", Name = call.Name, Text = result });
+            turn.Trace.Add(new TraceStep { Kind = TraceKind.ToolResult, Name = call.Name, Text = result });
             SessionRecorder.ToolResult(turn.Rec, turn.RecStep, call.Id, call.Name, result);
             // Guard nags and errors don't count as progress.
             if (!result.StartsWith("[System:", StringComparison.OrdinalIgnoreCase) && !ToolCallParser.IsError(result))
@@ -2908,7 +2908,7 @@ public abstract class Agent
         traceText = Regex.Replace(traceText, "<div class=\"tool-use\">[\\s\\S]*?</div>", "");
         traceText = traceText.Replace("<|think_off|>", "").Replace("<|think_on|>", "").Trim();
         traceText = Regex.Replace(traceText, @"^\s*ARI\s*:\s*", "", RegexOptions.IgnoreCase);
-        if (traceText.Length > 0) trace.Add(new TraceStep { Kind = "text", Text = traceText.Trim() });
+        if (traceText.Length > 0) trace.Add(new TraceStep { Kind = TraceKind.Text, Text = traceText.Trim() });
 
         double tokPerSec = completionTokens > 0 ? completionTokens / elapsed : 0;
 
