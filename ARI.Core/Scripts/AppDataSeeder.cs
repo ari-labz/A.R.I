@@ -3,10 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.Core;
 
-/// <summary>
-/// Copies missing files and folders from AppDataDefaults into AppData on first run.
-/// Files that already exist are never touched — user data is never overwritten.
-/// </summary>
+// Only fills gaps: a file that already exists is the user's and is never overwritten.
 public static class AppDataSeeder
 {
     public static void Seed(string defaultsDir, string appDataDir)
@@ -23,13 +20,13 @@ public static class AppDataSeeder
         foreach (string sourcePath in Directory.EnumerateFiles(defaultsDir, "*", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(defaultsDir, sourcePath);
-            string destPath = Path.Combine(appDataDir, relative);
+            string destinationPath = Path.Combine(appDataDir, relative);
 
-            if (File.Exists(destPath))
+            if (File.Exists(destinationPath))
                 continue;
 
-            Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-            File.Copy(sourcePath, destPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            File.Copy(sourcePath, destinationPath);
             Shared.Logger.LogInformation("[AppDataSeeder] Seeded {File}", relative);
             seeded++;
         }

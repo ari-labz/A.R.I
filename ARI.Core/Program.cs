@@ -7,22 +7,18 @@ using Serilog.Core;
 using Serilog.Events;
 using Serilog.Templates;
 
-// One file per process run, timestamped and never deleted — a crash or restart mid-run used to wipe
-// ARI.log before anyone could read why, since the old path was truncated on every launch. Nothing prunes
-// these: the logs are how conversations get rebuilt later.
+// One file per run and never pruned: a single ARI.log was wiped by the next launch before anyone could read why it crashed.
 string logPath = Path.Combine(Paths.SystemLogs, $"ARI_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.log");
 Shared.LogPath = logPath;
 
-// Level token after the timestamp — [WARN] for warnings, [ERROR] for errors, [FATAL] for fatals,
-// nothing otherwise — so the server console window can colour whole lines by level.
+// The level token lets the server console window colour whole lines by level.
 ExpressionTemplate logTemplate = new(
     "[{@t:HH:mm:ss}] {#if @l = 'Warning'}[WARN] {#else if @l = 'Error'}[ERROR] {#else if @l = 'Fatal'}[FATAL] {#end}[{ShortSourceContext}] {@m}\n{@x}");
 
-// Strip "ARI." prefix from SourceContext for cleaner log output
 Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Debug()
-    .Filter.ByExcluding(e =>
-        e.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? source) &&
+    .Filter.ByExcluding(logEvent =>
+        logEvent.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? source) &&
         source.ToString().StartsWith("\"Microsoft"))
     .Enrich.With<ShortSourceContextEnricher>()
     .WriteTo.Console(logTemplate)
@@ -46,8 +42,6 @@ AppDomain.CurrentDomain.UnhandledException += (sender, eventArgs) =>
 await host.RunAsync();
 return;
 
-// Mirrors SessionRecorder's default retention (30d) — keeps SystemLogs from growing forever now that
-// every run gets its own file instead of one path that used to self-overwrite.
 void EmergencyShutdown()
 {
     try
@@ -64,10 +58,11 @@ class ShortSourceContextEnricher : ILogEventEnricher
 {
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
     {
-        string name = logEvent.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? val)
-            ? val.ToString().Trim('"')
+        string name = logEvent.Properties.TryGetValue("SourceContext", out LogEventPropertyValue? sourceContext)
+            ? sourceContext.ToString().Trim('"')
             : "";
-        if (name.StartsWith("ARI.")) name = name[4..];
+        if (name.StartsWith("ARI."))
+            name = name["ARI.".Length..];
         logEvent.AddOrUpdateProperty(propertyFactory.CreateProperty("ShortSourceContext", name));
     }
 }

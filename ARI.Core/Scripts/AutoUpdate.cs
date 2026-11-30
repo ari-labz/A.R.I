@@ -5,27 +5,26 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 
 namespace ARI.Core;
 
-/// <summary>
-/// Updates ARI on her own, with no Installer and no one at the machine. Five minutes after start and then each hour (or at once
-/// after "Check now" in the control panel), when
-/// "Update automatically" is on, this isn't a dev run and the server runs from an install ({base}/server/{version}), it
-/// looks for a newer release (stable, or a 0.x pre-release). It downloads and unpacks it next to the running version, then
-/// waits until nothing has been generating and nothing is waiting to be saved to the brain for ten minutes (dreams don't
-/// count). It then points current.txt at the new version, starts a small relaunch script and stops with
-/// <see cref="ExitCode"/>, which closes the Console. The script waits for both to exit, reopens the app (which starts the
-/// version current.txt names), and if the new version doesn't answer within three minutes puts the old one back and
-/// starts that instead. See Documentation/Installer/Auto-Update.md.
-/// </summary>
+// Updates an installed ARI with nobody at the machine: it unpacks the new version beside the running one, switches only after ten
+// quiet minutes, and the relaunch script puts the old version back if the new one doesn't answer. See Documentation/Installer/Auto-Update.md.
 internal static class AutoUpdate
 {
-    public const int ExitCode = 75;   // the Console closes itself on this code so the relaunched app can open
+    // The Console closes itself on this code so the relaunched app can open.
+    public const int EXIT_CODE = 75;
+    // Old versions are kept for a quick manual rollback.
+    private const int KEEP_VERSIONS = 3;
+    private const int RELAUNCH_START_WAIT_MS = 5000;
+    private const int PARENT_LOOKUP_WAIT_MS = 2000;
+    private const int DOWNLOAD_TIMEOUT_MINUTES = 30;
 
-    private static readonly TimeSpan CheckEvery = TimeSpan.FromHours(1);
-    private static readonly TimeSpan IdleFor    = TimeSpan.FromMinutes(10);
-    private const int KEEP_VERSIONS = 3;    // old versions kept for a quick manual rollback
+    private static readonly TimeSpan firstCheckAfter = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan checkEvery = TimeSpan.FromHours(1);
+    private static readonly TimeSpan idleFor = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan quietPoll = TimeSpan.FromSeconds(5);
 
     private static readonly HttpClient http = CreateClient();
 
@@ -34,36 +33,47 @@ internal static class AutoUpdate
         AutoUpdateStore.State state = AutoUpdateStore.Get();
         if (state.PendingFrom is { } from)
         {
-            bool took = from != BuildInfo.Version;
-            string result = took ? $"Updated {from} → {BuildInfo.Version}" : $"Update from {from} didn't take; still on {from}";
+            bool updated = from != BuildInfo.Version;
+            string result = updated ? $"Updated {from} → {BuildInfo.Version}" : $"Update from {from} didn't take; still on {from}";
             log.LogInformation("[AutoUpdate] {Result}.", result);
-            AutoUpdateStore.Update(s => { s.PendingFrom = null; s.LastResult = result; s.LastAt = DateTime.UtcNow; });
-            if (took) RemoveOldVersions(log);
+            AutoUpdateStore.Update(saved =>
+            {
+                saved.PendingFrom = null;
+                saved.LastResult = result;
+                saved.LastAt = DateTime.UtcNow;
+            });
+            if (updated)
+                RemoveOldVersions(log);
         }
 
         _ = Task.Run(async () =>
         {
             try
             {
-                await AutoUpdateStore.WaitForNextCheck(TimeSpan.FromMinutes(5), stop);
+                await AutoUpdateStore.WaitForNextCheck(firstCheckAfter, stop);
                 while (!stop.IsCancellationRequested)
                 {
                     AutoUpdateStore.Busy = true;
-                    try { if (await TryUpdate(llm, lifetime, apiPort, log, stop)) return; }
+                    try
+                    {
+                        if (await TryUpdate(llm, lifetime, apiPort, log, stop))
+                            return;
+                    }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         log.LogWarning("[AutoUpdate] {Err}", ex.Message);
-                        AutoUpdateStore.Update(s => { s.LastResult = $"Update failed: {ex.Message}"; s.LastAt = DateTime.UtcNow; });
+                        Remember($"Update failed: {ex.Message}");
                     }
                     finally { AutoUpdateStore.Busy = false; }
-                    await AutoUpdateStore.WaitForNextCheck(CheckEvery, stop);   // "Check now" in the control panel cuts this short
+                    // "Check now" in the control panel cuts this wait short.
+                    await AutoUpdateStore.WaitForNextCheck(checkEvery, stop);
                 }
             }
             catch (OperationCanceledException) { }
         }, stop);
     }
 
-    /// <summary>The folder that holds one folder per installed version plus current.txt, or null when not run from an install.</summary>
+    // Null when running from source rather than an install.
     private static string? ServerDir()
     {
         string? installRoot = Environment.GetEnvironmentVariable("APP_INSTALL_ROOT");
@@ -72,69 +82,88 @@ internal static class AutoUpdate
 
     private static async Task<bool> TryUpdate(Func<LLMModule?> llm, IHostApplicationLifetime lifetime, int apiPort, ILogger log, CancellationToken stop)
     {
-        if (!AutoUpdateStore.Get().Enabled || Shared.DevMode) return false;
-        if (ServerDir() is not { } serverDir) return false;   // run from source, not an install
+        if (!AutoUpdateStore.Get().Enabled || Shared.DevMode)
+            return false;
+        if (ServerDir() is not { } serverDir)
+            return false;
 
         await UpdateCheck.EnsureCheckedAsync(force: true);
-        if (!UpdateCheck.Outdated || UpdateCheck.LatestVersion is not { } version) return false;
+        if (!UpdateCheck.Outdated || UpdateCheck.LatestVersion is not { } version)
+            return false;
 
         string asset = $"ARI_Server_v{version}_{Platform()}.zip";
         string url = UpdateCheck.AssetUrl(asset) ?? throw new InvalidOperationException($"{version} is out but has no {asset} to download.");
 
         string versionDir = await Unpack(serverDir, version, url, log, stop);
 
-        if (!await WaitForQuiet(llm, stop)) { Record(log, $"{version} is ready; waiting for a quiet moment to switch over"); return false; }
+        if (!await WaitForQuiet(llm, stop))
+        {
+            Record(log, $"{version} is ready; waiting for a quiet moment to switch over");
+            return false;
+        }
 
-        string current  = BuildInfo.Version;
-        string pidsArg  = string.Join(" ", new[] { Environment.ProcessId }.Concat(ParentProcessId() is int c ? [c] : Array.Empty<int>()));
+        string current = BuildInfo.Version;
+        string pidsArg = string.Join(" ", new[] { Environment.ProcessId }.Concat(ParentProcessId() is int consolePid ? [consolePid] : Array.Empty<int>()));
         await File.WriteAllTextAsync(Path.Combine(serverDir, "current.txt"), version, stop);
         StartRelaunch(serverDir, current, version, apiPort, pidsArg);
 
         log.LogInformation("[AutoUpdate] Quiet and {Version} is ready: switching over and restarting.", version);
-        AutoUpdateStore.Update(s =>
+        AutoUpdateStore.Update(saved =>
         {
-            s.PendingFrom = current;
-            s.LastResult  = $"Restarting {current} → {version}";
-            s.LastAt      = DateTime.UtcNow;
+            saved.PendingFrom = current;
+            saved.LastResult = $"Restarting {current} → {version}";
+            saved.LastAt = DateTime.UtcNow;
         });
-        Environment.ExitCode = ExitCode;
+        Environment.ExitCode = EXIT_CODE;
         lifetime.StopApplication();
         return true;
     }
 
-    /// <summary>Downloads and unpacks a version into serverDir/version, unless it's already there. Unpacks into a staging
-    /// folder first, so a half-finished download is never mistaken for an install.</summary>
+    // Unpacks into a staging folder first, so a half-finished download is never mistaken for an install.
     private static async Task<string> Unpack(string serverDir, string version, string url, ILogger log, CancellationToken stop)
     {
         string target = Path.Combine(serverDir, version);
-        if (File.Exists(Path.Combine(target, OperatingSystem.IsWindows() ? "ARI.Core.exe" : "ARI.Core"))) return target;
+        if (File.Exists(Path.Combine(target, OperatingSystem.IsWindows() ? "ARI.Core.exe" : "ARI.Core")))
+            return target;
 
         string staging = Path.Combine(serverDir, $".update-{version}");
-        string zip     = staging + ".zip";
-        if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        string zip = $"{staging}.zip";
+        if (Directory.Exists(staging))
+            Directory.Delete(staging, recursive: true);
         Directory.CreateDirectory(staging);
 
         log.LogInformation("[AutoUpdate] Downloading {Version}: {Url}", version, url);
         try
         {
-            await using (Stream s = await http.GetStreamAsync(url, stop))
-            await using (FileStream fs = File.Create(zip))
-                await s.CopyToAsync(fs, stop);
+            await using (Stream download = await http.GetStreamAsync(url, stop))
+            await using (FileStream zipFile = File.Create(zip))
+                await download.CopyToAsync(zipFile, stop);
 
-            if (OperatingSystem.IsWindows()) ZipFile.ExtractToDirectory(zip, staging, overwriteFiles: true);
+            if (OperatingSystem.IsWindows())
+            {
+                ZipFile.ExtractToDirectory(zip, staging, overwriteFiles: true);
+            }
             else
             {
                 // unzip keeps the symlinks inside the Mac app bundle; .NET's extractor doesn't.
                 (int code, string output) = await Run("unzip", ["-oq", zip, "-d", staging], stop);
-                if (code != 0) throw new InvalidOperationException($"Couldn't unpack {version}: {output.Trim()}");
-                foreach (string f in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
-                    if (Path.GetFileName(f) == "ARI.Core" || (Path.GetExtension(f).Length == 0 && Path.GetDirectoryName(f) == Path.Combine(staging, "Console")))
-                        File.SetUnixFileMode(f, File.GetUnixFileMode(f) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+                if (code != 0)
+                    throw new InvalidOperationException($"Couldn't unpack {version}: {output.Trim()}");
+
+                string consoleDir = Path.Combine(staging, "Console");
+                foreach (string file in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+                {
+                    bool isServer = Path.GetFileName(file) == "ARI.Core";
+                    bool isConsole = Path.GetExtension(file).Length == 0 && Path.GetDirectoryName(file) == consoleDir;
+                    if (isServer || isConsole)
+                        File.SetUnixFileMode(file, File.GetUnixFileMode(file) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+                }
             }
             if (!File.Exists(Path.Combine(staging, OperatingSystem.IsWindows() ? "ARI.Core.exe" : "ARI.Core")))
                 throw new InvalidOperationException($"The {version} download has no server in it.");
 
-            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+            if (Directory.Exists(target))
+                Directory.Delete(target, recursive: true);
             Directory.Move(staging, target);
             log.LogInformation("[AutoUpdate] {Version} unpacked to {Dir}.", version, target);
             return target;
@@ -142,46 +171,54 @@ internal static class AutoUpdate
         finally
         {
             try { File.Delete(zip); } catch { }
-            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+            try
+            {
+                if (Directory.Exists(staging))
+                    Directory.Delete(staging, recursive: true);
+            }
+            catch { }
         }
     }
 
-    /// <summary>True once nothing has generated and nothing has waited to be saved to the brain for <see cref="IdleFor"/>;
-    /// false if that hasn't happened within the hour. Dreams don't count as busy.</summary>
+    // Dreams don't count as busy; brain saves still waiting do.
     private static async Task<bool> WaitForQuiet(Func<LLMModule?> llm, CancellationToken stop)
     {
-        DateTime start = DateTime.UtcNow, lastBusy = DateTime.UtcNow;
-        while (DateTime.UtcNow - start < CheckEvery)
+        DateTime start = DateTime.UtcNow;
+        DateTime lastBusy = DateTime.UtcNow;
+        while (DateTime.UtcNow - start < checkEvery)
         {
-            if (llm() is { } m && (!m.IsIdle || !m.MemoryQueueEmpty)) lastBusy = DateTime.UtcNow;
-            else if (DateTime.UtcNow - lastBusy >= IdleFor) return true;
-            await Task.Delay(TimeSpan.FromSeconds(5), stop);
+            if (llm() is { } module && (!module.IsIdle || !module.MemoryQueueEmpty))
+                lastBusy = DateTime.UtcNow;
+            else if (DateTime.UtcNow - lastBusy >= idleFor)
+                return true;
+            await Task.Delay(quietPoll, stop);
         }
         return false;
     }
 
-    // ── Relaunch ─────────────────────────────────────────────────────────────
 
-    /// <summary>Starts the script that waits for this server and its Console to exit, opens the app again on the new version
-    /// and checks it answers; it outlives this process. Its log is {base}/autoupdate.log.</summary>
+    /// ##########################
+    ///     Relaunch
+    /// ##########################
     private static void StartRelaunch(string serverDir, string from, string to, int port, string pids)
     {
         string baseDir = Directory.GetParent(serverDir)!.FullName;
-        string script  = Path.Combine(serverDir, OperatingSystem.IsWindows() ? "relaunch.ps1" : "relaunch.sh");
-        File.WriteAllText(script, OperatingSystem.IsWindows() ? WindowsScript : UnixScript);
+        string script = Path.Combine(serverDir, OperatingSystem.IsWindows() ? "relaunch.ps1" : "relaunch.sh");
+        File.WriteAllText(script, OperatingSystem.IsWindows() ? WINDOWS_SCRIPT : UNIX_SCRIPT);
 
         // On Unix it runs in the background under nohup with its output thrown away, so it neither holds the Console's pipe
         // open nor dies when the Console closes.
-        ProcessStartInfo psi = OperatingSystem.IsWindows()
+        ProcessStartInfo startInfo = OperatingSystem.IsWindows()
             ? new("powershell.exe") { ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script } }
             : new("/bin/bash") { ArgumentList = { "-c", "nohup /bin/bash \"$0\" \"$@\" >/dev/null 2>&1 &", script } };
-        foreach (string a in new[] { serverDir, baseDir, from, to, port.ToString(), pids }) psi.ArgumentList.Add(a);
-        psi.UseShellExecute = false;
-        Process.Start(psi)?.WaitForExit(5000);
+        foreach (string argument in new[] { serverDir, baseDir, from, to, port.ToString(), pids })
+            startInfo.ArgumentList.Add(argument);
+        startInfo.UseShellExecute = false;
+        Process.Start(startInfo)?.WaitForExit(RELAUNCH_START_WAIT_MS);
     }
 
     // Args: serverDir baseDir fromVersion toVersion port "pid pid". Waits for the pids, opens the app, rolls back if needed.
-    private const string UnixScript = """
+    private const string UNIX_SCRIPT = """
         #!/bin/bash
         SERVER="$1"; BASE="$2"; FROM="$3"; TO="$4"; PORT="$5"; PIDS="$6"
         LOG="$BASE/autoupdate.log"
@@ -217,7 +254,7 @@ internal static class AutoUpdate
         if up; then log "$FROM is back up"; else log "$FROM didn't answer either"; fi
         """;
 
-    private const string WindowsScript = """
+    private const string WINDOWS_SCRIPT = """
         param($Server, $Base, $From, $To, $Port, $Pids)
         $log = Join-Path $Base "autoupdate.log"
         function Log($m) { Add-Content $log "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m" }
@@ -239,20 +276,31 @@ internal static class AutoUpdate
         if (Up) { Log "$From is back up" } else { Log "$From didn't answer either" }
         """;
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+    /// ##########################
 
-    /// <summary>Keeps the running version and the newest few others; the rest are deleted.</summary>
+
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private static void RemoveOldVersions(ILogger log)
     {
-        if (ServerDir() is not { } serverDir) return;
-        IEnumerable<string> old = Directory.EnumerateDirectories(serverDir)
-            .Select(d => Path.GetFileName(d))
-            .Where(n => System.Text.RegularExpressions.Regex.IsMatch(n, @"^\d+\.\d+\.\d+") && n != BuildInfo.Version)
-            .OrderByDescending(n => n, Comparer<string>.Create(UpdateCheck.CompareVersions))
+        if (ServerDir() is not { } serverDir)
+            return;
+
+        IEnumerable<string> oldVersions = Directory.EnumerateDirectories(serverDir)
+            .Select(dir => Path.GetFileName(dir))
+            .Where(name => Regex.IsMatch(name, @"^\d+\.\d+\.\d+") && name != BuildInfo.Version)
+            .OrderByDescending(name => name, Comparer<string>.Create(UpdateCheck.CompareVersions))
             .Skip(KEEP_VERSIONS - 1);
-        foreach (string v in old)
-            try { Directory.Delete(Path.Combine(serverDir, v), recursive: true); log.LogInformation("[AutoUpdate] Removed old version {Version}.", v); }
-            catch (Exception ex) { log.LogWarning("[AutoUpdate] Couldn't remove {Version}: {Err}", v, ex.Message); }
+        foreach (string version in oldVersions)
+        {
+            try
+            {
+                Directory.Delete(Path.Combine(serverDir, version), recursive: true);
+                log.LogInformation("[AutoUpdate] Removed old version {Version}.", version);
+            }
+            catch (Exception ex) { log.LogWarning("[AutoUpdate] Couldn't remove {Version}: {Err}", version, ex.Message); }
+        }
     }
 
     private static string Platform() =>
@@ -261,38 +309,52 @@ internal static class AutoUpdate
     private static void Record(ILogger log, string result)
     {
         log.LogInformation("[AutoUpdate] {Result}.", result);
-        AutoUpdateStore.Update(s => { s.LastResult = result; s.LastAt = DateTime.UtcNow; });
+        Remember(result);
+    }
+
+    private static void Remember(string result)
+    {
+        AutoUpdateStore.Update(saved =>
+        {
+            saved.LastResult = result;
+            saved.LastAt = DateTime.UtcNow;
+        });
     }
 
     private static async Task<(int Code, string Output)> Run(string exe, string[] args, CancellationToken ct)
     {
-        ProcessStartInfo psi = new(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (string a in args) psi.ArgumentList.Add(a);
-        using Process p = Process.Start(psi) ?? throw new InvalidOperationException($"Couldn't start {exe}.");
-        Task<string> o = p.StandardOutput.ReadToEndAsync(ct), e = p.StandardError.ReadToEndAsync(ct);
-        await p.WaitForExitAsync(ct);
-        return (p.ExitCode, await o + await e);
+        ProcessStartInfo startInfo = new(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in args)
+            startInfo.ArgumentList.Add(argument);
+
+        using Process process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Couldn't start {exe}.");
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync(ct);
+        Task<string> stderr = process.StandardError.ReadToEndAsync(ct);
+        await process.WaitForExitAsync(ct);
+        return (process.ExitCode, await stdout + await stderr);
     }
 
     private static HttpClient CreateClient()
     {
-        HttpClient c = new() { Timeout = TimeSpan.FromMinutes(30) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
-        return c;
+        HttpClient client = new() { Timeout = TimeSpan.FromMinutes(DOWNLOAD_TIMEOUT_MINUTES) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
+        return client;
     }
 
-    // The Console that started this server, so the relaunch waits for it to close too. Windows has no cheap way to ask; the
-    // Console closes itself on ExitCode either way.
+    // The relaunch waits for the Console too. Windows has no cheap way to ask, but the Console closes itself on EXIT_CODE anyway.
     private static int? ParentProcessId()
     {
-        if (OperatingSystem.IsWindows()) return null;
+        if (OperatingSystem.IsWindows())
+            return null;
+
         try
         {
             using Process ps = Process.Start(new ProcessStartInfo("ps", $"-o ppid= -p {Environment.ProcessId}") { RedirectStandardOutput = true })!;
             string text = ps.StandardOutput.ReadToEnd().Trim();
-            ps.WaitForExit(2000);
+            ps.WaitForExit(PARENT_LOOKUP_WAIT_MS);
             return int.TryParse(text, out int ppid) && ppid > 1 ? ppid : null;
         }
         catch { return null; }
     }
+    /// ##########################
 }

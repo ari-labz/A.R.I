@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using ARI.Common;
 using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -10,11 +11,24 @@ namespace ARI.Core.Scripts;
 
 public class Dependency
 {
-    private static readonly string[] BrewPaths = ["/opt/homebrew/bin", "/usr/local/bin"];
-    private static string ConfigPath => Path.Combine(Paths.PersistentData, "llamacpp.json");
     private const int HEALTH_CHECK_TIMEOUT_SEC = 10;
+    private const int DOWNLOAD_TIMEOUT_SEC = 60;
+    private const string ESPEAK_MARKER_VERSION = "1.52.0";
 
-    // ── espeak-ng ─────────────────────────────────────────────────────────────
+    private static readonly string[] brewPaths = ["/opt/homebrew/bin", "/usr/local/bin"];
+    private static readonly JsonSerializerOptions jsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private static string ConfigPath => Path.Combine(Paths.PersistentData, "llamacpp.json");
+
+
+    /// ##########################
+    ///     espeak-ng
+    /// ##########################
 
     public static async Task CheckEspeakNg()
     {
@@ -47,7 +61,7 @@ public class Dependency
             else if (OperatingSystem.IsWindows())
                 await InstallEspeakNgWindows(installDir);
 
-            File.WriteAllText(markerPath, "1.52.0");
+            File.WriteAllText(markerPath, ESPEAK_MARKER_VERSION);
             Shared.EspeakNgPath = installDir;
             Shared.Logger.LogInformation("espeak-ng ready: {Path}", installDir);
         }
@@ -68,17 +82,21 @@ public class Dependency
                 : ["/usr/lib/x86_64-linux-gnu/libespeak-ng.so.1", "/usr/lib/aarch64-linux-gnu/libespeak-ng.so.1",
                    "/usr/lib/libespeak-ng.so.1"];
 
-        foreach (string c in candidates)
-            if (File.Exists(c)) return c;
+        foreach (string candidate in candidates)
+        {
+            if (File.Exists(candidate))
+                return candidate;
+        }
 
         string? onPath = await ResolveCommandPath("espeak-ng");
         if (onPath is not null)
         {
             string dir = Path.GetDirectoryName(onPath)!;
             string libDir = Path.Combine(Path.GetDirectoryName(dir)!, "lib");
-            string ext = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so.1";
-            string lib = Path.Combine(libDir, $"libespeak-ng{ext}");
-            if (File.Exists(lib)) return lib;
+            string extension = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsMacOS() ? ".dylib" : ".so.1";
+            string library = Path.Combine(libDir, $"libespeak-ng{extension}");
+            if (File.Exists(library))
+                return library;
         }
 
         return null;
@@ -87,15 +105,15 @@ public class Dependency
     private static async Task InstallEspeakNgMac(string installDir)
     {
         Directory.CreateDirectory(installDir);
-        using HttpClient hc = new() { Timeout = TimeSpan.FromSeconds(60) };
+        using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(DOWNLOAD_TIMEOUT_SEC) };
 
-        string tokenJson = await hc.GetStringAsync(
+        string tokenJson = await http.GetStringAsync(
             "https://ghcr.io/token?scope=repository:homebrew/core/espeak-ng:pull");
         string token = JsonDocument.Parse(tokenJson).RootElement.GetProperty("token").GetString()!;
 
         string archPrefix = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64_" : "";
 
-        string infoJson = await hc.GetStringAsync("https://formulae.brew.sh/api/formula/espeak-ng.json");
+        string infoJson = await http.GetStringAsync("https://formulae.brew.sh/api/formula/espeak-ng.json");
         using JsonDocument info = JsonDocument.Parse(infoJson);
         string sha = "";
         foreach (JsonProperty file in info.RootElement.GetProperty("bottle")
@@ -113,14 +131,14 @@ public class Dependency
 
         string blobUrl = $"https://ghcr.io/v2/homebrew/core/espeak-ng/blobs/sha256:{sha}";
 
-        using HttpRequestMessage req = new(HttpMethod.Get, blobUrl);
-        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-        using HttpResponseMessage resp = await hc.SendAsync(req);
-        resp.EnsureSuccessStatusCode();
+        using HttpRequestMessage request = new(HttpMethod.Get, blobUrl);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using HttpResponseMessage response = await http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
 
         string tarPath = Path.Combine(installDir, "espeak-ng.tar.gz");
-        await using (FileStream fs = File.Create(tarPath))
-            await resp.Content.CopyToAsync(fs);
+        await using (FileStream tarFile = File.Create(tarPath))
+            await response.Content.CopyToAsync(tarFile);
 
         Process tar = Process.Start(new ProcessStartInfo("tar",
             $"xzf \"{tarPath}\" -C \"{installDir}\" --strip-components=2")
@@ -137,27 +155,29 @@ public class Dependency
         string? apt = await ResolveCommandPath("apt-get");
         if (apt is not null)
         {
-            Process p = Process.Start(new ProcessStartInfo("sudo", "apt-get install -y espeak-ng")
+            Process install = Process.Start(new ProcessStartInfo("sudo", "apt-get install -y espeak-ng")
             {
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             })!;
-            await p.WaitForExitAsync();
-            if (p.ExitCode == 0) return;
+            await install.WaitForExitAsync();
+            if (install.ExitCode == 0)
+                return;
         }
 
         string? dnf = await ResolveCommandPath("dnf");
         if (dnf is not null)
         {
-            Process p = Process.Start(new ProcessStartInfo("sudo", "dnf install -y espeak-ng")
+            Process install = Process.Start(new ProcessStartInfo("sudo", "dnf install -y espeak-ng")
             {
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             })!;
-            await p.WaitForExitAsync();
-            if (p.ExitCode == 0) return;
+            await install.WaitForExitAsync();
+            if (install.ExitCode == 0)
+                return;
         }
 
         throw new Exception(
@@ -168,15 +188,15 @@ public class Dependency
     private static async Task InstallEspeakNgWindows(string installDir)
     {
         Directory.CreateDirectory(installDir);
-        using HttpClient hc = new() { Timeout = TimeSpan.FromSeconds(60) };
-        hc.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
+        using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(DOWNLOAD_TIMEOUT_SEC) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
 
-        string json = await hc.GetStringAsync(
+        string json = await http.GetStringAsync(
             "https://api.github.com/repos/espeak-ng/espeak-ng/releases/latest");
-        using JsonDocument doc = JsonDocument.Parse(json);
+        using JsonDocument release = JsonDocument.Parse(json);
 
         string? msiUrl = null;
-        foreach (JsonElement asset in doc.RootElement.GetProperty("assets").EnumerateArray())
+        foreach (JsonElement asset in release.RootElement.GetProperty("assets").EnumerateArray())
         {
             string name = asset.GetProperty("name").GetString() ?? "";
             if (name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
@@ -191,126 +211,119 @@ public class Dependency
 
         string msiPath = Path.Combine(installDir, "espeak-ng.msi");
         Shared.Logger.LogInformation("Downloading espeak-ng MSI...");
-        await using (Stream s = await hc.GetStreamAsync(msiUrl))
-        await using (FileStream fs = File.Create(msiPath))
-            await s.CopyToAsync(fs);
+        await using (Stream download = await http.GetStreamAsync(msiUrl))
+        await using (FileStream msiFile = File.Create(msiPath))
+            await download.CopyToAsync(msiFile);
 
-        Process p = Process.Start(new ProcessStartInfo("msiexec",
+        Process msiexec = Process.Start(new ProcessStartInfo("msiexec",
             $"/i \"{msiPath}\" /qn INSTALLDIR=\"{installDir}\"")
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         })!;
-        await p.WaitForExitAsync();
+        await msiexec.WaitForExitAsync();
         File.Delete(msiPath);
 
-        if (p.ExitCode != 0)
-            throw new Exception($"espeak-ng MSI install failed (exit {p.ExitCode}).");
+        if (msiexec.ExitCode != 0)
+            throw new Exception($"espeak-ng MSI install failed (exit {msiexec.ExitCode}).");
     }
+    /// ##########################
 
-    // ── llama.cpp ────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Ensures a usable llama-server is available. Checks saved config, then detects existing
-    /// installs, then downloads a prebuilt release. Updates Shared.LlamaServer and Shared.LlamaCpp.
-    /// </summary>
+    /// ##########################
+    ///     llama.cpp
+    /// ##########################
+    // Tries the saved path, then an existing install, and only then downloads a prebuilt release.
     public static async Task CheckLlamaCpp()
     {
         EnsureBrewInPath();
-        LlamaCppStatus cfg = LoadConfig();
+        LlamaCppStatus config = LoadConfig();
 
-        // 1. Saved path from previous run
-        if (!string.IsNullOrEmpty(cfg.InstallPath))
+        if (!string.IsNullOrEmpty(config.InstallPath))
         {
-            string? saved = FindLlamaServerIn(cfg.InstallPath);
+            string? saved = FindLlamaServerIn(config.InstallPath);
             if (saved is not null)
             {
                 Shared.LlamaServer = saved;
-                Shared.LlamaCpp = cfg;
+                Shared.LlamaCpp = config;
                 Shared.Logger.LogInformation("Using configured llama-server: {Path}", saved);
-                _ = CheckForUpdate(cfg);
+                _ = CheckForUpdate(config);
                 return;
             }
-            Shared.Logger.LogWarning("Saved llama.cpp path no longer valid: {Path}", cfg.InstallPath);
+            Shared.Logger.LogWarning("Saved llama.cpp path no longer valid: {Path}", config.InstallPath);
         }
 
-        // 2. Detect existing installations
         string? existing = await DetectExisting();
         if (existing is not null)
         {
             string dir = ResolveInstallDir(existing);
             Shared.LlamaServer = existing;
-            cfg.InstallPath = dir;
-            cfg.InstalledVersion = await GetVersion(existing);
-            cfg.ManagedByAri = false;
-            SaveConfig(cfg);
-            Shared.LlamaCpp = cfg;
-            Shared.Logger.LogInformation("Found existing llama-server: {Path} (v{Version})", existing, cfg.InstalledVersion ?? "unknown");
-            _ = CheckForUpdate(cfg);
+            config.InstallPath = dir;
+            config.InstalledVersion = await GetVersion(existing);
+            config.ManagedByAri = false;
+            SaveConfig(config);
+            Shared.LlamaCpp = config;
+            Shared.Logger.LogInformation("Found existing llama-server: {Path} (v{Version})", existing, config.InstalledVersion ?? "unknown");
+            _ = CheckForUpdate(config);
             return;
         }
 
-        // 3. Download prebuilt release
         Shared.Logger.LogInformation("llama-server not found. Downloading...");
-        string installDir = cfg.InstallPath is { Length: > 0 } ? cfg.InstallPath : DefaultInstallPath();
+        string installDir = config.InstallPath is { Length: > 0 } ? config.InstallPath : DefaultInstallPath();
         string server = await DownloadPrebuilt(installDir);
         Shared.LlamaServer = server;
-        cfg.InstallPath = installDir;
-        cfg.InstalledVersion = await GetVersion(server);
-        cfg.ManagedByAri = true;
-        SaveConfig(cfg);
-        Shared.LlamaCpp = cfg;
+        config.InstallPath = installDir;
+        config.InstalledVersion = await GetVersion(server);
+        config.ManagedByAri = true;
+        SaveConfig(config);
+        Shared.LlamaCpp = config;
     }
 
-    /// <summary>Updates llama.cpp to the latest release.</summary>
     public static async Task<string?> UpdateLlamaCpp()
     {
-        LlamaCppStatus cfg = LoadConfig();
-        string installDir = cfg.InstallPath is { Length: > 0 } ? cfg.InstallPath : DefaultInstallPath();
+        LlamaCppStatus config = LoadConfig();
+        string installDir = config.InstallPath is { Length: > 0 } ? config.InstallPath : DefaultInstallPath();
 
         Shared.Logger.LogInformation("Updating llama.cpp...");
         string server = await DownloadPrebuilt(installDir);
         Shared.LlamaServer = server;
-        cfg.InstallPath = installDir;
-        cfg.InstalledVersion = await GetVersion(server);
-        cfg.LatestVersion = cfg.InstalledVersion;
-        cfg.ManagedByAri = true;
-        cfg.UpdateAvailable = false;
-        SaveConfig(cfg);
-        Shared.LlamaCpp = cfg;
-        Shared.Logger.LogInformation("llama.cpp updated to {Version}", cfg.InstalledVersion);
-        return cfg.InstalledVersion;
+        config.InstallPath = installDir;
+        config.InstalledVersion = await GetVersion(server);
+        config.LatestVersion = config.InstalledVersion;
+        config.ManagedByAri = true;
+        config.UpdateAvailable = false;
+        SaveConfig(config);
+        Shared.LlamaCpp = config;
+        Shared.Logger.LogInformation("llama.cpp updated to {Version}", config.InstalledVersion);
+        return config.InstalledVersion;
     }
 
-    /// <summary>Sets a custom install directory.</summary>
     public static void SetLlamaCppPath(string path)
     {
-        LlamaCppStatus cfg = LoadConfig();
-        cfg.InstallPath = path;
-        SaveConfig(cfg);
-        Shared.LlamaCpp = cfg;
+        LlamaCppStatus config = LoadConfig();
+        config.InstallPath = path;
+        SaveConfig(config);
+        Shared.LlamaCpp = config;
     }
 
-    /// <summary>Suppresses future update prompts.</summary>
     public static void SuppressLlamaCppUpdates()
     {
-        LlamaCppStatus cfg = LoadConfig();
-        cfg.SuppressUpdatePrompt = true;
-        SaveConfig(cfg);
-        Shared.LlamaCpp = cfg;
+        LlamaCppStatus config = LoadConfig();
+        config.SuppressUpdatePrompt = true;
+        SaveConfig(config);
+        Shared.LlamaCpp = config;
     }
 
-    /// <summary>Re-enables update prompts.</summary>
     public static void EnableLlamaCppUpdates()
     {
-        LlamaCppStatus cfg = LoadConfig();
-        cfg.SuppressUpdatePrompt = false;
-        SaveConfig(cfg);
-        Shared.LlamaCpp = cfg;
+        LlamaCppStatus config = LoadConfig();
+        config.SuppressUpdatePrompt = false;
+        SaveConfig(config);
+        Shared.LlamaCpp = config;
     }
 
-    /// <summary>OS-appropriate default install path where other tools can also find it.</summary>
+    // Somewhere other tools also look, so they can share ARI's copy.
     public static string DefaultInstallPath()
     {
         if (OperatingSystem.IsWindows())
@@ -318,19 +331,23 @@ public class Dependency
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "llama.cpp");
     }
 
-    // ── Detection ────────────────────────────────────────────────────────────
+    /// ##########################
 
+
+    /// ##########################
+    ///     Detection
+    /// ##########################
     private static async Task<string?> DetectExisting()
     {
-        // Homebrew bins (Finder-launched apps miss these on PATH)
+        // Checked first because an app launched from Finder doesn't have Homebrew on its PATH.
         string? brew = FindInBrewBins("llama-server");
-        if (brew is not null) return brew;
+        if (brew is not null)
+            return brew;
 
-        // PATH
         string? onPath = await ResolveCommandPath("llama-server");
-        if (onPath is not null) return onPath;
+        if (onPath is not null)
+            return onPath;
 
-        // Common locations
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string[] common = OperatingSystem.IsWindows()
             ? [
@@ -346,26 +363,30 @@ public class Dependency
         foreach (string dir in common)
         {
             string? found = FindLlamaServerIn(dir);
-            if (found is not null) return found;
+            if (found is not null)
+                return found;
         }
 
-        // ARI's old managed location
+        // Where older versions of ARI kept their own copy.
         return FindLlamaServerIn(Paths.ServerDir(Path.Combine("tools", "llama.cpp")));
     }
 
     private static string? FindInBrewBins(string name)
     {
-        foreach (string dir in BrewPaths)
+        foreach (string dir in brewPaths)
         {
-            string p = Path.Combine(dir, name);
-            if (File.Exists(p)) return p;
+            string candidate = Path.Combine(dir, name);
+            if (File.Exists(candidate))
+                return candidate;
         }
         return null;
     }
 
     private static string? FindLlamaServerIn(string dir)
     {
-        if (!Directory.Exists(dir)) return null;
+        if (!Directory.Exists(dir))
+            return null;
+
         string name = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
         return Directory.EnumerateFiles(dir, name, SearchOption.AllDirectories).FirstOrDefault();
     }
@@ -378,43 +399,49 @@ public class Dependency
         return dir;
     }
 
-    // ── Version ──────────────────────────────────────────────────────────────
+    /// ##########################
 
+
+    /// ##########################
+    ///     Version
+    /// ##########################
     private static async Task<string?> GetVersion(string serverPath)
     {
         try
         {
-            Process p = Process.Start(new ProcessStartInfo(serverPath, "--version")
+            Process server = Process.Start(new ProcessStartInfo(serverPath, "--version")
             {
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             })!;
-            string output = (await p.StandardOutput.ReadToEndAsync()).Trim();
-            await p.WaitForExitAsync();
+            string output = (await server.StandardOutput.ReadToEndAsync()).Trim();
+            await server.WaitForExitAsync();
             return output.Length > 0 ? output.Split('\n')[0].Trim() : null;
         }
         catch { return null; }
     }
 
-    private static async Task CheckForUpdate(LlamaCppStatus cfg)
+    private static async Task CheckForUpdate(LlamaCppStatus config)
     {
-        if (cfg.SuppressUpdatePrompt) return;
+        if (config.SuppressUpdatePrompt)
+            return;
+
         try
         {
-            using HttpClient hc = new() { Timeout = TimeSpan.FromSeconds(HEALTH_CHECK_TIMEOUT_SEC) };
-            hc.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
-            JsonElement release = await FetchLatestRelease(hc);
+            using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(HEALTH_CHECK_TIMEOUT_SEC) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
+            JsonElement release = await FetchLatestRelease(http);
             string latestTag = release.GetProperty("tag_name").GetString() ?? "";
 
-            cfg.LatestVersion = latestTag;
-            cfg.UpdateAvailable = !string.IsNullOrEmpty(cfg.InstalledVersion)
-                && BuildNumber(latestTag) > BuildNumber(cfg.InstalledVersion);
-            SaveConfig(cfg);
-            Shared.LlamaCpp = cfg;
+            config.LatestVersion = latestTag;
+            config.UpdateAvailable = !string.IsNullOrEmpty(config.InstalledVersion)
+                && BuildNumber(latestTag) > BuildNumber(config.InstalledVersion);
+            SaveConfig(config);
+            Shared.LlamaCpp = config;
 
-            if (cfg.UpdateAvailable)
-                Shared.Logger.LogInformation("llama.cpp update available: {Latest} (installed: {Current})", latestTag, cfg.InstalledVersion);
+            if (config.UpdateAvailable)
+                Shared.Logger.LogInformation("llama.cpp update available: {Latest} (installed: {Current})", latestTag, config.InstalledVersion);
         }
         catch (Exception ex)
         {
@@ -422,17 +449,21 @@ public class Dependency
         }
     }
 
-    // ── Download ─────────────────────────────────────────────────────────────
+    /// ##########################
 
+
+    /// ##########################
+    ///     Download
+    /// ##########################
     private static async Task<string> DownloadPrebuilt(string installDir)
     {
         Directory.CreateDirectory(installDir);
 
-        using HttpClient hc = new();
-        hc.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
+        using HttpClient http = new();
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("ARI-Server/1.0");
 
         Shared.Logger.LogInformation("Fetching latest llama.cpp release...");
-        JsonElement release = await FetchLatestRelease(hc);
+        JsonElement release = await FetchLatestRelease(http);
 
         (string? url, bool isTarGz) = SelectAsset(release.GetProperty("assets"));
         if (url is null)
@@ -442,9 +473,9 @@ public class Dependency
 
         string archivePath = Path.Combine(installDir, isTarGz ? "llama.tar.gz" : "llama.zip");
         Shared.Logger.LogInformation("Downloading llama.cpp: {Url}", url);
-        await using (Stream s = await hc.GetStreamAsync(url))
-        await using (FileStream fs = File.Create(archivePath))
-            await s.CopyToAsync(fs);
+        await using (Stream download = await http.GetStreamAsync(url))
+        await using (FileStream archiveFile = File.Create(archivePath))
+            await download.CopyToAsync(archiveFile);
 
         Shared.Logger.LogInformation("Extracting llama.cpp to {Dir}...", installDir);
 
@@ -460,15 +491,16 @@ public class Dependency
         else
         {
             ZipFile.ExtractToDirectory(archivePath, installDir, overwriteFiles: true);
+            // A zip that unpacks into one llama-* folder is flattened, as tar's --strip-components does for the tarball.
             string[] nested = Directory.GetDirectories(installDir, "llama-*");
             if (nested.Length == 1)
             {
                 foreach (string file in Directory.GetFiles(nested[0], "*", SearchOption.AllDirectories))
                 {
-                    string rel = Path.GetRelativePath(nested[0], file);
-                    string dest = Path.Combine(installDir, rel);
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    File.Move(file, dest, overwrite: true);
+                    string relativePath = Path.GetRelativePath(nested[0], file);
+                    string destination = Path.Combine(installDir, relativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                    File.Move(file, destination, overwrite: true);
                 }
                 Directory.Delete(nested[0], recursive: true);
             }
@@ -492,19 +524,13 @@ public class Dependency
         return exe;
     }
 
-    /// <summary>
-    /// Selects the right prebuilt binary for this platform.
-    /// macOS → Metal (built-in), Windows/Linux → Vulkan (works on Nvidia + AMD).
-    /// </summary>
-    /// <summary>The newest release that carries a binary for this platform. releases/latest isn't enough:
-    /// upstream also tags asset-less milestone releases (v0.6.0) that GitHub marks as "latest", which would
-    /// leave a fresh install with nothing to download.</summary>
-    private static async Task<JsonElement> FetchLatestRelease(HttpClient hc)
+    // Not releases/latest: upstream also tags asset-less milestone releases that GitHub marks as latest.
+    private static async Task<JsonElement> FetchLatestRelease(HttpClient http)
     {
-        string json = await hc.GetStringAsync("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30");
-        using JsonDocument doc = JsonDocument.Parse(json);
+        string json = await http.GetStringAsync("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30");
+        using JsonDocument releases = JsonDocument.Parse(json);
 
-        foreach (JsonElement release in doc.RootElement.EnumerateArray())
+        foreach (JsonElement release in releases.RootElement.EnumerateArray())
         {
             JsonElement assets = release.GetProperty("assets");
             if (assets.GetArrayLength() > 0 && SelectAsset(assets).Url is not null)
@@ -514,7 +540,7 @@ public class Dependency
         throw new Exception("No llama.cpp release with a binary for this platform was found.");
     }
 
-    /// <summary>The build number inside a version string ("b11565", "version: 10305 (31558dbb7)"); 0 if none.</summary>
+    // Version strings vary ("b11565", "version: 10305 (31558dbb7)"), but the build number is always there.
     private static int BuildNumber(string version)
     {
         Match match = Regex.Match(version, @"\d{4,6}");
@@ -523,14 +549,14 @@ public class Dependency
 
     private static (string? Url, bool IsTarGz) SelectAsset(JsonElement assets)
     {
-        string os   = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "macos" : "ubuntu";
+        string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "macos" : "ubuntu";
         string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
 
         List<(string Name, string Url)> candidates = new();
-        foreach (JsonElement a in assets.EnumerateArray())
+        foreach (JsonElement asset in assets.EnumerateArray())
         {
-            string name = (a.GetProperty("name").GetString() ?? "").ToLowerInvariant();
-            string url  = a.GetProperty("browser_download_url").GetString() ?? "";
+            string name = (asset.GetProperty("name").GetString() ?? "").ToLowerInvariant();
+            string url = asset.GetProperty("browser_download_url").GetString() ?? "";
             if ((name.EndsWith(".zip") || name.EndsWith(".tar.gz"))
                 && name.Contains($"-{os}-") && name.Contains(arch)
                 && !name.Contains("xcframework") && !name.Contains("cudart"))
@@ -543,70 +569,74 @@ public class Dependency
             return match.Url is not null ? (match.Url, match.Name.EndsWith(".tar.gz")) : (null, false);
         }
 
-        // Windows + Linux: Vulkan works on both Nvidia and AMD
-        {
-            (string Name, string Url) match = candidates.FirstOrDefault(c => c.Name.Contains("vulkan"));
-            if (match.Url is not null)
-                return (match.Url, match.Name.EndsWith(".tar.gz"));
-        }
+        // Vulkan, because it runs on both Nvidia and AMD.
+        (string Name, string Url) vulkan = candidates.FirstOrDefault(candidate => candidate.Name.Contains("vulkan"));
+        if (vulkan.Url is not null)
+            return (vulkan.Url, vulkan.Name.EndsWith(".tar.gz"));
 
         return (null, false);
     }
 
-    // ── Config persistence ───────────────────────────────────────────────────
+    /// ##########################
 
+
+    /// ##########################
+    ///     Saved state
+    /// ##########################
     private static LlamaCppStatus LoadConfig()
     {
         try
         {
             if (File.Exists(ConfigPath))
-                return JsonSerializer.Deserialize<LlamaCppStatus>(File.ReadAllText(ConfigPath), JsonOpts) ?? new();
+                return JsonSerializer.Deserialize<LlamaCppStatus>(File.ReadAllText(ConfigPath), jsonOptions) ?? new();
         }
         catch { }
         return new();
     }
 
-    private static void SaveConfig(LlamaCppStatus cfg)
+    private static void SaveConfig(LlamaCppStatus config)
     {
-        try { File.WriteAllText(ConfigPath, JsonSerializer.Serialize(cfg, JsonOpts)); }
+        try { File.WriteAllText(ConfigPath, JsonSerializer.Serialize(config, jsonOptions)); }
         catch (Exception ex) { Shared.Logger.LogWarning("Failed to save llama.cpp config: {Error}", ex.Message); }
     }
 
-    private static readonly JsonSerializerOptions JsonOpts = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
+    /// ##########################
 
-    // ── Utilities ────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Utilities
+    /// ##########################
     private static void EnsureBrewInPath()
     {
-        if (!OperatingSystem.IsMacOS()) return;
+        if (!OperatingSystem.IsMacOS())
+            return;
+
         string current = Environment.GetEnvironmentVariable("PATH") ?? "";
-        foreach (string dir in BrewPaths)
+        foreach (string dir in brewPaths)
+        {
             if (!current.Contains(dir))
                 Environment.SetEnvironmentVariable("PATH", $"{dir}:{current}");
+        }
     }
 
-    private static async Task<string?> ResolveCommandPath(string cmd)
+    private static async Task<string?> ResolveCommandPath(string command)
     {
         try
         {
             string finder = OperatingSystem.IsWindows() ? "where" : "which";
-            Process p = Process.Start(new ProcessStartInfo(finder, cmd)
+            Process lookup = Process.Start(new ProcessStartInfo(finder, command)
             {
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             })!;
-            string outp = (await p.StandardOutput.ReadToEndAsync()).Trim();
-            await p.WaitForExitAsync();
-            if (p.ExitCode == 0 && outp.Length > 0)
-                return outp.Split('\n')[0].Trim();
+            string output = (await lookup.StandardOutput.ReadToEndAsync()).Trim();
+            await lookup.WaitForExitAsync();
+            if (lookup.ExitCode == 0 && output.Length > 0)
+                return output.Split('\n')[0].Trim();
             return null;
         }
         catch { return null; }
     }
+    /// ##########################
 }

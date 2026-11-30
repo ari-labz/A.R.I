@@ -15,22 +15,17 @@ namespace ARI.Core;
 
 public class AriConfig
 {
-    public Modules modules { get; init; }
+    public ModuleConfigs Modules { get; init; }
 
-    // Global dev flag. When true, the brain is a throwaway copy made at start (the real one is never written) — see Shared.DevMode. Defaults
-    // to false (normal operation / official builds). Automated runs force it on via ARI_DEVMODE.
+    // On, the brain is a throwaway copy made at start, so the real one is never written.
     public bool DevMode { get; init; }
 
-    // Full JSONL capture of every LLM round-trip — see SessionRecorder. On by default: the records are
-    // what makes an issue found during real work reproducible days later.
+    // On by default: the records are what make an issue found in real use reproducible days later.
     public RecordingConfig Recording { get; init; } = new();
 
-    private static readonly Regex PlaceholderPattern = new(@"\$\{([A-Za-z0-9_]+)\}", RegexOptions.Compiled);
+    private static readonly Regex placeholderPattern = new(@"\$\{([A-Za-z0-9_]+)\}", RegexOptions.Compiled);
 
-    // AriConfig.json is user data (instance identity, whitelists, ports) — it lives in AppData so
-    // customization survives a rebuild/update. The copy shipped with the build (BuildPath) is only
-    // ever a template: the first time Paths.AriConfig is missing, seed it from that template, then
-    // always read/write the AppData copy from then on.
+    // The copy shipped with the build is only a template; the AppData copy is the user's and survives updates.
     public static AriConfig Load()
     {
         if (!File.Exists(Paths.AriConfig))
@@ -42,7 +37,7 @@ public class AriConfig
         string json = File.ReadAllText(Paths.AriConfig);
         json = SubstitutePlaceholders(json);
 
-        AriConfig result = JsonSerializer.Deserialize<AriConfig>(json, ReadOptions);
+        AriConfig result = JsonSerializer.Deserialize<AriConfig>(json, readOptions);
         if (result == null)
         {
             Shared.Logger.LogCritical("Failed to deserialise AriConfig.json.");
@@ -56,7 +51,7 @@ public class AriConfig
     {
         Dictionary<string, string> secrets = LoadSecretsEnv();
 
-        return PlaceholderPattern.Replace(json, match =>
+        return placeholderPattern.Replace(json, match =>
         {
             string key = match.Groups[1].Value;
             if (secrets.TryGetValue(key, out string value))
@@ -73,8 +68,6 @@ public class AriConfig
 
     private static Dictionary<string, string> LoadSecretsEnv()
     {
-        // ARI_SECRETS_PATH is an explicit override; otherwise secrets.env always lives at
-        // Paths.Secrets (AppData/Server) — never in BuildPath, which may be wiped on update.
         string path = Environment.GetEnvironmentVariable("ARI_SECRETS_PATH") is { Length: > 0 } overridePath
             ? overridePath
             : Paths.Secrets;
@@ -99,14 +92,14 @@ public class AriConfig
         return secrets;
     }
 
-    private static readonly JsonSerializerOptions ReadOptions = new()
+    private static readonly JsonSerializerOptions readOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling         = JsonCommentHandling.Skip
     };
 }
 
-public class Modules
+public class ModuleConfigs
 {
     public APIConfig API { get; init; } = new();
     public LLMConfig LLM { get; init; } = new();
@@ -114,8 +107,8 @@ public class Modules
     public VoiceConfig Voice { get; init; } = new();
     public BrainConfig Brain { get; init; }
     public ListenerConfig Listener { get; init; } = new();
-    public ImageGenConfig   ImageGen  { get; init; } = new();
-    public CalendarConfig   Calendar  { get; init; } = new();
+    public ImageGenConfig ImageGen { get; init; } = new();
+    public CalendarConfig Calendar { get; init; } = new();
 }
 
 

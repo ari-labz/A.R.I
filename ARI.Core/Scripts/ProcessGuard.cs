@@ -3,40 +3,42 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.Core.Scripts;
 
-// Startup guard: before ARI binds its ports or spawns its child servers, kill any OTHER ARI instance
-// still running (and the child servers it left behind). Without this, a stale instance — e.g. one
-// launched from a terminal — keeps the server/llama/whisper/synthesis ports, and a fresh launch from
-// Rider fails to bind.
-//
-// Matching is deliberately strict: it looks at the process's EXECUTABLE (argv[0]), not anywhere in the
-// command line, so a shell that merely mentions the repo path is never a target. The current process
-// and all of its ancestors are always excluded, so the guard can never kill its own launcher.
+// A stale instance, such as one left running from a terminal, keeps ARI's ports and makes a fresh launch fail to bind.
+// Matching is on the executable, never the whole command line, and the launcher's own ancestors are never touched.
 public static class ProcessGuard
 {
+    private const int LOGGED_COMMAND_LENGTH = 120;
+    private const int EXIT_WAIT_MS = 3000;
+
     public static void KillStaleInstances(ILogger logger)
     {
-        int self = Environment.ProcessId;
         try
         {
-            List<(int Pid, int Ppid, string Cmd)> procs = ListProcesses();
-            HashSet<int> protectedPids = AncestorsOf(self, procs);   // self + everything that launched us
+            List<(int Pid, int Ppid, string Command)> processes = ListProcesses();
+            HashSet<int> protectedPids = AncestorsOf(Environment.ProcessId, processes);
 
             List<Process> victims = new();
-            foreach ((int pid, int _, string cmd) in procs)
+            foreach ((int pid, int _, string command) in processes)
             {
-                if (protectedPids.Contains(pid) || !IsAriProcess(cmd)) continue;
+                if (protectedPids.Contains(pid) || !IsAriProcess(command))
+                    continue;
 
-                logger.LogWarning("[ProcessGuard] Killing stale ARI process {Pid}: {Cmd}", pid, cmd.Length > 120 ? cmd[..120] + "…" : cmd);
-                try { Process victim = Process.GetProcessById(pid); victim.Kill(entireProcessTree: true); victims.Add(victim); }
-                catch { /* already gone */ }
+                string shownCommand = command.Length > LOGGED_COMMAND_LENGTH ? $"{command[..LOGGED_COMMAND_LENGTH]}…" : command;
+                logger.LogWarning("[ProcessGuard] Killing stale ARI process {Pid}: {Cmd}", pid, shownCommand);
+                try
+                {
+                    Process victim = Process.GetProcessById(pid);
+                    victim.Kill(entireProcessTree: true);
+                    victims.Add(victim);
+                }
+                catch { }
             }
 
-            // Wait for the killed processes to actually exit (and their ports to free) before this instance
-            // binds — otherwise a Rider launch can still hit "address already in use" on the server port.
-            foreach (Process v in victims)
+            // Their ports must be free before this instance binds, or it still hits "address already in use".
+            foreach (Process victim in victims)
             {
-                try { v.WaitForExit(3000); } catch { /* ignore */ }
-                v.Dispose();
+                try { victim.WaitForExit(EXIT_WAIT_MS); } catch { }
+                victim.Dispose();
             }
 
             logger.LogInformation("[ProcessGuard] {Killed} stale ARI process(es) cleared.", victims.Count);
@@ -47,62 +49,67 @@ public static class ProcessGuard
         }
     }
 
-    // True only when the process's executable is one of ARI's own — the apphost, the dotnet host running
-    // ARI.Core.dll, one of the python servers, or a llama-server serving an ARI model. Matched on argv[0]
-    // so an editor/shell/grep that happens to contain "ARI.Core" in its arguments is never a target.
-    private static bool IsAriProcess(string cmd)
+    // An editor or shell that merely mentions "ARI.Core" in its arguments must never match, so only the executable counts.
+    private static bool IsAriProcess(string command)
     {
-        string exe = Argv0(cmd);
-        string exeName = exe.Contains('/') ? exe[(exe.LastIndexOf('/') + 1)..] : exe;
+        string executable = ExecutableOf(command);
+        string executableName = executable.Contains('/') ? executable[(executable.LastIndexOf('/') + 1)..] : executable;
 
-        if (exeName == "ARI.Core") return true;                                            // the apphost binary
-        if (exeName == "dotnet"  && cmd.Contains("ARI.Core.dll", StringComparison.Ordinal)) return true;
-        if (exeName.StartsWith("Python", StringComparison.OrdinalIgnoreCase) || exeName is "python" or "python3")
-            return cmd.Contains("whisper_serve.py", StringComparison.Ordinal)
-                || cmd.Contains("StyleTTS2/serve.py", StringComparison.Ordinal);
-        if (exeName == "llama-server")
-            return cmd.Contains("/A.R.I/", StringComparison.Ordinal);                       // only ARI's llama, not a generic one
+        if (executableName == "ARI.Core")
+            return true;
+        if (executableName == "dotnet" && command.Contains("ARI.Core.dll", StringComparison.Ordinal))
+            return true;
+        if (executableName.StartsWith("Python", StringComparison.OrdinalIgnoreCase) || executableName is "python" or "python3")
+            return command.Contains("whisper_serve.py", StringComparison.Ordinal)
+                || command.Contains("StyleTTS2/serve.py", StringComparison.Ordinal);
+        // Only ARI's own llama-server, never a generic one.
+        if (executableName == "llama-server")
+            return command.Contains("/A.R.I/", StringComparison.Ordinal);
         return false;
     }
 
-    private static string Argv0(string cmd)
+    private static string ExecutableOf(string command)
     {
-        int space = cmd.IndexOf(' ');
-        return space < 0 ? cmd : cmd[..space];
+        int space = command.IndexOf(' ');
+        return space < 0 ? command : command[..space];
     }
 
-    // Walk parent pointers up from `start`, returning it plus every ancestor pid.
-    private static HashSet<int> AncestorsOf(int start, List<(int Pid, int Ppid, string Cmd)> procs)
+    private static HashSet<int> AncestorsOf(int start, List<(int Pid, int Ppid, string Command)> processes)
     {
-        Dictionary<int, int> parent = procs.ToDictionary(p => p.Pid, p => p.Ppid);
+        Dictionary<int, int> parentOf = processes.ToDictionary(process => process.Pid, process => process.Ppid);
         HashSet<int> chain = new() { start };
-        int cur = start;
-        while (parent.TryGetValue(cur, out int ppid) && ppid > 0 && chain.Add(ppid))
-            cur = ppid;
+        int current = start;
+        while (parentOf.TryGetValue(current, out int parent) && parent > 0 && chain.Add(parent))
+            current = parent;
         return chain;
     }
 
-    private static List<(int Pid, int Ppid, string Cmd)> ListProcesses()
+    private static List<(int Pid, int Ppid, string Command)> ListProcesses()
     {
-        ProcessStartInfo psi = new() { FileName = "ps", RedirectStandardOutput = true, UseShellExecute = false };
-        psi.ArgumentList.Add("-axo");
-        psi.ArgumentList.Add("pid=,ppid=,command=");
-        using Process ps = Process.Start(psi)!;
+        ProcessStartInfo startInfo = new() { FileName = "ps", RedirectStandardOutput = true, UseShellExecute = false };
+        startInfo.ArgumentList.Add("-axo");
+        startInfo.ArgumentList.Add("pid=,ppid=,command=");
+        using Process ps = Process.Start(startInfo)!;
         string output = ps.StandardOutput.ReadToEnd();
         ps.WaitForExit();
 
-        List<(int, int, string)> procs = new();
-        foreach (string raw in output.Split('\n'))
+        List<(int, int, string)> processes = new();
+        foreach (string rawLine in output.Split('\n'))
         {
-            string line = raw.TrimStart();
-            int s1 = line.IndexOf(' ');
-            if (s1 <= 0 || !int.TryParse(line[..s1], out int pid)) continue;
-            string rest = line[(s1 + 1)..].TrimStart();
-            int s2 = rest.IndexOf(' ');
-            if (s2 <= 0 || !int.TryParse(rest[..s2], out int ppid)) continue;
-            string cmd = rest[(s2 + 1)..].TrimStart();
-            if (cmd.Length > 0) procs.Add((pid, ppid, cmd));
+            string line = rawLine.TrimStart();
+            int firstSpace = line.IndexOf(' ');
+            if (firstSpace <= 0 || !int.TryParse(line[..firstSpace], out int pid))
+                continue;
+
+            string rest = line[(firstSpace + 1)..].TrimStart();
+            int secondSpace = rest.IndexOf(' ');
+            if (secondSpace <= 0 || !int.TryParse(rest[..secondSpace], out int ppid))
+                continue;
+
+            string command = rest[(secondSpace + 1)..].TrimStart();
+            if (command.Length > 0)
+                processes.Add((pid, ppid, command));
         }
-        return procs;
+        return processes;
     }
 }

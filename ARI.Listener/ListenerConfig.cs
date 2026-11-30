@@ -1,6 +1,6 @@
 namespace ARI.Listener;
 
-/// <summary>Configuration for the audio Listener + Whisper worker (part of AriConfig.modules.Listener).</summary>
+/// <summary>Configuration for the audio Listener + Whisper worker (part of AriConfig.Modules.Listener).</summary>
 public class ListenerConfig
 {
     public bool   Enabled     { get; init; }
