@@ -791,14 +791,14 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         }
     }
 
-    public record BrowserSize(int Width, int Height);
+    public record BrowserSize(int Width, int Height, double Scale = 1);
 
     [HttpPost("{id}/browser/size")]
     public async Task<IActionResult> BrowserResize([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserSize body)
     {
         if (!CanSeeBrowser(threadKey))
             return NotFound();
-        await BrowserHost.Resize(threadKey, body.Width, body.Height);
+        await BrowserHost.Resize(threadKey, body.Width, body.Height, body.Scale);
         return Ok();
     }
 

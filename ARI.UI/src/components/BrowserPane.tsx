@@ -4,6 +4,14 @@ import type { BrowserSession } from "../hooks/useBrowserSession"
 
 
 const RESIZE_DELAY_MS = 250
+// Polls quickly for a moment after any input, so a click or scroll shows its result straight away.
+const IDLE_POLL_MS        = 1200
+const WAITING_POLL_MS     = 700
+const ACTIVE_POLL_MS      = 250
+const ACTIVE_FOR_MS       = 3000
+const AFTER_INPUT_MS      = 120
+const SCROLL_BATCH_MS     = 60
+const SCALE = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
 
 export function BrowserButton({ session }: { session: BrowserSession }) {
     const { status, hidden } = session
@@ -36,6 +44,9 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     const [address, setAddress] = useState("")
     const imgRef = useRef<HTMLImageElement>(null)
     const viewRef = useRef<HTMLDivElement>(null)
+    const grabRef = useRef<() => void>(() => {})
+    const lastInputRef = useRef(0)
+    const scrollRef = useRef<{ x: number; y: number; deltaY: number; timer?: ReturnType<typeof setTimeout> }>({ x: 0, y: 0, deltaY: 0 })
 
     useEffect(() => { setShot(null) }, [base])
 
@@ -54,11 +65,19 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
                 })
             } catch { /* try again */ }
         }
-        grab()
-        const t = setInterval(grab, status.waiting ? 700 : 1200)
+        grabRef.current = grab
+        let timer: ReturnType<typeof setTimeout>
+        const loop = async () => {
+            await grab()
+            if (stop) return
+            const active = Date.now() - lastInputRef.current < ACTIVE_FOR_MS
+            timer = setTimeout(loop, active ? ACTIVE_POLL_MS : status.waiting ? WAITING_POLL_MS : IDLE_POLL_MS)
+        }
+        loop()
         return () => {
             stop = true
-            clearInterval(t)
+            clearTimeout(timer)
+            grabRef.current = () => {}
         }
     }, [base, status.open, status.waiting, hidden])
 
@@ -71,7 +90,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
             clearTimeout(timer)
             timer = setTimeout(() => {
                 const { width, height } = view.getBoundingClientRect()
-                if (width > 0 && height > 0) apiFetch(base + "/size", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ width: Math.round(width), height: Math.round(height) }) }).catch(() => {})
+                if (width > 0 && height > 0) apiFetch(base + "/size", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ width: Math.round(width), height: Math.round(height), scale: SCALE }) }).catch(() => {})
             }, RESIZE_DELAY_MS)
         }
         const observer = new ResizeObserver(report)
@@ -86,12 +105,31 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     if (!base || !status.open || hidden) return null
     const url = status.tabs?.[status.active ?? 0] ?? ""
 
-    const send = (body: object) => apiFetch(base + "/input", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {})
+    const send = async (body: object) => {
+        lastInputRef.current = Date.now()
+        await apiFetch(base + "/input", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {})
+        setTimeout(() => grabRef.current(), AFTER_INPUT_MS)
+    }
+
+    // Wheel events arrive faster than a round trip, so they are added up and sent together.
+    function onWheel(e: React.WheelEvent) {
+        const p = point(e)
+        const batch = scrollRef.current
+        batch.x = p.x
+        batch.y = p.y
+        batch.deltaY += e.deltaY
+        if (batch.timer) return
+        batch.timer = setTimeout(() => {
+            send({ kind: "scroll", x: batch.x, y: batch.y, deltaY: batch.deltaY })
+            batch.deltaY = 0
+            batch.timer = undefined
+        }, SCROLL_BATCH_MS)
+    }
 
     function point(e: { clientX: number; clientY: number }) {
         const img = imgRef.current!, r = img.getBoundingClientRect()
-        // Drawn top left, as large as fits.
-        const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight)
+        // Drawn top left, as large as fits; the picture is SCALE times the page's own size.
+        const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight) * SCALE
         return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }
     }
 
@@ -132,7 +170,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
                 </div>
             )}
             <div ref={viewRef} className="bp-view" tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste}
-                 onWheel={e => { const p = point(e); send({ kind: "scroll", x: p.x, y: p.y, deltaY: e.deltaY }) }}>
+                 onWheel={onWheel}>
                 {shot ? <img ref={imgRef} src={shot} alt="Ari's browser" draggable={false}
                             onClick={e => { (e.currentTarget.parentElement as HTMLElement).focus(); const p = point(e); send({ kind: "click", x: p.x, y: p.y }) }} />
                       : <div className="bp-loading">Loading…</div>}

@@ -18,6 +18,9 @@ internal static class BrowserHost
 
     private const int DEFAULT_WIDTH = 1280;
     private const int DEFAULT_HEIGHT = 900;
+    private const double MAX_SCALE = 2;
+    // Sharp enough to read small text, still small enough to send a few times a second.
+    private const int SCREEN_QUALITY = 80;
     private const int MIN_WIDTH = 320;
     private const int MAX_WIDTH = 1920;
     private const int MIN_HEIGHT = 240;
@@ -202,11 +205,17 @@ internal static class BrowserHost
     }
 
     // So the picture fills the pane without scaling.
-    internal static async Task Resize(string conversation, int width, int height)
+    // The scale matches the viewer's screen, so text stays sharp on a high-density display.
+    internal static async Task Resize(string conversation, int width, int height, double scale = 1)
     {
         if (SessionOf(conversation) is not { } session)
             return;
-        session.Viewport = new ViewPortOptions { Width = Math.Clamp(width, MIN_WIDTH, MAX_WIDTH), Height = Math.Clamp(height, MIN_HEIGHT, MAX_HEIGHT) };
+        session.Viewport = new ViewPortOptions
+        {
+            Width = Math.Clamp(width, MIN_WIDTH, MAX_WIDTH),
+            Height = Math.Clamp(height, MIN_HEIGHT, MAX_HEIGHT),
+            DeviceScaleFactor = Math.Clamp(scale, 1, MAX_SCALE),
+        };
         foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed))
             await tab.SetViewportAsync(session.Viewport);
     }
@@ -215,7 +224,7 @@ internal static class BrowserHost
     {
         if (SessionOf(conversation)?.Page is not { } page)
             return null;
-        byte[] jpeg = await page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Jpeg, Quality = 62 });
+        byte[] jpeg = await page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Jpeg, Quality = SCREEN_QUALITY });
         return (jpeg, page.Url, await page.GetTitleAsync());
     }
 
