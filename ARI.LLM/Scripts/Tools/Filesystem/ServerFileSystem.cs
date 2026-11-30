@@ -4,20 +4,18 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// <see cref="FileSystem"/> backed by the SERVER's own disk at a root path — the eval / CLI today, and
-/// server-stored projects later. Each override is the disk logic relocated verbatim from the matching
-/// server-side file tool, so behaviour is unchanged. (Shared-logic de-duplication with ClientFileSystem
-/// is a later step; for now each backend keeps its own exact behaviour.)
-/// </summary>
 internal sealed class ServerFileSystem : FileSystem
 {
-    private const int MAX_ENTRIES        = 200;   // list_directory recursive cap
-    private const int MAX_RESULTS        = 200;   // find_files / search_files result cap
-    private const int READ_MAX_LINES     = 800;   // whole-file read cap (legacy backstop behind Read.CheckWindow)
+    // list_directory recursive cap.
+    private const int MAX_ENTRIES        = 200;
+    // find_files and search_files result cap.
+    private const int MAX_RESULTS        = 200;
+    // Whole-file read cap, a backstop behind Read.CheckWindow.
+    private const int READ_MAX_LINES     = 800;
     private const int READ_MAX_CHARS = 48000;
     private const int SEARCH_MAX_CHARS = 8000;
-    private const int MAX_REPLACE_SPAN   = 15;    // edit_file: max lines a content replacement may span
+    // Most lines a content replacement may span.
+    private const int MAX_REPLACE_SPAN   = 15;
 
     private static readonly HashSet<string> ignoredDirs = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -28,19 +26,15 @@ internal sealed class ServerFileSystem : FileSystem
 
     private readonly string root;
     private readonly CancellationToken ct;
-    private FileSnapshots? gate => Snapshots;   // preview-before-read + edit/revert snapshots, looked up per use
-    private readonly bool              brainVault; // vault root: redirect content/name search to search_brain
+    // Looked up per use.
+    private FileSnapshots? gate => Snapshots;
+    // Content and name search over the vault is redirected to search_brain.
+    private readonly bool              brainVault;
 
-    // Redirect returned when a memory agent reaches for a raw-file search over the vault. The filesystem
-    // search (regex over text / glob over filenames) can't see a note's aliases; search_brain resolves by
-    // title, alias, and content through the index. Told, not blocked — so the model self-corrects.
     private const string BRAIN_SEARCH_REDIRECT =
         "To search the brain, use the search_brain tool instead — it searches note titles, aliases, and " +
         "content through the memory index. Give it plain words (a name or phrase), not a regex or glob.";
 
-    /// <param name="snapshotSource">Where to find the current snapshots on each use. Pass this for a
-    /// FileSystem that outlives a turn (tools registered on a thread); a fixed <paramref name="gate"/> goes
-    /// stale once the thread moves on to the next turn's snapshots.</param>
     public ServerFileSystem(string root, CancellationToken ct, FileSnapshots? gate = null, bool brainVault = false,
                             Func<FileSnapshots?>? snapshotSource = null)
     {
@@ -55,7 +49,6 @@ internal sealed class ServerFileSystem : FileSystem
     internal override bool GuardsOverwrites => !brainVault;
     internal override string? WriteTarget(string path) => Resolve(path.Trim('"', '\'', ' '));
 
-    /// <summary>Raw bytes off the server's disk, path-traversal checked. The Read tool decodes them.</summary>
     public override async Task<byte[]> ReadBytes(string path)
     {
         string? absPath = Resolve(path);
@@ -66,10 +59,7 @@ internal sealed class ServerFileSystem : FileSystem
         return await File.ReadAllBytesAsync(absPath, ct);
     }
 
-    /// <summary>Resolves a project-relative path to an absolute one, or null if it escapes the root. Every
-    /// operation stays inside the project on the server's disk; reading outside a project is only offered by
-    /// the desktop app, on the user's own machine. Compared as a whole folder, so a root of /code/app doesn't
-    /// let /code/app-other through.</summary>
+    // Null when it escapes the root.
     private string? Resolve(string relPath)
     {
         string absPath = Path.GetFullPath(Path.Combine(root, relPath));
@@ -79,15 +69,13 @@ internal sealed class ServerFileSystem : FileSystem
         return inside ? absPath : null;
     }
 
-    /// <summary>True if the text is one of ARI's history-redaction placeholders.</summary>
     private static bool IsRedactionPlaceholder(string? s)
     {
         string t = (s ?? "").Trim();
         return t is "[content omitted]" or "[omitted]";
     }
 
-    // Models emit line numbers as quoted strings ("275") under the text tool protocol; GetInt32() throws
-    // on a String element. Cast tolerantly — accept a number or a numeric string, error only if neither.
+    // Models write line numbers as quoted strings under the text tool protocol.
     private static bool TryGetLineArg(JsonElement el, out int value)
     {
         if (el.ValueKind == JsonValueKind.Number)
@@ -111,16 +99,12 @@ internal sealed class ServerFileSystem : FileSystem
 
             if (absPath is null)        return "Access denied: path traversal is not allowed.";
             if (!File.Exists(absPath))  return $"File not found: {relPath}";
-            // Preview-before-read: keeps context lean by forcing the model to see the line count and the
-            // large-file warning (and pick a range) before pulling content. Rather than reject the call and
-            // make the model re-issue preview_file then read_file (a wasted round-trip), we auto-divert: run
-            // preview_file for it (which marks the file previewed), and return that outline with a note telling
-            // it why the call was diverted and to now read the specific range it needs.
+            // Keeps context lean by showing the line count and outline first.
             if (gate is not null && !gate.WasPreviewed(absPath))
             {
-                // Return the preview outline FIRST (result starts with "[preview:", not "[System:", so the loop
-                // renders it as a normal preview — Agent relabels the read card to "Previewing" — not an error card).
-                string outline = await Preview(argsJson);   // reads the same "path" arg; marks the file previewed
+                // Starts with [preview:, not [System:, so it isn't treated as a steer.
+                // Marks the file previewed.
+                string outline = await Preview(argsJson);
                 return $"{outline}\n\n[Note: previewing {relPath} for you first. This outline usually gives you everything " +
                        $"you need to USE the type — exact fields, properties and method signatures. Only call read_file with a " +
                        $"start_line/end_line for a specific method if you genuinely must see how it behaves inside; otherwise " +
@@ -141,21 +125,15 @@ internal sealed class ServerFileSystem : FileSystem
             startLine = Math.Max(1,         Math.Min(startLine, totalLines));
             endLine   = Math.Max(startLine, Math.Min(endLine,   totalLines));
 
-            // Redundant/overlap re-read dedup — shared policy with the remote path (see FileSnapshots).
+            // Shared with the remote path (see FileSnapshot).
             if (gate?.RedundantRead(absPath, startLine, endLine) is { } dupNudge)
                 return dupNudge;
 
-            // Hard per-call read window — shared policy with the remote path (see Read.CheckWindow).
-            // previewed: true — the preview gate above has already diverted un-previewed reads.
-            // Brain notes are exempt: they're short, curation agents (Engram/Curiosity/Refactor) need to
-            // read one whole note to decide what to change, and the windowing cap on this vault was what
-            // locked Engram out of a 106-line note entirely (see MemoryAgent.OnToolResult read-guard).
+            // Shared with the remote path (see Read.CheckWindow).
             if (!brainVault && LLM.Read.CheckWindow(argsJson, relPath, totalLines, previewed: true) is { } windowErr)
                 return windowErr;
 
-            // Cap whole-file reads so a single read can't blow the context window.
-            // Targeted reads (start_line/end_line supplied) are not capped — the caller chose the range.
-            // Brain vault is exempt from this backstop too, for the same reason as the window check above.
+            // So a single read can't blow the context window.
             bool capped = false;
             if (!brainVault && !hasStart && !hasEnd && totalLines > 0)
             {
@@ -191,8 +169,7 @@ internal sealed class ServerFileSystem : FileSystem
                 sb.Append($"\n[Large file ({totalLines} lines total) — capped at line {endLine}. Use search_files to find the relevant lines, then re-read with start_line/end_line.]");
             else if (!hasStart && !hasEnd && totalLines > 150)
                 sb.Append($"\n[Tip: this file has {totalLines} lines. For future reads, use search_files to locate content first, then read only the relevant range with start_line/end_line.]");
-            // Record what the model actually received, for dedup. A capped read isn't recorded — the model
-            // only got part of it, so a follow-up read of the rest must not be blocked.
+            // A capped read isn't recorded, so the rest can still be read.
             if (!capped) gate?.RecordRead(absPath, startLine, endLine);
             return sb.ToString();
         }
@@ -217,12 +194,13 @@ internal sealed class ServerFileSystem : FileSystem
 
             if (absPath is null)       return "Access denied: path traversal is not allowed.";
             if (!File.Exists(absPath)) return $"File not found: {relPath}";
-            gate?.MarkPreviewed(absPath);   // read_file on this file is now allowed
+            // read_file on this file is now allowed.
+            gate?.MarkPreviewed(absPath);
 
             string[] lines     = await File.ReadAllLinesAsync(absPath, ct);
             long     sizeBytes = new FileInfo(absPath).Length;
 
-            // Outline building lives in PreviewFormatter — one extractor shared with the client-disk path.
+            // One extractor shared with the client-disk path.
             return PreviewFormatter.Build(relPath, lines, sizeBytes);
         }
         catch (Exception ex)
@@ -282,7 +260,7 @@ internal sealed class ServerFileSystem : FileSystem
                         {
                             string rel  = DisplayPath(file);
                             string text = lines[i].Trim();
-                            // one minified line can be megabytes
+                            // One minified line can be megabytes.
                             if (text.Length > 300)
                                 text = text[..300] + " …";
                             string line = $"{rel}:{i + 1}: {text}";
@@ -307,7 +285,6 @@ internal sealed class ServerFileSystem : FileSystem
         catch (Exception ex) { return $"Error searching files: {ex.Message}"; }
     }
 
-    /// <summary>True if any path segment below <paramref name="baseDir"/> is an ignored directory.</summary>
     private static bool IsIgnored(string absFile, string baseDir)
     {
         string rel = Path.GetRelativePath(baseDir, absFile);
@@ -317,9 +294,7 @@ internal sealed class ServerFileSystem : FileSystem
         return false;
     }
 
-    /// <summary>Project-relative when the file is inside the project root (the familiar, short form the model
-    /// already expects); the full absolute path when it's outside — an out-of-project result must round-trip
-    /// straight back into read_file, and "relative to a root it isn't under" wouldn't resolve.</summary>
+    // The short form the model already uses.
     private string DisplayPath(string absFile) =>
         absFile.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? Path.GetRelativePath(root, absFile) : absFile;
     /// ##########################
@@ -371,7 +346,6 @@ internal sealed class ServerFileSystem : FileSystem
         catch (Exception ex) { return Task.FromResult($"Error finding files: {ex.Message}"); }
     }
 
-    /// <summary>Translates a glob (**, *, ?) to an anchored regex matched against a forward-slash path.</summary>
     private static Regex GlobToRegex(string glob)
     {
         StringBuilder sb = new("^");
@@ -526,9 +500,7 @@ internal sealed class ServerFileSystem : FileSystem
                     }
                 }
 
-                // The span cap exists to stop the model re-typing a big block of unchanged code (where lines get
-                // dropped or duplicated). A deletion-heavy edit — the new text is at most half the size of the range
-                // it replaces — isn't that: most of the range is going away on purpose, so let it through.
+                // Stops the model re-typing a big block of unchanged code.
                 int newLineCount0 = ed.New.Replace("\r", "").TrimEnd('\n').Split('\n').Length;
                 bool deletionHeavy = newLineCount0 * 2 <= en - s + 1;
                 if (en - s + 1 > MAX_REPLACE_SPAN && ed.New.Trim().Length > 0 && !deletionHeavy)
@@ -556,9 +528,7 @@ internal sealed class ServerFileSystem : FileSystem
             foreach (Span sp in spans.OrderByDescending(s => s.Start))
                 buf = buf[..sp.Start] + sp.Rep + buf[(sp.Start + sp.Len)..];
 
-            // No-op guard: a replacement identical to the existing text changes nothing, but silently
-            // "succeeds" — the model then can't tell why the file didn't change and repeats the same edit.
-            // Tell it explicitly, and point at the real move (delete lines to REMOVE content).
+            // An identical replacement changes nothing but would look like success.
             if (buf == buf0)
                 return $"No change: your new_string is identical to the current content at those lines in {relPath} — nothing was written. Re-typing the same text does nothing. To REMOVE content (e.g. to reduce a note's outbound links), target those lines with an EMPTY new_string to delete them; to change it, write genuinely different text.";
 
@@ -569,7 +539,8 @@ internal sealed class ServerFileSystem : FileSystem
 
             gate?.TakeSnapshot(absPath, content);
             gate?.History?.Before(absPath);
-            gate?.InvalidateReads(absPath);   // line numbers shifted — recorded read ranges are stale
+            // Line numbers shifted, so recorded read ranges are stale.
+            gate?.InvalidateReads(absPath);
             await WriteWithRetry(absPath, buf.Replace("\n", nl));
 
             string[] lines = buf.Split('\n');
@@ -589,9 +560,7 @@ internal sealed class ServerFileSystem : FileSystem
         catch (Exception ex) { return $"Error editing file: {ex.Message}"; }
     }
 
-    // Render 1-based numbered lines so a failed/batch edit can hand back CURRENT line numbers instead of
-    // telling the model to re-read (which the memory-agent read guard blocks → blind re-read loop). Shows the
-    // whole file when small; otherwise a window around the target line. Matches the read_file numbering format.
+    // So a failed edit can hand back current line numbers.
     private static string NumberedView(string content, int targetLine, int totalLines)
     {
         string[] lines = content.Replace("\r", "").Split('\n');
@@ -743,13 +712,13 @@ internal sealed class ServerFileSystem : FileSystem
             if (dir is not null)
                 Directory.CreateDirectory(dir);
             bool existed = File.Exists(abs);
-            // Snapshot the pre-write content so RevertFile can undo it (parity with Edit) — matters for the
-            // coding pipeline; the memory agents revert via git instead.
+            // So RevertFile can undo it, as with Edit.
             if (existed) gate?.TakeSnapshot(abs, await ReadWithRetry(abs));
             gate?.History?.Before(abs);
-            gate?.InvalidateReads(abs);   // content changed — recorded read ranges are stale
+            // Content changed, so recorded read ranges are stale.
+            gate?.InvalidateReads(abs);
             await WriteWithRetry(abs, content);
-            // "Successfully wrote" is the exact phrase Coder.ToolLoop keys on to register a write — keep it.
+            // Coder.ToolLoop keys on this exact phrase.
             return $"Successfully wrote {relPath} ({(existed ? "overwrote" : "created")}, {content.Split('\n').Length} lines).";
         }
         catch (Exception ex) { return $"Error writing file: {ex.Message}"; }
@@ -769,7 +738,7 @@ internal sealed class ServerFileSystem : FileSystem
             string relPath = doc.RootElement.TryGetProperty("path", out JsonElement pathEl)
                 ? (pathEl.GetString() ?? ".").Trim('"', '\'', ' ') : ".";
 
-            // depth: int (1 = flat, N = recurse N levels). Also accept legacy recursive:true → depth=999.
+            // Legacy recursive:true is still accepted.
             int depth = 1;
             if (doc.RootElement.TryGetProperty("depth", out JsonElement depthEl))
             {
@@ -811,7 +780,7 @@ internal sealed class ServerFileSystem : FileSystem
 
         IOrderedEnumerable<string> entries = Directory.GetFileSystemEntries(absDir).OrderBy(Path.GetFileName);
 
-        // Collect dirs and files separately so dirs are listed first
+        // Directories are listed first.
         List<string> dirs  = new();
         List<string> files = new();
         foreach (string entry in entries)
@@ -823,8 +792,6 @@ internal sealed class ServerFileSystem : FileSystem
             else files.Add(entry);
         }
 
-        // At depths below maxDepth, show dirs with file count hint and recurse; show files too
-        // At the deepest level (currentDepth == maxDepth) show everything flat
         foreach (string entry in dirs)
         {
             if (count >= MAX_ENTRIES)
@@ -835,7 +802,6 @@ internal sealed class ServerFileSystem : FileSystem
             string name = Path.GetFileName(entry);
             if (currentDepth < maxDepth)
             {
-                // Count direct source files for the hint
                 int fc = 0;
                 try { fc = Directory.GetFiles(entry).Length; } catch { /* ignore */ }
                 string hint = fc > 0 ? $"  ({fc} file{(fc == 1 ? "" : "s")})" : "";
@@ -862,6 +828,5 @@ internal sealed class ServerFileSystem : FileSystem
         }
     }
 
-    // Preview outline building moved to PreviewFormatter (shared with the client-disk path).
     /// ##########################
 }

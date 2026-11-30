@@ -6,33 +6,26 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>Runs the <see cref="PipelineGraph"/> a thread is on (Default unless it was switched). Agents run in waves
-/// (everything in a wave has its inputs ready, so a wave runs in parallel); the one wired to END replies into the user's
-/// own thread, every other agent runs on a throw-away thread and only hands its text to the ports it is wired to.</summary>
 internal sealed class GraphPipeline : Pipeline
 {
-    private readonly Dialogue                             textingAgent;   // the reply agent: texting for chats, talking for voice
+    // Texting for chats, talking for voice.
+    private readonly Dialogue                             textingAgent;
     private readonly Memory? memory;
     private readonly Context? context;
     private readonly Engram? engram;
     private readonly IReadOnlyDictionary<string, CustomAgent> customAgents;
 
-    /// <summary>Finds the graph a thread runs on: the one it was switched to, or Default.</summary>
     private readonly Func<string?, PipelineGraph> graphFor;
 
-    /// <summary>Finds a pipeline by id, so one can run inside another.</summary>
     private readonly Func<string, PipelineGraph?> pipelineById;
 
     private const int MAX_DEPTH = 8;
 
-    /// <summary>The sub-thread code Recall keeps under a chat when the graph doesn't name one.</summary>
     private const string RECALL_CODE = "memory";
 
-    /// <summary>A ceiling on Recall's block, a little over the ~200 words its prompt asks for: at temperature 0.8 one run in a few copied its
-    /// own growing blocks up to 650 words, 15 s a turn.</summary>
+    // A little over the ~200 words its prompt asks for, so a ramble can't flood Dialogue.
     private const int RECALL_MAX_TOKENS = 450;
 
-    /// <summary>Tokens Dialogue's prompt may use that aren't extra inputs: the memory block (either spelling) and the two it always has.</summary>
     private static readonly string[] dialogueOwnTokens = ["history", "memories", "memory"];
 
 
@@ -64,14 +57,13 @@ internal sealed class GraphPipeline : Pipeline
         textingAgent.ThreadBecameInactive += key => ThreadBecameInactive?.Invoke(key);
     }
 
-    /// <summary>The input ports of an agent that can sit in a graph, or null if it isn't loaded.</summary>
     internal string[]? PortsOf(string agent)
     {
         if (PipelineGraph.BuiltInPorts.TryGetValue(agent, out string[]? ports))
         {
             if (agent.Equals("Memory", StringComparison.OrdinalIgnoreCase) && memory is null)
                 return null;
-            // Dialogue's own prompt can hold {tokens} too: each one beyond its fixed ports becomes an input.
+            // Each token beyond its fixed ports becomes an input.
             if (agent.Equals("Dialogue", StringComparison.OrdinalIgnoreCase))
                 return ports.Concat(PipelineGraph.PromptTokens(textingAgent.AgentPrompt).Where(t => !dialogueOwnTokens.Contains(t, StringComparer.OrdinalIgnoreCase))).ToArray();
             return ports;
@@ -106,16 +98,12 @@ internal sealed class GraphPipeline : Pipeline
         string? top = await RunGraph(graph, historyText, effectivePrompt, isTop: true, depth: 0);
         return top ?? "";
 
-        // One pass over a graph: START's two outputs go in, whatever feeds END comes out. At the top level that last agent
-        // writes straight into the user's thread; inside a sub-pipeline it can't (its result is handed to the node that called
-        // it), so every agent there runs on a throw-away thread.
         async Task<string?> RunGraph(PipelineGraph graph, string history, string message, bool isTop, int depth)
         {
             if (depth > MAX_DEPTH) throw new InvalidOperationException($"Sub-pipelines are nested more than {MAX_DEPTH} deep.");
 
-            // Null is a real value: "this agent had nothing to say" (Memory with no access) — the Dialogue agent leaves its memory block out for null but writes "None" for "".
+            // Null is a real value: the agent had nothing to say.
             ConcurrentDictionary<string, string?> outputs = new();
-            // START has two outputs: the conversation so far, and the latest message on its own.
             foreach (PipelineGraph.Node start in graph.Nodes.Where(n => n.Type == "start"))
             {
                 outputs[$"{start.Id}:{PipelineGraph.START_HISTORY}"] = history;
@@ -125,7 +113,7 @@ internal sealed class GraphPipeline : Pipeline
             string feederId = graph.Edges.First(e => graph.Nodes.First(n => n.Id == e.To).Type == "end" && !graph.IsPathway(e)).From;
             string? result = null;
 
-            // A reviewer (an agent with pathway tools, reading the reply) doesn't run as a step: it runs inside the reply's own turn.
+            // A reviewer doesn't run as a step: it reviews the reply as it is written.
             HashSet<string> reviewers = isTop
                 ? graph.Nodes.Where(n => n.Type == "agent" && n.Agent is { } a && customAgents.TryGetValue(a, out CustomAgent? ca) && ca.Pathways is { Count: > 0 }
                                          && graph.Edges.Any(e => e.From == feederId && e.To == n.Id)).Select(n => n.Id).ToHashSet()
@@ -147,7 +135,7 @@ internal sealed class GraphPipeline : Pipeline
             }
             return result;
 
-            // A node that fails can carry on with its onError text instead of taking the whole reply down with it.
+            // So one failed node doesn't take the whole reply down.
             async Task<string?> RunNode(PipelineGraph.Node node)
             {
                 Stopwatch nodeSw = Stopwatch.StartNew();
@@ -167,7 +155,6 @@ internal sealed class GraphPipeline : Pipeline
                     inputs[e.Port] = outputs.TryGetValue(OutputKey(graph, e), out string? v) ? v : null;
                 bool isReply = isTop && node.Id == feederId;
 
-                // A sub-pipeline is one node: the same two inputs START has, each defaulting to what this pipeline itself received.
                 if (node.Type == "pipeline")
                 {
                     PipelineGraph sub = pipelineById(node.Pipeline!) ?? throw new InvalidOperationException($"Pipeline '{node.Pipeline}' no longer exists.");
@@ -180,8 +167,6 @@ internal sealed class GraphPipeline : Pipeline
                 string agentName = node.Agent!;
                 Stopwatch sw = Stopwatch.StartNew();
 
-                // Recall: the Memory step traverses the brain with tools, on its own sub-thread under the chat. Code works out who is
-                // listening and which notes to start from (names only); the Recall agent opens them, follows links, and writes the block.
                 string? threadCode = node.ThreadCode;
                 if (agentName.Equals("Memory", StringComparison.OrdinalIgnoreCase))
                 {
@@ -197,7 +182,7 @@ internal sealed class GraphPipeline : Pipeline
                         return null;
                     inputs["starting"] = start.Text;
                     inputs["audience"] = start.Audience;
-                    // Every block sent since the window last moved is still in Dialogue's view, so ask only for what's new.
+                    // Everything since the window last moved is still in view, so only what's new is asked for.
                     thread.MemoryDeltaThisTurn = thread.MemoryBlockStart >= 0 && thread.MemoryBlockStart == thread.ContextStart;
                     inputs["task"] = (start.UnreadLeads.Count > 0 ? SystemAgents.WalkerUnreadHint(start.UnreadLeads) : "")
                                      + (thread.MemoryDeltaThisTurn ? SystemAgents.WALKER_DELTA_TASK : SystemAgents.WALKER_FULL_TASK);
@@ -207,10 +192,10 @@ internal sealed class GraphPipeline : Pipeline
                 if (agentName.Equals("Dialogue", StringComparison.OrdinalIgnoreCase))
                 {
                     inputs.TryGetValue("memories", out string? mem);
-                    // Dialogue's prompt can place the memory itself with {memory} and take extra inputs as {tokens}; without those it works as it always has.
                     Dictionary<string, string> dialogueTokens = inputs.ToDictionary(kv => kv.Key, kv => kv.Value ?? "", StringComparer.OrdinalIgnoreCase);
                     dialogueTokens["memory"] = dialogueTokens["memories"] = mem?.Trim() ?? "";
-                    foreach (string extra in PortsOf("Dialogue") ?? []) dialogueTokens.TryAdd(extra, "");   // an input left unwired reads as empty, not as the literal {token}
+                    // An unwired input reads as empty, not as the literal token.
+                    foreach (string extra in PortsOf("Dialogue") ?? []) dialogueTokens.TryAdd(extra, "");
                     bool placesMemory = System.Text.RegularExpressions.Regex.IsMatch(textingAgent.AgentPrompt, @"\{(memory|memories)\}");
                     Agent.PromptTokens.Value = dialogueTokens;
                     if (isReply)
@@ -235,7 +220,7 @@ internal sealed class GraphPipeline : Pipeline
 
                 CustomAgent agent = customAgents[agentName];
 
-                // Something upstream had nothing to hand over (Memory finding nothing, say): an agent behind the scenes has nothing to work on, so it doesn't run.
+                // An agent behind a step with nothing to hand over is skipped.
                 if (!isReply && inputs.Values.Any(v => v is null))
                 {
                     Shared.Logger.LogInformation("[Graph:{Graph}] ({Thread}) {Agent} skipped: an input was empty.", graph.Name, threadKey, agentName);
@@ -244,8 +229,7 @@ internal sealed class GraphPipeline : Pipeline
                 inputs["message"] = message;
                 Dictionary<string, string> filled = inputs.ToDictionary(kv => kv.Key, kv => kv.Value ?? "", StringComparer.OrdinalIgnoreCase);
 
-                // An agent with a sub-thread code keeps its own thread under this chat, found again by that code on every message, so it
-                // remembers what it did before. Only one run uses it at a time, and a run that is cancelled leaves nothing half-finished.
+                // Found again by its code on the next message.
                 Thread? own = null;
                 if (!isReply && threadCode is { } code)
                 {
@@ -264,7 +248,7 @@ internal sealed class GraphPipeline : Pipeline
                         userText = WithTask(agent, userText, task);
                     if (isReply)
                     {
-                        // The reply agent answers the user's own message, which is already in the thread; a message template only applies to steps behind the scenes.
+                        // The user's own message is already in the thread.
                         ReviewLoop.Active.Value = LoopFor(node, agent);
                         try
                         {
@@ -286,13 +270,11 @@ internal sealed class GraphPipeline : Pipeline
                                 own.History.RemoveRange(checkpoint, own.History.Count - checkpoint);
                             throw;
                         }
-                        // A step that used tools comes back with the chat's display markers in its text; what the next box receives is plain text.
+                        // The chat's display markers must not reach the next agent.
                         result = System.Text.RegularExpressions.Regex.Replace(result, @"<!--ari-[^>]*-->", "").Trim();
                         if (agentName == SystemAgents.Walker)
                             result = WithoutEcho(result, username);
-                        // A "Nothing new." left in Recall's thread is what it copies next time (measured: once it said it at turn 2 it said it every
-                        // turn after, even having just read the note the message was about). Without it, the message it skipped is simply still
-                        // in what it's told next time, since the chat count stays put.
+                        // Recall copies a Nothing new. left in its thread next time.
                         bool forgettable = agentName == SystemAgents.Walker && Agent.IsNothingNew(result)
                                            && own is not null && OpenedNotes(own.History.Skip(checkpoint)).Count == 0;
                         if (forgettable)
@@ -305,7 +287,6 @@ internal sealed class GraphPipeline : Pipeline
                 Shared.Logger.LogInformation("[Graph:{Graph}] ({Thread}) {Agent} finished in {Sec:F1}s.", graph.Name, threadKey, agentName, sw.Elapsed.TotalSeconds);
                 return result;
 
-                // The review loop for this reply, if a reviewer is wired to it: who reviews, where its loop pathway leads, and the steps so far for the timeline.
                 ReviewLoop? LoopFor(PipelineGraph.Node writerNode, Agent writer)
                 {
                     PipelineGraph.Node? rev = graph.Nodes.FirstOrDefault(n => reviewers.Contains(n.Id));
@@ -327,7 +308,7 @@ internal sealed class GraphPipeline : Pipeline
                     return loop;
                 }
 
-                // Same recall the Dialogue pipeline does: skipped without access, and a failed recall never blocks the reply.
+                // A failed recall never blocks the reply.
                 async Task<string?> Recall()
                 {
                     if (memory is null || !thread.HasMemoryAccess)
@@ -351,7 +332,7 @@ internal sealed class GraphPipeline : Pipeline
     /// ##########################
     ///     Recall
     /// ##########################
-    /// <summary>Recall's message with this run's task in it. Messages saved before {task} existed end with the full-block instruction instead.</summary>
+    // Messages saved before {task} existed end without it.
     private static string WithTask(CustomAgent walker, string userText, string task)
     {
         if (walker.MessagePrompt?.Contains("{task}") == true) return userText;
@@ -360,14 +341,14 @@ internal sealed class GraphPipeline : Pipeline
             : $"{userText}\n\n{task}";
     }
 
-    /// <summary>Recall's block without the speaker tag ("ARI:", "Person B:") it sometimes copies from the history it's shown.</summary>
+    // Recall sometimes copies a speaker tag from the history.
     private static string WithoutEcho(string block, string username)
     {
         string speakers = $"ARI|{System.Text.RegularExpressions.Regex.Escape(username)}";
         return System.Text.RegularExpressions.Regex.Replace(block, $@"^\s*(?:{speakers})\s*:\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
-    /// <summary>Notes these thread items actually read (not the "already open" reminders), by title.</summary>
+    // Not the already-open reminders.
     private static List<string> OpenedNotes(IEnumerable<ThreadItem> items)
     {
         List<string> titles = new();
@@ -378,7 +359,6 @@ internal sealed class GraphPipeline : Pipeline
         return titles.Distinct().ToList();
     }
 
-    /// <summary>Recall opened notes for this message and then said "Nothing new.": it's asked, once, to write up what it read.</summary>
     private static string? AskToWriteUp(Thread recall, string stepText, bool hadTools)
     {
         if (!Agent.IsNothingNew(stepText) || recall.streamingResponse is not { } turn || recall.WriteUpAsked == turn) return null;
@@ -389,7 +369,7 @@ internal sealed class GraphPipeline : Pipeline
         return SystemAgents.WalkerWriteUp(opened);
     }
 
-    /// <summary>Reads Recall's opening (its prompt and tools) into its slot at startup, so the first conversation doesn't spend seconds on it.</summary>
+    // So the first conversation doesn't wait for it.
     internal async Task WarmRecallAsync(string username)
     {
         if (memory is null || !customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker))
@@ -406,7 +386,6 @@ internal sealed class GraphPipeline : Pipeline
         await walker.Prompt(recall, PipelineGraph.Fill(walker.MessagePrompt ?? "", filled), new PromptOptions { Username = username, WarmOnly = true });
     }
 
-    /// <summary>A throw-away thread for one run of a step: read-only tools, and any tool groups the agent starts with.</summary>
     private static Thread NewScratch(CustomAgent agent)
     {
         Thread scratch = new(ThreadPipeline.Dialogue, $"graph:{Guid.NewGuid():N}") { Internal = true, ReadOnlyTools = true };
@@ -414,8 +393,7 @@ internal sealed class GraphPipeline : Pipeline
         return scratch;
     }
 
-    /// <summary>A step's own sub-thread under the chat. Internal, so it's off the chat list and Engram leaves it alone, but it shows
-    /// under its parent in the thread inspector.</summary>
+    // Internal, so it is off the chat list and Engram leaves it alone.
     private static Thread NewOwnThread(Thread parent, string code, CustomAgent agent)
     {
         Thread child = new(ThreadPipeline.Dialogue, $"{parent.Key}:{code}")
@@ -434,7 +412,6 @@ internal sealed class GraphPipeline : Pipeline
             ToolFactories.LoadGroup(group, thread);
     }
 
-    /// <summary>What was said in the chat since this sub-thread last looked: ARI's last reply and the new message. On its first look, the last few messages.</summary>
     private static string SinceText(List<ThreadMessage> chat, Thread sub)
     {
         const int FIRST_LOOK = 12;
@@ -442,7 +419,6 @@ internal sealed class GraphPipeline : Pipeline
         return string.Join("\n", fresh.Select(m => $"{m.Username}: {m.Content}"));
     }
 
-    /// <summary>Where a wire's value is stored: a node's output, or for START the specific output (history or message) the wire leaves from.</summary>
     private string OutputKey(PipelineGraph graph, PipelineGraph.Edge e)
     {
         PipelineGraph.Node? source = graph.Nodes.FirstOrDefault(n => n.Id == e.From);

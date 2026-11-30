@@ -8,33 +8,25 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-// Base for the tool-driven memory agents (Engram, Refactor, Curiosity). Unlike the old plan-then-write
-// approach it replaced — which emitted
-// add/edit/merge/delete JSON and applied it in one batch — a MemoryAgent treats the vault as a
-// filesystem and edits it through real tools (file + git + graph), one committed change at a time.
-//
-// The core is a graph WALK, not a folder loop: each epoch seeds a fresh internal thread with one node's
-// neighbourhood skeleton and lets the model read, think, and make ONE logical change, review it, and
-// commit it. Seeds are the highest-degree nodes (where sprawl lives), re-ranked every epoch. The walk
-// stops after MaxEpochs or once a run of epochs makes no change (converged). Every epoch runs on an
-// Internal thread — invisible in chat, but its full reasoning/tool trace flows to the DTI.
 internal abstract class MemoryAgent : Agent
 {
     /// ##########################
     ///     Walk knobs (const so they're easy to tune; raise as the vault grows)
     /// ##########################
-    protected const int SEED_COUNT           = 50;   // how many top-degree nodes are candidate seeds
-    protected const int WALK_DEPTH            = 2;    // BFS hops out from a seed
-    protected const int WALK_CAP              = 50;   // max nodes in a neighbourhood skeleton
-    protected const int DEFAULT_MAX_EPOCHS    = 100;  // hard cap on epochs (one commit each)
-    protected const int CONVERGED_AFTER       = 3;    // consecutive "no change needed" epochs ⇒ converged, stop early
-    protected const int STALL_LIMIT           = 5;    // consecutive stalled epochs (no act, no "no change") ⇒ bail
+    // How many top-degree nodes are candidate seeds.
+    protected const int SEED_COUNT           = 50;
+    // BFS hops out from a seed.
+    protected const int WALK_DEPTH            = 2;
+    // Most nodes in a neighbourhood skeleton.
+    protected const int WALK_CAP              = 50;
+    // Hard cap on epochs, one commit each.
+    protected const int DEFAULT_MAX_EPOCHS    = 100;
+    // Consecutive no-change epochs mean converged, so stop early.
+    protected const int CONVERGED_AFTER       = 3;
+    // Consecutive stalled epochs mean bail.
+    protected const int STALL_LIMIT           = 5;
 
-    // The write-guard below predates Engram's 3-stage redesign — it was built for Refactor's line-edit
-    // walk, where a blind write_file over a live note (no prior read) really did destroy frontmatter.
-    // Engram's Save step always reads the existing note first and its own prompt promises write_file
-    // as the only tool, so the guard's premise doesn't hold there. Refactor (and Curiosity, inert by
-    // default) keep the protection they actually need; only Engram opts out.
+    // Built for Refactor's whole-note rewrites, before Engram's 3-stage redesign.
     internal virtual bool BlocksWriteOverExisting => true;
     /// ##########################
 
@@ -42,26 +34,24 @@ internal abstract class MemoryAgent : Agent
     /// ##########################
     ///     Per-turn guard state
     /// ##########################
-    // Distinct notes the model may read in one epoch before it's pushed to act. The model fills its whole
-    // thinking budget on EVERY step, so each extra read is another full-budget think — reads are the main
-    // time sink. Bounding them (and blocking re-reads) is what actually shortens an epoch.
     internal virtual int ReadCeiling => 3;
-    // Hard cap on WORK tool calls per epoch (reads + mutations + search/neighbours). The git ritual
-    // (status/diff/log/commit) is excluded so the commit at the end of a clean epoch always lands. Anything
-    // past this many work calls is a spiral, so we END the turn gracefully (ShouldBreak breaks the
-    // loop WITHOUT withdrawing tools mid-generation, which is what triggered the earlier text-fallback aborts).
-    // This bound exists for the single-change Refactor epoch; Engram seeds a whole conversation and needs to
-    // recon several entities before writing, so it overrides this to null (no ceiling).
+    // The git ritual is free and never counts.
     internal virtual int? EpochToolCeiling => 8;
 
     internal sealed class MemoryTurnState : ToolTurnState
     {
-        public bool Cancelled;                                                     // set after commit when StopAfterCommit; withdraws tools for the rest of the turn
-        public bool DiffViewedSinceWrite;                                         // a git diff since the last mutation
-        public bool Committed;                                                     // a git commit landed this epoch
-        public int  ToolCalls;                                                     // total tool calls this epoch (logging)
-        public int  WorkCalls;                                                     // read/mutation/search calls — drives the breaker
-        public readonly HashSet<string> ReadPaths = new(StringComparer.OrdinalIgnoreCase);  // notes read this epoch
+        // Set after commit when StopAfterCommit; withdraws tools for the rest of the turn.
+        public bool Cancelled;
+        // A git diff since the last mutation.
+        public bool DiffViewedSinceWrite;
+        // A git commit landed this epoch.
+        public bool Committed;
+        // Total tool calls this epoch, for logging.
+        public int  ToolCalls;
+        // Read, mutation and search calls; these drive the breaker.
+        public int  WorkCalls;
+        // Notes read this epoch.
+        public readonly HashSet<string> ReadPaths = new(StringComparer.OrdinalIgnoreCase);
     }
 
     internal override bool ToolsCancelled(ToolTurnState state)
@@ -71,9 +61,7 @@ internal abstract class MemoryAgent : Agent
     {
         if (state is not MemoryTurnState m)
             return false;
-        // Commit landed — the epoch's work is DONE. End immediately instead of doing one more LLM turn: with
-        // tools withdrawn that turn just burns the full thinking budget (~4 min) reasoning about nothing before
-        // producing a throwaway final message. Breaking here is the single biggest per-epoch time saving.
+        // The epoch's work is done, so end now instead of another LLM round.
         if (m.Committed && StopAfterCommit)
         {
             Shared.Logger.LogInformation("[{Agent}] commit landed — ending epoch (skipping the empty post-commit turn).", Name);
@@ -88,7 +76,7 @@ internal abstract class MemoryAgent : Agent
     }
     internal override ToolTurnState NewTurnState() => new MemoryTurnState();
 
-    // Dump each step's raw reasoning to reasoning-{Name}.log so training can read the walk's actual thinking.
+    // So training can read the walk's actual reasoning.
     internal override bool LogReasoning => true;
 
     protected static string? ArgPath(string argsJson)
@@ -98,7 +86,6 @@ internal abstract class MemoryAgent : Agent
         catch { return null; }
     }
 
-    /// <summary>The git subcommand of a `git` tool call (status/diff/log/commit/…), or null for any other tool.</summary>
     protected static string? GitCommand(string toolName, string argsJson)
     {
         if (toolName != "git")
@@ -108,28 +95,21 @@ internal abstract class MemoryAgent : Agent
         catch { return null; }
     }
 
-    // The walk (Refactor) ends a turn after one committed change — one logical change per epoch. Engram
-    // seeds a turn with a whole conversation and places several memories, so it overrides this to false.
+    // One logical change per epoch.
     internal virtual bool StopAfterCommit => true;
 
-    // The live thread registry the API/DTI enumerates. Set at wire-up so a walk's (internal) parent thread
-    // is discoverable — the DTI then drills into its per-epoch children and their reasoning traces. Without
-    // this the walk runs but is invisible to inspection.
+    // Set at wire-up so a walk's internal threads show in the DTI.
     [JsonIgnore] internal ConcurrentDictionary<string, Thread>? Registry { get; set; }
 
-    // Poke callback (LLMModule.NotifyWatchers) — fired per stream delta so the DTI auto-refreshes the
-    // walk's thread while it thinks, instead of only when the panel is re-selected. Set at wire-up.
+    // Fired per stream delta so the DTI refreshes.
     [JsonIgnore] internal Action<string>? Notify { get; set; }
 
-    // Register a walk/placement parent thread so it surfaces in the DTI (GET /threads?includeInternal=true),
-    // and poke watchers so the panel refreshes live as epochs stream.
     protected void PublishForInspection(Thread parent)
     {
         Registry?.TryAdd(parent.Key, parent);
         parent.RaiseUpdated();
     }
 
-    // Always review the diff before committing; end the epoch as soon as one change is committed.
     internal override string? OnToolCall(Thread thread, ToolTurnState state, string toolName, string callId, string argsJson)
     {
         if (state is not MemoryTurnState m)
@@ -138,9 +118,7 @@ internal abstract class MemoryAgent : Agent
         if (GitCommand(toolName, argsJson) == "commit" && !m.DiffViewedSinceWrite)
             return "[System: review the change with git diff before committing so you commit exactly what you intended.]";
 
-        // Block wholesale rewrites of an EXISTING note — write_file over a live note repeatedly destroyed its
-        // YAML frontmatter/structure (the model then burned its whole epoch trying to repair the damage).
-        // write_file is only for creating a NEW note; to change an existing one, edit the specific lines.
+        // Rewriting a live note over and over loses what was in it.
         if (toolName == "write_file" && BlocksWriteOverExisting)
         {
             string? wpath = ArgPath(argsJson);
@@ -155,9 +133,7 @@ internal abstract class MemoryAgent : Agent
             }
         }
 
-        // Curb over-reading: block re-reads (content is already in context) and, past the ceiling, stop reads
-        // entirely and push the model to act. Each read is another full-budget think, so this is the main
-        // lever on epoch length.
+        // Re-reads are blocked since the content is already in context.
         if (toolName == "read_file")
         {
             string? path = ArgPath(argsJson);
@@ -180,8 +156,7 @@ internal abstract class MemoryAgent : Agent
         if (state is MemoryTurnState m)
         {
             m.ToolCalls++;
-            // The git ritual (status/diff/log/commit) is FREE — it must never trip the breaker, or a clean
-            // read→edit→git diff→git commit epoch gets killed before it can commit (throwing away good work).
+            // Or a commit could never happen.
             string? gitCommand = GitCommand(toolName, argsJson);
             bool gitRitual = gitCommand is "status" or "diff" or "log" or "commit";
             if (!gitRitual)
@@ -191,19 +166,14 @@ internal abstract class MemoryAgent : Agent
             if (toolName is "write_file" or "edit_file" or "move_file" or "delete_file" or "merge_notes")
             {
                 m.DiffViewedSinceWrite = false;
-                // The file's line numbers just shifted, so ONE refresh read of it is legitimate again (the Coder
-                // rule). The edit result already hands back the updated numbered content, so this is a safety net.
+                // The file's line numbers just shifted.
                 string? edited = ArgPath(argsJson);
                 if (edited is not null)
                     m.ReadPaths.Remove(edited);
             }
             else if (toolName == "read_file")
             {
-                // A "[Read window]" (file too big, pick a range) or "[Error...]" response delivers no
-                // content — only a real "[file: ...]" result actually put the note in context. Marking
-                // ReadPaths on those failures used to permanently lock the model out of ever reading the
-                // file (the guard above blocks any path already in ReadPaths), so a big note it never
-                // successfully read became unreadable for the rest of the epoch.
+                // A read window or error delivers no content, so it doesn't count as a read.
                 string? path = ArgPath(argsJson);
                 if (path is not null && result.TrimStart().StartsWith("[file:", StringComparison.Ordinal))
                     m.ReadPaths.Add(path);
@@ -225,9 +195,6 @@ internal abstract class MemoryAgent : Agent
     /// ##########################
     ///     Tool registration
     /// ##########################
-    // Filesystem + git tools rooted at the vault, plus the graph/curiosity tools. No memory-specific
-    // file tools — the vault is edited through the same file tools the coding agent uses.
-    // Virtual so a read-only walker (Curiosity) can register a navigation + curiosity subset instead.
     protected virtual void RegisterTools(Thread thread, string persistentDir, CancellationToken ct)
     {
         string root = Brain.VaultRoot;
@@ -242,17 +209,11 @@ internal abstract class MemoryAgent : Agent
         new MoveFile(fs).Register(thread);
         new DeleteFile(fs).Register(thread);
         new ListDirectory(fs).Register(thread);
-        // search_files / find_files over the vault redirect to search_brain (alias-aware) — see ServerFileSystem.
+        // Alias-aware.
         new SearchBrain().Register(thread);
         new SearchFiles(fs).Register(thread);
         new FindFiles(fs).Register(thread);
 
-        // Git tools (and others, e.g. memory_tools' recall_memory/edit_memory) are deferred behind
-        // request_tools(group) instead of always sitting in context, resolved generically via
-        // ToolFactories (agent-agnostic — see Thread.FilesystemRoot). Any group named in an agent's
-        // PreloadedTools (Agents.json) is loaded eagerly instead — for an agent that calls a deferred
-        // group almost every turn, discovering it via list_tools/request_tools first is a wasted
-        // round-trip (a full extra prefill+think cycle) on every single run.
         new ListTools(thread).Register(thread);
         new RequestTools(thread).Register(thread);
         foreach (string group in PreloadedTools ?? [])
@@ -269,16 +230,13 @@ internal abstract class MemoryAgent : Agent
     /// ##########################
     protected enum EpochOutcome { Committed, NoChange, Stalled }
 
-    // Classify how an epoch ended: a successful git commit ⇒ Committed; an explicit "no change" reply ⇒
-    // NoChange (genuine no-op, counts toward convergence); anything else (an error, or the model thinking
-    // itself into an empty turn without acting) ⇒ Stalled, which must NOT count as the graph being clean.
-    // Virtual so a read-only walker (Curiosity) can treat "added a curiosity" as the productive outcome.
     protected virtual EpochOutcome AssessEpoch(Thread thread)
     {
         bool committed = thread.History.OfType<Response>()
             .SelectMany(r => r.Trace ?? Enumerable.Empty<TraceStep>())
             .Any(s => s.Kind == "tool_result" && s.Name == "git"
-                      && (s.Text?.StartsWith("Committed", StringComparison.Ordinal) ?? false));   // only a commit returns this
+                      // Only a commit returns this.
+                      && (s.Text?.StartsWith("Committed", StringComparison.Ordinal) ?? false));
         if (committed)
             return EpochOutcome.Committed;
 
@@ -288,7 +246,6 @@ internal abstract class MemoryAgent : Agent
             : EpochOutcome.Stalled;
     }
 
-    // True when this epoch's trace contains a successful call to `tool` — helper for AssessEpoch overrides.
     protected static bool EpochCalled(Thread thread, string tool) =>
         thread.History.OfType<Response>()
             .SelectMany(r => r.Trace ?? Enumerable.Empty<TraceStep>())
