@@ -22,8 +22,10 @@ public class CephalonTool : Tool
             }
             case "ask":
             {
-                if (string.IsNullOrWhiteSpace(Text)) throw new ToolArgException("Give the question in text.");
-                if (!CephalonPlugin.Parts.Any(p => File.Exists(plugin.PartFile(p)))) return "The Cephalon has no profile yet, so it can't answer as them.";
+                if (string.IsNullOrWhiteSpace(Text))
+                    throw new ToolArgException("Give the question in text.");
+                if (!CephalonPlugin.Parts.Any(p => File.Exists(plugin.PartFile(p))))
+                    return "The Cephalon has no profile yet, so it can't answer as them.";
                 string answer = await ScriptPlugin.AskModel(plugin.PersonaText() + $"\n\nSomeone says to you:\n{Text}\n\nReply as {plugin.Owner} would, in their voice. Just the reply.");
                 return answer.Trim().Length > 0 ? answer.Trim() : "The model didn't answer.";
             }

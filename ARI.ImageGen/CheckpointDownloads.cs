@@ -49,7 +49,8 @@ public static class CheckpointDownloads
 
     public static async Task<List<HfFile>> Files(string repo, CancellationToken ct)
     {
-        if (!RepoRx.IsMatch(repo)) throw new ArgumentException("That doesn't look like a Hugging Face repo name.");
+        if (!RepoRx.IsMatch(repo))
+            throw new ArgumentException("That doesn't look like a Hugging Face repo name.");
         using HttpResponseMessage r = await Http.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main", ct);
         r.EnsureSuccessStatusCode();
         using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
@@ -63,11 +64,15 @@ public static class CheckpointDownloads
     /// <summary>Starts a download in the background. Returns an error message, or null when it began.</summary>
     public static string? Start(string repo, string file)
     {
-        if (!RepoRx.IsMatch(repo)) return "That doesn't look like a Hugging Face repo name.";
-        if (!file.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)) return "Only .safetensors files are downloaded.";
-        if (file.Contains("..") || file.StartsWith('/') || file.Contains('\\')) return "That file path isn't allowed.";
+        if (!RepoRx.IsMatch(repo))
+            return "That doesn't look like a Hugging Face repo name.";
+        if (!file.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase))
+            return "Only .safetensors files are downloaded.";
+        if (file.Contains("..") || file.StartsWith('/') || file.Contains('\\'))
+            return "That file path isn't allowed.";
         string name = Path.GetFileName(file);
-        if (name.Length == 0 || name.Any(c => !(char.IsLetterOrDigit(c) || c is '.' or '_' or '-' or ' '))) return "That file name has characters ARI won't save.";
+        if (name.Length == 0 || name.Any(c => !(char.IsLetterOrDigit(c) || c is '.' or '_' or '-' or ' ')))
+            return "That file name has characters ARI won't save.";
 
         lock (Lock)
         {

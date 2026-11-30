@@ -30,7 +30,8 @@ public class SpeechQueue : IDisposable
     // throws on the already-disposed token source and skips the rest of its cleanup (orphaning llama-server).
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref disposed, 1) == 1) return;
+        if (Interlocked.Exchange(ref disposed, 1) == 1)
+            return;
         cts.Cancel();
         queue.Writer.Complete();
         try { worker.Wait(); }

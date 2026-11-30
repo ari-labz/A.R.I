@@ -98,7 +98,8 @@ public class VoiceModuleTrainer : IVoiceTrainer
                         {
                             newLines++;
                             string? text = line.GetString();
-                            if (text == null) continue;
+                            if (text == null)
+                                continue;
                             logger?.LogInformation("[Training] {Line}", text);
                             // Forward every new log line to the UI so the graph and log widget stay live.
                             // LOSS_JSON lines are parsed by the control panel JS.

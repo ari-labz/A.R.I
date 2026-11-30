@@ -29,22 +29,36 @@ internal sealed class SentenceChunker
     /// <summary>Feed the cumulative response text so far; emits any newly-completed chunks.</summary>
     public void Feed(string cumulative)
     {
-        if (string.IsNullOrEmpty(cumulative)) return;
-        if (cumulative.Length < emitted) { full = ""; emitted = 0; chunksEmitted = 0; pendingSentences.Clear(); }
+        if (string.IsNullOrEmpty(cumulative))
+            return;
+        if (cumulative.Length < emitted)
+        {
+            full = "";
+            emitted = 0;
+            chunksEmitted = 0;
+            pendingSentences.Clear();
+        }
         full = cumulative;
 
         for (int i = emitted; i < full.Length; i++)
         {
             char c = full[i];
             bool clause = chunksEmitted == 0 && pendingSentences.Count == 0 && c is ',' or ';' or ':' or '—';
-            if (c is not ('.' or '!' or '?' or '\n') && !clause) continue;
-            if (i + 1 >= full.Length || !char.IsWhiteSpace(full[i + 1])) continue;
+            if (c is not ('.' or '!' or '?' or '\n') && !clause)
+                continue;
+            if (i + 1 >= full.Length || !char.IsWhiteSpace(full[i + 1]))
+                continue;
 
             string candidate = full.Substring(emitted, i - emitted + 1).Trim();
-            if (candidate.Length < (clause ? MinFirstClauseChars : MinSentenceChars)) continue;
+            if (candidate.Length < (clause ? MinFirstClauseChars : MinSentenceChars))
+                continue;
 
             string clean = CleanMarkdown(candidate);
-            if (clean.Length == 0) { emitted = i + 1; continue; }
+            if (clean.Length == 0)
+            {
+                emitted = i + 1;
+                continue;
+            }
 
             pendingSentences.Add(clean);
             emitted = i + 1;
@@ -60,9 +74,11 @@ internal sealed class SentenceChunker
         {
             string rest = CleanMarkdown(full.Substring(emitted).Trim());
             emitted = full.Length;
-            if (rest.Length > 0) pendingSentences.Add(rest);
+            if (rest.Length > 0)
+                pendingSentences.Add(rest);
         }
-        if (pendingSentences.Count > 0) TryEmitChunk(force: true);
+        if (pendingSentences.Count > 0)
+            TryEmitChunk(force: true);
     }
 
     private void TryEmitChunk(bool force)
@@ -76,7 +92,8 @@ internal sealed class SentenceChunker
             || (totalChars >= MinChunkChars && pendingSentences.Count >= 2)
             || pendingSentences.Count >= MaxChunkSentences;
 
-        if (!ready) return;
+        if (!ready)
+            return;
 
         string chunk = string.Join(" ", pendingSentences);
         pendingSentences.Clear();
@@ -89,7 +106,8 @@ internal sealed class SentenceChunker
         StringBuilder sb = new StringBuilder(sentence.Length);
         foreach (char c in sentence)
         {
-            if (c == '*' || c == '`' || c == '#') continue;
+            if (c == '*' || c == '`' || c == '#')
+                continue;
             if (char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.OtherSymbol
                 or System.Globalization.UnicodeCategory.Surrogate) continue;
             sb.Append(c);

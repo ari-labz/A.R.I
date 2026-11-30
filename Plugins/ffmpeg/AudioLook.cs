@@ -40,7 +40,8 @@ public class AudioLook : Tool
 
         var lines = new List<string> { $"Picture: audio_looks/{System.IO.Path.GetFileName(picture)} (waveform on top, spectrogram below; open it with read_file)." };
         var dur = System.Text.RegularExpressions.Regex.Match(log, @"Duration: (\d+:\d+:\d+\.\d+)");
-        if (dur.Success) lines.Add("Length: " + dur.Groups[1].Value);
+        if (dur.Success)
+            lines.Add("Length: " + dur.Groups[1].Value);
         var integrated = System.Text.RegularExpressions.Regex.Matches(log, @"I:\s+(-?[\d.]+) LUFS");
         var range = System.Text.RegularExpressions.Regex.Matches(log, @"LRA:\s+([\d.]+) LU");
         if (integrated.Count > 0) lines.Add($"Loudness: {integrated[^1].Groups[1].Value} LUFS" + (range.Count > 0 ? $", range {range[^1].Groups[1].Value} LU" : ""));

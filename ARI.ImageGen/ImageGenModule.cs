@@ -50,7 +50,8 @@ public class ImageGenModule : IImageGenModule
         await EnsureRunning(ct);
         ResetIdleTimer();
 
-        if (seed == -1) seed = Random.Shared.NextInt64(0, long.MaxValue);
+        if (seed == -1)
+            seed = Random.Shared.NextInt64(0, long.MaxValue);
 
         if (string.IsNullOrWhiteSpace(checkpointFilename))
             checkpointFilename = config.Checkpoint;
@@ -66,7 +67,8 @@ public class ImageGenModule : IImageGenModule
         using HttpClient hc = new();
         foreach (string path in referenceImages)
         {
-            if (!File.Exists(path)) continue;
+            if (!File.Exists(path))
+                continue;
             using MultipartFormDataContent form = new();
             byte[] imgBytes = await File.ReadAllBytesAsync(path, ct);
             form.Add(new ByteArrayContent(imgBytes), "image", Path.GetFileName(path));
@@ -76,7 +78,8 @@ public class ImageGenModule : IImageGenModule
             {
                 JsonNode? upJson = JsonNode.Parse(await upResp.Content.ReadAsStringAsync(ct));
                 string? uploadedName = upJson?["name"]?.GetValue<string>();
-                if (uploadedName is not null) uploadedNames.Add(uploadedName);
+                if (uploadedName is not null)
+                    uploadedNames.Add(uploadedName);
             }
         }
 
@@ -112,7 +115,11 @@ public class ImageGenModule : IImageGenModule
 
                 JsonNode? history = JsonNode.Parse(await histResp.Content.ReadAsStringAsync(ct));
                 JsonNode? entry   = history?[promptId];
-                if (entry is null) { consecutiveErrors = 0; continue; }
+                if (entry is null)
+                {
+                    consecutiveErrors = 0;
+                    continue;
+                }
 
                 // Detect ComfyUI execution errors (e.g. BrokenPipeError from MPS OOM)
                 string? statusStr = entry["status"]?["status_str"]?.GetValue<string>();
@@ -131,16 +138,22 @@ public class ImageGenModule : IImageGenModule
                 }
 
                 JsonNode? outputs = entry["outputs"];
-                if (outputs is null) { consecutiveErrors = 0; continue; }
+                if (outputs is null)
+                {
+                    consecutiveErrors = 0;
+                    continue;
+                }
 
                 // Find the first image output across all nodes
                 foreach (JsonNode? node in outputs.AsObject().Select(kv => kv.Value))
                 {
                     JsonNode? images = node?["images"];
-                    if (images is null) continue;
+                    if (images is null)
+                        continue;
 
                     JsonNode? first = images.AsArray().FirstOrDefault();
-                    if (first is null) continue;
+                    if (first is null)
+                        continue;
 
                     string filename  = first["filename"]!.GetValue<string>();
                     string subfolder = first["subfolder"]?.GetValue<string>() ?? "";
@@ -167,11 +180,14 @@ public class ImageGenModule : IImageGenModule
         throw new OperationCanceledException(ct);
     }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Lifecycle
+    /// ##########################
     private async Task EnsureRunning(CancellationToken ct)
     {
-        if (config.IsRemote) return;   // not ours to start
+        // not ours to start
+        if (config.IsRemote)
+            return;
         lock (_lock)
         {
             if (_process is { HasExited: false }) return;
@@ -222,7 +238,8 @@ public class ImageGenModule : IImageGenModule
             try
             {
                 HttpResponseMessage r = await hc.GetAsync(url, ct);
-                if (r.IsSuccessStatusCode) break;
+                if (r.IsSuccessStatusCode)
+                    break;
             }
             catch { }
             await Task.Delay(COMFYUI_STARTUP_RETRY_DELAY_MS, ct);
@@ -252,8 +269,12 @@ public class ImageGenModule : IImageGenModule
 
     private void ResetIdleTimer()
     {
-        if (config.IsRemote) return;   // never stop a ComfyUI that isn't ours
-        if (config.IdleSeconds <= 0) return;   // set to stay loaded
+        // never stop a ComfyUI that isn't ours
+        if (config.IsRemote)
+            return;
+        // set to stay loaded
+        if (config.IdleSeconds <= 0)
+            return;
         lock (_lock)
         {
             _idleTimer?.Dispose();
@@ -262,9 +283,12 @@ public class ImageGenModule : IImageGenModule
                 Timeout.InfiniteTimeSpan);
         }
     }
+    /// ##########################
 
-    // ── Workflow builder ──────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Workflow builder
+    /// ##########################
     private string BuildWorkflow(
         string prompt, string negativePrompt, string checkpoint,
         int steps, int width, int height, long seed)
@@ -440,12 +464,16 @@ public class ImageGenModule : IImageGenModule
 
         return JsonSerializer.Serialize(new JsonObject { ["prompt"] = workflow });
     }
+    /// ##########################
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private static async Task<string?> FindPython()
     {
         try { return await PythonRuntime.Ensure(Dependency.PYTHON_VERSION); }
         catch { return null; }
     }
+    /// ##########################
 }

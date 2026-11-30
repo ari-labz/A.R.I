@@ -32,7 +32,8 @@ public class CephalonPlugin : ScriptPlugin
 
     internal string Progress()
     {
-        if (Owner.Length == 0) return "Set your name in the settings to begin.";
+        if (Owner.Length == 0)
+            return "Set your name in the settings to begin.";
         var s = LoadState();
         int filled = Parts.Count(p => File.Exists(PartFile(p)));
         return $"Learning {Owner} · {SampleCount()} messages · profile {filled}/{Parts.Length} parts · updated {s.Refreshes} time(s)";
@@ -40,10 +41,12 @@ public class CephalonPlugin : ScriptPlugin
 
     public override async Task OnUserMessage(HookMessage m)
     {
-        if (!m.IsOwner || Owner.Length == 0) return;
+        if (!m.IsOwner || Owner.Length == 0)
+            return;
         string t = m.Text.Trim();
         // Only things the owner typed as themselves: no commands, pasted code or logs, or button presses.
-        if (t.Length < 4 || t.StartsWith("/") || t.StartsWith("[") || t.Contains("```") || t.Split('\n').Length > 25) return;
+        if (t.Length < 4 || t.StartsWith("/") || t.StartsWith("[") || t.Contains("```") || t.Split('\n').Length > 25)
+            return;
         Directory.CreateDirectory(PluginFolder);
         File.AppendAllText(Samples, System.Text.Json.JsonSerializer.Serialize(new { t = m.Sent, text = t }) + "\n");
         var state = LoadState();
@@ -64,9 +67,11 @@ public class CephalonPlugin : ScriptPlugin
     /// <summary>Reads the owner's lines out of ARI's saved conversations ("[date time] Name: text", continuing until the next speaker) into the samples.</summary>
     internal string ImportPastChats()
     {
-        if (Owner.Length == 0) return "Set your name in the settings first.";
+        if (Owner.Length == 0)
+            return "Set your name in the settings first.";
         string dir = Paths.ChatHistory;
-        if (!Directory.Exists(dir)) return "There are no saved conversations to import.";
+        if (!Directory.Exists(dir))
+            return "There are no saved conversations to import.";
         var speaker = new System.Text.RegularExpressions.Regex(@"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] ([^:]{1,40}): ?(.*)$");
         var seen = File.Exists(Samples) ? new HashSet<string>(File.ReadLines(Samples)) : new HashSet<string>();
         int added = 0;
@@ -77,12 +82,18 @@ public class CephalonPlugin : ScriptPlugin
             string when = null; System.Text.StringBuilder text = null;
             void Flush()
             {
-                if (text is null) return;
+                if (text is null)
+                    return;
                 string t = text.ToString().Trim();
                 text = null;
-                if (t.Length < 4 || t.StartsWith("/") || t.Contains("```") || t.Split('\n').Length > 25) return;
+                if (t.Length < 4 || t.StartsWith("/") || t.Contains("```") || t.Split('\n').Length > 25)
+                    return;
                 string line = System.Text.Json.JsonSerializer.Serialize(new { t = when, text = t });
-                if (seen.Add(line)) { output.WriteLine(line); added++; }
+                if (seen.Add(line))
+                {
+                    output.WriteLine(line);
+                    added++;
+                }
             }
             foreach (string raw in File.ReadLines(file))
             {
@@ -90,7 +101,11 @@ public class CephalonPlugin : ScriptPlugin
                 if (m.Success)
                 {
                     Flush();
-                    if (m.Groups[2].Value.Trim().Equals(Owner, StringComparison.OrdinalIgnoreCase)) { when = m.Groups[1].Value; text = new System.Text.StringBuilder(m.Groups[3].Value); }
+                    if (m.Groups[2].Value.Trim().Equals(Owner, StringComparison.OrdinalIgnoreCase))
+                    {
+                        when = m.Groups[1].Value;
+                        text = new System.Text.StringBuilder(m.Groups[3].Value);
+                    }
                 }
                 else text?.Append('\n').Append(raw);
             }
@@ -103,18 +118,22 @@ public class CephalonPlugin : ScriptPlugin
     /// <summary>Rebuilds each part of the profile from the newest messages and, if allowed, the owner's brain notes, then the persona.</summary>
     internal async Task<string> Refresh()
     {
-        if (Owner.Length == 0) return "Set your name in the Cephalon settings first.";
-        if (!await Busy.WaitAsync(0)) return "Already updating.";
+        if (Owner.Length == 0)
+            return "Set your name in the Cephalon settings first.";
+        if (!await Busy.WaitAsync(0))
+            return "Already updating.";
         try
         {
             List<string> said = File.Exists(Samples)
                 ? File.ReadAllLines(Samples).TakeLast(300).Select(l => { try { return System.Text.Json.JsonDocument.Parse(l).RootElement.GetProperty("text").GetString() ?? ""; } catch { return ""; } }).Where(x => x.Length > 0).ToList()
                 : new();
             string brain = Flag("use_brain") ? BrainAbout(Owner) : "";
-            if (said.Count < 10 && brain.Length < 200) return "Not enough to learn from yet: it needs at least 10 of your messages or a person note in the brain.";
+            if (said.Count < 10 && brain.Length < 200)
+                return "Not enough to learn from yet: it needs at least 10 of your messages or a person note in the brain.";
 
             string words = string.Join("\n---\n", said);
-            if (words.Length > 16000) words = words[^16000..];
+            if (words.Length > 16000)
+                words = words[^16000..];
             Directory.CreateDirectory(System.IO.Path.Combine(PluginFolder, "profile"));
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             int updated = 0;
@@ -122,8 +141,12 @@ public class CephalonPlugin : ScriptPlugin
             {
                 string current = File.Exists(PartFile(part)) ? File.ReadAllText(PartFile(part)) : "";
                 string answer = (await AskModel(PromptFor(part, words, brain, current))).Trim();
-                if (answer.Length < 120) continue;   // a failed or empty answer never replaces a good part
-                if (answer.Length > MaxPart) answer = answer[..Math.Max(answer.LastIndexOf("\n\n", MaxPart), MaxPart / 2)].TrimEnd();   // the persona carries all four parts, so each stays short
+                // a failed or empty answer never replaces a good part
+                if (answer.Length < 120)
+                    continue;
+                // the persona carries all four parts, so each stays short
+                if (answer.Length > MaxPart)
+                    answer = answer[..Math.Max(answer.LastIndexOf("\n\n", MaxPart), MaxPart / 2)].TrimEnd();
                 if (current.Length > 0)
                 {
                     Directory.CreateDirectory(System.IO.Path.Combine(PluginFolder, "versions", stamp));
@@ -132,7 +155,8 @@ public class CephalonPlugin : ScriptPlugin
                 File.WriteAllText(PartFile(part), answer);
                 updated++;
             }
-            if (updated == 0) return "The model didn't return anything usable; the profile is unchanged.";
+            if (updated == 0)
+                return "The model didn't return anything usable; the profile is unchanged.";
 
             var state = LoadState();
             string persona = PersonaText();
@@ -183,9 +207,11 @@ public class CephalonPlugin : ScriptPlugin
     {
         try
         {
-            if (!ARI.BrainVault.Brain.Ready) return "";
+            if (!ARI.BrainVault.Brain.Ready)
+                return "";
             var note = ARI.BrainVault.Brain.GetNote("People/" + owner) ?? ARI.BrainVault.Brain.GetNote(owner);
-            if (note is null) return "";
+            if (note is null)
+                return "";
             var sb = new System.Text.StringBuilder();
             sb.AppendLine($"## {note.Title}").AppendLine(Clip(note.Content, 6000));
             foreach (string link in ARI.BrainVault.Brain.GetWikilinks(note.Content).Distinct().Take(12))

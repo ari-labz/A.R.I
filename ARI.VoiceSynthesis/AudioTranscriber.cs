@@ -44,7 +44,8 @@ public class AudioTranscriber
             if (_current?.IsRunning == true)
                 throw new InvalidOperationException("A transcription job is already running.");
             string workDir = Path.Combine(dataDir, "transcribe_work");
-            if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
             Directory.CreateDirectory(workDir);
             AudioTranscriber t = new AudioTranscriber(stageDir, workDir, logger);
             _current = t;
@@ -210,7 +211,8 @@ public class AudioTranscriber
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        if (workDir != null) info.WorkingDirectory = workDir;
+        if (workDir != null)
+            info.WorkingDirectory = workDir;
 
         using Process process = Process.Start(info)
             ?? throw new InvalidOperationException($"Failed to start {exe}");

@@ -72,7 +72,8 @@ public static class AriBridge
                 catch (Exception e) { answer = "Error: " + e.Message; }
                 done.Set();
             });
-            if (!done.Wait(30000)) answer = "Error: the editor didn't answer in time (is it busy compiling or showing a dialog?).";
+            if (!done.Wait(30000))
+                answer = "Error: the editor didn't answer in time (is it busy compiling or showing a dialog?).";
             byte[] bytes = Encoding.UTF8.GetBytes(answer ?? "");
             ctx.Response.ContentType = "text/plain; charset=utf-8";
             try { ctx.Response.OutputStream.Write(bytes, 0, bytes.Length); ctx.Response.Close(); } catch { }
@@ -99,11 +100,16 @@ public static class AriBridge
                 var sb = new StringBuilder($"{PathOf(go)}{(go.activeSelf ? "" : " (inactive)")}\n");
                 foreach (Component c in go.GetComponents<Component>())
                 {
-                    if (c == null) { sb.AppendLine("- (missing script)"); continue; }
+                    if (c == null)
+                    {
+                        sb.AppendLine("- (missing script)");
+                        continue;
+                    }
                     sb.AppendLine($"- {c.GetType().Name}");
                     var so = new SerializedObject(c);
                     SerializedProperty p = so.GetIterator();
-                    if (!p.NextVisible(true)) continue;
+                    if (!p.NextVisible(true))
+                        continue;
                     do { if (p.name != "m_Script") sb.AppendLine($"    {p.propertyPath}: {Show(p)}"); } while (p.NextVisible(false));
                 }
                 return sb.ToString();
@@ -118,7 +124,8 @@ public static class AriBridge
                 if (p == null) return $"Error: {c.GetType().Name} has no field {arg("field")}. Use inspect to see the field names.";
                 Assign(p, arg("value") ?? "");
                 so.ApplyModifiedProperties();
-                if (!EditorApplication.isPlaying) EditorSceneManager.MarkSceneDirty(go.scene);
+                if (!EditorApplication.isPlaying)
+                    EditorSceneManager.MarkSceneDirty(go.scene);
                 return $"{PathOf(go)} {c.GetType().Name}.{p.propertyPath} = {Show(p)}";
             }
             case "select":
@@ -145,9 +152,12 @@ public static class AriBridge
             {
                 bool scene = arg("view") == "scene";
                 Camera cam = scene ? SceneView.lastActiveSceneView?.camera : Camera.main;
-                if (cam == null) cam = scene ? Camera.main : SceneView.lastActiveSceneView?.camera;
-                if (cam == null) cam = Camera.allCameras.FirstOrDefault();
-                if (cam == null) return "Error: there's no camera to capture from.";
+                if (cam == null)
+                    cam = scene ? Camera.main : SceneView.lastActiveSceneView?.camera;
+                if (cam == null)
+                    cam = Camera.allCameras.FirstOrDefault();
+                if (cam == null)
+                    return "Error: there's no camera to capture from.";
                 int w = int.TryParse(arg("width"), out int ww) ? ww : 960, h = int.TryParse(arg("height"), out int hh) ? hh : 540;
                 var rt = new RenderTexture(w, h, 24);
                 RenderTexture before = cam.targetTexture, active = RenderTexture.active;
@@ -176,7 +186,8 @@ public static class AriBridge
 
     static GameObject Find(string path)
     {
-        if (string.IsNullOrWhiteSpace(path)) throw new Exception("give the object's path, e.g. Player/Camera.");
+        if (string.IsNullOrWhiteSpace(path))
+            throw new Exception("give the object's path, e.g. Player/Camera.");
         string[] parts = path.Trim('/').Split('/');
         GameObject root = SceneManager.GetActiveScene().GetRootGameObjects().FirstOrDefault(g => g.name == parts[0]);
         Transform t = root?.transform;
@@ -224,7 +235,8 @@ public static class AriBridge
             case SerializedPropertyType.Vector4: p.vector4Value = new Vector4(N(0), N(1), N(2), N(3)); break;
             case SerializedPropertyType.Quaternion: p.quaternionValue = Quaternion.Euler(N(0), N(1), N(2)); break;
             case SerializedPropertyType.Color:
-                if (!ColorUtility.TryParseHtmlString(v.StartsWith("#") ? v : "#" + v, out Color col)) throw new Exception("give a colour like #FF8800");
+                if (!ColorUtility.TryParseHtmlString(v.StartsWith("#") ? v : "#" + v, out Color col))
+                    throw new Exception("give a colour like #FF8800");
                 p.colorValue = col; break;
             default: throw new Exception($"{p.propertyPath} is a {p.propertyType}, which can't be set from text yet.");
         }

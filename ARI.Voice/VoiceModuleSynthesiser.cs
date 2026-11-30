@@ -67,7 +67,8 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
 
         // On-demand engines launch on the first synthesis; only the saved settings and cached parameters are
         // needed up front so the UI can show them.
-        if (LoadsOnDemand) return;
+        if (LoadsOnDemand)
+            return;
 
         // Always loaded: start now, and keep waiting if the first start has models to download.
         await Prime(ct);
@@ -139,14 +140,16 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
     private async Task EnsureRunning(CancellationToken ct)
     {
         lastUsedUtc = DateTime.UtcNow;
-        if (IsReady) return;
+        if (IsReady)
+            return;
 
         // Whoever starts the engine holds the gate until it answers, so everyone else waits here instead of sending a request
         // to a port that isn't open yet.
         await launchGate.WaitAsync(ct);
         try
         {
-            if (IsReady) return;
+            if (IsReady)
+                return;
             if (server is { HasExited: false })
             {
                 // Started earlier and not answering yet: wait for it rather than killing it and starting another.
@@ -161,12 +164,16 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
 
     private void StopWhenIdle()
     {
-        if (server is null || Volatile.Read(ref inFlight) > 0) return;
-        if (DateTime.UtcNow - lastUsedUtc < idleStop) return;
-        if (!launchGate.Wait(0)) return;
+        if (server is null || Volatile.Read(ref inFlight) > 0)
+            return;
+        if (DateTime.UtcNow - lastUsedUtc < idleStop)
+            return;
+        if (!launchGate.Wait(0))
+            return;
         try
         {
-            if (server is null || Volatile.Read(ref inFlight) > 0) return;
+            if (server is null || Volatile.Read(ref inFlight) > 0)
+                return;
             logger?.LogInformation("[{Engine}] Stopping idle voice engine after {Minutes} min.", EngineName, idleStop.TotalMinutes);
             ready = false;
             try { server.Kill(entireProcessTree: true); } catch { }
@@ -180,7 +187,8 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
     {
         try
         {
-            if (!File.Exists(InfoCachePath)) return;
+            if (!File.Exists(InfoCachePath))
+                return;
             using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(InfoCachePath));
             if (engineName is null && doc.RootElement.TryGetProperty("engine", out JsonElement eng))
                 engineName = eng.GetString();
@@ -317,10 +325,13 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
     {
         try
         {
-            if (!File.Exists(SettingsPath)) return;
+            if (!File.Exists(SettingsPath))
+                return;
             using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(SettingsPath));
-            if (doc.RootElement.TryGetProperty("speed", out JsonElement s)) Speed = s.GetSingle();
-            if (doc.RootElement.TryGetProperty("pauseScale", out JsonElement p)) PauseScale = p.GetSingle();
+            if (doc.RootElement.TryGetProperty("speed", out JsonElement s))
+                Speed = s.GetSingle();
+            if (doc.RootElement.TryGetProperty("pauseScale", out JsonElement p))
+                PauseScale = p.GetSingle();
         }
         catch (Exception ex) { logger?.LogWarning(ex, "[{Engine}] Failed to load voice settings.", EngineName); }
     }
@@ -361,7 +372,8 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
 
             try
             {
-                if ((await http.GetAsync(healthUrl, ct)).IsSuccessStatusCode) return;
+                if ((await http.GetAsync(healthUrl, ct)).IsSuccessStatusCode)
+                    return;
             }
             catch { }
 
@@ -377,8 +389,10 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
         string? line;
         while ((line = await reader.ReadLineAsync()) != null)
         {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            if (line.Contains("HTTP/1.1")) continue;
+            if (string.IsNullOrWhiteSpace(line))
+                continue;
+            if (line.Contains("HTTP/1.1"))
+                continue;
 
             if (line.Contains("ERROR", StringComparison.OrdinalIgnoreCase))
                 logger?.LogError("[{Engine}] {Line}", EngineName, line);

@@ -96,7 +96,8 @@ public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
                     string downloadUrl = asset.GetProperty("browser_download_url").GetString()!;
                     string destPath = Path.Combine(ModuleDir, "Models", "LibriTTS", name);
 
-                    if (File.Exists(destPath)) continue;
+                    if (File.Exists(destPath))
+                        continue;
 
                     logger?.LogInformation("[{Module}] Downloading asset {Name}...", moduleName, name);
                     Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
@@ -109,7 +110,8 @@ public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
         }
         finally
         {
-            if (File.Exists(tempTar)) File.Delete(tempTar);
+            if (File.Exists(tempTar))
+                File.Delete(tempTar);
         }
     }
 
@@ -119,7 +121,8 @@ public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
         if (!File.Exists(registryPath))
         {
             registryPath = Path.Combine(AppContext.BaseDirectory, "voice-modules.json");
-            if (!File.Exists(registryPath)) return null;
+            if (!File.Exists(registryPath))
+                return null;
         }
 
         Dictionary<string, string>? registry = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(registryPath));
@@ -148,14 +151,16 @@ public class VoiceModuleSetupService(string moduleName, ILogger? logger = null)
 
         Task stdoutTask = StreamLines(process.StandardOutput, line =>
         {
-            if (string.IsNullOrWhiteSpace(line)) return;
+            if (string.IsNullOrWhiteSpace(line))
+                return;
             captured.AppendLine(line);
             logger?.LogDebug("[{Module}] {Line}", moduleName, line);
         });
 
         Task stderrTask = StreamLines(process.StandardError, line =>
         {
-            if (string.IsNullOrWhiteSpace(line)) return;
+            if (string.IsNullOrWhiteSpace(line))
+                return;
             captured.AppendLine(line);
             if (line.StartsWith("WARNING", StringComparison.OrdinalIgnoreCase))
                 logger?.LogDebug("[{Module}] {Line}", moduleName, line);

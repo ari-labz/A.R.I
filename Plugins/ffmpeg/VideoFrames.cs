@@ -31,7 +31,8 @@ public class VideoFrames : Tool
             int n = Math.Clamp(Count ?? 6, 1, 12);
             for (int i = 0; i < n; i++) times.Add(Math.Round(length * (i + 0.5) / n, 2));
         }
-        if (times.Count > 12) throw new ToolArgException("Ask for at most 12 frames at once.");
+        if (times.Count > 12)
+            throw new ToolArgException("Ask for at most 12 frames at once.");
 
         string folder = System.IO.Path.Combine(WorkingFolder, "video_frames");
         Directory.CreateDirectory(folder);

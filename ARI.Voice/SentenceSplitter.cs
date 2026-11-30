@@ -14,7 +14,8 @@ public static partial class SentenceSplitter
 
     public static IReadOnlyList<string> Split(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return [];
+        if (string.IsNullOrWhiteSpace(text))
+            return [];
 
         string plain = StripMarkdown(text);
         return SplitSentences(plain);
@@ -57,32 +58,39 @@ public static partial class SentenceSplitter
             char c = text[i];
             current.Append(c);
 
-            if (c is not ('.' or '!' or '?')) continue;
+            if (c is not ('.' or '!' or '?'))
+                continue;
 
             // Ellipsis — keep going
-            if (c == '.' && i + 1 < text.Length && text[i + 1] == '.') continue;
+            if (c == '.' && i + 1 < text.Length && text[i + 1] == '.')
+                continue;
 
             // Check for abbreviation: word before this dot is a known abbreviation
             if (c == '.')
             {
                 string word = WordBefore(text, i);
-                if (Abbreviations.Contains(word)) continue;
+                if (Abbreviations.Contains(word))
+                    continue;
                 // Single letter (e.g. initials like "A.R.I.")
-                if (word.Length == 1) continue;
+                if (word.Length == 1)
+                    continue;
             }
 
             // Must be followed by whitespace or end of string to count as sentence end
             int next = i + 1;
-            if (next < text.Length && !char.IsWhiteSpace(text[next])) continue;
+            if (next < text.Length && !char.IsWhiteSpace(text[next]))
+                continue;
 
             string sentence = current.ToString().Trim();
-            if (sentence.Length > 0) sentences.Add(sentence);
+            if (sentence.Length > 0)
+                sentences.Add(sentence);
             current.Clear();
         }
 
         // Any remaining text
         string remaining = current.ToString().Trim();
-        if (remaining.Length > 0) sentences.Add(remaining);
+        if (remaining.Length > 0)
+            sentences.Add(remaining);
 
         return sentences.Where(s => s.Length > 1).ToList();
     }

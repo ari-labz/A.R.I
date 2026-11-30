@@ -159,8 +159,10 @@ internal sealed class ListenerSession
         {
             WebSocketReceiveResult r;
             try { r = await browser.ReceiveAsync(buf, ct); } catch { break; }
-            if (r.MessageType == WebSocketMessageType.Close) break;
-            if (r.Count == 0) continue;
+            if (r.MessageType == WebSocketMessageType.Close)
+                break;
+            if (r.Count == 0)
+                continue;
             if (r.MessageType == WebSocketMessageType.Binary)
             {
                 bytes += r.Count;
@@ -185,10 +187,13 @@ internal sealed class ListenerSession
         {
             WebSocketReceiveResult r;
             try { r = await toWhisper.ReceiveAsync(buf, ct); } catch { break; }
-            if (r.MessageType == WebSocketMessageType.Close) break;
-            if (r.MessageType != WebSocketMessageType.Text) continue;
+            if (r.MessageType == WebSocketMessageType.Close)
+                break;
+            if (r.MessageType != WebSocketMessageType.Text)
+                continue;
             sb.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
-            if (!r.EndOfMessage) continue;
+            if (!r.EndOfMessage)
+                continue;
             string msg = sb.ToString(); sb.Clear();
             await HandleWhisperMessage(msg, ct);
         }
@@ -212,8 +217,10 @@ internal sealed class ListenerSession
         if (type == "partial" && !string.IsNullOrWhiteSpace(text))
         {
             // Her name, or a reply in the follow-up window, shows she's listening the moment it's heard.
-            if (WakeWord.IsMatch(text!)) wokeAt = DateTime.UtcNow;
-            if (InFollowUp && !FollowUpLine) followUpLineAt = DateTime.UtcNow;
+            if (WakeWord.IsMatch(text!))
+                wokeAt = DateTime.UtcNow;
+            if (InFollowUp && !FollowUpLine)
+                followUpLineAt = DateTime.UtcNow;
             if (WokeThisLine || FollowUpLine)
                 await SendJson(new { type = "attending" }, ct);
             await SendJson(new { type = "partial", text }, ct);
@@ -221,7 +228,8 @@ internal sealed class ListenerSession
             return;
         }
 
-        if (type != "final" || string.IsNullOrWhiteSpace(text)) return;
+        if (type != "final" || string.IsNullOrWhiteSpace(text))
+            return;
 
         // Final arrived — close the steering context so the model is allowed to respond.
         activeSteering?.Finish();
@@ -251,7 +259,8 @@ internal sealed class ListenerSession
     {
         if (clarity == "garbled")
             return $"{text}\n[Voice: this came through badly garbled (noise or a cutting-out mic), so most of it is guesswork. Don't act on it; say briefly that you didn't catch it.]";
-        if (clarity != "unclear" || marked is null) return text;
+        if (clarity != "unclear" || marked is null)
+            return text;
         string[] unsure = GuessedWord.Matches(marked).Select(m => m.Groups[1].Value).Distinct().ToArray();
         return unsure.Length == 0 ? text
             : $"{text}\n[Voice: the speech recogniser wasn't sure of: {string.Join(", ", unsure)}. Answer what they most likely meant without mentioning it; ask only if you can't tell.]";
@@ -277,7 +286,8 @@ internal sealed class ListenerSession
     // Speaks a finished reply that didn't come from a live turn (a woken thread): the first sentences only.
     private async Task SpeakAsync(string reply, CancellationToken ct)
     {
-        if (Modules.Voice is null || string.IsNullOrWhiteSpace(reply)) return;
+        if (Modules.Voice is null || string.IsNullOrWhiteSpace(reply))
+            return;
         List<string> chunks = [];
         SentenceChunker chunker = new(chunks.Add);
         chunker.Feed(reply.Length > SPOKEN_REPORT_MAX_CHARS ? reply[..SPOKEN_REPORT_MAX_CHARS] : reply);
@@ -288,7 +298,8 @@ internal sealed class ListenerSession
             int spoken = 0;
             foreach (string chunk in chunks)
             {
-                if (spoken > 0 && spoken + chunk.Length > SPOKEN_REPORT_MAX_CHARS) break;
+                if (spoken > 0 && spoken + chunk.Length > SPOKEN_REPORT_MAX_CHARS)
+                    break;
                 spoken += chunk.Length;
                 await SendJson(new { type = "say", text = chunk }, ct);
                 byte[] wav = await Modules.Voice.Synthesise(chunk, ct);
@@ -314,7 +325,8 @@ internal sealed class ListenerSession
         {
             await foreach (string sentence in sentences.Reader.ReadAllAsync(ct))
             {
-                if (Modules.Voice is null) continue;
+                if (Modules.Voice is null)
+                    continue;
                 try
                 {
                     if (!spoke) { spoke = true; await SendJson(new { type = "speaking" }, ct); }
@@ -332,7 +344,11 @@ internal sealed class ListenerSession
             await SendJson(new { type = "thinking" }, ct);           // reasoning before the first token
             SentenceChunker chunker = new(sentence =>
             {
-                if (SilentReply.IsMatch(sentence)) { logger?.LogInformation("[Listener] Ari stayed quiet (not meant for her)."); return; }
+                if (SilentReply.IsMatch(sentence))
+                {
+                    logger?.LogInformation("[Listener] Ari stayed quiet (not meant for her).");
+                    return;
+                }
                 logger?.LogInformation("[Listener] Ari: \"{Sentence}\"", sentence);
                 _ = SendJson(new { type = "say", text = sentence }, ct); // caption on the orb
                 sentences.Writer.TryWrite(sentence);                     // queue for synthesis → browser
@@ -361,7 +377,8 @@ internal sealed class ListenerSession
             try { await synthPump; } catch { /* ignore */ }
             // Only a reply she actually said opens the follow-up window; staying quiet sends her back to idle.
             Interlocked.Decrement(ref responding);
-            if (spoke) followUpUntil = DateTime.UtcNow + FOLLOW_UP_WINDOW;
+            if (spoke)
+                followUpUntil = DateTime.UtcNow + FOLLOW_UP_WINDOW;
             await SendJson(new { type = "done", spoke }, ct);
         }
     }
@@ -376,7 +393,8 @@ internal sealed class ListenerSession
 
     private async Task SendJson(object payload, CancellationToken ct)
     {
-        if (browser.State != WebSocketState.Open) return;
+        if (browser.State != WebSocketState.Open)
+            return;
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
         try { await browser.SendAsync(bytes, WebSocketMessageType.Text, true, ct); } catch { /* ignore */ }
     }

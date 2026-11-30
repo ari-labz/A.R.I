@@ -44,7 +44,11 @@ public sealed class WhisperWorker : IDisposable
             };
 
             proc = Process.Start(info);
-            if (proc is null) { logger?.LogError("[Listener] Failed to start whisper worker."); return false; }
+            if (proc is null)
+            {
+                logger?.LogError("[Listener] Failed to start whisper worker.");
+                return false;
+            }
 
             proc.OutputDataReceived += (_, e) => { if (e.Data is not null) logger?.LogInformation("[Whisper] {Line}", e.Data); };
             proc.ErrorDataReceived  += (_, e) => { if (e.Data is not null) logger?.LogInformation("[Whisper] {Line}", e.Data); };

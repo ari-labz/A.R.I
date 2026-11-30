@@ -67,7 +67,8 @@ public static class Dependency
     {
         // Clone into a temp name then move contents so installDir itself is the repo root.
         string tempDir = installDir + "_clone_tmp";
-        if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        if (Directory.Exists(tempDir))
+            Directory.Delete(tempDir, recursive: true);
 
         await Run(git, $"clone --depth 1 {COMFYUI_REPO} \"{tempDir}\"");
 
@@ -89,7 +90,8 @@ public static class Dependency
 
         Shared.Logger.LogInformation("[ImageGen] Extracting ComfyUI...");
         string extractTemp = Path.Combine(Path.GetTempPath(), "comfyui-extract");
-        if (Directory.Exists(extractTemp)) Directory.Delete(extractTemp, recursive: true);
+        if (Directory.Exists(extractTemp))
+            Directory.Delete(extractTemp, recursive: true);
 
         ZipFile.ExtractToDirectory(zipPath, extractTemp);
         File.Delete(zipPath);
@@ -126,7 +128,8 @@ public static class Dependency
     private static async Task InstallRequirements(string python, string installDir)
     {
         string req = Path.Combine(installDir, "requirements.txt");
-        if (!File.Exists(req)) return;
+        if (!File.Exists(req))
+            return;
 
         // Create a venv so ComfyUI's dependencies are isolated from the system Python.
         string venvDir = Path.Combine(installDir, "venv");

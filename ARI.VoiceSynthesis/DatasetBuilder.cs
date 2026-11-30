@@ -122,7 +122,8 @@ public class DatasetBuilder
             string? line;
             while ((line = await process.StandardOutput.ReadLineAsync(CancellationToken.None)) != null)
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
                 logger.LogInformation("[Dataset] {Line}", line);
                 ReadProgress(line);
             }
@@ -134,7 +135,8 @@ public class DatasetBuilder
             string? line;
             while ((line = await process.StandardError.ReadLineAsync(CancellationToken.None)) != null)
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
                 errors.AppendLine(line);
                 logger.LogWarning("[Dataset] [stderr] {Line}", line);
             }
@@ -149,7 +151,8 @@ public class DatasetBuilder
 
     private void ReadProgress(string line)
     {
-        if (!line.StartsWith("PROGRESS ")) return;
+        if (!line.StartsWith("PROGRESS "))
+            return;
         string[] segments = line["PROGRESS ".Length..].Split(' ', 2);
         string[] fraction = segments[0].Split('/');
         if (fraction.Length == 2 &&
@@ -164,7 +167,8 @@ public class DatasetBuilder
     private List<DatasetPart> ReadManifest()
     {
         string manifestPath = Path.Combine(stageDir, "manifest.json");
-        if (!File.Exists(manifestPath)) return new();
+        if (!File.Exists(manifestPath))
+            return new();
         return JsonSerializer.Deserialize<List<DatasetPart>>(File.ReadAllText(manifestPath), manifestFormat) ?? new();
     }
 
@@ -240,10 +244,12 @@ public class DatasetBuilder
             foreach (DatasetBuildSelection selection in selections)
             {
                 string? source = VariantPath(selection.Name, selection.Variant);
-                if (source is null) continue;
+                if (source is null)
+                    continue;
                 // The name becomes a file name inside the zip and a line in metadata.csv, so it can't carry path or separator characters.
                 string entryName = System.Text.RegularExpressions.Regex.Replace(selection.Name, @"[^\w .-]", "_").Trim('.');
-                if (entryName.Length == 0) continue;
+                if (entryName.Length == 0)
+                    continue;
                 zip.CreateEntryFromFile(source, $"wavs/{entryName}.wav");
                 string transcript = selection.Transcript
                     ?? (transcripts.TryGetValue(selection.Name, out DatasetPart? part) ? part.Transcript : "");

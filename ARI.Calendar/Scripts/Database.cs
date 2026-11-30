@@ -3,14 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ARI.Calendar;
 
-// Every SQL statement in the calendar lives in this file. CalendarModule calls named methods here;
-// it never writes SQL itself — same split as ARI.Brain's Database.cs. Unlike the brain, this database
-// IS the source of truth (there are no calendar markdown files to derive it from), so schema creation
-// is idempotent (CREATE TABLE IF NOT EXISTS) rather than drop-and-rebuild.
-//
-// Events and reminders share one table with a `kind` discriminator rather than two tables: both are
-// queried the same way (by date, by id, by recurrence), and neither has columns the other couldn't
-// simply leave null.
+// Unlike the brain's, this database is the source of truth (no files to rebuild it from), so the schema is created only if missing. Every SQL statement in the calendar lives here.
 internal static class Database
 {
     private const string SCHEMA = """
@@ -66,12 +59,13 @@ internal static class Database
     internal static string? LastRemindedStart(long id)
     {
         using SqliteConnection db = Open();
-        using SqliteCommand c = Command(db, "SELECT lastRemindedStart FROM entries WHERE entryID = $id", new (string, object)[] { ("$id", id) });
-        return c.ExecuteScalar() as string;
+        using SqliteCommand command = Command(db, "SELECT lastRemindedStart FROM entries WHERE entryID = $id", new (string, object)[] { ("$id", id) });
+        return command.ExecuteScalar() as string;
     }
 
-    // ── Writes ───────────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Writes
+    /// ##########################
     internal static long InsertEvent(Event calendarEvent)
     {
         using SqliteConnection db = Open();
@@ -104,8 +98,6 @@ internal static class Database
         return LastId(db);
     }
 
-    // Advances a reminder to its next occurrence (or leaves it be for the caller to delete, if
-    // recurrence has run out) after firing.
     internal static void MarkReminderFired(long id, DateTime firedAt, DateTime? nextTriggerTime, int firedCount)
     {
         using SqliteConnection db = Open();
@@ -153,9 +145,12 @@ internal static class Database
         using SqliteCommand command = Command(db, "DELETE FROM entries WHERE entryID = $id", new (string, object)[] { ("$id", id) });
         return command.ExecuteNonQuery() > 0;
     }
+    /// ##########################
 
-    // ── Reads ────────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Reads
+    /// ##########################
     internal static List<Event> AllEvents() => QueryEvents("SELECT * FROM entries WHERE kind = $kind", ("$kind", KIND_EVENT));
 
     internal static List<Reminder> AllReminders() => QueryReminders("SELECT * FROM entries WHERE kind = $kind", ("$kind", KIND_REMINDER));
@@ -166,7 +161,7 @@ internal static class Database
     internal static Reminder? ReminderById(long id) =>
         QueryReminders("SELECT * FROM entries WHERE kind = $kind AND entryID = $id", ("$kind", KIND_REMINDER), ("$id", id)).FirstOrDefault();
 
-    // ADO.NET parameters take DBNull.Value, never a bare C# null.
+    // ADO.NET takes DBNull.Value, never a bare null.
     private static object Or(object? value) => value ?? DBNull.Value;
 
     private static SqliteConnection Open()
@@ -277,4 +272,5 @@ internal static class Database
 
     private static IReadOnlyList<DayOfWeek> RecurDaysFromText(string? text) =>
         string.IsNullOrEmpty(text) ? Array.Empty<DayOfWeek>() : text.Split(',').Select(s => (DayOfWeek)int.Parse(s)).ToList();
+    /// ##########################
 }

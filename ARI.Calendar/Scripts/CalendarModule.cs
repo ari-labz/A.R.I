@@ -3,17 +3,14 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.Calendar;
 
-/// <summary>
-/// ARI's calendar: events (context fed to her) and reminders (prompts she acts on), both scalable
-/// through SQLite rather than an in-memory list — see Database.cs. Owns its own reminder-check loop
-/// (call Start() once at startup) — there is no separate scheduler module to ride.
-/// </summary>
+// Stored in SQLite rather than memory so it scales, and owns its reminder loop because there is no scheduler module to ride.
 public sealed class CalendarModule : ICalendarModule, IDisposable
 {
-    // Walking a recurrence forward one occurrence at a time is cheap pure arithmetic (no I/O), so a
-    // generous cap costs nothing while still bounding a pathological rule (e.g. daily, set up a decade
-    // ago) to a fixed amount of work per query.
+    // Walking a rule forward is cheap arithmetic, so a generous cap costs nothing while bounding a pathological rule.
     private const int MAX_OCCURRENCES_SCANNED = 3660;
+    private const int HOURS_PER_DAY = 24;
+    // Below this a heads-up counts in minutes rather than hours.
+    private const int HOURS_FROM_MINUTES = 90;
     private static readonly TimeSpan REMINDER_POLL_INTERVAL = TimeSpan.FromMinutes(1);
 
     private readonly ILogger logger;
@@ -29,8 +26,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         Database.EnsureSchema();
     }
 
-    /// <summary>Starts the reminder-check loop. Every minute is cheap (a handful of SQLite rows) and
-    /// keeps a reminder's actual firing time within a minute of what it was scheduled for.</summary>
+    // Every minute is a handful of rows, and keeps each reminder within a minute of its time.
     public void Start()
     {
         loopCts = new CancellationTokenSource();
@@ -56,11 +52,12 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         loopCts?.Dispose();
     }
 
-    // ── ICalendarModule ──────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     ICalendarModule
+    /// ##########################
     public long CreateEvent(string title, DateTime start, DateTime end, bool isWholeDay, string? notes, Recurrence? recurrence, int? remindBeforeMinutes = null)
     {
-        Event calendarEvent = new(title, start, end, isWholeDay, notes, RecurrenceRule.FromInfo(recurrence), remindBeforeMinutes is > 0 ? remindBeforeMinutes : null);
+        Event calendarEvent = new(title, start, end, isWholeDay, notes, RecurrenceRule.From(recurrence), remindBeforeMinutes is > 0 ? remindBeforeMinutes : null);
         long id = Database.InsertEvent(calendarEvent);
         logger.LogInformation("[Calendar] Created event '{Title}' ({Start:u} - {End:u}).", title, start, end);
         return id;
@@ -68,7 +65,7 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
 
     public long CreateReminder(string title, DateTime triggerTime, string prompt, string? context, string? notes, Recurrence? recurrence)
     {
-        Reminder reminder = new(title, triggerTime, prompt, context, notes, RecurrenceRule.FromInfo(recurrence));
+        Reminder reminder = new(title, triggerTime, prompt, context, notes, RecurrenceRule.From(recurrence));
         long id = Database.InsertReminder(reminder);
         logger.LogInformation("[Calendar] Created reminder '{Title}' for {TriggerTime:u}.", title, triggerTime);
         return id;
@@ -122,8 +119,9 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
     public bool UpdateEvent(long id, string title, DateTime start, DateTime end, bool isWholeDay, string? notes, Recurrence? recurrence, int? remindBeforeMinutes = null)
     {
         Event? existing = Database.EventById(id);
-        if (existing is null) return false;
-        Event updated = new(title, start, end, isWholeDay, notes, RecurrenceRule.FromInfo(recurrence), remindBeforeMinutes is > 0 ? remindBeforeMinutes : null) { Id = id };
+        if (existing is null)
+            return false;
+        Event updated = new(title, start, end, isWholeDay, notes, RecurrenceRule.From(recurrence), remindBeforeMinutes is > 0 ? remindBeforeMinutes : null) { Id = id };
         Database.UpdateEvent(updated);
         return true;
     }
@@ -131,66 +129,70 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
     public bool UpdateReminder(long id, string title, DateTime triggerTime, string prompt, string? context, string? notes, Recurrence? recurrence)
     {
         Reminder? existing = Database.ReminderById(id);
-        if (existing is null) return false;
-        Reminder updated = new(title, triggerTime, prompt, context, notes, RecurrenceRule.FromInfo(recurrence))
+        if (existing is null)
+            return false;
+        Reminder updated = new(title, triggerTime, prompt, context, notes, RecurrenceRule.From(recurrence))
             { Id = id, LastFired = existing.LastFired, FiredCount = existing.FiredCount };
         Database.UpdateReminder(updated);
         return true;
     }
 
     public bool DeleteEntry(long id) => Database.Delete(id);
+    /// ##########################
 
-    // ── Context injection ────────────────────────────────────────────────────────────
 
-    /// <summary>Events active today, formatted for the system prompt. Call sites still need to wire
-    /// this into wherever ARI's prompt is assembled — it is not injected automatically.</summary>
-    public string GetActiveContext(DateTime day)
-    {
-        IReadOnlyList<CalendarEventSummary> today = ListEventsInRange(day.Date, day.Date.AddDays(1));
-        if (today.Count == 0) return string.Empty;
+    /// ##########################
+    ///     Context injection
+    /// ##########################
+    /// ##########################
 
-        IEnumerable<string> lines = today.Select(e => e.IsWholeDay
-            ? $"- {e.Title} (all day)"
-            : $"- {e.Title} ({e.Start:HH:mm}-{e.End:HH:mm})");
-        return "Today's calendar:\n" + string.Join('\n', lines);
-    }
 
-    // ── Reminder firing ──────────────────────────────────────────────────────────────
-
-    /// <summary>Checks every reminder for a due occurrence and fires it through a real agent turn.
-    /// Called from the reminder loop started by Start(); public so it can also be triggered manually.</summary>
-    /// <summary>Events with "remind me" set: shortly before each start, ARI reaches out once.</summary>
+    /// ##########################
+    ///     Reminder firing
+    /// ##########################
     private async Task CheckEventReminders(CancellationToken ct)
     {
-        if (Modules.Llm is null) return;
+        if (Modules.Llm is null)
+            return;
         DateTime now = DateTime.Now;
-        foreach (Event e in Database.AllEvents().Where(x => x.RemindBeforeMinutes is > 0))
+        foreach (Event calendarEvent in Database.AllEvents().Where(x => x.RemindBeforeMinutes is > 0))
         {
-            TimeSpan lead = TimeSpan.FromMinutes(e.RemindBeforeMinutes!.Value);
-            foreach (CalendarEventSummary occ in OccurrencesInRange(e, now, now + lead + TimeSpan.FromMinutes(1)))
+            TimeSpan lead = TimeSpan.FromMinutes(calendarEvent.RemindBeforeMinutes!.Value);
+            foreach (CalendarEventSummary occurrence in OccurrencesInRange(calendarEvent, now, now + lead + TimeSpan.FromMinutes(1)))
             {
-                if (occ.Start <= now || occ.Start - lead > now) continue;   // already started, or not yet within the lead time
-                string key = occ.Start.ToString("o");
-                if (Database.LastRemindedStart(e.Id) == key) continue;
-                Database.MarkEventReminded(e.Id, key);
-                string when = occ.IsWholeDay ? "today" : $"at {occ.Start:t}";
-                string prompt = $"Give the owner a short heads-up that \"{e.Title}\" starts {when}, about {Describe(occ.Start - now)} from now. Plain and brief; add anything from the event's notes only if it helps." +
+                // Already started, or not yet within the lead time.
+                if (occurrence.Start <= now || occurrence.Start - lead > now)
+                    continue;
+                string key = occurrence.Start.ToString("o");
+                if (Database.LastRemindedStart(calendarEvent.Id) == key)
+                    continue;
+                Database.MarkEventReminded(calendarEvent.Id, key);
+                string when = occurrence.IsWholeDay ? "today" : $"at {occurrence.Start:t}";
+                string prompt = $"Give the owner a short heads-up that \"{calendarEvent.Title}\" starts {when}, about {Describe(occurrence.Start - now)} from now. Plain and brief; add anything from the event's notes only if it helps." +
                                 (lead >= TimeSpan.FromDays(1) ? " If it needs something done beforehand (a card or a present for a birthday, booking, packing), say what, like a good secretary would." : "");
-                try { await Modules.Llm.FireReminderAsync(prompt, e.Notes ?? string.Empty, e.Title, ct); }
-                catch (Exception ex) { logger.LogError(ex, "[Calendar] Heads-up for '{Title}' failed.", e.Title); }
-                logger.LogInformation("[Calendar] Heads-up sent for '{Title}' ({Start:u}).", e.Title, occ.Start);
+                try { await Modules.Llm.FireReminderAsync(prompt, calendarEvent.Notes ?? string.Empty, calendarEvent.Title, ct); }
+                catch (Exception ex) { logger.LogError(ex, "[Calendar] Heads-up for '{Title}' failed.", calendarEvent.Title); }
+                logger.LogInformation("[Calendar] Heads-up sent for '{Title}' ({Start:u}).", calendarEvent.Title, occurrence.Start);
             }
         }
     }
 
-    private static string Describe(TimeSpan t) => t.TotalHours >= 24 ? $"{Math.Round(t.TotalDays)} day(s)" : t.TotalMinutes >= 90 ? $"{Math.Round(t.TotalHours)} hour(s)" : $"{Math.Max(1, (int)Math.Round(t.TotalMinutes))} minute(s)";
+    private static string Describe(TimeSpan span)
+    {
+        if (span.TotalHours >= HOURS_PER_DAY)
+            return $"{Math.Round(span.TotalDays)} day(s)";
+        if (span.TotalMinutes >= HOURS_FROM_MINUTES)
+            return $"{Math.Round(span.TotalHours)} hour(s)";
+        return $"{Math.Max(1, (int)Math.Round(span.TotalMinutes))} minute(s)";
+    }
 
     public async Task CheckDueReminders(CancellationToken ct)
     {
         List<Reminder> due = Database.AllReminders().Where(r => r.IsDue(DateTime.Now)).ToList();
         foreach (Reminder reminder in due)
         {
-            if (ct.IsCancellationRequested) break;
+            if (ct.IsCancellationRequested)
+                break;
             try { await FireReminder(reminder, ct); }
             catch (Exception ex) { logger.LogError(ex, "[Calendar] Reminder '{Title}' failed to fire.", reminder.Title); }
         }
@@ -216,9 +218,12 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
         logger.LogInformation("[Calendar] Reminder '{Title}' fired{Next}.", reminder.Title,
             next is DateTime n ? $"; next occurrence {n:u}" : " (final occurrence)");
     }
+    /// ##########################
 
-    // ── Recurrence expansion ─────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Recurrence expansion
+    /// ##########################
     private static IEnumerable<CalendarEventSummary> OccurrencesInRange(Event calendarEvent, DateTime rangeStart, DateTime rangeEnd)
     {
         TimeSpan duration = calendarEvent.End - calendarEvent.Start;
@@ -248,8 +253,9 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
     private static bool Overlaps(DateTime aStart, DateTime aEnd, DateTime bStart, DateTime bEnd) => aStart < bEnd && aEnd >= bStart;
 
     private static CalendarEventSummary ToInfo(Event calendarEvent, DateTime start, DateTime end) =>
-        new(calendarEvent.Id, calendarEvent.Title, calendarEvent.Notes, start, end, calendarEvent.IsWholeDay, calendarEvent.Recurrence.ToInfo(), calendarEvent.RemindBeforeMinutes);
+        new(calendarEvent.Id, calendarEvent.Title, calendarEvent.Notes, start, end, calendarEvent.IsWholeDay, calendarEvent.Recurrence.ToRecurrence(), calendarEvent.RemindBeforeMinutes);
 
     private static ReminderSummary ToInfo(Reminder reminder) =>
-        new(reminder.Id, reminder.Title, reminder.Notes, reminder.TriggerTime, reminder.Prompt, reminder.Context, reminder.Recurrence.ToInfo());
+        new(reminder.Id, reminder.Title, reminder.Notes, reminder.TriggerTime, reminder.Prompt, reminder.Context, reminder.Recurrence.ToRecurrence());
+    /// ##########################
 }

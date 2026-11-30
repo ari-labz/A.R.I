@@ -71,14 +71,16 @@ public class VoiceSynthesisSetupService(ILogger? logger = null)
 
         Task stdoutTask = StreamLines(process.StandardOutput, line =>
         {
-            if (string.IsNullOrWhiteSpace(line)) return;
+            if (string.IsNullOrWhiteSpace(line))
+                return;
             captured.AppendLine(line);
             logger?.LogDebug("[setup] {Line}", line);
         });
 
         Task stderrTask = StreamLines(process.StandardError, line =>
         {
-            if (string.IsNullOrWhiteSpace(line)) return;
+            if (string.IsNullOrWhiteSpace(line))
+                return;
             captured.AppendLine(line);
             if (line.StartsWith("WARNING", StringComparison.OrdinalIgnoreCase))
                 logger?.LogDebug("[setup] {Line}", line);
