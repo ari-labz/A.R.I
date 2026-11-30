@@ -361,7 +361,8 @@ public class PersistentData
                 return false;
 
             JsonObject copy = (JsonObject)patch.DeepClone();
-            if (KeyFor(copy, "Name") is { } nameKey) copy.Remove(nameKey);
+            if (KeyFor(copy, "Name") is { } nameKey)
+                copy.Remove(nameKey);
             MergeInto(target, copy);
             File.WriteAllText(agentsPath, root.ToJsonString(jsonOpts));
             return true;
@@ -393,8 +394,10 @@ public class PersistentData
             if (agents.OfType<JsonObject>().Any(a => string.Equals(a[KeyFor(a, "Name") ?? "Name"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase)))
                 return false;
             JsonObject agent = new() { ["Name"] = name, ["Custom"] = true, ["Enabled"] = true, ["ServerName"] = serverName, ["AgentPrompt"] = prompt };
-            if (readOnly) agent["ReadOnly"] = true;
-            if (!string.IsNullOrEmpty(slotName)) agent["SlotName"] = slotName;
+            if (readOnly)
+                agent["ReadOnly"] = true;
+            if (!string.IsNullOrEmpty(slotName))
+                agent["SlotName"] = slotName;
             agents.Add(agent);
             File.WriteAllText(agentsPath, root.ToJsonString(jsonOpts));
             return true;

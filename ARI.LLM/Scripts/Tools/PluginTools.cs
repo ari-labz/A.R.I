@@ -21,7 +21,8 @@ internal static class PluginTools
     internal static (IPlugin Plugin, ProvidedTool Tool)? Find(string name)
     {
         foreach ((IPlugin plugin, IToolProvider provider) in Providers())
-            if (provider.Tools.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } tool) return (plugin, tool);
+            if (provider.Tools.FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } tool)
+                return (plugin, tool);
         return null;
     }
 

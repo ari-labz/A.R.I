@@ -20,7 +20,8 @@ public class EditImage : Tool
     public override async Task<string> Run()
     {
         string src = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Path) ? Path : System.IO.Path.Combine(WorkingFolder, Path));
-        if (!File.Exists(src)) return $"[Error: {src} doesn't exist.]";
+        if (!File.Exists(src))
+            return $"[Error: {src} doesn't exist.]";
         string srcExt = System.IO.Path.GetExtension(src);
         string name = string.IsNullOrWhiteSpace(SaveAs) ? System.IO.Path.GetFileNameWithoutExtension(src) + " - edited" + srcExt : SaveAs;
         string ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
@@ -34,7 +35,8 @@ public class EditImage : Tool
         await DocumentVenv.EnsurePackage("pillow");
         string payload = JsonSerializer.Serialize(new { source = src, output = full, edits = (Edits ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray() });
         (int code, string output, string err) = await DocumentVenv.RunScript(SOURCE, payload, WorkingFolder, "image_edit.py");
-        if (code != 0) return $"[Error: couldn't edit the picture: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
+        if (code != 0)
+            return $"[Error: couldn't edit the picture: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
         // Only info edits, so nothing was saved.
         if (!output.Contains("Result is"))
             return output.Trim();

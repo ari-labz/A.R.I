@@ -73,7 +73,8 @@ public class ReadChat : Tool
     {
         string name = Path.GetFileNameWithoutExtension(Path.GetFileName(Chat.Trim()));
         string file = Path.Combine(ChatTranscripts.Folder, name + ".txt");
-        if (!File.Exists(file)) return Task.FromResult($"[Error: there is no conversation called '{name}'. Use list_chats to see the names.]");
+        if (!File.Exists(file))
+            return Task.FromResult($"[Error: there is no conversation called '{name}'. Use list_chats to see the names.]");
 
         List<string> msgs = ChatTranscripts.Messages(File.ReadAllText(file));
         if (!string.IsNullOrWhiteSpace(Search))
@@ -119,7 +120,8 @@ public class SearchChats : Tool
                 int from = Math.Max(0, body.IndexOf(Query, StringComparison.OrdinalIgnoreCase) - 70);
                 string snippet = body.Substring(from, Math.Min(body.Length - from, 200));
                 sb.AppendLine($"- {Path.GetFileNameWithoutExtension(f.Name)} · {stamp}: …{snippet}…");
-                if (++hits >= limit) return Task.FromResult($"First {limit} matches for \"{Query}\" (newest conversations first; refine the search for fewer):\n{sb.ToString().TrimEnd()}");
+                if (++hits >= limit)
+                    return Task.FromResult($"First {limit} matches for \"{Query}\" (newest conversations first; refine the search for fewer):\n{sb.ToString().TrimEnd()}");
             }
         }
         return Task.FromResult(hits == 0 ? $"No conversation mentions \"{Query}\"." : $"{hits} match{(hits == 1 ? "" : "es")} for \"{Query}\":\n{sb.ToString().TrimEnd()}");

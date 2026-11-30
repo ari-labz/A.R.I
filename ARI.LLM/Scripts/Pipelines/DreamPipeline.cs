@@ -70,8 +70,10 @@ internal sealed class DreamPipeline : Pipeline
 
     internal bool SendHeldWake(bool now)
     {
-        if (HeldWake.Current is not { } held || (!now && held.SendAt > DateTime.Now)) return false;
-        if (HeldWake.Take() is not { } taken) return false;
+        if (HeldWake.Current is not { } held || (!now && held.SendAt > DateTime.Now))
+            return false;
+        if (HeldWake.Take() is not { } taken)
+            return false;
         Shared.Logger.LogInformation("[Dream] Sending the wake message held until {At:HH:mm}.", taken.SendAt);
         Send(taken.Content, taken.Context, taken.Title, taken.Topic);
         return true;

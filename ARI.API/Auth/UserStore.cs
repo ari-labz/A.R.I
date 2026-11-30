@@ -189,7 +189,8 @@ public class UserStore
     // Returns false if the new username is already taken.
     public bool SetUsername(int userId, string newUsername)
     {
-        if (GetByUsername(newUsername) is { } existing && existing.Id != userId) return false;
+        if (GetByUsername(newUsername) is { } existing && existing.Id != userId)
+            return false;
         using SqliteConnection conn = Open();
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE Users SET Username = $u WHERE Id = $id";

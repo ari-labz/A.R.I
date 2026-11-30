@@ -39,14 +39,16 @@ public class ServersController(PersistentData persistentData) : ControllerBase
     public IActionResult UpdateServer(Guid id, [FromBody] JsonObject changes)
     {
         Server? existing = persistentData.GetServer(id);
-        if (existing is null) return NotFound(new { error = "Server not found." });
+        if (existing is null)
+            return NotFound(new { error = "Server not found." });
 
         JsonObject merged = JsonSerializer.SerializeToNode(existing)!.AsObject();
         foreach ((string key, JsonNode? value) in changes)
             if (key != "id")
                 merged[key] = value?.DeepClone();
         Server server = merged.Deserialize<Server>()!;
-        if (string.IsNullOrWhiteSpace(server.Name)) return BadRequest(new { error = "name can't be empty." });
+        if (string.IsNullOrWhiteSpace(server.Name))
+            return BadRequest(new { error = "name can't be empty." });
 
         persistentData.UpdateServer(server);
         llm?.UpdateServer(server);
@@ -71,7 +73,8 @@ public class ServersController(PersistentData persistentData) : ControllerBase
     public IActionResult StartServer(Guid id)
     {
         Server? server = llm?.Servers.FirstOrDefault(s => s.Id == id);
-        if (server is null) return NotFound(new { error = "Server not found or LLM module unavailable." });
+        if (server is null)
+            return NotFound(new { error = "Server not found or LLM module unavailable." });
 
         Model? model = server.CurrentModelName is not null
             ? persistentData.GetModel(server.CurrentModelName)
@@ -92,7 +95,8 @@ public class ServersController(PersistentData persistentData) : ControllerBase
     public IActionResult StopServer(Guid id)
     {
         Server? server = llm?.Servers.FirstOrDefault(s => s.Id == id);
-        if (server is null) return NotFound(new { error = "Server not found or LLM module unavailable." });
+        if (server is null)
+            return NotFound(new { error = "Server not found or LLM module unavailable." });
         server.Stop();
         return Ok(new { ok = true });
     }
@@ -101,7 +105,8 @@ public class ServersController(PersistentData persistentData) : ControllerBase
     public IActionResult RestartServer(Guid id)
     {
         Server? server = llm?.Servers.FirstOrDefault(s => s.Id == id);
-        if (server is null) return NotFound(new { error = "Server not found or LLM module unavailable." });
+        if (server is null)
+            return NotFound(new { error = "Server not found or LLM module unavailable." });
         _ = Task.Run(() => server.RestartAsync());
         return Ok(new { ok = true });
     }

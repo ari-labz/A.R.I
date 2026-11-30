@@ -404,7 +404,8 @@ public abstract class Agent
             }
             bool failed = result.StartsWith("Error", StringComparison.OrdinalIgnoreCase) || result.StartsWith("[Error", StringComparison.OrdinalIgnoreCase)
                        || result.StartsWith("[Blocked", StringComparison.OrdinalIgnoreCase) || result.StartsWith("[System", StringComparison.OrdinalIgnoreCase);
-            if (changeTools.Contains(name) && !failed && Arg("path") is { Length: > 0 } path) files.Add(path);
+            if (changeTools.Contains(name) && !failed && Arg("path") is { Length: > 0 } path)
+                files.Add(path);
             if (runTools.Contains(name))
             {
                 string where = name == "run_command" ? "on the user's computer (desktop app)" : "on the server";
@@ -418,8 +419,10 @@ public abstract class Agent
             }
             pendingName = null;
         }
-        if (files.Count > 0) lines.Insert(0, "FACT: files changed this turn: " + string.Join(", ", files.Take(20)) + (files.Count > 20 ? $" (+{files.Count - 20} more)" : "") + ". No other file was changed.");
-        if (lines.Count > 25) lines = [.. lines.Take(5), $"FACT: ({lines.Count - 10} more commands not listed)", .. lines.TakeLast(5)];
+        if (files.Count > 0)
+            lines.Insert(0, "FACT: files changed this turn: " + string.Join(", ", files.Take(20)) + (files.Count > 20 ? $" (+{files.Count - 20} more)" : "") + ". No other file was changed.");
+        if (lines.Count > 25)
+            lines = [.. lines.Take(5), $"FACT: ({lines.Count - 10} more commands not listed)", .. lines.TakeLast(5)];
         return lines;
     }
 
@@ -448,8 +451,10 @@ public abstract class Agent
                 Shared.Logger.LogInformation("[{Agent}] ({Thread}) reflector edit refused (would remove too much of the reply): \"{Old}\"", Name, thread.Key, edit.Old.Length > 120 ? edit.Old[..120] + "…" : edit.Old);
                 continue;
             }
-            if (turn.Control is not null) await turn.Control($"[REWRITE]{edit.Old}\u0001{edit.New}\u0001{ReflectSettings.Load().EditStyle}");
-            if (waitForAnimation) await Task.Delay(Math.Min(4000, 700 + edit.Old.Length * 12 + edit.New.Length * 25), turn.Ct);
+            if (turn.Control is not null)
+                await turn.Control($"[REWRITE]{edit.Old}\u0001{edit.New}\u0001{ReflectSettings.Load().EditStyle}");
+            if (waitForAnimation)
+                await Task.Delay(Math.Min(4000, 700 + edit.Old.Length * 12 + edit.New.Length * 25), turn.Ct);
             turn.ResponseBuilder.Remove(at, edit.Old.Length).Insert(at, edit.New);
             if (at < turn.ReflectedChars)
                 turn.ReflectedChars += edit.New.Length - edit.Old.Length;
@@ -459,7 +464,8 @@ public abstract class Agent
                 string visible = turn.ResponseBuilder.ToString();
                 if (visible.StartsWith(ARI_PREFIX, StringComparison.OrdinalIgnoreCase))
                     visible = visible[ARI_PREFIX.Length..];
-                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString() + visible);
+                if (turn.OnDelta is not null)
+                    await turn.OnDelta(turn.ContentBuilder.ToString() + visible);
             }
         }
     }
@@ -470,7 +476,8 @@ public abstract class Agent
         if (reflector is null || !UsePersona || thread.Internal || thread.Pipeline != ThreadPipeline.Dialogue || ReferenceEquals(this, reflector))
             return;
         // Two reviewers editing one reply would fight.
-        if (ReviewLoop.Active.Value is { } loop && ReferenceEquals(loop.Chat, thread)) return;
+        if (ReviewLoop.Active.Value is { } loop && ReferenceEquals(loop.Chat, thread))
+            return;
         ReflectSettings.Values settings = ReflectSettings.Load();
         if (!settings.Enabled)
             return;
@@ -883,16 +890,19 @@ public abstract class Agent
             if (thread.PendingSplitNotice is { } notice)
             {
                 thread.PendingSplitNotice = null;
-                if (userDelta is not null) await userDelta("[SPLIT]" + notice);
+                if (userDelta is not null)
+                    await userDelta("[SPLIT]" + notice);
             }
             // SplitResponse repoints this mid-turn.
-            if (thread.streamingResponse is { } sr) sr.StreamText = text;
+            if (thread.streamingResponse is { } sr)
+                sr.StreamText = text;
             if (!opts.ChatHidden)
             {
                 thread.streamedText = text;
                 thread.RaiseStreaming(text);
             }
-            if (userDelta is not null) await userDelta(text);
+            if (userDelta is not null)
+                await userDelta(text);
         };
 
         Turn turn = new(thread, opts, ariResponse, trace, NewTurnState(), onDelta);
@@ -1016,13 +1026,20 @@ public abstract class Agent
                             while (await step.IsStreaming(turn.StepCt))
                             {
                                 await ProcessDelta(turn, step);
-                                if (turn.ContentRunaway)           break;
-                                if (turn.ReplyBudgetHit)           break;
-                                if (turn.SteeringRedirect)         break;
-                                if (turn.ThinkingRedirect)         break;
-                                if (turn.EarlyAbort is not null)   break;
-                                if (turn.RunawayCall  is not null)  break;
-                                if (turn.TextToolLeak)             break;
+                                if (turn.ContentRunaway)
+                                    break;
+                                if (turn.ReplyBudgetHit)
+                                    break;
+                                if (turn.SteeringRedirect)
+                                    break;
+                                if (turn.ThinkingRedirect)
+                                    break;
+                                if (turn.EarlyAbort is not null)
+                                    break;
+                                if (turn.RunawayCall  is not null)
+                                    break;
+                                if (turn.TextToolLeak)
+                                    break;
                             }
                     }
                     catch (OperationCanceledException) when (slot is { Preempted.IsCancellationRequested: true } && !turn.Ct.IsCancellationRequested)
@@ -1055,7 +1072,8 @@ public abstract class Agent
                     await ExecuteTools(turn);
             }
 
-            if (FlushPrefillFlips(turn) && turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+            if (FlushPrefillFlips(turn) && turn.OnDelta is not null)
+                await turn.OnDelta(turn.ContentBuilder.ToString());
 
             // So each fix is seen being made.
             bool reviewed = false;
@@ -1079,7 +1097,8 @@ public abstract class Agent
                             await ApplyPendingEdits(turn, thread, waitForAnimation: true);
                         },
                         marker => turn.ContentBuilder.Append(marker), turn.Ct);
-                    if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString() + Visible());
+                    if (turn.OnDelta is not null)
+                        await turn.OnDelta(turn.ContentBuilder.ToString() + Visible());
                 }
                 catch (OperationCanceledException) when (turn.Ct.IsCancellationRequested) { throw; }
                 catch (Exception ex) { Shared.Logger.LogWarning("[{Agent}] ({Thread}) review loop failed: {Err}", Name, thread.Key, ex.Message); }
@@ -1303,7 +1322,8 @@ public abstract class Agent
         // Removed after the request to keep the prefix cache stable.
         string dynamicBlock    = DynamicContext(thread, turn.LastStepToolOnly);
         bool   dynamicInjected = dynamicBlock.Length > 0;
-        if (dynamicInjected) turn.Messages.Add(new { role = MessageRole.User, content = dynamicBlock });
+        if (dynamicInjected)
+            turn.Messages.Add(new { role = MessageRole.User, content = dynamicBlock });
 
         if (foldMidSystem)
             FoldMidSystem(turn.Messages);
@@ -1491,7 +1511,8 @@ public abstract class Agent
             string? thinkDelta = reasoning.GetString();
             if (!string.IsNullOrEmpty(thinkDelta) && !turn.WasThinking)
             {
-                if (!Think) Shared.Logger.LogWarning("[{Agent}] ({Thread}) thinking chain detected — <|think_off|> may not be working.", Name, thread.Key);
+                if (!Think)
+                    Shared.Logger.LogWarning("[{Agent}] ({Thread}) thinking chain detected — <|think_off|> may not be working.", Name, thread.Key);
                 else
                     Shared.Logger.LogInformation("[{Agent}] ({Thread}) reasoning engaged (thinking on).", Name, thread.Key);
                 turn.WasThinking = true;
@@ -1503,7 +1524,8 @@ public abstract class Agent
                 turn.ReasoningBuilder.Append(thinkDelta);
                 thread.streamedReasoning = turn.ReasoningBuilder.ToString();
                 // The DTI reads Reasoning live, not just at final commit.
-                if (thread.streamingResponse is { } sr) sr.Reasoning = thread.streamedReasoning;
+                if (thread.streamingResponse is { } sr)
+                    sr.Reasoning = thread.streamedReasoning;
             }
             if (turn.LiveReasoning is null)
             {
@@ -1514,7 +1536,8 @@ public abstract class Agent
             if (!turn.ChatHidden)
                 thread.RaiseStreaming(thread.streamedReasoning);
             // This drives the DTI's live watch.
-            if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+            if (turn.OnDelta is not null)
+                await turn.OnDelta(turn.ContentBuilder.ToString());
 
             if (!string.IsNullOrEmpty(thinkDelta))
             {
@@ -1634,10 +1657,12 @@ public abstract class Agent
                         turn.LiveText = null;
                     }
                     turn.Trace.Add(new TraceStep { Kind = TraceKind.Text, Text = preText });
-                    if (!SuppressLog) Shared.Logger.LogInformation("[{Agent}] ({Thread}) \"{Text}\"", Name, thread.Key, preText);
+                    if (!SuppressLog)
+                        Shared.Logger.LogInformation("[{Agent}] ({Thread}) \"{Text}\"", Name, thread.Key, preText);
                 }
                 turn.ResponseBuilder.Clear();
-                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                if (turn.OnDelta is not null)
+                    await turn.OnDelta(turn.ContentBuilder.ToString());
             }
 
             // The JSON never reaches the user.
@@ -1710,14 +1735,16 @@ public abstract class Agent
                                     {
                                         ReplaceInBuilder(turn.ContentBuilder, prevMarker, newMarker);
                                         turn.StreamingMarkers[index] = newMarker;
-                                        if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                                        if (turn.OnDelta is not null)
+                                            await turn.OnDelta(turn.ContentBuilder.ToString());
                                     }
                                 }
                                 else
                                 {
                                     turn.ContentBuilder.Append(newMarker);
                                     turn.StreamingMarkers[index] = newMarker;
-                                    if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                                    if (turn.OnDelta is not null)
+                                        await turn.OnDelta(turn.ContentBuilder.ToString());
                                 }
                             }
                         }
@@ -1793,7 +1820,8 @@ public abstract class Agent
             StripLeadingSpeaker(turn);
         await ApplyPendingEdits(turn, thread, waitForAnimation: false);
         StartLiveReflect(turn, thread);
-        if (thread.LiveCall is { } lc) lc.EstimatedOutputTokens = turn.ResponseBuilder.Length / CHARS_PER_TOKEN;
+        if (thread.LiveCall is { } lc)
+            lc.EstimatedOutputTokens = turn.ResponseBuilder.Length / CHARS_PER_TOKEN;
 
         // Counted over visible prose only.
         if (turn.RespBudget > 0)
@@ -1836,7 +1864,8 @@ public abstract class Agent
                 turn.LiveText.Text = visible;
             if (visible.Trim().Length > 0)
                 SetPhase(turn, ThreadPhase.Typing);
-            if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString() + visible);
+            if (turn.OnDelta is not null)
+                await turn.OnDelta(turn.ContentBuilder.ToString() + visible);
             if (turn.OnTextDelta is not null && visible.Length > 0)
                 await turn.OnTextDelta(turn.TextOnlyBuilder.ToString() + visible);
         }
@@ -1937,7 +1966,8 @@ public abstract class Agent
         {
             turn.ResponseBuilder.Clear();
             turn.ContentBuilder.Append("\n\n_Stopped — the model's output ran away repeating characters._");
-            if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+            if (turn.OnDelta is not null)
+                await turn.OnDelta(turn.ContentBuilder.ToString());
             turn.IsStreaming = false;
             return;
         }
@@ -1965,7 +1995,8 @@ public abstract class Agent
                 turn.Messages.Add(new { role = MessageRole.Assistant, content = written });
                 turn.Messages.Add(new { role = MessageRole.User, content = "[Continue exactly where you left off. Do not repeat anything or start over.]" });
                 Shared.Logger.LogInformation("[{Agent}] ({Thread}) reply budget spent — continuing ({N}/{M}).", Name, thread.Key, turn.BudgetContinues, MAX_BUDGET_CONTINUES);
-                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                if (turn.OnDelta is not null)
+                    await turn.OnDelta(turn.ContentBuilder.ToString());
                 return;
             }
             turn.FinishReason = "length";
@@ -2027,11 +2058,13 @@ public abstract class Agent
             turn.Messages.Add(new { role = MessageRole.Assistant, tool_calls = new[]
                 { new { id = aId, type = "function", function = new { name = aName, arguments = safeArgs } } } });
             turn.Messages.Add(new { role = MessageRole.Tool, tool_call_id = aId, name = aName, content = aErr });
-            if (thread.liveCallInfo is { } lcAbort) lcAbort.EstimatedInputTokens += aErr.Length / CHARS_PER_TOKEN;
+            if (thread.liveCallInfo is { } lcAbort)
+                lcAbort.EstimatedInputTokens += aErr.Length / CHARS_PER_TOKEN;
 
             string aLabel = aPath is not null ? Path.GetFileName(aPath.Trim('"', '\'', ' ', '\\')) : "";
             turn.ContentBuilder.Append($"<!--ari-tool-error:{aName}:{aLabel}:{ToolCallParser.EscapeLabel(aErr)}-->");
-            if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+            if (turn.OnDelta is not null)
+                await turn.OnDelta(turn.ContentBuilder.ToString());
 
             turn.ToolCallCount++;
             Degrade(turn);
@@ -2069,8 +2102,10 @@ public abstract class Agent
                 }
                 string stripped = ToolCallParser.StripThinkLeaks(raw);
                 string repaired = ToolCallParser.RepairArgs(stripped);
-                if (stripped != raw)  Shared.Logger.LogWarning("[{Agent}] ({Thread}) Stripped <think> leakage from args for tool '{Tool}'.", Name, thread.Key, name);
-                if (repaired != stripped) Shared.Logger.LogWarning("[{Agent}] ({Thread}) Repaired malformed JSON args for tool '{Tool}'.", Name, thread.Key, name);
+                if (stripped != raw)
+                    Shared.Logger.LogWarning("[{Agent}] ({Thread}) Stripped <think> leakage from args for tool '{Tool}'.", Name, thread.Key, name);
+                if (repaired != stripped)
+                    Shared.Logger.LogWarning("[{Agent}] ({Thread}) Repaired malformed JSON args for tool '{Tool}'.", Name, thread.Key, name);
                 if (repaired != original)
                     turn.PendingCalls[key] = (id, name, new StringBuilder(repaired));
             }
@@ -2243,7 +2278,8 @@ public abstract class Agent
                 thread.ToolDisplaySink = async chunk =>
                 {
                     turn.ContentBuilder.Append(chunk);
-                    if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                    if (turn.OnDelta is not null)
+                        await turn.OnDelta(turn.ContentBuilder.ToString());
                 };
 
                 SetPhase(turn, ToolPhase(call.Name, argsJson));
@@ -2282,7 +2318,8 @@ public abstract class Agent
                         {
                             using JsonDocument searchArgsDoc = JsonDocument.Parse(argsJson.Length > 0 ? argsJson : "{}");
                             string? searchQuery = searchArgsDoc.RootElement.TryGetProperty("query", out JsonElement queryProp) ? queryProp.GetString() : null;
-                            if (searchQuery is not null) sourceUrl = $"search: {searchQuery}";
+                            if (searchQuery is not null)
+                                sourceUrl = $"search: {searchQuery}";
                         }
                         catch (Exception ex) { Shared.Logger.LogDebug("[{Agent}] Could not parse {Tool} args for web source: {Error}", Name, call.Name, ex.Message); }
 
@@ -2320,7 +2357,8 @@ public abstract class Agent
                     string startPrev = $"<!--ari-tool-start:preview_file:{pfEsc}-->";
                     string donePrev  = $"<!--ari-tool-done:preview_file:{pfEsc}-->";
                     ReplaceInBuilder(turn.ContentBuilder, activeMarker, startPrev);
-                    if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                    if (turn.OnDelta is not null)
+                        await turn.OnDelta(turn.ContentBuilder.ToString());
                     Shared.Logger.LogInformation("[{Agent}] ({Thread}) defer-prefill-flip (auto-divert): {Done}", Name, thread.Key, donePrev);
                     turn.PendingPrefillFlips.Add((startPrev, donePrev));
                     activeMarker = null;
@@ -2351,7 +2389,8 @@ public abstract class Agent
                             else
                             {
                                 ReplaceInBuilder(turn.ContentBuilder, activeMarker, done);
-                                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                                if (turn.OnDelta is not null)
+                                    await turn.OnDelta(turn.ContentBuilder.ToString());
                             }
                         }
                     }
@@ -2366,7 +2405,8 @@ public abstract class Agent
                 else if (tool.DisplayAfter is not null)
                 {
                     turn.ContentBuilder.Append(tool.DisplayAfter(argsJson));
-                    if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                    if (turn.OnDelta is not null)
+                        await turn.OnDelta(turn.ContentBuilder.ToString());
                 }
             }
             else
@@ -2382,19 +2422,22 @@ public abstract class Agent
                     turn.ContentBuilder.Append("\n\n" + planText + "\n");
                 turn.ContentBuilder.Append("<!--ari-plan-proposed-->");
                 productiveBatch = true;
-                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                if (turn.OnDelta is not null)
+                    await turn.OnDelta(turn.ContentBuilder.ToString());
             }
             else if (call.Name == "replan")
             {
                 turn.ContentBuilder.Append("<!--ari-tool-mode:replan:Returning to planning-->");
                 productiveBatch = true;
-                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                if (turn.OnDelta is not null)
+                    await turn.OnDelta(turn.ContentBuilder.ToString());
             }
             else if (call.Name == "start_build")
             {
                 // Its result is a steer, which the branch below would render as an error.
                 turn.ContentBuilder.Append("<!--ari-tool-mode:start_build:Building directly-->");
-                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                if (turn.OnDelta is not null)
+                    await turn.OnDelta(turn.ContentBuilder.ToString());
             }
             // A [System: …] result is an instruction to the model, never an error.
             else if (!result.StartsWith("[System:", StringComparison.Ordinal) && ToolCallParser.IsError(result))
@@ -2409,7 +2452,8 @@ public abstract class Agent
                 }
                 catch { /* ignore */ }
                 turn.ContentBuilder.Append($"<!--ari-tool-error:{call.Name}:{label}:{ToolCallParser.EscapeLabel(result)}-->");
-                if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+                if (turn.OnDelta is not null)
+                    await turn.OnDelta(turn.ContentBuilder.ToString());
             }
 
             if (call.Name is "edit_file" or "edit_files" or "write_file" && !ToolCallParser.IsError(result) && !result.StartsWith("No change", StringComparison.Ordinal))
@@ -2437,12 +2481,14 @@ public abstract class Agent
                 catch { /* ignore — dedup exemption just won't fire for this call */ }
             }
             turn.ToolResultSlots.Add((addedIndex, call.Id, call.Name, readPath));
-            if (thread.liveCallInfo is { } lc) lc.EstimatedInputTokens += result.Length / CHARS_PER_TOKEN;
+            if (thread.liveCallInfo is { } lc)
+                lc.EstimatedInputTokens += result.Length / CHARS_PER_TOKEN;
             OnToolAdded(turn.ToolTurn, turn.Messages, call.Name, call.Id, argsJson, result, addedIndex);
         }
 
         turn.ContentBuilder.Append("<!--ari-batch-end-->");
-        if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+        if (turn.OnDelta is not null)
+            await turn.OnDelta(turn.ContentBuilder.ToString());
 
         /// ##########################
         ///     Image flush
@@ -2530,7 +2576,8 @@ public abstract class Agent
         if (ShouldBreak(thread, turn.ToolTurn, productiveBatch))
         {
             turn.ContentBuilder.Append("\n\n_Stopped — repeated tool calls were not making progress._");
-            if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
+            if (turn.OnDelta is not null)
+                await turn.OnDelta(turn.ContentBuilder.ToString());
             turn.IsStreaming = false;
         }
         /// ##########################
@@ -2542,10 +2589,12 @@ public abstract class Agent
         try
         {
             using JsonDocument d = JsonDocument.Parse(argsJson);
-            if (d.RootElement.TryGetProperty("path", out JsonElement p) && p.GetString() is { Length: > 0 } one) paths.Add(one.Trim('"', '\'', ' '));
+            if (d.RootElement.TryGetProperty("path", out JsonElement p) && p.GetString() is { Length: > 0 } one)
+                paths.Add(one.Trim('"', '\'', ' '));
             if (d.RootElement.TryGetProperty("files", out JsonElement fs) && fs.ValueKind == JsonValueKind.Array)
                 foreach (JsonElement f in fs.EnumerateArray())
-                    if (f.ValueKind == JsonValueKind.Object && f.TryGetProperty("path", out JsonElement fp) && fp.GetString() is { Length: > 0 } each) paths.Add(each.Trim('"', '\'', ' '));
+                    if (f.ValueKind == JsonValueKind.Object && f.TryGetProperty("path", out JsonElement fp) && fp.GetString() is { Length: > 0 } each)
+                        paths.Add(each.Trim('"', '\'', ' '));
         }
         catch { }
         return paths;
@@ -2724,10 +2773,14 @@ public abstract class Agent
         }
 
         List<string> perThread = new();
-        if (thread.PlatformContext is { } platform) perThread.Add(platform);
-        if (thread.Brief is { } brief)              perThread.Add(brief);
-        if (thread.IsGuarded)                       perThread.Add(PrivacyPolicyStore.Get());
-        if (live.Length > 0)                        perThread.Add(live);
+        if (thread.PlatformContext is { } platform)
+            perThread.Add(platform);
+        if (thread.Brief is { } brief)
+            perThread.Add(brief);
+        if (thread.IsGuarded)
+            perThread.Add(PrivacyPolicyStore.Get());
+        if (live.Length > 0)
+            perThread.Add(live);
         string persistent = PersistentContext(thread);
         if (persistent.Length > 0)
             perThread.Add(persistent.Trim());
@@ -2764,7 +2817,8 @@ public abstract class Agent
             collapsed[^1] = collapsed[^1] with { Content = opts.AugmentedPrompt };
 
         List<object> messages = new() { new { role = MessageRole.System, content = baseSystem + thinkSuffix } };
-        if (thread.OpeningContext is { } opening) messages.Add(new { role = MessageRole.User, content = opening });
+        if (thread.OpeningContext is { } opening)
+            messages.Add(new { role = MessageRole.User, content = opening });
 
         for (int i = 0; i < collapsed.Count - 1; i++)
         {
@@ -2816,7 +2870,8 @@ public abstract class Agent
             }
 
             messages.Add(new { role = MessageRole.User, content = WithAttachments(thread, promptText, msgAtts) });
-            if (opts.ModeNudge is not null) messages.Add(new { role = MessageRole.System, content = opts.ModeNudge });
+            if (opts.ModeNudge is not null)
+                messages.Add(new { role = MessageRole.System, content = opts.ModeNudge });
         }
 
         return messages;
@@ -2894,11 +2949,13 @@ public abstract class Agent
         }
         body["chat_template_kwargs"] = chatTemplateKwargs;
 
-        if (toolSchemas is not null) body["tools"] = toolSchemas;
+        if (toolSchemas is not null)
+            body["tools"] = toolSchemas;
         if (LaneFor(thread) is { } lane)
         {
             int slotIndex = srv.Slots.FindIndex(sl => sl.Id == lane.Id);
-            if (slotIndex >= 0) body["id_slot"] = slotIndex;
+            if (slotIndex >= 0)
+                body["id_slot"] = slotIndex;
         }
 
         return body;
@@ -2969,7 +3026,8 @@ public abstract class Agent
         traceText = Regex.Replace(traceText, "<div class=\"tool-use\">[\\s\\S]*?</div>", "");
         traceText = traceText.Replace("<|think_off|>", "").Replace("<|think_on|>", "").Trim();
         traceText = Regex.Replace(traceText, @"^\s*ARI\s*:\s*", "", RegexOptions.IgnoreCase);
-        if (traceText.Length > 0) trace.Add(new TraceStep { Kind = TraceKind.Text, Text = traceText.Trim() });
+        if (traceText.Length > 0)
+            trace.Add(new TraceStep { Kind = TraceKind.Text, Text = traceText.Trim() });
 
         double tokPerSec = completionTokens > 0 ? completionTokens / elapsed : 0;
 
@@ -3089,7 +3147,8 @@ public abstract class Agent
                     transcript.AppendLine($"[{name} result] {Clip(content)}");
                     continue;
                 }
-                if (content.Length > 0) transcript.AppendLine($"[{role}] {Clip(content)}");
+                if (content.Length > 0)
+                    transcript.AppendLine($"[{role}] {Clip(content)}");
                 if (el.TryGetProperty("tool_calls", out JsonElement calls) && calls.ValueKind == JsonValueKind.Array)
                     foreach (JsonElement call in calls.EnumerateArray())
                         if (call.TryGetProperty("function", out JsonElement f))
@@ -3160,7 +3219,8 @@ public abstract class Agent
             messages[idx] = new { role = MessageRole.Tool, tool_call_id = callId, name, content = stub };
             total -= cur.Length - stub.Length;
             // So the model can re-read the file the guard blocked.
-            if (path is not null) snapshots?.InvalidateReads(path);
+            if (path is not null)
+                snapshots?.InvalidateReads(path);
         }
     }
 

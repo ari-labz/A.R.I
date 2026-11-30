@@ -50,10 +50,12 @@ public static class CompiledPlugins
             string id = Path.GetFileName(dir);
             if (byId.ContainsKey(id))
                 continue;
-            if (Load(id) is { } problem) Shared.Logger.LogWarning("[CompiledPlugins] {Id} didn't load: {Problem}", id, problem);
+            if (Load(id) is { } problem)
+                Shared.Logger.LogWarning("[CompiledPlugins] {Id} didn't load: {Problem}", id, problem);
         }
         foreach (Loaded l in byId.Values)
-            if (l.Plugin.Enabled && l.Plugin.State != PluginState.Running) await l.Plugin.StartAsync();
+            if (l.Plugin.Enabled && l.Plugin.State != PluginState.Running)
+                await l.Plugin.StartAsync();
     }
 
     public static async Task<string?> InstallAsync(ZipArchive zip, PluginManifest manifest)
@@ -62,7 +64,8 @@ public static class CompiledPlugins
         string entry = manifest.Entry ?? "";
         if (!entry.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || entry.Contains('/') || entry.Contains('\\'))
             return "manifest.json needs an \"entry\": the plugin's .dll inside plugin/, like \"ARI.Plugin.Discord.dll\".";
-        if (zip.GetEntry("plugin/" + entry) is null) return $"The package doesn't contain plugin/{entry}.";
+        if (zip.GetEntry("plugin/" + entry) is null)
+            return $"The package doesn't contain plugin/{entry}.";
 
         string folder = Path.Combine(ScriptPlugins.Folder, id);
         string staging = folder + ".staging-" + Guid.NewGuid().ToString("N")[..8];
@@ -78,12 +81,15 @@ public static class CompiledPlugins
                 string name = e.FullName.Replace('\\', '/');
                 bool ok = name == ScriptPlugins.MANIFEST_FILE || name == ScriptPlugins.ICON_FILE
                     || (name.StartsWith("plugin/", StringComparison.Ordinal) && allowedExtensions.Contains(Path.GetExtension(name).ToLowerInvariant()));
-                if (!ok) return $"A compiled plugin package holds manifest.json, icon.png and, under plugin/, only .dll, .json and native library files. This one has \"{name}\".";
-                if (name.Split('/').Any(part => part is ".." or "." or "")) return $"\"{name}\" isn't a valid path.";
+                if (!ok)
+                    return $"A compiled plugin package holds manifest.json, icon.png and, under plugin/, only .dll, .json and native library files. This one has \"{name}\".";
+                if (name.Split('/').Any(part => part is ".." or "." or ""))
+                    return $"\"{name}\" isn't a valid path.";
                 if ((total += e.Length) > MAX_COMPILED_BYTES)
                     return "That package unpacks to too much.";
                 string dest = Path.GetFullPath(Path.Combine(staging, name));
-                if (!dest.StartsWith(Path.GetFullPath(staging) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return $"\"{name}\" isn't a valid path.";
+                if (!dest.StartsWith(Path.GetFullPath(staging) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                    return $"\"{name}\" isn't a valid path.";
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 e.ExtractToFile(dest);
             }
@@ -92,7 +98,8 @@ public static class CompiledPlugins
 
             bool had = Directory.Exists(folder);
             bool wasOn = byId.TryGetValue(id, out Loaded? old) && old.Plugin.State == PluginState.Running;
-            if (old is not null) await RemoveAsync(id);
+            if (old is not null)
+                await RemoveAsync(id);
             if (had)
             {
                 string settings = Path.Combine(folder, "settings.json");
@@ -114,7 +121,8 @@ public static class CompiledPlugins
                 }
                 return $"The plugin didn't install: {problem}";
             }
-            if (byId.TryGetValue(id, out Loaded? now) && (wasOn || now.Plugin.Enabled)) await now.Plugin.StartAsync();
+            if (byId.TryGetValue(id, out Loaded? now) && (wasOn || now.Plugin.Enabled))
+                await now.Plugin.StartAsync();
             return null;
         }
         finally
@@ -150,9 +158,11 @@ public static class CompiledPlugins
     {
         string folder = Path.Combine(ScriptPlugins.Folder, id);
         PluginManifest? manifest = ScriptPlugins.ReadManifest(folder);
-        if (manifest?.Entry is not { Length: > 0 } entry) return "manifest.json has no entry.";
+        if (manifest?.Entry is not { Length: > 0 } entry)
+            return "manifest.json has no entry.";
         string dll = Path.Combine(folder, "plugin", entry);
-        if (!File.Exists(dll)) return $"plugin/{entry} is missing.";
+        if (!File.Exists(dll))
+            return $"plugin/{entry} is missing.";
         if (Host is null)
             return "The host isn't ready.";
 

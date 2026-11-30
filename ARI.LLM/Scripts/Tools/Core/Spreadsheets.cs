@@ -28,7 +28,8 @@ internal static class Xlsx
                 if (c == '"' && i + 1 < line.Length && line[i + 1] == '"') { cur.Append('"'); i++; } else if (c == '"') quoted = false;
                 else cur.Append(c);
             }
-            else if (c == '"' && cur.Length == 0) quoted = true;
+            else if (c == '"' && cur.Length == 0)
+                quoted = true;
             else if (c == ',')
             {
                 cells.Add(cur.ToString());
@@ -146,7 +147,8 @@ public class EditXlsx : Tool
     public override Task<string> Run()
     {
         string full = Xlsx.Resolve(WorkingFolder, Path);
-        if (!File.Exists(full)) return Task.FromResult($"[Error: {full} doesn't exist. Create it with write_xlsx.]");
+        if (!File.Exists(full))
+            return Task.FromResult($"[Error: {full} doesn't exist. Create it with write_xlsx.]");
         // The user's own workbook is never changed in place.
         if (CallThread is not null && !CallThread.CreatedFiles.Contains(full))
         {
@@ -181,7 +183,8 @@ public class EditXlsx : Tool
                     IXLWorksheet ws = wb.TryGetWorksheet(name, out IXLWorksheet? w) ? w : wb.AddWorksheet(name);
                     int next = (ws.LastRowUsed()?.RowNumber() ?? 0) + 1;
                     List<string> values = Xlsx.SplitCsv(line[(colon + 1)..].TrimStart());
-                    for (int c = 0; c < values.Count; c++) Xlsx.SetValue(ws.Cell(next, c + 1), values[c]);
+                    for (int c = 0; c < values.Count; c++)
+                        Xlsx.SetValue(ws.Cell(next, c + 1), values[c]);
                     done++;
                     continue;
                 }

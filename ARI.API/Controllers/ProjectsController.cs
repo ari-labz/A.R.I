@@ -41,7 +41,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         // A desktop project keeps its files on that machine only; a web one keeps them here.
         bool serverCopy = req.ServerCopy ?? true;
         Common.ProjectSummary? summary = projects.Create(req.Name!, req.Category, serverCopy ? "ServerFs" : "RemoteFs");
-        if (summary is null) return BadRequest(new { error = "Failed to create project." });
+        if (summary is null)
+            return BadRequest(new { error = "Failed to create project." });
 
         Project? created = store.Get(summary.Id);
         if (created is null)
@@ -167,7 +168,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             return BadRequest(new { error = "This project has no server filesystem." });
 
         string? abs = ResolvePath(project.RootPath, path);
-        if (abs is null) return BadRequest(new { error = "Invalid path." });
+        if (abs is null)
+            return BadRequest(new { error = "Invalid path." });
         if (!System.IO.File.Exists(abs))
             return NotFound();
 
@@ -193,9 +195,11 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             string safeName = Path.GetFileName(file.FileName);
             if (string.IsNullOrWhiteSpace(safeName))
                 continue;
-            if (safeName is "." or ".." || ProjectStore.IsProtectedPath(safeName)) return BadRequest(new { error = $"'{safeName}' is not allowed." });
+            if (safeName is "." or ".." || ProjectStore.IsProtectedPath(safeName))
+                return BadRequest(new { error = $"'{safeName}' is not allowed." });
             string dest = Path.Combine(dir!, safeName);
-            if (ProjectStore.PassesThroughLink(project!.RootPath!, dest)) return BadRequest(new { error = $"'{safeName}' is not allowed." });
+            if (ProjectStore.PassesThroughLink(project!.RootPath!, dest))
+                return BadRequest(new { error = $"'{safeName}' is not allowed." });
             await using FileStream fs = System.IO.File.Create(dest);
             await file.CopyToAsync(fs);
             saved.Add(safeName);
@@ -217,7 +221,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             return BadRequest(new { error = "Refusing to delete the project root." });
 
         string? abs = ResolvePath(project.RootPath, path);
-        if (abs is null) return BadRequest(new { error = "Invalid path." });
+        if (abs is null)
+            return BadRequest(new { error = "Invalid path." });
 
         if (Directory.Exists(abs))
             Directory.Delete(abs, recursive: true);
@@ -240,8 +245,10 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             return (null, null, BadRequest(new { error = "This project has no server filesystem." }));
 
         string? abs = ResolvePath(project.RootPath, path);
-        if (abs is null) return (null, null, BadRequest(new { error = "Invalid path." }));
-        if (!Directory.Exists(abs)) return (null, null, NotFound(new { error = "Directory not found." }));
+        if (abs is null)
+            return (null, null, BadRequest(new { error = "Invalid path." }));
+        if (!Directory.Exists(abs))
+            return (null, null, NotFound(new { error = "Directory not found." }));
 
         return (project, abs, null);
     }

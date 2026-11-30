@@ -22,7 +22,8 @@ internal static class CapabilitiesBlock
         else
         {
             int others = ToolFactories.AllNames().Count(n => !thread.tools.ContainsKey(n) && ToolRegistry.IsEnabled(n));
-            if (others > 0) sb.AppendLine($"There are about {others} more. Call tool_search with what you want to do when a job needs something you don't have.");
+            if (others > 0)
+                sb.AppendLine($"There are about {others} more. Call tool_search with what you want to do when a job needs something you don't have.");
         }
 
         if (owner && ToolRegistry.IsEnabled("write_tool"))
@@ -77,13 +78,15 @@ internal static class CapabilitiesBlock
             if (!ToolGroups.TryGet(group, out ToolGroupDef def))
                 continue;
             List<string> names = def.Tools.Where(n => !ToolRegistry.IsPinned(n) && !ToolFactories.Withheld(n, thread) && ToolFactories.TryBuild(n, thread, out _)).ToList();
-            if (names.Count > 0) lines.Add($"- {group}: {Blurb(def.Description)} [{string.Join(", ", names)}]");
+            if (names.Count > 0)
+                lines.Add($"- {group}: {Blurb(def.Description)} [{string.Join(", ", names)}]");
         }
         HashSet<string> grouped = ToolGroups.AllGroupedToolNames();
         List<string> loose = ToolFactories.AllNames()
             .Where(n => !grouped.Contains(n) && !ToolRegistry.IsPinned(n) && !ToolFactories.Withheld(n, thread) && ToolFactories.TryBuild(n, thread, out _))
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
-        if (loose.Count > 0) lines.Add($"- other tools: {string.Join(", ", loose)}");
+        if (loose.Count > 0)
+            lines.Add($"- other tools: {string.Join(", ", loose)}");
 
         if (lines.Count > 0)
         {
@@ -118,7 +121,8 @@ internal static class CapabilitiesBlock
             foreach ((string? reason, List<string>? names) in off)
                 sb.AppendLine($"- {reason}: {string.Join(", ", names.Take(12))}");
         }
-        if (disabled.Count > 0) sb.AppendLine($"Switched off by the owner in the control panel: {string.Join(", ", disabled.Take(20))}.");
+        if (disabled.Count > 0)
+            sb.AppendLine($"Switched off by the owner in the control panel: {string.Join(", ", disabled.Take(20))}.");
     }
 
     private static string Blurb(string description)

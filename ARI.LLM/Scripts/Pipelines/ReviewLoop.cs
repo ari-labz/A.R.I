@@ -44,7 +44,8 @@ internal sealed class ReviewLoop
         List<PathwayTool> all = Reviewer.Pathways ?? new();
         // The time since setup is how long the writer took.
         int w = Steps.FindIndex(st => st.Kind == "write");
-        if (w >= 0) Steps[w] = Steps[w] with { What = $"wrote the reply ({Words(currentReply())} words)", Seconds = Total.Elapsed.TotalSeconds };
+        if (w >= 0)
+            Steps[w] = Steps[w] with { What = $"wrote the reply ({Words(currentReply())} words)", Seconds = Total.Elapsed.TotalSeconds };
         List<string> log = new();
         int fails = 0;
         for (int attempt = 1; attempt <= MaxRounds + 2 && !ct.IsCancellationRequested; attempt++)
@@ -74,7 +75,8 @@ internal sealed class ReviewLoop
                 continue;
             }
             await apply(ReplyDiff.Edits(reply, revised));
-            if (currentReply().Trim() != revised.Trim()) await apply(new() { new ReplyEdit(currentReply().Trim(), revised.Trim()) });
+            if (currentReply().Trim() != revised.Trim())
+                await apply(new() { new ReplyEdit(currentReply().Trim(), revised.Trim()) });
             Steps.Add(new Step(WriterLabel, $"rewrote ({Words(revised)} words) · round {fails + 1}", rw.Elapsed.TotalSeconds));
         }
         Steps.Add(new Step("END", "sent to you", Total.Elapsed.TotalSeconds, "end"));
@@ -177,14 +179,16 @@ internal static class ReplyDiff
         before = before.Trim();
         after = after.Trim();
         string[] a = Token.Matches(before).Select(m => m.Value).ToArray(), b = Token.Matches(after).Select(m => m.Value).ToArray();
-        if (a.Length == 0 || a.Length > 1500 || b.Length > 1500) return new() { new ReplyEdit(before, after) };
+        if (a.Length == 0 || a.Length > 1500 || b.Length > 1500)
+            return new() { new ReplyEdit(before, after) };
 
         int[,] lcs = new int[a.Length + 1, b.Length + 1];
         for (int i = a.Length - 1; i >= 0; i--)
             for (int j = b.Length - 1; j >= 0; j--)
                 lcs[i, j] = a[i] == b[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
         // Mostly rewritten, so one replacement reads better.
-        if (lcs[0, 0] < a.Length * 0.4) return new() { new ReplyEdit(before, after) };
+        if (lcs[0, 0] < a.Length * 0.4)
+            return new() { new ReplyEdit(before, after) };
 
         List<(int A0, int A1, int B0, int B1)> hunks = new();
         int x = 0, y = 0;
@@ -221,7 +225,8 @@ internal static class ReplyDiff
                     r++;
             }
             string oldText = Old();
-            if (oldText.Length == 0 || Count(before, oldText) != 1) return new() { new ReplyEdit(before, after) };
+            if (oldText.Length == 0 || Count(before, oldText) != 1)
+                return new() { new ReplyEdit(before, after) };
             string newText = string.Concat(a[l..a0]) + string.Concat(b[b0..b1]) + string.Concat(a[a1..r]);
             edits.Add(new ReplyEdit(oldText, newText));
         }
@@ -256,7 +261,8 @@ internal static class CodeReview
         string path = Path.Combine(Paths.PersistentData, "CodeRules.json");
         try
         {
-            if (!File.Exists(path)) File.WriteAllText(path, JsonSerializer.Serialize(defaultRules, new JsonSerializerOptions { WriteIndented = true }));
+            if (!File.Exists(path))
+                File.WriteAllText(path, JsonSerializer.Serialize(defaultRules, new JsonSerializerOptions { WriteIndented = true }));
             return JsonSerializer.Deserialize<List<Rule>>(File.ReadAllText(path), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? defaultRules.ToList();
         }
         catch { return defaultRules.ToList(); }
@@ -300,7 +306,8 @@ internal static class CodeReview
         if (graph is null || coder is null)
             return;
         PipelineGraph.Node? revNode = graph.Nodes.FirstOrDefault(n => n.Type == PipelineGraph.NodeType.Agent && graph.Edges.Any(e => e.From == coder.Id && e.To == n.Id) && agentByName(n.Agent!)?.Pathways is { Count: > 0 });
-        if (revNode is null || agentByName(revNode.Agent!) is not { } reviewer) return;
+        if (revNode is null || agentByName(revNode.Agent!) is not { } reviewer)
+            return;
         PipelineGraph.Edge? back = graph.Edges.FirstOrDefault(e => e.From == revNode.Id && graph.IsPathway(e) && e.To == coder.Id);
         string replyPort = graph.Edges.First(e => e.From == coder.Id && e.To == revNode.Id).Port;
         string conventions = LLMModule.ConventionsProvider?.Invoke() ?? "";
@@ -397,7 +404,8 @@ internal sealed class CodeRuleTool : Tool
         }
         if (kind == "soft")
         {
-            if (LLMModule.ConventionsSaver is not { } save) return Task.FromResult<ToolResult>("[Error: the coding conventions can't be saved on this server.]");
+            if (LLMModule.ConventionsSaver is not { } save)
+                return Task.FromResult<ToolResult>("[Error: the coding conventions can't be saved on this server.]");
             if (conventions.Contains(rule, StringComparison.OrdinalIgnoreCase))
                 return Task.FromResult<ToolResult>("That preference is already in the conventions.");
             string updated = conventions.Contains(LEARNED_HEADING) ? conventions.TrimEnd() + $"\n- {rule}\n" : conventions.TrimEnd() + $"\n\n{LEARNED_HEADING}\n- {rule}\n";

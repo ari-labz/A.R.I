@@ -13,7 +13,8 @@ internal static class BrainGit
         foreach (string path in relativePaths)
             AriGit.Run(vaultRoot, ["add", "--", path]);
         (int code, string _, string err) = AriGit.Commit(vaultRoot, message);
-        if (code != 0) return $"Commit failed: {err}";
+        if (code != 0)
+            return $"Commit failed: {err}";
 
         (int _, string head, string _) = AriGit.Run(vaultRoot, ["log", "-1", "--format=%h %s"]);
         return $"Committed to brain: {head}";

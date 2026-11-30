@@ -49,7 +49,8 @@ public class PdfMerge : Tool
         foreach (string f in Files.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string p = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(f) ? f : System.IO.Path.Combine(WorkingFolder, f));
-            if (!File.Exists(p)) return Task.FromResult($"[Error: {f} doesn't exist.]");
+            if (!File.Exists(p))
+                return Task.FromResult($"[Error: {f} doesn't exist.]");
             inputs.Add(File.ReadAllBytes(p));
         }
         if (inputs.Count < 2)
@@ -78,7 +79,8 @@ public class PdfExtractPages : Tool
         if (refusal is not null)
             return Task.FromResult(refusal);
         string src = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Source) ? Source : System.IO.Path.Combine(WorkingFolder, Source));
-        if (!File.Exists(src)) return Task.FromResult($"[Error: {Source} doesn't exist.]");
+        if (!File.Exists(src))
+            return Task.FromResult($"[Error: {Source} doesn't exist.]");
         byte[] bytes = File.ReadAllBytes(src);
         int total;
         using (PdfDocument d = PdfDocument.Open(bytes)) total = d.NumberOfPages;
@@ -86,11 +88,13 @@ public class PdfExtractPages : Tool
         foreach (string part in Pages.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             string[] ends = part.Split('-');
-            if (!int.TryParse(ends[0], out int a) || (ends.Length > 1 && !int.TryParse(ends[1], out _))) return Task.FromResult($"[Error: \"{part}\" isn't a page or range.]");
+            if (!int.TryParse(ends[0], out int a) || (ends.Length > 1 && !int.TryParse(ends[1], out _)))
+                return Task.FromResult($"[Error: \"{part}\" isn't a page or range.]");
             int b = ends.Length > 1 ? int.Parse(ends[1]) : a;
             for (int p = Math.Min(a, b); p <= Math.Max(a, b); p++)
             {
-                if (p < 1 || p > total) return Task.FromResult($"[Error: page {p} doesn't exist; the PDF has {total} pages.]");
+                if (p < 1 || p > total)
+                    return Task.FromResult($"[Error: page {p} doesn't exist; the PDF has {total} pages.]");
                 keep.Add(p);
             }
         }

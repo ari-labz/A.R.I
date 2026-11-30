@@ -54,8 +54,10 @@ internal static class SubagentManager
         internal string Report()
         {
             string name = $"Agent {Id} \"{Title}\"";
-            if (!Task.IsCompleted) return $"{name} is still running.";
-            if (Cancelled)         return $"{name} was cancelled.";
+            if (!Task.IsCompleted)
+                return $"{name} is still running.";
+            if (Cancelled)
+                return $"{name} was cancelled.";
             if (Task.IsFaulted || Task.IsCanceled)
                 return $"{name} failed: {(Task.IsCanceled ? $"ran past its {MaxRunTime.TotalMinutes:0}-minute limit" : Task.Exception?.GetBaseException().Message)}";
             return $"{name} finished:\n{Task.Result.Trim()}" + (Worktree is not null ? $"\n\nIt worked in its own copy of the project (branch {Branch}). Use merge_agent_work to bring its changes in (the owner approves), or discard_agent_work." : "");
@@ -86,7 +88,8 @@ internal static class SubagentManager
 
     internal static (Run? Run, string Message) Spawn(Thread parent, string title, string task, string? context, IReadOnlyList<string>? toolNames, string? where = null, string? instructions = null, bool isolated = false)
     {
-        if (Agent is not { } agent) return (null, "Subagents aren't configured on this server.");
+        if (Agent is not { } agent)
+            return (null, "Subagents aren't configured on this server.");
         if (!string.IsNullOrWhiteSpace(where) || !string.IsNullOrWhiteSpace(instructions))
         {
             if (AgentOn?.Invoke(where?.Trim(), instructions?.Trim()) is not ({ } placed, _))
@@ -111,7 +114,8 @@ internal static class SubagentManager
         List<string> given, refused;
         if (isolated)
         {
-            if (parent.FilesystemRoot is not { } root) return (null, "isolated needs a project bound to this conversation.");
+            if (parent.FilesystemRoot is not { } root)
+                return (null, "isolated needs a project bound to this conversation.");
             (worktree, branch, string? error) = AgentWorktrees.Create(root, parent.Key, id).GetAwaiter().GetResult();
             if (error is not null)
                 return (null, error);
@@ -255,12 +259,15 @@ internal static class SubagentManager
 
     internal static string Cancel(Thread parent, int id)
     {
-        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state)) return $"No agent {id} here.";
+        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
+            return $"No agent {id} here.";
         lock (state)
         {
             Run? r = state.Runs.FirstOrDefault(x => x.Id == id);
-            if (r is null)   return $"No agent {id} here.";
-            if (r.Finished)  return $"Agent {id} \"{r.Title}\" had already finished.";
+            if (r is null)
+                return $"No agent {id} here.";
+            if (r.Finished)
+                return $"Agent {id} \"{r.Title}\" had already finished.";
             r.Cancelled = true;
             // Nothing left to hand over.
             r.Delivered = true;

@@ -21,7 +21,8 @@ internal sealed class ListProjects : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Projects is not { } svc) return Task.FromResult<ToolResult>("Project management isn't available right now.");
+        if (Modules.Projects is not { } svc)
+            return Task.FromResult<ToolResult>("Project management isn't available right now.");
         IReadOnlyList<ProjectSummary> list = svc.List();
         if (list.Count == 0)
             return Task.FromResult<ToolResult>("No projects exist yet.");
@@ -58,7 +59,8 @@ internal sealed class CreateProject : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Projects is not { } svc) return Task.FromResult<ToolResult>("Project management isn't available right now.");
+        if (Modules.Projects is not { } svc)
+            return Task.FromResult<ToolResult>("Project management isn't available right now.");
         JsonElement root = Parse(argsJson);
         string  name     = Str(root, "name");
         string? category = root.TryGetProperty("category", out JsonElement c) ? c.GetString() : null;
@@ -109,7 +111,8 @@ internal sealed class RenameProject : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Projects is not { } svc) return Task.FromResult<ToolResult>("Project management isn't available right now.");
+        if (Modules.Projects is not { } svc)
+            return Task.FromResult<ToolResult>("Project management isn't available right now.");
         JsonElement root = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement;
         string id      = root.TryGetProperty("id", out JsonElement i) ? (i.GetString() ?? "").Trim() : "";
         string newName = root.TryGetProperty("newName", out JsonElement n) ? (n.GetString() ?? "").Trim() : "";
@@ -144,7 +147,8 @@ internal sealed class BindProject : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Projects is not { } svc) return Task.FromResult<ToolResult>("Project management isn't available right now.");
+        if (Modules.Projects is not { } svc)
+            return Task.FromResult<ToolResult>("Project management isn't available right now.");
         string id;
         try { id = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement.GetProperty("id").GetString() ?? ""; }
         catch { id = ""; }
@@ -198,7 +202,8 @@ internal sealed class SetProjectPath : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Projects is not { } svc) return Task.FromResult<ToolResult>("Project management isn't available right now.");
+        if (Modules.Projects is not { } svc)
+            return Task.FromResult<ToolResult>("Project management isn't available right now.");
         JsonElement root;
         try { root = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement; }
         catch { return Task.FromResult<ToolResult>("Error: arguments were not valid JSON."); }

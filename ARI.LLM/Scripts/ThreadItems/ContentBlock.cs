@@ -89,7 +89,8 @@ public abstract class ContentBlock
             if (upto > pos)
             {
                 string text = content[pos..upto];
-                if (text.Length > 0) blocks.Add(new TextBlock { Text = text });
+                if (text.Length > 0)
+                    blocks.Add(new TextBlock { Text = text });
             }
         }
 
@@ -366,7 +367,8 @@ public sealed class WebSearching : Card
         for (int i = 1; i < parts.Length; i++)
         {
             string p = parts[i];
-            if      (p.StartsWith("n=",    StringComparison.Ordinal) && int.TryParse(p[2..], out int n)) Results     = n;
+            if      (p.StartsWith("n=",    StringComparison.Ordinal) && int.TryParse(p[2..], out int n))
+                Results = n;
             else if (p.StartsWith("down=", StringComparison.Ordinal) && int.TryParse(p[5..], out int d))
                 EnginesDown = d;
             else if (p == "none")
@@ -394,9 +396,11 @@ public sealed class WebSearching : Card
 
     public override string Render()
     {
-        if (State != State.Complete) return $"<!--ari-tool-start:{ToolName}:{MarkerEsc(Query)}-->";
+        if (State != State.Complete)
+            return $"<!--ari-tool-start:{ToolName}:{MarkerEsc(Query)}-->";
         string extra = NothingRelevant ? "|none" : $"|n={Results}";
-        if (EnginesDown > 0) extra += $"|down={EnginesDown}";
+        if (EnginesDown > 0)
+            extra += $"|down={EnginesDown}";
         return $"<!--ari-tool-done:{ToolName}:{MarkerEsc(Query)}{extra}-->";
     }
 }
@@ -442,7 +446,8 @@ public sealed class Browsing : Card
 
     public override string Render()
     {
-        if (State != State.Complete) return $"<!--ari-tool-start:{ToolName}:{MarkerEsc(Url)}-->";
+        if (State != State.Complete)
+            return $"<!--ari-tool-start:{ToolName}:{MarkerEsc(Url)}-->";
         string extra = Title.Length > 0 ? $"|t={MarkerEsc(Title)}" : "";
         return $"<!--ari-tool-done:{ToolName}:{MarkerEsc(Url)}{extra}-->";
     }
@@ -526,7 +531,8 @@ public sealed class WaitingOnAgent : Card
         for (int i = 1; i < parts.Length; i++)
         {
             string p = parts[i];
-            if      (p.StartsWith("n=", StringComparison.Ordinal) && int.TryParse(p[2..], out int n)) Count = n;
+            if      (p.StartsWith("n=", StringComparison.Ordinal) && int.TryParse(p[2..], out int n))
+                Count = n;
             else if (p == "p")
                 Partial = true;
             else if (p.StartsWith("r=", StringComparison.Ordinal))
@@ -547,7 +553,8 @@ public sealed class WaitingOnAgent : Card
     public override string Render()
     {
         string head = $"{MarkerEsc(Task)}|n={Count}";
-        if (State != State.Complete) return $"<!--ari-tool-start:{ToolName}:{head}-->";
+        if (State != State.Complete)
+            return $"<!--ari-tool-start:{ToolName}:{head}-->";
         string extra = (Partial ? "|p" : "") + (Report is { Length: > 0 } ? $"|r={Report}" : "");
         return $"<!--ari-tool-done:{ToolName}:{head}{extra}-->";
     }
@@ -650,8 +657,10 @@ public abstract class DiffCard : FileCard
     public override string Render()
     {
         string diff = "";
-        if (Added   > 0) diff += $"|+{Added}";
-        if (Removed > 0) diff += $"|-{Removed}";
+        if (Added   > 0)
+            diff += $"|+{Added}";
+        if (Removed > 0)
+            diff += $"|-{Removed}";
         return $"<!--ari-tool-start:{ToolName}:{FileName}{diff}-->";
     }
 
@@ -661,8 +670,10 @@ public abstract class DiffCard : FileCard
         if (State != State.Complete)
             return Render();
         string diff = "";
-        if (Added   > 0) diff += $"|+{Added}";
-        if (Removed > 0) diff += $"|-{Removed}";
+        if (Added   > 0)
+            diff += $"|+{Added}";
+        if (Removed > 0)
+            diff += $"|-{Removed}";
         string patch = string.IsNullOrEmpty(Patch) ? "" : $"|{Patch}";
         return $"<!--ari-tool-start:{ToolName}:{FileName}{diff}-->" +
                $"<!--ari-tool-end:{ToolName}:{FileName}{diff}{patch}--><!--ari-batch-end-->";
@@ -674,10 +685,12 @@ public abstract class DiffCard : FileCard
         FileName = parts.Length > 0 ? parts[0] : "";
         foreach (string part in parts.Skip(1))
         {
-            if      (part.StartsWith('+') && int.TryParse(part[1..], out int add)) Added   = add;
+            if      (part.StartsWith('+') && int.TryParse(part[1..], out int add))
+                Added = add;
             else if (part.StartsWith('-') && int.TryParse(part[1..], out int del))
                 Removed = del;
-            else if (part.Length > 0)                                             Patch   = part;
+            else if (part.Length > 0)
+                Patch = part;
         }
     }
 }

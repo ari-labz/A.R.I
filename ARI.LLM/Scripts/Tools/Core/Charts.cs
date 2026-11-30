@@ -41,7 +41,8 @@ public class MakeChart : Tool
         await DocumentVenv.EnsurePackage("matplotlib");
         string payload = System.Text.Json.JsonSerializer.Serialize(new { output = full, type = kind, rows, title = Title ?? "", xlabel = XLabel ?? "", ylabel = YLabel ?? "", stacked = Stacked });
         (int code, string output, string err) = await DocumentVenv.RunScript(SOURCE, payload, WorkingFolder, "chart_build.py");
-        if (code != 0) return $"[Error: couldn't draw the chart: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
+        if (code != 0)
+            return $"[Error: couldn't draw the chart: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
         SaveRules.Created(CallThread, full);
         return $"Saved {full} ({output.Trim()}). Put it in a document with ![caption]({System.IO.Path.GetFileName(full)}) or give it to the user with deliver_file.";
     }

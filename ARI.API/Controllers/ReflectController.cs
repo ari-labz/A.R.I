@@ -19,10 +19,14 @@ public class ReflectController : ControllerBase
     public IActionResult Put([FromBody] Patch body)
     {
         ReflectSettings.Values v = ReflectSettings.Load();
-        if (body.Enabled is { } e) v.Enabled = e;
-        if (body.EditStyle is { } s && ReflectSettings.EditStyles.Contains(s)) v.EditStyle = s;
-        if (body.MinChars is { } m && m >= 0) v.MinChars = m;
-        if (body.VerifyWork is { } w) v.VerifyWork = w;
+        if (body.Enabled is { } e)
+            v.Enabled = e;
+        if (body.EditStyle is { } s && ReflectSettings.EditStyles.Contains(s))
+            v.EditStyle = s;
+        if (body.MinChars is { } m && m >= 0)
+            v.MinChars = m;
+        if (body.VerifyWork is { } w)
+            v.VerifyWork = w;
         ReflectSettings.Save(v);
         return Ok();
     }

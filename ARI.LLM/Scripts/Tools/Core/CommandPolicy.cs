@@ -83,7 +83,8 @@ public static class CommandPolicy
                     if (end < 0)
                         return null;
                     // $((1+2)) is arithmetic, not a command.
-                    if (!(c == '$' && i + 2 < cmd.Length && cmd[i + 2] == '(')) inner.Add(cmd[(i + 2)..end]);
+                    if (!(c == '$' && i + 2 < cmd.Length && cmd[i + 2] == '('))
+                        inner.Add(cmd[(i + 2)..end]);
                 }
                 else if (c == '`')
                 {
@@ -227,8 +228,10 @@ public static class CommandPolicy
                 q = c;
                 continue;
             }
-            if (c == '(') depth++;
-            else if (c == ')' && --depth == 0) return i;
+            if (c == '(')
+                depth++;
+            else if (c == ')' && --depth == 0)
+                return i;
         }
         return -1;
     }
@@ -373,7 +376,8 @@ public static class CommandPolicy
             return "formats a disk";
         if (prog == "rm" && (HasFlag(args, "--recursive", "--force") || HasShort(args, "rRf")))
             return "rm -r / -f deletes files without recovery";
-        if (prog is "chmod" or "chown" && (HasFlag(args, "--recursive") || HasShort(args, "R"))) return $"recursive {prog} changes many files at once";
+        if (prog is "chmod" or "chown" && (HasFlag(args, "--recursive") || HasShort(args, "R")))
+            return $"recursive {prog} changes many files at once";
         if (prog == "find" && HasFlag(args, "-delete", "-exec", "-execdir", "-ok", "-okdir"))
             return "find can delete files or run commands on each match";
         if (prog == "xargs")
@@ -474,7 +478,8 @@ public static class CommandPolicy
         if (prog == "timeout" && i < tokens.Count && Regex.IsMatch(tokens[i], @"^\d"))
             i++;
         // xargs with no command runs echo.
-        if (i >= tokens.Count) return prog == "xargs" ? new List<string> { "echo" } : null;
+        if (i >= tokens.Count)
+            return prog == "xargs" ? new List<string> { "echo" } : null;
         return tokens.Skip(i).ToList();
     }
 
@@ -505,17 +510,20 @@ public static class CommandPolicy
                 return new(seg, null, CommandTier.Opaque, "git without a subcommand");
             if (runsConfig)
                 return new(seg, null, CommandTier.Opaque, "git is being given inline config or another exec path");
-            if (GitDanger(sub, gitArgs) is { } gitDanger) return new(seg, null, CommandTier.Dangerous, gitDanger);
+            if (GitDanger(sub, gitArgs) is { } gitDanger)
+                return new(seg, null, CommandTier.Dangerous, gitDanger);
             string key = $"git {sub}";
             return new(seg, key, readOnlyGit.Contains(sub) && !RedirectsToFile(seg) ? CommandTier.ReadOnly : CommandTier.Allowable);
         }
 
-        if (GeneralDanger(prog, args) is { } danger) return new(seg, null, CommandTier.Dangerous, danger);
+        if (GeneralDanger(prog, args) is { } danger)
+            return new(seg, null, CommandTier.Dangerous, danger);
 
         if (Multiplexers.Contains(prog))
         {
             string? sub = args.FirstOrDefault();
-            if (sub is null || sub.StartsWith('-')) return new(seg, null, CommandTier.Opaque, $"{prog} without a subcommand");
+            if (sub is null || sub.StartsWith('-'))
+                return new(seg, null, CommandTier.Opaque, $"{prog} without a subcommand");
             return new(seg, $"{prog} {sub}", CommandTier.Allowable);
         }
 

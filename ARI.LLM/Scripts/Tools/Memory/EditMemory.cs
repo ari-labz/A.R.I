@@ -66,7 +66,8 @@ internal sealed class EditMemory : Tool
                     if (!ok)
                     {
                         List<string> allowed = new(allowedNames ?? Array.Empty<string>());
-                        if (allowedPrefixes is not null) allowed.AddRange(allowedPrefixes.Select(pre => $"{pre}*"));
+                        if (allowedPrefixes is not null)
+                            allowed.AddRange(allowedPrefixes.Select(pre => $"{pre}*"));
                         return $"[Blocked] This call may only edit one of: {string.Join(", ", allowed)}.";
                     }
                 }
@@ -94,8 +95,10 @@ internal sealed class EditMemory : Tool
         List<string>? aliases = aliasesGiven ? al.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList() : null;
         List<string>? keywords = keywordsGiven ? kw.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList() : null;
 
-        if (name.Length == 0)          return Task.FromResult<ToolResult>("Error: 'name' is required.");
-        if (oldString.Length == 0)     return Task.FromResult<ToolResult>("Error: 'old_string' is required.");
+        if (name.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (oldString.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'old_string' is required.");
         if (commitMessage.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
 

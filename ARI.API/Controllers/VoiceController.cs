@@ -257,7 +257,8 @@ public class VoiceController(
                 wrote = true;
             }
 
-            if (wrote) await Response.Body.FlushAsync(ct);
+            if (wrote)
+                await Response.Body.FlushAsync(ct);
 
             if (!job.IsRunning)
                 break;
@@ -291,7 +292,8 @@ public class VoiceController(
             return BadRequest(new { error = "text is required." });
         if (req.Text.Length > 5000)
             return BadRequest(new { error = "text is too long (5000 characters at most)." });
-        if (await EnsureVoiceModule() is { } notReady) return notReady;
+        if (await EnsureVoiceModule() is { } notReady)
+            return notReady;
         if (voiceService?.IsReady != true)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is not running." });
 
@@ -412,7 +414,8 @@ public class VoiceController(
     [HttpPatch("playback")]
     public IActionResult PatchPlayback([FromBody] PlaybackPatch req)
     {
-        if (req.Engine is not null && !SafeNames.IsSafe(req.Engine)) return BadRequest(new { error = "That name is not allowed." });
+        if (req.Engine is not null && !SafeNames.IsSafe(req.Engine))
+            return BadRequest(new { error = "That name is not allowed." });
         if (req.DefaultModel is { } model)
         {
             if (string.IsNullOrWhiteSpace(model) || model.Contains('/') || model.Contains('\\'))
@@ -456,7 +459,8 @@ public class VoiceController(
     {
         if (!SafeNames.IsSafe(req.Engine) || !SafeNames.IsSafe(req.ModelName))
             return BadRequest(new { error = "That name is not allowed." });
-        if (await EnsureVoiceModule() is { } notReady) return notReady;
+        if (await EnsureVoiceModule() is { } notReady)
+            return notReady;
         // Loading a voice restarts its engine's server, which is the one a training run on that engine is using.
         if (voiceTraining?.Current is { IsRunning: true } && trainingEngine == req.Engine)
             return Conflict(new { error = $"A {req.Engine} voice is training on the same speech engine. Pause the training before switching voice." });
@@ -804,8 +808,10 @@ public class VoiceController(
         {
             foreach (string line in System.IO.File.ReadLines(log))
             {
-                if (Regex.Match(line, @"^Epoch \[(\d+)/\d+\]") is { Success: true } e) lastEpoch = int.Parse(e.Groups[1].Value);
-                else if (Regex.Match(line, @"Paused at epoch (\d+)") is { Success: true } p) saved = int.Parse(p.Groups[1].Value);
+                if (Regex.Match(line, @"^Epoch \[(\d+)/\d+\]") is { Success: true } e)
+                    lastEpoch = int.Parse(e.Groups[1].Value);
+                else if (Regex.Match(line, @"Paused at epoch (\d+)") is { Success: true } p)
+                    saved = int.Parse(p.Groups[1].Value);
                 else if (line.StartsWith("Done:", StringComparison.Ordinal))
                     saved = lastEpoch;
             }
@@ -1103,10 +1109,12 @@ public class VoiceController(
         // Frees RAM and GPU while demucs and Whisper run.
         _ = Task.Run(async () =>
         {
-            if (llm is not null) await llm.StopAllServersAsync();
+            if (llm is not null)
+                await llm.StopAllServersAsync();
             while (builder.IsRunning)
                 await Task.Delay(DATASET_POLL_MS);
-            if (llm is not null) await llm.RestartAllServersAsync();
+            if (llm is not null)
+                await llm.RestartAllServersAsync();
         });
 
         return Ok(new { ok = true, started = true });
@@ -1144,7 +1152,8 @@ public class VoiceController(
         DatasetBuilder? builder = DatasetBuilder.Current;
         if (builder is null || builder.IsRunning)
             return BadRequest(new { error = "No completed dataset." });
-        if (!SafeNames.IsSafe(req.Name)) return BadRequest(new { error = "That name is not allowed." });
+        if (!SafeNames.IsSafe(req.Name))
+            return BadRequest(new { error = "That name is not allowed." });
         try
         {
             List<DatasetPart> parts = builder.Split(req.Name);
@@ -1162,7 +1171,8 @@ public class VoiceController(
         DatasetBuilder? builder = DatasetBuilder.Current;
         if (builder is null || builder.IsRunning)
             return BadRequest(new { error = "No completed dataset." });
-        if (!SafeNames.IsSafe(req.Name)) return BadRequest(new { error = "That name is not allowed." });
+        if (!SafeNames.IsSafe(req.Name))
+            return BadRequest(new { error = "That name is not allowed." });
         try
         {
             DatasetPart? part = builder.Unsplit(req.Name);

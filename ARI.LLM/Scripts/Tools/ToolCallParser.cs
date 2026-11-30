@@ -151,7 +151,8 @@ internal static class ToolCallParser
             if (t.Length == name.Length)
                 return true;
             char next = t[name.Length];
-            if (next == '\n' || next == '\r' || next == '{' || next == ' ' || next == '\t') return true;
+            if (next == '\n' || next == '\r' || next == '{' || next == ' ' || next == '\t')
+                return true;
         }
         return false;
     }
@@ -173,7 +174,9 @@ internal static class ToolCallParser
         int i = k + needle.Length;
         while (i < partialJson.Length && (char.IsWhiteSpace(partialJson[i]) || partialJson[i] == ':'))
             i++;
-        if (i >= partialJson.Length || partialJson[i] != '"') return null; // value not a string, or not started
+        // Value not a string, or not started
+        if (i >= partialJson.Length || partialJson[i] != '"')
+            return null;
         // Past the opening quote.
         i++;
 
@@ -202,7 +205,9 @@ internal static class ToolCallParser
                 i += 2;
                 continue;
             }
-            if (c == '"') return sb.ToString(); // closing quote reached — value complete
+            // Closing quote reached — value complete
+            if (c == '"')
+                return sb.ToString();
             sb.Append(c);
             i++;
         }

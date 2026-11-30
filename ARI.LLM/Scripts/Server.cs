@@ -108,7 +108,8 @@ public class Server : IDisposable
         List<NamedSlot> lanes = Slots.Where(s => string.Equals(s.Pool?.Trim(), pool, StringComparison.OrdinalIgnoreCase)).ToList();
         if (lanes.Count <= 1)
             return basis;
-        if (assigned.TryGetValue(pool, out Guid id) && lanes.FirstOrDefault(s => s.Id == id) is { } kept) return kept;
+        if (assigned.TryGetValue(pool, out Guid id) && lanes.FirstOrDefault(s => s.Id == id) is { } kept)
+            return kept;
         int start = Interlocked.Increment(ref laneTurn);
         NamedSlot pick = Enumerable.Range(0, lanes.Count).Select(i => lanes[(start + i) % lanes.Count]).MinBy(LaneLoad)!;
         assigned[pool] = pick.Id;
@@ -318,7 +319,8 @@ public class Server : IDisposable
 
         Status = ServerStatus.Online;
         Log.LogInformation("[{Server}] Online (PID {Pid}, K{K}/V {V}).", Name, Pid, KvQuantLabel(KvCacheQuantK), KvQuantLabel(bootedV));
-        if (llamaProcess is { } running) _ = WatchForCrashAsync(running);
+        if (llamaProcess is { } running)
+            _ = WatchForCrashAsync(running);
     }
     /// ##########################
 

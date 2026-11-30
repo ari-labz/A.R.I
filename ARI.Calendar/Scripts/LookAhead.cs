@@ -39,7 +39,8 @@ internal sealed class LookAhead(string persistentDataDir)
     // Called every minute by the reminder loop, so it returns at once until the day's look is due.
     public async Task Check(Func<DateTime, DateTime, IReadOnlyList<CalendarEventSummary>> eventsIn, CancellationToken ct)
     {
-        if (Modules.Llm is not { } llm) return;
+        if (Modules.Llm is not { } llm)
+            return;
         State state = Load();
         DateTime now = DateTime.Now;
         string today = now.ToString("yyyy-MM-dd");

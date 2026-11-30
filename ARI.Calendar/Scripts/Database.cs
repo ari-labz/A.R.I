@@ -46,7 +46,8 @@ internal static class Database
     private static void AddColumn(SqliteConnection db, string name, string type)
     {
         using SqliteCommand check = Command(db, "SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = $n", new (string, object)[] { ("$n", name) });
-        if (Convert.ToInt32(check.ExecuteScalar()) == 0) Run(db, $"ALTER TABLE entries ADD COLUMN {name} {type}");
+        if (Convert.ToInt32(check.ExecuteScalar()) == 0)
+            Run(db, $"ALTER TABLE entries ADD COLUMN {name} {type}");
     }
 
     /// <summary>Notes that the reminder for this occurrence of an event has been sent, so it is sent once.</summary>

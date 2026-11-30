@@ -18,7 +18,8 @@ public class BrainController : ControllerBase
     [HttpGet("health")]
     public IActionResult Health()
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
         BrainHealthReport r = BrainHealth.Scan();
         return Ok(new
         {
@@ -31,7 +32,8 @@ public class BrainController : ControllerBase
     [HttpGet("notes")]
     public IActionResult Notes()
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
         Brain.IndexIfChanged();
         return Ok(Brain.GetPaths().Select(p => p.EndsWith(".md") ? p[..^3] : p).OrderBy(p => p, StringComparer.OrdinalIgnoreCase));
     }
@@ -40,13 +42,16 @@ public class BrainController : ControllerBase
     [HttpGet("graph")]
     public IActionResult Graph()
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
         Brain.IndexIfChanged();
         List<Note> notes = Brain.GetTitles().Select(t => Brain.GetNote(t)).OfType<Note>().ToList();
         Dictionary<string, int> id = new(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < notes.Count; i++) id.TryAdd(notes[i].Name, i);
+        for (int i = 0; i < notes.Count; i++)
+            id.TryAdd(notes[i].Name, i);
         Dictionary<string, int> byTitle = new(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < notes.Count; i++) byTitle.TryAdd(notes[i].Title, i);
+        for (int i = 0; i < notes.Count; i++)
+            byTitle.TryAdd(notes[i].Title, i);
         HashSet<(int, int)> links = new();
         for (int i = 0; i < notes.Count; i++)
             foreach (Note to in notes[i].GetLinks())
@@ -80,8 +85,10 @@ public class BrainController : ControllerBase
     [HttpGet("note")]
     public IActionResult Note([FromQuery] string path)
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
-        if (Brain.GetNote(path ?? "") is not { } n) return NotFound(new { error = "No such note." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
+        if (Brain.GetNote(path ?? "") is not { } n)
+            return NotFound(new { error = "No such note." });
         return Ok(new { name = n.Name, title = n.Title, type = n.Type, sensitive = n.IsSensitive, aliases = n.Aliases, keywords = n.Keywords, content = n.Content });
     }
 
@@ -91,7 +98,8 @@ public class BrainController : ControllerBase
     [HttpPost("rework")]
     public IActionResult Rework([FromBody] ReworkRequest? r)
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
         return Ok(new { message = Llm.QueueBrainRework(r?.Scope, r?.Instructions), queued = Llm.QueuedBrainReworks });
     }
 
@@ -106,7 +114,8 @@ public class BrainController : ControllerBase
     [HttpPost("proposals")]
     public IActionResult Decide([FromBody] ProposalDecision d)
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
         BrainProposal? p = BrainCuration.Decide(d.Id, d.Approve);
         return p is null ? NotFound() : Ok(new { status = p.Status, result = p.Result });
     }
@@ -114,7 +123,8 @@ public class BrainController : ControllerBase
     [HttpPost("proposals/scan")]
     public async Task<IActionResult> ScanNow()
     {
-        if (Llm is null || !Llm.BrainAvailable || Reflector.Current is null) return BadRequest(new { error = "Brain or reflector is not available." });
+        if (Llm is null || !Llm.BrainAvailable || Reflector.Current is null)
+            return BadRequest(new { error = "Brain or reflector is not available." });
         int n = await BrainCuration.Suggest(Reflector.Current, 3, HttpContext.RequestAborted);
         return Ok(new { added = n });
     }
@@ -138,7 +148,8 @@ public class BrainController : ControllerBase
     [HttpPost("backups")]
     public IActionResult CreateBackup()
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
         return Ok(new { message = Llm.BackupBrain() });
     }
 
@@ -147,9 +158,12 @@ public class BrainController : ControllerBase
     [HttpPost("restore")]
     public IActionResult Restore([FromBody] RestoreRequest request)
     {
-        if (Llm is null || !Llm.BrainAvailable) return BadRequest(new { error = "Brain is not available." });
-        if (string.IsNullOrWhiteSpace(request.File)) return BadRequest(new { error = "No backup file specified." });
-        if (!SafeNames.IsSafe(request.File)) return BadRequest(new { error = "That name is not allowed." });
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
+        if (string.IsNullOrWhiteSpace(request.File))
+            return BadRequest(new { error = "No backup file specified." });
+        if (!SafeNames.IsSafe(request.File))
+            return BadRequest(new { error = "That name is not allowed." });
         return Ok(new { message = Llm.RestoreBrainBackup(request.File) });
     }
 }

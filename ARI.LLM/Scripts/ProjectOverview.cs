@@ -16,7 +16,8 @@ internal static class ProjectOverview
         int count = 0;
         bool truncated = false;
         Walk(root, 1, "", sb, ref count, ref truncated);
-        if (truncated) sb.AppendLine($"… (stopped at {MAX_ENTRIES} entries)");
+        if (truncated)
+            sb.AppendLine($"… (stopped at {MAX_ENTRIES} entries)");
         return sb.ToString().TrimEnd();
     }
 

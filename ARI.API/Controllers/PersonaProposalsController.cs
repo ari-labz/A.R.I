@@ -29,7 +29,8 @@ public class PersonaProposalsController : ControllerBase
     [HttpPost("{id}/reject")]
     public IActionResult Reject(string id)
     {
-        if (!PersonaProposalStore.Reject(id)) return BadRequest(new { error = "Nothing pending to reject." });
+        if (!PersonaProposalStore.Reject(id))
+            return BadRequest(new { error = "Nothing pending to reject." });
         Refresh(id);
         return Ok(new { ok = true });
     }
@@ -37,6 +38,7 @@ public class PersonaProposalsController : ControllerBase
     // So the proposing thread's card repaints as decided.
     private void Refresh(string id)
     {
-        if (PersonaProposalStore.Find(id) is { } proposal) Llm?.NotifyThreadUpdated(proposal.ThreadKey);
+        if (PersonaProposalStore.Find(id) is { } proposal)
+            Llm?.NotifyThreadUpdated(proposal.ThreadKey);
     }
 }

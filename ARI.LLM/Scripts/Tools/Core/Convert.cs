@@ -25,15 +25,18 @@ public class ConvertDocument : Tool
     public override async Task<string> Run()
     {
         string src = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Path) ? Path : System.IO.Path.Combine(WorkingFolder, Path));
-        if (!File.Exists(src)) return $"[Error: {src} doesn't exist.]";
+        if (!File.Exists(src))
+            return $"[Error: {src} doesn't exist.]";
         string from = System.IO.Path.GetExtension(src).TrimStart('.').ToLowerInvariant();
         string to = (To ?? "").Trim().TrimStart('.').ToLowerInvariant();
         if (to == "markdown") to = "md"; if (from == "markdown") from = "md"; if (from == "htm") from = "html"; if (from == "jpeg")
             from = "jpg";
         if (to is not ("md" or "txt" or "html" or "pdf" or "docx" or "csv" or "xlsx"))
             return "[Error: convert to md, txt, html, pdf, docx, csv or xlsx.]";
-        if (from is not ("docx" or "pdf" or "pptx" or "xlsx" or "csv" or "md" or "html" or "txt" or "png" or "jpg")) return $"[Error: I can't convert from .{from}.]";
-        if (from == to) return $"[Error: it is already a .{to} file.]";
+        if (from is not ("docx" or "pdf" or "pptx" or "xlsx" or "csv" or "md" or "html" or "txt" or "png" or "jpg"))
+            return $"[Error: I can't convert from .{from}.]";
+        if (from == to)
+            return $"[Error: it is already a .{to} file.]";
 
         string name = string.IsNullOrWhiteSpace(SaveAs) ? System.IO.Path.GetFileNameWithoutExtension(src) + "." + to : SaveAs;
         string? refusal;
@@ -48,7 +51,8 @@ public class ConvertDocument : Tool
             // Spreadsheets and CSV keep their cells; everything else goes through Markdown.
             if (from is "xlsx" or "csv" && to is "csv" or "xlsx")
                 return ConvertTable(src, from, full, to);
-            if (to is "csv" or "xlsx") return $"[Error: only spreadsheets and CSV files convert to .{to}. Use write_xlsx to build a workbook from a document's tables.]";
+            if (to is "csv" or "xlsx")
+                return $"[Error: only spreadsheets and CSV files convert to .{to}. Use write_xlsx to build a workbook from a document's tables.]";
 
             string md = from switch
             {
@@ -60,7 +64,8 @@ public class ConvertDocument : Tool
                 "pdf" or "pptx" => ReadParts(src, from),
                 _ => $"![{System.IO.Path.GetFileNameWithoutExtension(src)}]({(src.StartsWith(System.IO.Path.GetFullPath(WorkingFolder)) ? System.IO.Path.GetRelativePath(WorkingFolder, src) : src)})",
             };
-            if (md.Trim().Length == 0) return $"[Error: found no text in {System.IO.Path.GetFileName(src)}. If it is a scan, use ocr first.]";
+            if (md.Trim().Length == 0)
+                return $"[Error: found no text in {System.IO.Path.GetFileName(src)}. If it is a scan, use ocr first.]";
 
             switch (to)
             {
@@ -94,7 +99,8 @@ public class ConvertDocument : Tool
                     continue;
                 row++;
                 List<string> cells = Xlsx.SplitCsv(line);
-                for (int c = 0; c < cells.Count; c++) Xlsx.SetValue(ws.Cell(row, c + 1), cells[c]);
+                for (int c = 0; c < cells.Count; c++)
+                    Xlsx.SetValue(ws.Cell(row, c + 1), cells[c]);
             }
             ws.RangeUsed()?.FirstRow().Style.Font.Bold = true;
             ws.Columns().AdjustToContents(1, 60);
@@ -107,7 +113,8 @@ public class ConvertDocument : Tool
         foreach (IXLWorksheet s in book.Worksheets)
         {
             string target = book.Worksheets.Count == 1 ? full : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(full)!, $"{System.IO.Path.GetFileNameWithoutExtension(full)} - {s.Name}.csv");
-            if (File.Exists(target) && CallThread is not null && !CallThread.CreatedFiles.Contains(target)) return $"[Blocked: {System.IO.Path.GetFileName(target)} was here before this conversation, so it isn't overwritten. Use save_as with a new name.]";
+            if (File.Exists(target) && CallThread is not null && !CallThread.CreatedFiles.Contains(target))
+                return $"[Blocked: {System.IO.Path.GetFileName(target)} was here before this conversation, so it isn't overwritten. Use save_as with a new name.]";
             StringBuilder sb = new();
             if (s.RangeUsed() is { } used)
                 foreach (IXLRangeRow r in used.Rows())
@@ -147,7 +154,8 @@ public class ConvertDocument : Tool
         foreach (IXLWorksheet s in wb.Worksheets)
         {
             sb.AppendLine($"## {s.Name}").AppendLine();
-            if (s.RangeUsed() is { } used) sb.AppendLine(Table(used.Rows().Select(r => r.Cells().Select(c => c.GetFormattedString()).ToList()).ToList()));
+            if (s.RangeUsed() is { } used)
+                sb.AppendLine(Table(used.Rows().Select(r => r.Cells().Select(c => c.GetFormattedString()).ToList()).ToList()));
         }
         return sb.ToString();
     }
@@ -187,8 +195,10 @@ public class ConvertDocument : Tool
                 string style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "";
                 int level = style.Equals("Title", StringComparison.OrdinalIgnoreCase) ? 1
                     : style.StartsWith("Heading", StringComparison.OrdinalIgnoreCase) && int.TryParse(style[7..], out int h) ? Math.Clamp(h, 1, 6) : 0;
-                if (level > 0) sb.AppendLine($"{new string('#', level)} {text}").AppendLine();
-                else if (p.ParagraphProperties?.NumberingProperties is not null || style.Contains("List", StringComparison.OrdinalIgnoreCase)) sb.AppendLine($"- {text}");
+                if (level > 0)
+                    sb.AppendLine($"{new string('#', level)} {text}").AppendLine();
+                else if (p.ParagraphProperties?.NumberingProperties is not null || style.Contains("List", StringComparison.OrdinalIgnoreCase))
+                    sb.AppendLine($"- {text}");
                 else
                     sb.AppendLine(text).AppendLine();
             }

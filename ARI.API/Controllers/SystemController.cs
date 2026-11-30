@@ -245,7 +245,8 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
     [HttpPost("llamacpp/update")]
     public async Task<IActionResult> UpdateLlamaCpp()
     {
-        if (Shared.LlamaCppUpdate is null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Not available." });
+        if (Shared.LlamaCppUpdate is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Not available." });
         string? version = await Shared.LlamaCppUpdate();
         return Ok(new { version, server = Shared.LlamaServer });
     }
@@ -255,8 +256,10 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
     {
         if (req.Path is not null && string.IsNullOrWhiteSpace(req.Path))
             return BadRequest(new { error = "Path can't be empty." });
-        if (req.Path is not null) Shared.LlamaCppSetPath?.Invoke(req.Path);
-        if (req.SuppressUpdatePrompt == true) Shared.LlamaCppSuppressUpdates?.Invoke();
+        if (req.Path is not null)
+            Shared.LlamaCppSetPath?.Invoke(req.Path);
+        if (req.SuppressUpdatePrompt == true)
+            Shared.LlamaCppSuppressUpdates?.Invoke();
         return Ok(new { ok = true });
     }
 

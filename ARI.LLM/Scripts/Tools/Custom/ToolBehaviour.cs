@@ -93,7 +93,8 @@ public abstract partial class Tool
         {
             if (CallThread is null)
                 return Directory.GetCurrentDirectory();
-            if (CallThread.FilesystemRoot is { Length: > 0 } root) return root;
+            if (CallThread.FilesystemRoot is { Length: > 0 } root)
+                return root;
             string dir = Paths.ScratchpadDir(CallThread.Key);
             Directory.CreateDirectory(dir);
             CallThread.FilesystemRoot = dir;
@@ -126,7 +127,8 @@ public abstract partial class Tool
         try
         {
             ToolParams.Bind(this, argsJson);
-            if (OnValidate() is { } refusal) return refusal;
+            if (OnValidate() is { } refusal)
+                return refusal;
             OnStart();
             string text = OnComplete(await Run() ?? "");
             // A tool that called ReturnImage hands Ari the picture itself, with its text alongside.

@@ -19,7 +19,8 @@ internal static class AgentWorktrees
         string tag    = new string(parentKey.Where(char.IsLetterOrDigit).TakeLast(8).ToArray());
         string branch = $"ari/agent-{tag}-{id}";
         string path   = Path.Combine(Common.Paths.ServerDir("Worktrees"), $"{tag}-{id}");
-        if (Directory.Exists(path)) await Remove(top, path, branch);
+        if (Directory.Exists(path))
+            await Remove(top, path, branch);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         (code, string output) = await Git(top, "worktree", "add", "-b", branch, path, "HEAD");
         if (code != 0)
@@ -96,9 +97,12 @@ internal sealed class AgentWorkTool(Thread parent, bool merge) : Tool
             id = d.RootElement.GetProperty("id").GetInt32();
         }
         catch { return "[Error: give the agent's id.]"; }
-        if (SubagentManager.Find(parent, id) is not { Worktree: { } wt, Branch: { } branch } run) return $"[Error: agent {id} has no isolated work.]";
-        if (!run.Finished) return $"[Error: agent {id} is still running. Wait for it first.]";
-        if (parent.FilesystemRoot is not { } root) return "[Error: this conversation has no project bound.]";
+        if (SubagentManager.Find(parent, id) is not { Worktree: { } wt, Branch: { } branch } run)
+            return $"[Error: agent {id} has no isolated work.]";
+        if (!run.Finished)
+            return $"[Error: agent {id} is still running. Wait for it first.]";
+        if (parent.FilesystemRoot is not { } root)
+            return "[Error: this conversation has no project bound.]";
         if (!merge)
         {
             await AgentWorktrees.Remove(root, wt, branch);

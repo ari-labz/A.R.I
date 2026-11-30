@@ -54,7 +54,8 @@ internal static class BrowserHost
 
     private static async Task<string> FindBrowser()
     {
-        if (ExecutablePath() is { } chosen) return chosen;
+        if (ExecutablePath() is { } chosen)
+            return chosen;
         BrowserFetcher fetcher = new(new BrowserFetcherOptions { Path = Path.Combine(Paths.AppData, "Browser") });
         foreach (InstalledBrowser? have in fetcher.GetInstalledBrowsers())
             if (File.Exists(have.GetExecutablePath()))
@@ -80,7 +81,8 @@ internal static class BrowserHost
 
     private static async Task<IBrowser> Launch()
     {
-        if (browser is { IsConnected: true }) return browser;
+        if (browser is { IsConnected: true })
+            return browser;
         string exe = await FindBrowser();
         browser = await Puppeteer.LaunchAsync(new LaunchOptions
         {
@@ -97,7 +99,8 @@ internal static class BrowserHost
     internal static async Task<List<string>> CollectDownloads(string conversation, string folder)
     {
         List<string> saved = new();
-        if (SessionOf(conversation) is not { } s) return saved;
+        if (SessionOf(conversation) is not { } s)
+            return saved;
         for (int wait = 0; wait < 6; wait++)
         {
             lock (s.Downloads)
@@ -117,14 +120,16 @@ internal static class BrowserHost
             {
                 using HttpRequestMessage req = new(HttpMethod.Get, d.Url);
                 CookieParam[] cookies = await d.Page.GetCookiesAsync(d.Url);
-                if (cookies.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}")));
+                if (cookies.Length > 0)
+                    req.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}")));
                 using HttpResponseMessage res = await Fetcher.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
                 if (!res.IsSuccessStatusCode)
                     continue;
                 string name = string.IsNullOrWhiteSpace(d.Name) ? Path.GetFileName(new Uri(d.Url).LocalPath) : d.Name;
                 name = Path.GetFileName(string.IsNullOrWhiteSpace(name) ? "download" : name);
                 string target = Path.Combine(folder, name);
-                for (int n = 2; File.Exists(target); n++) target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}");
+                for (int n = 2; File.Exists(target); n++)
+                    target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(name)} ({n}){Path.GetExtension(name)}");
                 await using (FileStream fs = File.Create(target)) await res.Content.CopyToAsync(fs);
                 saved.Add(Path.GetFileName(target));
             }
@@ -142,7 +147,8 @@ internal static class BrowserHost
             session.Tabs.RemoveAll(t => t.IsClosed);
             if (session.Active >= session.Tabs.Count)
                 session.Active = Math.Max(0, session.Tabs.Count - 1);
-            if (session.Page is { } existing) return existing;
+            if (session.Page is { } existing)
+                return existing;
             if (!create)
                 throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
             return await NewTab(session);
@@ -188,7 +194,8 @@ internal static class BrowserHost
 
     internal static async Task CloseTab(string conversation)
     {
-        if (SessionOf(conversation) is not { } s || s.Page is not { } p) return;
+        if (SessionOf(conversation) is not { } s || s.Page is not { } p)
+            return;
         try { await p.CloseAsync(); } catch { }
         s.Tabs.RemoveAll(t => t.IsClosed);
         s.Active = Math.Max(0, Math.Min(s.Active, s.Tabs.Count - 1));
@@ -197,7 +204,8 @@ internal static class BrowserHost
     // So the picture fills the pane without scaling.
     internal static async Task Resize(string conversation, int width, int height)
     {
-        if (SessionOf(conversation) is not { } session) return;
+        if (SessionOf(conversation) is not { } session)
+            return;
         session.Viewport = new ViewPortOptions { Width = Math.Clamp(width, MIN_WIDTH, MAX_WIDTH), Height = Math.Clamp(height, MIN_HEIGHT, MAX_HEIGHT) };
         foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed))
             await tab.SetViewportAsync(session.Viewport);
@@ -205,14 +213,16 @@ internal static class BrowserHost
 
     internal static async Task<(byte[] Jpeg, string Url, string Title)?> Snapshot(string conversation)
     {
-        if (SessionOf(conversation)?.Page is not { } page) return null;
+        if (SessionOf(conversation)?.Page is not { } page)
+            return null;
         byte[] jpeg = await page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Jpeg, Quality = 62 });
         return (jpeg, page.Url, await page.GetTitleAsync());
     }
 
     internal static async Task Input(string conversation, string kind, double x, double y, string text, double deltaY)
     {
-        if (SessionOf(conversation)?.Page is not { } page) throw new InvalidOperationException("No page is open.");
+        if (SessionOf(conversation)?.Page is not { } page)
+            throw new InvalidOperationException("No page is open.");
         switch (kind)
         {
             case "click": await page.Mouse.ClickAsync((decimal)x, (decimal)y);
@@ -232,7 +242,8 @@ internal static class BrowserHost
 
     internal static async Task<bool> WaitForPerson(string conversation, string prompt, CancellationToken ct)
     {
-        if (SessionOf(conversation) is not { } s) throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
+        if (SessionOf(conversation) is not { } s)
+            throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
         TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         s.Prompt = prompt;
         s.Handover = tcs;
@@ -251,7 +262,8 @@ internal static class BrowserHost
 
     internal static bool FinishHandover(string conversation)
     {
-        if (!sessions.TryGetValue(conversation, out Session? s) || s.Handover is not { } h) return false;
+        if (!sessions.TryGetValue(conversation, out Session? s) || s.Handover is not { } h)
+            return false;
         h.TrySetResult();
         return true;
     }
@@ -540,7 +552,8 @@ internal sealed class BrowserTool : Tool
                     return "No page is open.";
                 if (action == "switch")
                 {
-                    if (!int.TryParse(Arg("text"), out int n) || n < 1 || n > ss.Tabs.Count) return $"[Error: give a tab number from 1 to {ss.Tabs.Count}.]";
+                    if (!int.TryParse(Arg("text"), out int n) || n < 1 || n > ss.Tabs.Count)
+                        return $"[Error: give a tab number from 1 to {ss.Tabs.Count}.]";
                     ss.Active = n - 1;
                 }
                 return string.Join("\n", ss.Tabs.Select((t, i) => $"{(i == ss.Active ? "*" : " ")} {i + 1}. {t.Url}"));
@@ -552,7 +565,8 @@ internal sealed class BrowserTool : Tool
                 if (action is "click" or "press")
                 {
                     List<string> got = await BrowserHost.CollectDownloads(thread.Key, Directory.CreateDirectory(folder).FullName);
-                    if (got.Count > 0) said += $" Downloaded into your working folder: {string.Join(", ", got)}.";
+                    if (got.Count > 0)
+                        said += $" Downloaded into your working folder: {string.Join(", ", got)}.";
                 }
                 if (BrowserHost.SessionOf(thread.Key) is { LastDialog: { } d } ss)
                 {
@@ -568,7 +582,8 @@ internal sealed class BrowserTool : Tool
                     string url = Arg("url");
                     if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? u) || u.Scheme is not ("http" or "https" or "file"))
                         return "[Error: give a full address starting with http://, https:// or file://.]";
-                    if (u.Scheme == "file" && !File.Exists(u.LocalPath)) return $"[Error: there is no file at {u.LocalPath}.]";
+                    if (u.Scheme == "file" && !File.Exists(u.LocalPath))
+                        return $"[Error: there is no file at {u.LocalPath}.]";
                     IResponse? resp = await page.GoToAsync(url, WaitUntilNavigation.Load);
                     return $"Opened {page.Url} — \"{await page.GetTitleAsync()}\" (HTTP {(int?)resp?.Status}). Take a screenshot to see it, or use text to read it.";
                 }
@@ -602,7 +617,8 @@ internal sealed class BrowserTool : Tool
                                          .sort((a, b) => (a.innerText||'').length - (b.innerText||'').length)[0];
                             if (!m)
                                 return false; m.click(); return true; }", words);
-                        if (!hit) return $"[Error: nothing on the page shows the text \"{words}\".]";
+                        if (!hit)
+                            return $"[Error: nothing on the page shows the text \"{words}\".]";
                     }
                     else
                         await page.ClickAsync(sel);
@@ -615,7 +631,8 @@ internal sealed class BrowserTool : Tool
                 case "upload":
                 {
                     string file = Path.GetFullPath(Path.IsPathRooted(Arg("text")) ? Arg("text") : Path.Combine(folder, Arg("text")));
-                    if (!file.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar) || !File.Exists(file)) return $"[Error: there is no file {Arg("text")} in your working folder.]";
+                    if (!file.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar) || !File.Exists(file))
+                        return $"[Error: there is no file {Arg("text")} in your working folder.]";
                     IElementHandle? input = await page.QuerySelectorAsync(Sel());
                     if (input is null)
                         return "[Error: no file input matches that selector. Use elements to find it.]";
@@ -671,7 +688,8 @@ internal sealed class BrowserTool : Tool
                 case "wait":
                 {
                     string w = Arg("text");
-                    if (int.TryParse(w, out int ms)) await Task.Delay(Math.Clamp(ms, 0, 30_000));
+                    if (int.TryParse(w, out int ms))
+                        await Task.Delay(Math.Clamp(ms, 0, 30_000));
                     else
                         await page.WaitForSelectorAsync(w, new WaitForSelectorOptions { Timeout = 15_000 });
                     return $"Waited. Now at {page.Url} — \"{await page.GetTitleAsync()}\".";

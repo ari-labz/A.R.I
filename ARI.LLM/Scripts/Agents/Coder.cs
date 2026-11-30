@@ -86,7 +86,8 @@ internal sealed class Coder : Agent
 
     private string ProjectInstructions(Thread thread)
     {
-        if (thread is not { FilesystemRoot: { Length: > 0 } root, IsRemoteProject: false }) return "";
+        if (thread is not { FilesystemRoot: { Length: > 0 } root, IsRemoteProject: false })
+            return "";
         string? path = instructionFiles.Select(f => Path.Combine(root, f)).FirstOrDefault(File.Exists);
         if (path is null)
             return "";
@@ -219,7 +220,8 @@ internal sealed class Coder : Agent
                 {
                     using JsonDocument doc = JsonDocument.Parse(argsJson);
                     foreach (JsonElement f in doc.RootElement.GetProperty("files").EnumerateArray())
-                        if (f.TryGetProperty("path", out JsonElement fp) && fp.GetString() is { Length: > 0 } each) thread.TouchedFiles.Add(each.Trim());
+                        if (f.TryGetProperty("path", out JsonElement fp) && fp.GetString() is { Length: > 0 } each)
+                            thread.TouchedFiles.Add(each.Trim());
                 }
                 catch { }
             }
@@ -532,7 +534,8 @@ internal sealed class Coder : Agent
                         l.Add(e);
             }
         }
-        if (!anyRan)           return "[System: the project could not be built on this machine — skip the build and write your summary.]";
+        if (!anyRan)
+            return "[System: the project could not be built on this machine — skip the build and write your summary.]";
         if (errors.Count == 0)
             return "Build succeeded — no compile errors.";
 
@@ -657,8 +660,10 @@ internal sealed class Coder : Agent
         for (int w = 0; w < windows.Count; w++)
         {
             (int s, int e) = windows[w];
-            if (windows.Count > 1) sb.AppendLine($"… (lines {s}–{e}) …");
-            for (int i = s; i <= e; i++) sb.AppendLine($"{i,6}: {lines[i - 1]}");
+            if (windows.Count > 1)
+                sb.AppendLine($"… (lines {s}–{e}) …");
+            for (int i = s; i <= e; i++)
+                sb.AppendLine($"{i,6}: {lines[i - 1]}");
         }
         return sb.ToString().TrimEnd();
     }

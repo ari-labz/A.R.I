@@ -201,7 +201,8 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
                     continue;
                 }
                 PluginSetting? setting = Settings.FirstOrDefault(s => s.Key == key);
-                if (setting is null) return $"{Name} has no setting called {key}.";
+                if (setting is null)
+                    return $"{Name} has no setting called {key}.";
                 switch (setting.Type)
                 {
                     case PluginSettingType.Secret:
@@ -216,14 +217,16 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
                         break;
                     case PluginSettingType.IdList:
                     {
-                        if (value.ValueKind != JsonValueKind.Array) return $"{setting.Label} must be a list.";
+                        if (value.ValueKind != JsonValueKind.Array)
+                            return $"{setting.Label} must be a list.";
                         List<string> ids = new();
                         foreach (JsonElement item in value.EnumerateArray())
                         {
                             string text = item.ToString().Trim();
                             if (text.Length == 0)
                                 continue;
-                            if (!ulong.TryParse(text, out _)) return $"{setting.Label} must be numeric IDs.";
+                            if (!ulong.TryParse(text, out _))
+                                return $"{setting.Label} must be numeric IDs.";
                             if (!ids.Contains(text))
                                 ids.Add(text);
                         }

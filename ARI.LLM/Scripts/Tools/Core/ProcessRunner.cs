@@ -90,7 +90,8 @@ internal static class ProcessRunner
         string body = r.Output.Length == 0 ? "(no output)" : r.Output;
         if (r.Cancelled)
             return body + "\n[stopped]";
-        if (r.TimedOut)  return body + "\n[timed out and was stopped]";
+        if (r.TimedOut)
+            return body + "\n[timed out and was stopped]";
         return body + $"\n[exit code {r.ExitCode}]";
     }
 }

@@ -129,7 +129,8 @@ public sealed class WebPushModule : IWebPushModule
             if (File.Exists(path))
             {
                 VapidKeys? existing = JsonSerializer.Deserialize<VapidKeys>(File.ReadAllText(path), jsonOpts);
-                if (existing is { PublicKey.Length: > 0, PrivateKey.Length: > 0 }) return existing;
+                if (existing is { PublicKey.Length: > 0, PrivateKey.Length: > 0 })
+                    return existing;
             }
         }
         catch (Exception ex) { log.LogWarning("[WebPush] could not read VAPID keys ({Msg}); regenerating.", ex.Message); }

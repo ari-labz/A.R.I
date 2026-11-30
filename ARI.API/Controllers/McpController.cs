@@ -15,7 +15,8 @@ public class McpController : ControllerBase
     [HttpPut]
     public async Task<IActionResult> Save([FromBody] Body body)
     {
-        if (McpTools.SaveConfig(body.Config ?? "") is { } error) return BadRequest(new { error });
+        if (McpTools.SaveConfig(body.Config ?? "") is { } error)
+            return BadRequest(new { error });
         await McpTools.ReloadAsync();
         return Ok(new { servers = McpTools.Status() });
     }

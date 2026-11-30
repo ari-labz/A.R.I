@@ -167,7 +167,8 @@ public static class CustomTools
 
     public static async Task<string> TestCall(string name, string argsJson, CancellationToken ct = default)
     {
-        if (Find(name) is not { } l) return $"[Error: there is no custom tool called {name}.]";
+        if (Find(name) is not { } l)
+            return $"[Error: there is no custom tool called {name}.]";
         Tool instance;
         try { instance = (Tool)Activator.CreateInstance(l.Type)!; }
         catch (Exception e) { return $"[Error: couldn't start {name}: {e.Message}]"; }
@@ -178,13 +179,16 @@ public static class CustomTools
 
     public static (string File, string Code)? Fork(string name)
     {
-        if (ToolRegistry.Detail(name) is not { } d) return null;
+        if (ToolRegistry.Detail(name) is not { } d)
+            return null;
         static string Pascal(string snake) => string.Concat(snake.Split('_', StringSplitOptions.RemoveEmptyEntries).Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
         static string Lit(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
         string cls = Pascal(name), file = cls + ".cs";
-        for (int i = 2; File.Exists(Path.Combine(Folder, file)); i++) file = $"{cls}{i}.cs";
+        for (int i = 2; File.Exists(Path.Combine(Folder, file)); i++)
+            file = $"{cls}{i}.cs";
 
-        if (RealCopy(name, file) is { } real) return real;
+        if (RealCopy(name, file) is { } real)
+            return real;
 
         StringBuilder sb = new();
         sb.AppendLine($"// A copy of the built-in \"{name}\" tool. Saving it replaces the built-in until you delete this file.");
@@ -216,7 +220,8 @@ public static class CustomTools
 
     private static (string File, string Code)? RealCopy(string name, string file)
     {
-        if (ToolSources.For(name) is not { } src) return null;
+        if (ToolSources.For(name) is not { } src)
+            return null;
         int attr = src.Code.IndexOf($"[Tool(\"{name}\"", StringComparison.Ordinal);
         if (attr < 0)
             return null;
@@ -226,7 +231,8 @@ public static class CustomTools
         int depth = 0, end = -1;
         for (int i = open; i < src.Code.Length; i++)
         {
-            if (src.Code[i] == '{') depth++;
+            if (src.Code[i] == '{')
+                depth++;
             else if (src.Code[i] == '}' && --depth == 0)
             {
                 end = i;
@@ -350,11 +356,14 @@ public static class CustomTools
             _ => null
         };
         ToolAttribute? attr = tools.Count == 1 ? tools[0].GetCustomAttribute<ToolAttribute>() : null;
-        if (problem is null && !nameRx.IsMatch(attr!.Name)) problem = $"The tool name \"{attr.Name}\" should be lowercase letters, digits and underscores, starting with a letter (like \"weather\").";
-        if (problem is null && ToolFactories.IsBuiltIn(attr!.Name) && !attr.Overrides) problem = $"\"{attr.Name}\" is the name of a built-in tool. Pick another, or add Overrides = true to replace it.";
+        if (problem is null && !nameRx.IsMatch(attr!.Name))
+            problem = $"The tool name \"{attr.Name}\" should be lowercase letters, digits and underscores, starting with a letter (like \"weather\").";
+        if (problem is null && ToolFactories.IsBuiltIn(attr!.Name) && !attr.Overrides)
+            problem = $"\"{attr.Name}\" is the name of a built-in tool. Pick another, or add Overrides = true to replace it.";
         if (problem is null && byFile.Values.Any(l => l.Name.Equals(attr!.Name, StringComparison.OrdinalIgnoreCase) && !l.File.Equals(file, StringComparison.OrdinalIgnoreCase)))
             problem = $"Another script already defines a tool called \"{attr!.Name}\".";
-        if (problem is null && tools[0].GetConstructor(Type.EmptyTypes) is null) problem = $"{tools[0].Name} needs a public constructor with no parameters.";
+        if (problem is null && tools[0].GetConstructor(Type.EmptyTypes) is null)
+            problem = $"{tools[0].Name} needs a public constructor with no parameters.";
         if (problem is not null)
         {
             diags.Add(new ToolDiagnostic("Error", "CT0002", 1, 1, problem));
@@ -405,7 +414,8 @@ public static class CustomTools
 
         internal override Task<ToolResult> Execute(string argsJson)
         {
-            if (Find(name) is not { } l) return Task.FromResult<ToolResult>($"[Error: the {name} tool has been removed.]");
+            if (Find(name) is not { } l)
+                return Task.FromResult<ToolResult>($"[Error: the {name} tool has been removed.]");
             // So an edit takes effect on the next call.
             Tool prototype;
             try { prototype = (Tool)Activator.CreateInstance(l.Type)!; }

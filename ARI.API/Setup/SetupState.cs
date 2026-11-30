@@ -82,7 +82,8 @@ public static class SetupState
     {
         lock (gate)
         {
-            if (setup.HasValue)    SetupComplete    = setup.Value;
+            if (setup.HasValue)
+                SetupComplete = setup.Value;
             if (tutorial.HasValue)
                 TutorialComplete = tutorial.Value;
             Save();

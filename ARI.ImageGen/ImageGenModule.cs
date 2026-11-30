@@ -185,7 +185,8 @@ public class ImageGenModule : IImageGenModule
             return;
         lock (processLock)
         {
-            if (comfyProcess is { HasExited: false }) return;
+            if (comfyProcess is { HasExited: false })
+                return;
         }
 
         await StartComfyUi(ct);

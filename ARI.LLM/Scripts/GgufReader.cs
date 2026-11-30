@@ -46,8 +46,10 @@ public static class GgufReader
 
                 string bare = key.Contains('.') ? key[(key.IndexOf('.') + 1)..] : key;
 
-                if      (bare == "block_count")              nLayers  = ToInt(value);
-                else if (bare == "attention.head_count_kv")  nKvHeads = ToInt(value);
+                if      (bare == "block_count")
+                    nLayers = ToInt(value);
+                else if (bare == "attention.head_count_kv")
+                    nKvHeads = ToInt(value);
                 else if (bare is "attention.key_length" or "rope.dimension_count")
                     headDim = ToInt(value);
 
@@ -187,7 +189,8 @@ public static class GgufReader
     {
         GgufValueType elemType  = (GgufValueType)br.ReadUInt32();
         long count     = (long)br.ReadUInt64();
-        for (long i = 0; i < count; i++) ReadValue(br, elemType);
+        for (long i = 0; i < count; i++)
+            ReadValue(br, elemType);
         return 0;
     }
 

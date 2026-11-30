@@ -15,7 +15,8 @@ internal static class ToolParams
         List<Param> list = new();
         foreach (MemberInfo m in type.GetMembers(BindingFlags.Public | BindingFlags.Instance))
         {
-            if (m.GetCustomAttribute<ParamAttribute>() is not { } attr) continue;
+            if (m.GetCustomAttribute<ParamAttribute>() is not { } attr)
+                continue;
             Type t = m switch { FieldInfo f => f.FieldType, PropertyInfo { CanWrite: true } p => p.PropertyType, _ => null! };
             if (t is null)
                 continue;
@@ -77,7 +78,8 @@ internal static class ToolParams
 
             if (string.IsNullOrWhiteSpace(text))
             {
-                if (!p.Optional) throw new ToolArgException($"missing required parameter '{p.Name}' ({p.Description}).");
+                if (!p.Optional)
+                    throw new ToolArgException($"missing required parameter '{p.Name}' ({p.Description}).");
                 // Leaves whatever default the field has.
                 continue;
             }
@@ -103,7 +105,8 @@ internal static class ToolParams
             // Models often send a list as a JSON array anyway.
             string[] parts = JsonArrayText(text) ?? text.Split(new[] { ',', '\n' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             Array arr = Array.CreateInstance(elem, parts.Length);
-            for (int i = 0; i < parts.Length; i++) arr.SetValue(One(p.Name, parts[i], elem), i);
+            for (int i = 0; i < parts.Length; i++)
+                arr.SetValue(One(p.Name, parts[i], elem), i);
             if (t.IsArray)
                 return arr;
             object list = Activator.CreateInstance(typeof(List<>).MakeGenericType(elem), arr)!;
@@ -133,15 +136,22 @@ internal static class ToolParams
         Type t = Nullable.GetUnderlyingType(type) ?? type;
         try
         {
-            if (t == typeof(string))  return raw;
-            if (t == typeof(bool))    return s.ToLowerInvariant() switch { "true" or "yes" or "y" or "1" or "on" => true, "false" or "no" or "n" or "0" or "off" => false, _ => throw new FormatException() };
-            if (t.IsEnum)             return Enum.Parse(t, s, ignoreCase: true);
-            if (t == typeof(Guid))    return Guid.Parse(s);
-            if (t == typeof(Uri))     return new Uri(s, UriKind.RelativeOrAbsolute);
-            if (t == typeof(DateTime))       return DateTime.Parse(s, CultureInfo.InvariantCulture);
+            if (t == typeof(string))
+                return raw;
+            if (t == typeof(bool))
+                return s.ToLowerInvariant() switch { "true" or "yes" or "y" or "1" or "on" => true, "false" or "no" or "n" or "0" or "off" => false, _ => throw new FormatException() };
+            if (t.IsEnum)
+                return Enum.Parse(t, s, ignoreCase: true);
+            if (t == typeof(Guid))
+                return Guid.Parse(s);
+            if (t == typeof(Uri))
+                return new Uri(s, UriKind.RelativeOrAbsolute);
+            if (t == typeof(DateTime))
+                return DateTime.Parse(s, CultureInfo.InvariantCulture);
             if (t == typeof(DateTimeOffset))
                 return DateTimeOffset.Parse(s, CultureInfo.InvariantCulture);
-            if (t == typeof(TimeSpan))       return TimeSpan.Parse(s, CultureInfo.InvariantCulture);
+            if (t == typeof(TimeSpan))
+                return TimeSpan.Parse(s, CultureInfo.InvariantCulture);
             return System.Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
         }
         catch (Exception)

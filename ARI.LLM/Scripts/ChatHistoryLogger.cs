@@ -16,7 +16,8 @@ internal static class ChatHistoryLogger
 
             StringBuilder sb = new();
             sb.AppendLine($"Thread:   {thread.Key}");
-            if (!string.IsNullOrWhiteSpace(thread.Label)) sb.AppendLine($"Label:    {thread.Label}");
+            if (!string.IsNullOrWhiteSpace(thread.Label))
+                sb.AppendLine($"Label:    {thread.Label}");
             sb.AppendLine($"Pipeline: {thread.Pipeline}");
             sb.AppendLine(new string('=', 70));
             sb.AppendLine();

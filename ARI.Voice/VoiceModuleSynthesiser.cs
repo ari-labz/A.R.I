@@ -247,7 +247,8 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
 
     public async Task<bool> CheckHealth()
     {
-        if (LoadsOnDemand && server is not { HasExited: false }) return true;
+        if (LoadsOnDemand && server is not { HasExited: false })
+            return true;
         try
         {
             return (await http.GetAsync($"http://localhost:{serverPort}/health")).IsSuccessStatusCode;

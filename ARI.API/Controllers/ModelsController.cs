@@ -135,7 +135,8 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
     public IActionResult UpdateModel(string id, [FromBody] JsonObject changes)
     {
         Model? existing = persistentData.GetModel(id);
-        if (existing is null) return NotFound(new { error = "Model not found." });
+        if (existing is null)
+            return NotFound(new { error = "Model not found." });
 
         JsonObject merged = JsonSerializer.SerializeToNode(existing)!.AsObject();
         foreach ((string key, JsonNode? value) in changes)
@@ -166,7 +167,8 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
             // Hugging Face answers 401, not 404, for a repo that doesn't exist or is gated.
             if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
                 return NotFound(new { error = "Repo not found (or it's private)." });
-            if (!r.IsSuccessStatusCode) return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Hugging Face answered HTTP {(int)r.StatusCode}." });
+            if (!r.IsSuccessStatusCode)
+                return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Hugging Face answered HTTP {(int)r.StatusCode}." });
             return Content(await r.Content.ReadAsStringAsync(ct), "application/json");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -180,7 +182,8 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
     public IActionResult DeleteModel(string id, [FromQuery] bool deleteFile = false)
     {
         Model? model = persistentData.GetModel(id);
-        if (model is null) return NotFound(new { error = "Model not found." });
+        if (model is null)
+            return NotFound(new { error = "Model not found." });
 
         long freedBytes = 0;
         List<string> deleted = new(), kept = new();

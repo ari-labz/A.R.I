@@ -42,7 +42,8 @@ public class MeController(UserStore users) : ControllerBase
             return Unauthorized();
 
         string? displayName = req.DisplayName?.Trim();
-        if (displayName is { Length: 0 }) return BadRequest(new { error = "Display name cannot be empty." });
+        if (displayName is { Length: 0 })
+            return BadRequest(new { error = "Display name cannot be empty." });
         // A name people see must not be someone else's, or a guest could pass as the Master.
         if (displayName is not null && users.GetAll().Any(u => u.Id != user.Id
                 && (u.Username.Equals(displayName, StringComparison.OrdinalIgnoreCase) || u.DisplayName.Equals(displayName, StringComparison.OrdinalIgnoreCase))))
@@ -128,7 +129,8 @@ public class MeController(UserStore users) : ControllerBase
     {
         if (!TryGetUser(out User? user))
             return Unauthorized();
-        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
+        if (AuthMiddleware.UsedPersonalToken(User))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         return Ok(users.ListTokens(user.Id).Select(Describe).ToList());
     }
 
@@ -137,10 +139,13 @@ public class MeController(UserStore users) : ControllerBase
     {
         if (!TryGetUser(out User? user))
             return Unauthorized();
-        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
+        if (AuthMiddleware.UsedPersonalToken(User))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         string name = (req.Name ?? "").Trim();
-        if (name.Length is 0 or > 60) return BadRequest(new { error = "Give the token a name of 1 to 60 characters, so you can tell it apart later." });
-        if (users.CountTokens(user.Id) >= UserStore.MAX_TOKENS_PER_USER) return BadRequest(new { error = $"You can have at most {UserStore.MAX_TOKENS_PER_USER} tokens. Delete one you no longer use." });
+        if (name.Length is 0 or > 60)
+            return BadRequest(new { error = "Give the token a name of 1 to 60 characters, so you can tell it apart later." });
+        if (users.CountTokens(user.Id) >= UserStore.MAX_TOKENS_PER_USER)
+            return BadRequest(new { error = $"You can have at most {UserStore.MAX_TOKENS_PER_USER} tokens. Delete one you no longer use." });
 
         string secret = AuthMiddleware.PAT_PREFIX + Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         PersonalToken made = users.CreateToken(user.Id, name, AuthMiddleware.HashToken(secret), secret[..(AuthMiddleware.PAT_PREFIX.Length + 4)]);
@@ -153,7 +158,8 @@ public class MeController(UserStore users) : ControllerBase
     {
         if (!TryGetUser(out User? user))
             return Unauthorized();
-        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
+        if (AuthMiddleware.UsedPersonalToken(User))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         return users.RevokeToken(id, user.Id) ? Ok() : NotFound(new { error = "No such token." });
     }
 

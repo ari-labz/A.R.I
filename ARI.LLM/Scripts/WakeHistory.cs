@@ -44,8 +44,10 @@ internal static class WakeHistory
     private static string DaysAgo(DateTime ts)
     {
         TimeSpan age = DateTime.Now - ts;
-        if (age.TotalHours < 1)  return "less than an hour ago";
-        if (age.TotalHours < 24) return $"{(int)age.TotalHours}h ago";
+        if (age.TotalHours < 1)
+            return "less than an hour ago";
+        if (age.TotalHours < 24)
+            return $"{(int)age.TotalHours}h ago";
         return $"{(int)age.TotalDays}d ago";
     }
 

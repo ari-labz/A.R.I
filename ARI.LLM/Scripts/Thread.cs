@@ -78,7 +78,8 @@ public class Thread
             return true;
         for (int i = Math.Min(contextStartIndex, History.Count); i < History.Count; i++)
         {
-            if (History[i] is not Response { Trace: { } trace } response) continue;
+            if (History[i] is not Response { Trace: { } trace } response)
+                continue;
             if (!KeepToolResults && response != streamingResponse)
                 continue;
             foreach (TraceStep step in trace.ToList())
@@ -425,7 +426,8 @@ public class Thread
                 if (next >= kept.Count)
                     break;
 
-                for (int j = firstKept; j < next; j++) charCount -= kept[j].Chars;
+                for (int j = firstKept; j < next; j++)
+                    charCount -= kept[j].Chars;
                 firstKept = next;
             }
 

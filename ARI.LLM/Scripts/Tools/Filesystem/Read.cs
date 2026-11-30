@@ -54,7 +54,8 @@ internal class Read : Tool
             return await new ReadDocument(fs).Execute(argsJson);
 
         // Saying which tool can show it beats handing back garbage.
-        if (OtherReader(Extension(path)) is { } other) return other;
+        if (OtherReader(Extension(path)) is { } other)
+            return other;
 
         Read? decoder = For(path, fs);
 
@@ -188,7 +189,8 @@ internal class Read : Tool
             List<(int Start, int End)> merged = new();
             foreach ((int a, int b) in ranges)
             {
-                if (merged.Count > 0 && a <= merged[^1].End + 1) merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, b));
+                if (merged.Count > 0 && a <= merged[^1].End + 1)
+                    merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, b));
                 else
                     merged.Add((a, b));
             }

@@ -111,7 +111,8 @@ internal sealed class GitMulti : Tool
     {
         JsonElement a = Parse(argsJson);
         string label = $"{Str(a, "command")} {Str(a, "args")}".Replace("\r", " ").Replace("\n", " ").Trim();
-        if (label.Length > MAX_LABEL_CHARS) label = $"{label[..MAX_LABEL_CHARS]}…";
+        if (label.Length > MAX_LABEL_CHARS)
+            label = $"{label[..MAX_LABEL_CHARS]}…";
         // The marker grammar uses : > | and -- as delimiters.
         return $"<!--ari-tool-start:git:{label.Replace("--", "&#45;&#45;").Replace(":", "∶").Replace(">", "&gt;").Replace("|", "¦")}-->";
     };
@@ -184,7 +185,8 @@ internal sealed class GitMulti : Tool
             return "Nothing to commit — working tree clean.";
 
         (int code, string outp, string err) = AriGit.Commit(repoPath, message, CommandSafety.Split(extra));
-        if (code != 0) return $"git commit exited {code}:\n{(outp + "\n" + err).Trim()}";
+        if (code != 0)
+            return $"git commit exited {code}:\n{(outp + "\n" + err).Trim()}";
 
         (int _, string head, string _) = AriGit.Run(repoPath, ["log", "-1", "--format=%h %s"]);
         return $"Committed {head}";

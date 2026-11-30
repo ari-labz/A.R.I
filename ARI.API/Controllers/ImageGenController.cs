@@ -78,21 +78,35 @@ public class ImageGenController(APIConfig config) : ControllerBase
 
         JsonNode ig = modules["ImageGen"] ?? modules["imagegen"] ?? new JsonObject();
         // Only what was sent changes.
-        if (req.Enabled     is { } enabled)     ig["Enabled"]     = enabled;
-        if (req.Checkpoint  is { } checkpoint)  ig["Checkpoint"]  = checkpoint;
-        if (req.ComfyUiPath is { } comfyUiPath) ig["ComfyUiPath"] = comfyUiPath;
-        if (req.Port        is { } port)        ig["Port"]        = port;
-        if (req.IdleSeconds is { } idleSeconds) ig["IdleSeconds"] = idleSeconds;
-        if (req.RemoteUrl   is { } remoteUrl)   ig["RemoteUrl"]   = remoteUrl.Trim();
-        if (req.Sampler     is { } sampler)     ig["Sampler"]     = sampler;
-        if (req.Scheduler   is { } scheduler)   ig["Scheduler"]   = scheduler;
-        if (req.Cfg         is { } cfg)         ig["Cfg"]         = cfg;
-        if (req.Steps       is { } steps)       ig["Steps"]       = steps;
-        if (req.Width       is { } width)       ig["Width"]       = width;
-        if (req.Height      is { } height)      ig["Height"]      = height;
+        if (req.Enabled     is { } enabled)
+            ig["Enabled"] = enabled;
+        if (req.Checkpoint  is { } checkpoint)
+            ig["Checkpoint"] = checkpoint;
+        if (req.ComfyUiPath is { } comfyUiPath)
+            ig["ComfyUiPath"] = comfyUiPath;
+        if (req.Port        is { } port)
+            ig["Port"] = port;
+        if (req.IdleSeconds is { } idleSeconds)
+            ig["IdleSeconds"] = idleSeconds;
+        if (req.RemoteUrl   is { } remoteUrl)
+            ig["RemoteUrl"] = remoteUrl.Trim();
+        if (req.Sampler     is { } sampler)
+            ig["Sampler"] = sampler;
+        if (req.Scheduler   is { } scheduler)
+            ig["Scheduler"] = scheduler;
+        if (req.Cfg         is { } cfg)
+            ig["Cfg"] = cfg;
+        if (req.Steps       is { } steps)
+            ig["Steps"] = steps;
+        if (req.Width       is { } width)
+            ig["Width"] = width;
+        if (req.Height      is { } height)
+            ig["Height"] = height;
 
-        if (modules["ImageGen"] is not null) modules["ImageGen"] = ig;
-        else if (modules["imagegen"] is not null) modules["imagegen"] = ig;
+        if (modules["ImageGen"] is not null)
+            modules["ImageGen"] = ig;
+        else if (modules["imagegen"] is not null)
+            modules["imagegen"] = ig;
         else
             modules["ImageGen"] = ig;
 
@@ -102,14 +116,22 @@ public class ImageGenController(APIConfig config) : ControllerBase
         // The model and drawing defaults apply to the next image; the server settings wait for a restart.
         if (Live is { } live)
         {
-            if (req.Checkpoint is { } c)  live.Checkpoint = c;
-            if (req.Sampler    is { } sm) live.Sampler    = sm;
-            if (req.Scheduler  is { } sc) live.Scheduler  = sc;
-            if (req.Cfg        is { } cf) live.Cfg        = cf;
-            if (req.Steps      is { } st) live.Steps      = st;
-            if (req.Width      is { } w)  live.Width      = w;
-            if (req.Height     is { } h)  live.Height     = h;
-            if (req.RemoteUrl  is { } ru) live.RemoteUrl  = ru.Trim();
+            if (req.Checkpoint is { } c)
+                live.Checkpoint = c;
+            if (req.Sampler    is { } sm)
+                live.Sampler = sm;
+            if (req.Scheduler  is { } sc)
+                live.Scheduler = sc;
+            if (req.Cfg        is { } cf)
+                live.Cfg = cf;
+            if (req.Steps      is { } st)
+                live.Steps = st;
+            if (req.Width      is { } w)
+                live.Width = w;
+            if (req.Height     is { } h)
+                live.Height = h;
+            if (req.RemoteUrl  is { } ru)
+                live.RemoteUrl = ru.Trim();
         }
 
         bool serverChanged = req.ComfyUiPath is not null || req.Port is not null || req.IdleSeconds is not null || req.RemoteUrl is not null;
@@ -163,8 +185,10 @@ public class ImageGenController(APIConfig config) : ControllerBase
     [HttpGet("models/search")]
     public async Task<IActionResult> Search([FromQuery] string q, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(q)) return Ok(new { repos = Array.Empty<string>() });
-        if (CheckpointDownloads.ParseLink(q) is { } link) return Ok(new { repos = new[] { link.Repo }, link = new { repo = link.Repo, file = link.File } });
+        if (string.IsNullOrWhiteSpace(q))
+            return Ok(new { repos = Array.Empty<string>() });
+        if (CheckpointDownloads.ParseLink(q) is { } link)
+            return Ok(new { repos = new[] { link.Repo }, link = new { repo = link.Repo, file = link.File } });
         try
         {
             return Ok(new { repos = await CheckpointDownloads.Search(q.Trim(), ct) });
@@ -197,7 +221,8 @@ public class ImageGenController(APIConfig config) : ControllerBase
     [HttpPost("models/download")]
     public IActionResult StartDownload([FromBody] DownloadRequest req)
     {
-        if (Live is { IsRemote: true }) return BadRequest(new { error = "Models can't be downloaded to a remote ComfyUI. Put them on that machine." });
+        if (Live is { IsRemote: true })
+            return BadRequest(new { error = "Models can't be downloaded to a remote ComfyUI. Put them on that machine." });
         (string Repo, string File)? parsed = req.Link is { Length: > 0 } ? CheckpointDownloads.ParseLink(req.Link) : null;
         string repo = parsed?.Repo ?? req.Repo ?? "", file = parsed?.File ?? req.File ?? "";
         string? error = CheckpointDownloads.Start(repo, file);
@@ -217,11 +242,15 @@ public class ImageGenController(APIConfig config) : ControllerBase
     [HttpDelete("models/file/{name}")]
     public IActionResult DeleteCheckpoint(string name)
     {
-        if (Live is { IsRemote: true }) return BadRequest(new { error = "Models on a remote ComfyUI can't be removed from here." });
-        if (name != Path.GetFileName(name)) return BadRequest(new { error = "That isn't a model file name." });
-        if (name == (Live?.Checkpoint ?? ConfiguredCheckpoint())) return BadRequest(new { error = "That model is the active one. Pick another first." });
+        if (Live is { IsRemote: true })
+            return BadRequest(new { error = "Models on a remote ComfyUI can't be removed from here." });
+        if (name != Path.GetFileName(name))
+            return BadRequest(new { error = "That isn't a model file name." });
+        if (name == (Live?.Checkpoint ?? ConfiguredCheckpoint()))
+            return BadRequest(new { error = "That model is the active one. Pick another first." });
         string path = Path.Combine(CheckpointDownloads.CheckpointsDir, name);
-        if (!System.IO.File.Exists(path)) return NotFound(new { error = "No such model." });
+        if (!System.IO.File.Exists(path))
+            return NotFound(new { error = "No such model." });
         System.IO.File.Delete(path);
         return Ok(new { ok = true });
     }

@@ -29,7 +29,8 @@ internal static class ShellSandbox
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         yield return cwd;
-        if (thread?.FilesystemRoot is { } root) yield return root;
+        if (thread?.FilesystemRoot is { } root)
+            yield return root;
         yield return Paths.ServerDir("Scratchpad");
         yield return Path.GetTempPath();
         yield return "/private/tmp";

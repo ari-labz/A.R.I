@@ -74,7 +74,8 @@ internal static class DocumentVenv
         Task<string> err = p.StandardError.ReadToEndAsync();
         await p.StandardOutput.ReadToEndAsync();
         await p.WaitForExitAsync();
-        if (p.ExitCode != 0) throw new InvalidOperationException($"Setting up the document tools failed: {(await err).Trim()}");
+        if (p.ExitCode != 0)
+            throw new InvalidOperationException($"Setting up the document tools failed: {(await err).Trim()}");
     }
 }
 
@@ -99,7 +100,8 @@ public class WritePptx : Tool
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         string payload = System.Text.Json.JsonSerializer.Serialize(new { output = full, markdown = Content, folder = WorkingFolder });
         (int code, string output, string err) = await DocumentVenv.RunScript(PptxScript.SOURCE, payload, WorkingFolder);
-        if (code != 0) return $"[Error: couldn't build the deck: {(err.Length > 0 ? err.Trim() : output.Trim())}]";
+        if (code != 0)
+            return $"[Error: couldn't build the deck: {(err.Length > 0 ? err.Trim() : output.Trim())}]";
         SaveRules.Created(CallThread, full);
         return $"Saved {full} ({output.Trim()}). Give it to the user with deliver_file." + AfterWriting.CHECK;
     }

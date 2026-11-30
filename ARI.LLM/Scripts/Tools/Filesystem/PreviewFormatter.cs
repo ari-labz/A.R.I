@@ -96,7 +96,8 @@ public static class PreviewFormatter
                 && !trimmed.StartsWith("//") && !trimmed.StartsWith("[") && !trimmed.StartsWith("{"))
             {
                 Match em = csEnumMember.Match(trimmed);
-                if (em.Success) outp.Add((i + 1, $"· {em.Groups[1].Value}"));
+                if (em.Success)
+                    outp.Add((i + 1, $"· {em.Groups[1].Value}"));
             }
 
             Match t = csType.Match(raw);
@@ -152,10 +153,12 @@ public static class PreviewFormatter
     private static string AccessSymbol(CaptureCollection mods)
     {
         string blob = string.Join(' ', mods.Select(c => c.Value));
-        if (blob.Contains("public"))    return "+";
+        if (blob.Contains("public"))
+            return "+";
         if (blob.Contains("protected"))
             return "#";
-        if (blob.Contains("internal"))  return "~";
+        if (blob.Contains("internal"))
+            return "~";
         // Explicit private, or a member with only static, readonly or const (private by default).
         return "-";
     }
@@ -182,7 +185,8 @@ public static class PreviewFormatter
             string t = lines[i];
             foreach (char c in t)
             {
-                if (c == '{' || c == '[') depth++;
+                if (c == '{' || c == '[')
+                    depth++;
                 else if (c == '}' || c == ']')
                     depth--;
             }
@@ -221,9 +225,12 @@ public static class PreviewFormatter
         {
             string line = lines[i];
             Match m;
-            if      ((m = jsClass.Match(line)).Success) outp.Add((i + 1, $"class {m.Groups[3].Value}"));
-            else if ((m = jsFunc.Match(line)).Success)  outp.Add((i + 1, $"{m.Groups[4].Value}()"));
-            else if ((m = jsArrow.Match(line)).Success) outp.Add((i + 1, $"{m.Groups[3].Value}()"));
+            if      ((m = jsClass.Match(line)).Success)
+                outp.Add((i + 1, $"class {m.Groups[3].Value}"));
+            else if ((m = jsFunc.Match(line)).Success)
+                outp.Add((i + 1, $"{m.Groups[4].Value}()"));
+            else if ((m = jsArrow.Match(line)).Success)
+                outp.Add((i + 1, $"{m.Groups[3].Value}()"));
         }
         return outp;
     }
@@ -236,7 +243,8 @@ public static class PreviewFormatter
         for (int i = 0; i < lines.Count; i++)
         {
             Match m = pyDef.Match(lines[i]);
-            if (m.Success) outp.Add((i + 1, $"{m.Groups[2].Value} {m.Groups[3].Value}"));
+            if (m.Success)
+                outp.Add((i + 1, $"{m.Groups[2].Value} {m.Groups[3].Value}"));
         }
         return outp;
     }

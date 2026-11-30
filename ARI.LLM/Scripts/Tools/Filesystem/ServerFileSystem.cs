@@ -98,8 +98,10 @@ internal sealed class ServerFileSystem : FileSystem
             string             relPath = (doc.RootElement.GetProperty("path").GetString() ?? string.Empty).Trim('"', '\'', ' ');
             string?            absPath = Resolve(relPath);
 
-            if (absPath is null)        return "Access denied: path traversal is not allowed.";
-            if (!File.Exists(absPath))  return $"File not found: {relPath}";
+            if (absPath is null)
+                return "Access denied: path traversal is not allowed.";
+            if (!File.Exists(absPath))
+                return $"File not found: {relPath}";
             // Keeps context lean by showing the line count and outline first.
             if (gate is not null && !gate.WasPreviewed(absPath))
             {
@@ -171,7 +173,8 @@ internal sealed class ServerFileSystem : FileSystem
             else if (!hasStart && !hasEnd && totalLines > 150)
                 sb.Append($"\n[Tip: this file has {totalLines} lines. For future reads, use search_files to locate content first, then read only the relevant range with start_line/end_line.]");
             // A capped read isn't recorded, so the rest can still be read.
-            if (!capped) gate?.RecordRead(absPath, startLine, endLine);
+            if (!capped)
+                gate?.RecordRead(absPath, startLine, endLine);
             return sb.ToString();
         }
         catch (Exception ex)
@@ -193,8 +196,10 @@ internal sealed class ServerFileSystem : FileSystem
             string             relPath = (doc.RootElement.GetProperty("path").GetString() ?? "").Trim('"', '\'', ' ');
             string?            absPath = Resolve(relPath);
 
-            if (absPath is null)       return "Access denied: path traversal is not allowed.";
-            if (!File.Exists(absPath)) return $"File not found: {relPath}";
+            if (absPath is null)
+                return "Access denied: path traversal is not allowed.";
+            if (!File.Exists(absPath))
+                return $"File not found: {relPath}";
             // read_file on this file is now allowed.
             gate?.MarkPreviewed(absPath);
 
@@ -279,7 +284,8 @@ internal sealed class ServerFileSystem : FileSystem
                 if (truncated)
                     break;
             }
-            if (results.Count == 0) return $"No matches found for /{pattern}/.";
+            if (results.Count == 0)
+                return $"No matches found for /{pattern}/.";
             string tail = truncated ? $"\n... (truncated — narrow with path or glob to see more)" : "";
             return $"[search: /{pattern}/]\n{string.Join("\n", results)}{tail}";
         }
@@ -316,8 +322,10 @@ internal sealed class ServerFileSystem : FileSystem
             if (pattern.Length == 0)
                 return Task.FromResult("No pattern provided.");
             string? absDir = Resolve(relDir);
-            if (absDir is null)            return Task.FromResult("Access denied: path traversal is not allowed.");
-            if (!Directory.Exists(absDir)) return Task.FromResult($"Directory not found: {relDir}");
+            if (absDir is null)
+                return Task.FromResult("Access denied: path traversal is not allowed.");
+            if (!Directory.Exists(absDir))
+                return Task.FromResult($"Directory not found: {relDir}");
 
             Regex rx = GlobToRegex(pattern);
             List<string> results = new();
@@ -339,7 +347,8 @@ internal sealed class ServerFileSystem : FileSystem
                     }
                 }
             }
-            if (results.Count == 0) return Task.FromResult($"No files found matching \"{pattern}\".");
+            if (results.Count == 0)
+                return Task.FromResult($"No files found matching \"{pattern}\".");
             results.Sort(StringComparer.OrdinalIgnoreCase);
             string tail = truncated ? $"\n... (truncated at {MAX_RESULTS})" : "";
             return Task.FromResult($"[find: \"{pattern}\"]\n{string.Join("\n", results)}{tail}");
@@ -450,7 +459,8 @@ internal sealed class ServerFileSystem : FileSystem
             string buf0    = Normalize(content);
 
             List<int> lineStarts = new() { 0 };
-            for (int i = 0; i < buf0.Length; i++) if (buf0[i] == '\n') lineStarts.Add(i + 1);
+            for (int i = 0; i < buf0.Length; i++)
+                if (buf0[i] == '\n') lineStarts.Add(i + 1);
             int totalLines = lineStarts.Count;
 
             List<Span> spans = new();
@@ -667,8 +677,10 @@ internal sealed class ServerFileSystem : FileSystem
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             string relPath = (doc.RootElement.GetProperty("path").GetString() ?? "").Trim('"', '\'', ' ');
             string? abs = Resolve(relPath);
-            if (abs is null)         return Task.FromResult("Access denied: path traversal is not allowed.");
-            if (!File.Exists(abs))   return Task.FromResult($"File not found: {relPath}");
+            if (abs is null)
+                return Task.FromResult("Access denied: path traversal is not allowed.");
+            if (!File.Exists(abs))
+                return Task.FromResult($"File not found: {relPath}");
             gate?.History?.Before(abs);
             File.Delete(abs);
             return Task.FromResult($"Deleted {relPath}.");
@@ -692,8 +704,10 @@ internal sealed class ServerFileSystem : FileSystem
             string? absDst = Resolve(dst);
             if (absSrc is null || absDst is null)
                 return Task.FromResult("Access denied: path traversal is not allowed.");
-            if (!File.Exists(absSrc))             return Task.FromResult($"Source not found: {src}");
-            if (File.Exists(absDst))              return Task.FromResult($"Destination already exists: {dst}. Choose a different name or delete it first.");
+            if (!File.Exists(absSrc))
+                return Task.FromResult($"Source not found: {src}");
+            if (File.Exists(absDst))
+                return Task.FromResult($"Destination already exists: {dst}. Choose a different name or delete it first.");
             string? dir = Path.GetDirectoryName(absDst);
             if (dir is not null)
                 Directory.CreateDirectory(dir);
@@ -728,7 +742,8 @@ internal sealed class ServerFileSystem : FileSystem
                 Directory.CreateDirectory(dir);
             bool existed = File.Exists(abs);
             // So RevertFile can undo it, as with Edit.
-            if (existed) gate?.TakeSnapshot(abs, await ReadWithRetry(abs));
+            if (existed)
+                gate?.TakeSnapshot(abs, await ReadWithRetry(abs));
             gate?.History?.Before(abs);
             // Content changed, so recorded read ranges are stale.
             gate?.InvalidateReads(abs);
@@ -770,8 +785,10 @@ internal sealed class ServerFileSystem : FileSystem
             }
 
             string? absPath = Resolve(relPath);
-            if (absPath is null)            return Task.FromResult("Access denied: path traversal is not allowed.");
-            if (!Directory.Exists(absPath)) return Task.FromResult($"Directory not found: {relPath}");
+            if (absPath is null)
+                return Task.FromResult("Access denied: path traversal is not allowed.");
+            if (!Directory.Exists(absPath))
+                return Task.FromResult($"Directory not found: {relPath}");
 
             StringBuilder sb        = new();
             int           count     = 0;

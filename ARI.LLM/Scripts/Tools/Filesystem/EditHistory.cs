@@ -93,9 +93,12 @@ internal sealed class EditHistory
             savedThisTurn.Clear();
 
             List<string> parts = new();
-            if (restored.Count > 0) parts.Add($"put back {restored.Count} file{(restored.Count == 1 ? "" : "s")}: {string.Join(", ", restored.Distinct().Select(Path.GetFileName))}");
-            if (removed.Count > 0)  parts.Add($"removed {removed.Count} new file{(removed.Count == 1 ? "" : "s")}: {string.Join(", ", removed.Distinct().Select(Path.GetFileName))}");
-            if (failed.Count > 0)   parts.Add($"couldn't undo: {string.Join(", ", failed)}");
+            if (restored.Count > 0)
+                parts.Add($"put back {restored.Count} file{(restored.Count == 1 ? "" : "s")}: {string.Join(", ", restored.Distinct().Select(Path.GetFileName))}");
+            if (removed.Count > 0)
+                parts.Add($"removed {removed.Count} new file{(removed.Count == 1 ? "" : "s")}: {string.Join(", ", removed.Distinct().Select(Path.GetFileName))}");
+            if (failed.Count > 0)
+                parts.Add($"couldn't undo: {string.Join(", ", failed)}");
             return "Undid the file changes from " + (recent.Count == 1 ? "the last reply that changed files" : $"the last {recent.Count} replies that changed files") + ": " + string.Join("; ", parts) + ".";
         }
     }

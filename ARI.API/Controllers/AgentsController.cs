@@ -107,7 +107,8 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
 
     private void LoadLive(string name)
     {
-        if (Llm is null || persistentData.GetAgentEntryJson(name) is not { } json) return;
+        if (Llm is null || persistentData.GetAgentEntryJson(name) is not { } json)
+            return;
         using JsonDocument doc = JsonDocument.Parse(json);
         JsonElement entry = doc.RootElement.Clone();
         if (!Llm.ReplaceCustomAgent(entry))

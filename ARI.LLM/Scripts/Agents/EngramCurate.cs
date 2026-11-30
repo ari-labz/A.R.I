@@ -84,7 +84,8 @@ internal partial class Engram
             changedAll += changed;
         }
         int written = BrainShape.SyncGroups();
-        if (changedAll > 0) Commit($"Curate: reshape the brain's groups ({changedAll} change(s), {written} group(s) updated)");
+        if (changedAll > 0)
+            Commit($"Curate: reshape the brain's groups ({changedAll} change(s), {written} group(s) updated)");
         (string final, _, _) = ShapeReport(Brain.AllNotes().Where(n => !IsLogNote(n)).ToList());
         Shared.Logger.LogInformation("[Engram] curate done:\n{Report}", final);
         return changedAll;
@@ -105,7 +106,8 @@ internal partial class Engram
 
     private static bool ParsesAsPlan(string answer)
     {
-        if (OuterJson(answer, '{', '}') is not { } json) return false;
+        if (OuterJson(answer, '{', '}') is not { } json)
+            return false;
         try
         {
             using JsonDocument d = JsonDocument.Parse(json);
@@ -122,7 +124,8 @@ internal partial class Engram
         foreach (Note rel in Brain.AllNotes().Where(n => n.Name.StartsWith("Relationships/", StringComparison.OrdinalIgnoreCase)).ToList())
         {
             Match m = relationshipTitle.Match(rel.Title);
-            if (!m.Success || Brain.GetNote(m.Groups["a"].Value) is not { } a || Brain.GetNote(m.Groups["b"].Value) is not { } b) continue;
+            if (!m.Success || Brain.GetNote(m.Groups["a"].Value) is not { } a || Brain.GetNote(m.Groups["b"].Value) is not { } b)
+                continue;
             // Only between two real notes.
             if (a.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) || b.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -145,7 +148,8 @@ internal partial class Engram
             List<string> gs = BrainShape.GroupsOf(rel.Content).Select(GroupTitle).Where(g => !g.Equals(bridge, StringComparison.OrdinalIgnoreCase)).ToList();
             changed += SetGroups(rel.Name, gs.Prepend(bridge).ToList());
             BrainShape.SyncGroups();
-            if (Brain.GetNote(bridge) is { } bn) changed += SetGroups(bn.Name, [a.Title, b.Title]);
+            if (Brain.GetNote(bridge) is { } bn)
+                changed += SetGroups(bn.Name, [a.Title, b.Title]);
         }
         return changed;
     }
@@ -239,22 +243,31 @@ internal partial class Engram
         int under = hub is null ? 0 : hoods.Count(h => h.Parents.Count == 1 && h.Parents[0].Equals(hub, StringComparison.OrdinalIgnoreCase) && h.Size >= spiral);
         int bigTotal = hoods.Count(h => h.Size >= spiral && h.Parents.Count < 2);
         bool nested = bigTotal >= 4 && under > bigTotal / 2;
-        if (nested) problems.Add($"{under} of the {bigTotal} big groups sit inside '{hub}', so everything is pulled into one ball. Keep only personal-life groups inside '{hub}'; make the big subjects (work, projects, games, investing, ARI) top-level groups with no parent.");
+        if (nested)
+            problems.Add($"{under} of the {bigTotal} big groups sit inside '{hub}', so everything is pulled into one ball. Keep only personal-life groups inside '{hub}'; make the big subjects (work, projects, games, investing, ARI) top-level groups with no parent.");
         // The same theme under two names is one group.
         string Core(string g) => Regex.Replace(GroupCanon(g.Contains("'s ") ? g[(g.IndexOf("'s ") + 3)..] : g), "s$", "");
         List<string> twins = groupNames.Where(g => !g.Contains(" and ")).GroupBy(Core).Where(x => x.Count() > 1).Select(x => string.Join(" / ", x)).ToList();
-        if (twins.Count > 0) problems.Add($"These groups are the same theme under different names, so the theme is split: {string.Join("; ", twins)}. Keep one name for each and move all its notes there.");
+        if (twins.Count > 0)
+            problems.Add($"These groups are the same theme under different names, so the theme is split: {string.Join("; ", twins)}. Keep one name for each and move all its notes there.");
         int relationships = notes.Count(n => n.Name.StartsWith("Relationships/", StringComparison.OrdinalIgnoreCase));
-        if (relationships > 0 && bridges.Count == 0) problems.Add($"There are {relationships} relationship note(s) but no bridge groups: the people in the owner's life float apart from them. Make a \"<Owner> and <Name>\" group inside both people for each.");
+        if (relationships > 0 && bridges.Count == 0)
+            problems.Add($"There are {relationships} relationship note(s) but no bridge groups: the people in the owner's life float apart from them. Make a \"<Owner> and <Name>\" group inside both people for each.");
         List<string> mixed = hoods.Where(h => h.Parents.Count < 2 && (h.Name.Contains(" & ") || h.Name.Contains(" and "))).Select(h => h.Name).ToList();
-        if (mixed.Count > 0) problems.Add($"These groups mix two themes: {string.Join(", ", mixed)}. Split each into one group per theme (only bridges between two people are named \"A and B\").");
-        if (loose.Count > 0) problems.Add($"{loose.Count} note(s) are in no group, so they drift as loose stars: {string.Join(", ", loose.Take(25))}{(loose.Count > 25 ? ", …" : "")}");
-        if (share > .3) problems.Add($"'{biggest!.Name}' holds {share:P0} of the brain: it swallows the picture. Split it into sub-groups that sit inside it.");
+        if (mixed.Count > 0)
+            problems.Add($"These groups mix two themes: {string.Join(", ", mixed)}. Split each into one group per theme (only bridges between two people are named \"A and B\").");
+        if (loose.Count > 0)
+            problems.Add($"{loose.Count} note(s) are in no group, so they drift as loose stars: {string.Join(", ", loose.Take(25))}{(loose.Count > 25 ? ", …" : "")}");
+        if (share > .3)
+            problems.Add($"'{biggest!.Name}' holds {share:P0} of the brain: it swallows the picture. Split it into sub-groups that sit inside it.");
         if (holes == 0 && notes.Count >= 60)
             problems.Add("There is no black hole: no group is big enough to anchor the picture. Gather the main subjects into a few big groups.");
-        if (holes > Math.Max(6, notes.Count / 150)) problems.Add($"{holes} black holes is too many: merge related big groups under shared parents.");
-        if (tiny.Count > 0) problems.Add($"{tiny.Count} group(s) are too small to show (under 3 notes): {string.Join(", ", tiny.Take(20).Select(h => h.Name))}. Fold them into a bigger group, or put more notes in them.");
-        if (peopleNotGroups.Count > 0) problems.Add($"These people are linked from many notes but are not groups, so their notes are scattered: {string.Join(", ", peopleNotGroups)}. Make each the group of the notes about them.");
+        if (holes > Math.Max(6, notes.Count / 150))
+            problems.Add($"{holes} black holes is too many: merge related big groups under shared parents.");
+        if (tiny.Count > 0)
+            problems.Add($"{tiny.Count} group(s) are too small to show (under 3 notes): {string.Join(", ", tiny.Take(20).Select(h => h.Name))}. Fold them into a bigger group, or put more notes in them.");
+        if (peopleNotGroups.Count > 0)
+            problems.Add($"These people are linked from many notes but are not groups, so their notes are scattered: {string.Join(", ", peopleNotGroups)}. Make each the group of the notes about them.");
 
         StringBuilder sb = new();
         sb.AppendLine($"The brain has {notes.Count} notes (plus day logs). On the Brain page a note sits in its FIRST group. A group of {dense}+ notes is drawn as a black hole, {spiral}–{dense - 1} as a spiral galaxy, 3–{spiral - 1} as a small cluster; under 3 is not shown as a group at all.");
@@ -262,7 +275,8 @@ internal partial class Engram
         sb.AppendLine("Groups, biggest first (size counts notes whose first group it is, plus the group's own note):");
         foreach (Hood h in hoods.Take(60))
             sb.AppendLine($"- {h.Name}: {h.Size} ({h.Kind}){(h.Parents.Count > 0 ? " — inside " + string.Join(" and ", h.Parents) : "")}");
-        if (hoods.Count > 60) sb.AppendLine($"- … and {hoods.Count - 60} more");
+        if (hoods.Count > 60)
+            sb.AppendLine($"- … and {hoods.Count - 60} more");
         sb.AppendLine(problems.Count == 0 ? "No problems found: change only what is clearly wrong." : "Problems to fix:\n" + string.Join("\n", problems.Select(p => "- " + p)));
         // So a pass that makes things worse can be undone.
         int score = loose.Count * 2 + tiny.Count * 2 + twins.Count * 5 + mixed.Count * 5 + peopleNotGroups.Count * 3
@@ -316,7 +330,8 @@ internal partial class Engram
                 }
                 foreach (JsonElement m in ms.EnumerateArray())
                 {
-                    if (m.ValueKind != JsonValueKind.String || Brain.GetNote(m.GetString()!) is not { } member || IsLogNote(member)) continue;
+                    if (m.ValueKind != JsonValueKind.String || Brain.GetNote(m.GetString()!) is not { } member || IsLogNote(member))
+                        continue;
                     if (member.Title.Equals(name, StringComparison.OrdinalIgnoreCase))
                         continue;
                     (memberOf.TryGetValue(member.Name, out List<string>? l) ? l : memberOf[member.Name] = new()).Add(name);
@@ -346,7 +361,8 @@ internal partial class Engram
 
     private static int SetGroups(string noteName, List<string> groups)
     {
-        if (Brain.GetNote(noteName) is not { } note) return 0;
+        if (Brain.GetNote(noteName) is not { } note)
+            return 0;
         List<string> now = BrainShape.GroupsOf(note.Content).Select(GroupTitle).ToList();
         if (now.SequenceEqual(groups, StringComparer.OrdinalIgnoreCase))
             return 0;
@@ -356,7 +372,8 @@ internal partial class Engram
 
     private static bool MergeNotes(string from, string into)
     {
-        if (Brain.GetNote(from) is not { } a || Brain.GetNote(into) is not { } b || a.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase)) return false;
+        if (Brain.GetNote(from) is not { } a || Brain.GetNote(into) is not { } b || a.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase))
+            return false;
         if (IsLogNote(a) || IsLogNote(b))
             return false;
         // Never into or out of a group.

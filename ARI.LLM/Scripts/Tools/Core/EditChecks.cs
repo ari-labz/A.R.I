@@ -29,7 +29,8 @@ internal static class EditChecks
             {
                 string py = await Common.PythonRuntime.Default(ct);
                 (int code, string output) = await Exec(py, root, ct, "-m", "py_compile", f);
-                if (code != 0 && output.Length > 0) problems.Add($"`{rel}`: {Trim(output)}");
+                if (code != 0 && output.Length > 0)
+                    problems.Add($"`{rel}`: {Trim(output)}");
             }
             else if (ext is ".cs" or ".csproj")
                 csharp = true;

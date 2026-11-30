@@ -52,8 +52,10 @@ public class VoiceModuleTrainer : IVoiceTrainer
             ["save_every"] = saveEvery,
             ["retrain"] = retrain,
         };
-        if (transcripts != null) payload["transcripts"] = JsonSerializer.Serialize(transcripts);
-        if (phonemeSubs != null) payload["phoneme_subs"] = phonemeSubs;
+        if (transcripts != null)
+            payload["transcripts"] = JsonSerializer.Serialize(transcripts);
+        if (phonemeSubs != null)
+            payload["phoneme_subs"] = phonemeSubs;
 
         string json = JsonSerializer.Serialize(payload);
         using StringContent body = new(json, Encoding.UTF8, "application/json");

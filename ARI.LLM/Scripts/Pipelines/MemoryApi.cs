@@ -22,7 +22,8 @@ internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSum
         string Mark(string name) => IsOpen(name) ? $"{name} (already open above)" : name;
         // The walker has to open a note to use it.
         StringBuilder text = new();
-        if (prep.SpeakerNoteName is { Length: > 0 }) text.AppendLine("THE SPEAKER'S OWN NOTE: " + Mark(prep.SpeakerNoteName)).AppendLine();
+        if (prep.SpeakerNoteName is { Length: > 0 })
+            text.AppendLine("THE SPEAKER'S OWN NOTE: " + Mark(prep.SpeakerNoteName)).AppendLine();
         if (Brain.GetNote("ARI") is { } self)
             text.AppendLine(IsOpen(self.Title) ? $"ARI'S OWN NOTE (who she is): {self.Title} (already open above)" : "ARI'S OWN NOTE (who she is; open it first): " + self.Title).AppendLine();
         if (prep.Terms.Count > 0)

@@ -96,13 +96,15 @@ public class Ssh : Tool
             string name = new(Host.Trim().Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
             if (name.Length == 0 || Address.Any(char.IsWhiteSpace) || Address.StartsWith('-') || User.Any(char.IsWhiteSpace) || User.StartsWith('-'))
                 return "[Error: that name, address or user isn't valid.]";
-            if (await ShellGate.Approve(CallThread, "Save an SSH machine", $"{name} = {User}@{Address}:{Port}" + (string.IsNullOrWhiteSpace(KeyFile) ? "" : $" (key {KeyFile})"), allowListed: false) is { } no) return no;
+            if (await ShellGate.Approve(CallThread, "Save an SSH machine", $"{name} = {User}@{Address}:{Port}" + (string.IsNullOrWhiteSpace(KeyFile) ? "" : $" (key {KeyFile})"), allowListed: false) is { } no)
+                return no;
             SshHosts.Add(new SshHosts.Host(name, Address.Trim(), User.Trim(), Port, string.IsNullOrWhiteSpace(KeyFile) ? null : KeyFile.Trim()));
             return $"Saved {name}. Try it with run and a simple command like \"hostname\".";
         }
         if (action == "remove_host")
         {
-            if (SshHosts.Find(Host) is not { } gone) return $"[Error: there is no saved machine called {Host}.]";
+            if (SshHosts.Find(Host) is not { } gone)
+                return $"[Error: there is no saved machine called {Host}.]";
             SshHosts.Remove(gone.Name);
             return $"Removed {gone.Name}.";
         }
@@ -117,7 +119,8 @@ public class Ssh : Tool
             {
                 if (string.IsNullOrWhiteSpace(Command))
                     return "[Error: give the command to run.]";
-                if (await ShellGate.Approve(CallThread, $"Run on {h.Name} ({h.User}@{h.Address})", Command, allowListed: false) is { } refusal) return refusal;
+                if (await ShellGate.Approve(CallThread, $"Run on {h.Name} ({h.User}@{h.Address})", Command, allowListed: false) is { } refusal)
+                    return refusal;
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("ssh"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: false))
                     psi.ArgumentList.Add(o);
@@ -130,8 +133,10 @@ public class Ssh : Tool
                 if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Dest))
                     return "[Error: give source (a file in your working folder) and dest (a path on the machine).]";
                 string local = Path.GetFullPath(Path.IsPathRooted(Source) ? Source : Path.Combine(WorkingFolder, Source));
-                if (!File.Exists(local)) return $"[Error: {local} doesn't exist.]";
-                if (await ShellGate.Approve(CallThread, $"Copy a file to {h.Name}", $"{local} -> {h.User}@{h.Address}:{Dest}", allowListed: false) is { } refusal) return refusal;
+                if (!File.Exists(local))
+                    return $"[Error: {local} doesn't exist.]";
+                if (await ShellGate.Approve(CallThread, $"Copy a file to {h.Name}", $"{local} -> {h.User}@{h.Address}:{Dest}", allowListed: false) is { } refusal)
+                    return refusal;
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: true))
                     psi.ArgumentList.Add(o);
@@ -148,7 +153,8 @@ public class Ssh : Tool
                 string full = SaveRules.Resolve(WorkingFolder, leaf, Path.GetExtension(leaf), CallThread, out string? blocked);
                 if (blocked is not null)
                     return blocked;
-                if (await ShellGate.Approve(CallThread, $"Copy a file from {h.Name}", $"{h.User}@{h.Address}:{Source} -> {full}", allowListed: false) is { } refusal) return refusal;
+                if (await ShellGate.Approve(CallThread, $"Copy a file from {h.Name}", $"{h.User}@{h.Address}:{Source} -> {full}", allowListed: false) is { } refusal)
+                    return refusal;
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: true))

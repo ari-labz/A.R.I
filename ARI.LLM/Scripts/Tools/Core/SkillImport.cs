@@ -64,7 +64,8 @@ internal static class SkillImport
             ZipFile.ExtractToDirectory(zip, all);
             string root = Directory.GetDirectories(all).Single();
             string sub = Path.Combine(root, gh.Groups[4].Value.TrimEnd('/'));
-            if (!Directory.Exists(sub)) throw new InvalidOperationException($"That repository has no folder {gh.Groups[4].Value}.");
+            if (!Directory.Exists(sub))
+                throw new InvalidOperationException($"That repository has no folder {gh.Groups[4].Value}.");
             string skill = Path.Combine(work, "skill");
             CopyDir(sub, skill);
             return skill;
@@ -140,10 +141,12 @@ public class ImportSkill : Tool
         catch (Exception ex) { return $"[Error: couldn't fetch the skill: {ex.Message}]"; }
         try
         {
-            if (SkillImport.FindSkill(work) is not { } dir) return "[Error: no single SKILL.md was found there. Point at the folder of one skill.]";
+            if (SkillImport.FindSkill(work) is not { } dir)
+                return "[Error: no single SKILL.md was found there. Point at the folder of one skill.]";
             string original = await File.ReadAllTextAsync(Path.Combine(dir, "SKILL.md"), Cancelled);
             string name = (string.IsNullOrWhiteSpace(Name) ? SkillStore.Field(original, "name") : Name).Trim().ToLowerInvariant().Replace(' ', '-');
-            if (!SkillStore.NameRx.IsMatch(name)) return $"[Error: '{name}' isn't a usable skill name; give one with the name parameter (lowercase letters, numbers, - and _).]";
+            if (!SkillStore.NameRx.IsMatch(name))
+                return $"[Error: '{name}' isn't a usable skill name; give one with the name parameter (lowercase letters, numbers, - and _).]";
             string converted = SkillImport.Convert(original, Source.Trim());
             List<string> extras = Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(dir, f)).Where(f => f != "SKILL.md").ToList();
 

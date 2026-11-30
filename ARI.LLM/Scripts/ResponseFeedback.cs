@@ -73,7 +73,8 @@ public static class FeedbackStore
                     continue;
                 try
                 {
-                    if (JsonSerializer.Deserialize<ResponseFeedback>(line, json) is { } fb) list.Add(fb);
+                    if (JsonSerializer.Deserialize<ResponseFeedback>(line, json) is { } fb)
+                        list.Add(fb);
                 }
                 catch { }
             }

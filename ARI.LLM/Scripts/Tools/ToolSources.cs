@@ -21,7 +21,8 @@ internal static class ToolSources
 
     internal static string DescriptionOf(string toolName)
     {
-        if (For(toolName) is not { } src) return "";
+        if (For(toolName) is not { } src)
+            return "";
         Match decl = Regex.Match(src.Code, $@"\bname\s*=\s*""{Regex.Escape(toolName)}""");
         if (!decl.Success)
             return "";

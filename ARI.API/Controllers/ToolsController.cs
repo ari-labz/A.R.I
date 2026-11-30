@@ -26,7 +26,8 @@ public class ToolsController : ControllerBase
     [HttpPut("shell-settings")]
     public IActionResult SetShellSettings([FromBody] ShellSettingsBody? body)
     {
-        if (body is null) return BadRequest(new { error = "Nothing to change." });
+        if (body is null)
+            return BadRequest(new { error = "Nothing to change." });
         ShellGateAccess.Save(body.AutoApprove, body.Allow ?? ShellGateAccess.AllowList);
         return Ok(new { autoApprove = ShellGateAccess.AutoApprove, allow = ShellGateAccess.AllowList });
     }
@@ -36,7 +37,8 @@ public class ToolsController : ControllerBase
     [HttpPatch]
     public IActionResult PatchMany([FromBody] BulkPatch? body)
     {
-        if (body?.Names is not { Count: > 0 } || body.Patch is null) return BadRequest(new { error = "Choose some tools and a change." });
+        if (body?.Names is not { Count: > 0 } || body.Patch is null)
+            return BadRequest(new { error = "Choose some tools and a change." });
         if (body.Patch.Group is { } g && g != ToolRegistry.DEFAULT_GROUP && g.Length > 0 && !Regex.IsMatch(g, @"^[a-z0-9_]{1,40}$"))
             return BadRequest(new { error = "Group names use lowercase letters, numbers and _ (up to 40 characters)." });
         return Ok(new { changed = ToolRegistry.UpdateMany(body.Names, body.Patch) });
@@ -54,7 +56,8 @@ public class ToolsController : ControllerBase
     [HttpPatch("{name}")]
     public IActionResult Patch(string name, [FromBody] ToolPatch? body)
     {
-        if (body is null) return BadRequest(new { error = "Nothing to change." });
+        if (body is null)
+            return BadRequest(new { error = "Nothing to change." });
         if (body.Group is { } g && g != ToolRegistry.DEFAULT_GROUP && g.Length > 0 && !Regex.IsMatch(g, @"^[a-z0-9_]{1,40}$"))
             return BadRequest(new { error = "Group names use lowercase letters, numbers and _ (up to 40 characters)." });
         return ToolRegistry.Update(name, body) ? Ok(new { ok = true }) : NotFound(new { error = $"No tool called '{name}'." });
@@ -89,8 +92,10 @@ public class ToolsController : ControllerBase
     [HttpPut("custom/{file}")]
     public IActionResult SaveCustom(string file, [FromBody] CodeBody? body)
     {
-        if (string.IsNullOrWhiteSpace(body?.Code)) return BadRequest(new { error = "The script is empty." });
-        if (body.Code.Length > MAX_SCRIPT_CHARS) return BadRequest(new { error = "That script is too long." });
+        if (string.IsNullOrWhiteSpace(body?.Code))
+            return BadRequest(new { error = "The script is empty." });
+        if (body.Code.Length > MAX_SCRIPT_CHARS)
+            return BadRequest(new { error = "That script is too long." });
         try { return Ok(CustomTools.Save(file, body.Code)); }
         catch (ArgumentException e)
         {

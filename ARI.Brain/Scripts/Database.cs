@@ -385,8 +385,10 @@ internal static class Database
             {
                 long from = r.GetInt64(0), to = r.GetInt64(2);
                 string fromTitle = r.GetString(1), toTitle = r.GetString(3);
-                if (meta.ContainsKey(from)) (outbound.TryGetValue(from, out List<string>? o) ? o : outbound[from] = new()).Add(toTitle);
-                if (meta.ContainsKey(to))   (inbound.TryGetValue(to, out List<string>? i)  ? i : inbound[to]  = new()).Add(fromTitle);
+                if (meta.ContainsKey(from))
+                    (outbound.TryGetValue(from, out List<string>? o) ? o : outbound[from] = new()).Add(toTitle);
+                if (meta.ContainsKey(to))
+                    (inbound.TryGetValue(to, out List<string>? i) ? i : inbound[to] = new()).Add(fromTitle);
             }
         }
 

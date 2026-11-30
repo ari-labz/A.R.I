@@ -216,7 +216,8 @@ internal static class PersistedThreads
 
     private static List<AttachmentRec>? SaveAttachments(string key, List<Attachment>? attachments)
     {
-        if (attachments is not { Count: > 0 }) return null;
+        if (attachments is not { Count: > 0 })
+            return null;
         string dir = FilesDir(key);
         Directory.CreateDirectory(dir);
         foreach (Attachment a in attachments)
@@ -268,7 +269,8 @@ internal static class PersistedThreads
     {
         try
         {
-            if (ReadMeta(key) is not { } meta) return false;
+            if (ReadMeta(key) is not { } meta)
+                return false;
             string file = FileFor(key);
             string[] lines = File.ReadAllLines(file);
             if (lines.Length == 0)
@@ -298,7 +300,8 @@ internal static class PersistedThreads
             return new();
         List<Meta> all = new();
         foreach (string file in Directory.EnumerateFiles(Paths.PersistedThreads, "*.jsonl"))
-            if (ReadMetaFile(file) is { } m) all.Add(m);
+            if (ReadMetaFile(file) is { } m)
+                all.Add(m);
         return all.OrderByDescending(m => m.LastMessageAt).ToList();
     }
 
@@ -351,7 +354,8 @@ internal static class PersistedThreads
                 if (string.IsNullOrWhiteSpace(line))
                     continue;
                 ItemRec? rec = JsonSerializer.Deserialize<ItemRec>(line, json);
-                if (rec is not null && FromRecord(key, rec) is { } item) thread.History.Add(item);
+                if (rec is not null && FromRecord(key, rec) is { } item)
+                    thread.History.Add(item);
             }
 
             thread.ContextStart    = meta.ContextStart;
@@ -406,7 +410,8 @@ internal static class PersistedThreads
 
     private static List<Attachment>? LoadAttachments(string key, List<AttachmentRec>? recs)
     {
-        if (recs is not { Count: > 0 }) return null;
+        if (recs is not { Count: > 0 })
+            return null;
         string dir = FilesDir(key);
         return recs.Select(a =>
         {

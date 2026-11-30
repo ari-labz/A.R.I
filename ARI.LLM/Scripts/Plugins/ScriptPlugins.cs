@@ -118,8 +118,10 @@ public static class ScriptPlugins
 
     public static async Task<string> TestCallAsync(string id, string tool, string argsJson, CancellationToken ct)
     {
-        if (!byId.TryGetValue(id, out Loaded? l)) return $"[Error: there is no plugin called {id}.]";
-        if (l.Plugin.Tools.FirstOrDefault(t => t.Name.Equals(tool, StringComparison.OrdinalIgnoreCase)) is not { } provided) return $"[Error: {id} has no tool called {tool}. Its tools: {string.Join(", ", l.Plugin.Tools.Select(t => t.Name))}.]";
+        if (!byId.TryGetValue(id, out Loaded? l))
+            return $"[Error: there is no plugin called {id}.]";
+        if (l.Plugin.Tools.FirstOrDefault(t => t.Name.Equals(tool, StringComparison.OrdinalIgnoreCase)) is not { } provided)
+            return $"[Error: {id} has no tool called {tool}. Its tools: {string.Join(", ", l.Plugin.Tools.Select(t => t.Name))}.]";
         Tool? instance = provided.Create(new Thread(ThreadPipeline.Dialogue, "plugin-test") { Internal = true });
         if (instance is null)
             return "[Error: that tool can't be built here.]";
@@ -238,7 +240,8 @@ public static class ScriptPlugins
             if (e.FullName.EndsWith('/'))
                 continue;
             string name = e.FullName;
-            if (name != MANIFEST_FILE && name != ICON_FILE && !fileRx.IsMatch(name)) return (null, $"A plugin package holds only manifest.json, icon.png and .cs files. This one has \"{name}\".");
+            if (name != MANIFEST_FILE && name != ICON_FILE && !fileRx.IsMatch(name))
+                return (null, $"A plugin package holds only manifest.json, icon.png and .cs files. This one has \"{name}\".");
             if ((total += e.Length) > MaxPackageBytes)
                 return (null, "That package unpacks to too much.");
             using Stream s = e.Open();
@@ -252,7 +255,8 @@ public static class ScriptPlugins
             return (null, "icon.png has to be a PNG under 500 KB.");
 
         string id = manifest.Id!, dir = Path.Combine(Folder, id);
-        if (PluginRegistry.Find(id) is { } existing && existing is not ScriptPlugin) return (null, $"{existing.Name} ships with ARI and can't be replaced by a package.");
+        if (PluginRegistry.Find(id) is { } existing && existing is not ScriptPlugin)
+            return (null, $"{existing.Name} ships with ARI and can't be replaced by a package.");
 
         // So a package that fails to compile leaves things as they were.
         string backup = Path.Combine(Path.GetTempPath(), "ari-plugin-" + Guid.NewGuid().ToString("N"));
@@ -357,7 +361,8 @@ public static class ScriptPlugins
             PluginRegistry.Register(loaded.Plugin);
             if (old is not null) { try { old.Alc.Unload(); } catch { } }
             // A plugin the owner left switched on comes back on.
-            if (wasRunning || loaded.Plugin.Enabled) await loaded.Plugin.StartAsync();
+            if (wasRunning || loaded.Plugin.Enabled)
+                await loaded.Plugin.StartAsync();
             Shared.Logger.LogInformation("[ScriptPlugins] {Id} loaded ({Tools} tool(s)).", id, loaded.Plugin.Tools.Count);
         }
         finally { gate.Release(); }
@@ -405,19 +410,26 @@ public static class ScriptPlugins
             > 1 => "A plugin has one [Plugin] class. Found " + string.Join(", ", plugins.Select(t => t.Name)) + ".",
             _ => null,
         };
-        if (problem is null && plugins[0].GetConstructor(Type.EmptyTypes) is null) problem = $"{plugins[0].Name} needs a public constructor with no parameters.";
+        if (problem is null && plugins[0].GetConstructor(Type.EmptyTypes) is null)
+            problem = $"{plugins[0].Name} needs a public constructor with no parameters.";
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
         foreach (Type t in tools)
         {
             if (problem is not null)
                 break;
             string name = t.GetCustomAttribute<ToolAttribute>()!.Name;
-            if (!toolNameRx.IsMatch(name)) problem = $"The tool name \"{name}\" should be lowercase letters, digits and underscores, starting with a letter.";
-            else if (!names.Add(name)) problem = $"Two tools in this plugin are called \"{name}\".";
-            else if (ToolFactories.IsCoreBuiltIn(name)) problem = $"\"{name}\" is the name of a built-in tool. Pick another.";
-            else if (CustomTools.IsCustom(name)) problem = $"A custom tool is already called \"{name}\".";
-            else if (PluginTools.Find(name) is { } other && !other.Plugin.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) problem = $"The {other.Plugin.Name} plugin already has a tool called \"{name}\".";
-            else if (t.GetConstructor(Type.EmptyTypes) is null) problem = $"{t.Name} needs a public constructor with no parameters.";
+            if (!toolNameRx.IsMatch(name))
+                problem = $"The tool name \"{name}\" should be lowercase letters, digits and underscores, starting with a letter.";
+            else if (!names.Add(name))
+                problem = $"Two tools in this plugin are called \"{name}\".";
+            else if (ToolFactories.IsCoreBuiltIn(name))
+                problem = $"\"{name}\" is the name of a built-in tool. Pick another.";
+            else if (CustomTools.IsCustom(name))
+                problem = $"A custom tool is already called \"{name}\".";
+            else if (PluginTools.Find(name) is { } other && !other.Plugin.Id.Equals(id, StringComparison.OrdinalIgnoreCase))
+                problem = $"The {other.Plugin.Name} plugin already has a tool called \"{name}\".";
+            else if (t.GetConstructor(Type.EmptyTypes) is null)
+                problem = $"{t.Name} needs a public constructor with no parameters.";
         }
         if (problem is not null)
         {

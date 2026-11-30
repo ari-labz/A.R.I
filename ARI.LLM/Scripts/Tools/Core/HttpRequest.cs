@@ -55,9 +55,12 @@ public class HttpRequest : Tool
         string type = res.Content.Headers.ContentType?.MediaType ?? "";
         StringBuilder sb = new();
         sb.AppendLine($"HTTP {(int)res.StatusCode} {res.ReasonPhrase}");
-        if (type.Length > 0) sb.AppendLine($"Content-Type: {type}");
-        if (res.Content.Headers.ContentLength is { } len) sb.AppendLine($"Content-Length: {len}");
-        if (res.Headers.Location is { } loc) sb.AppendLine($"Location: {loc}");
+        if (type.Length > 0)
+            sb.AppendLine($"Content-Type: {type}");
+        if (res.Content.Headers.ContentLength is { } len)
+            sb.AppendLine($"Content-Length: {len}");
+        if (res.Headers.Location is { } loc)
+            sb.AppendLine($"Location: {loc}");
         sb.AppendLine();
 
         bool text = type.Length == 0 || type.StartsWith("text/") || type.Contains("json") || type.Contains("xml") || type.Contains("javascript") || type.Contains("yaml") || type.Contains("html");

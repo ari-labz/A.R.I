@@ -167,7 +167,8 @@ internal sealed class ListenerSession
             if (received.MessageType == WebSocketMessageType.Binary)
             {
                 bytes += received.Count;
-                for (int i = 0; i + 1 < received.Count; i += 2) peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(buf, i)));
+                for (int i = 0; i + 1 < received.Count; i += 2)
+                    peak = Math.Max(peak, Math.Abs((int)BitConverter.ToInt16(buf, i)));
             }
             if (DateTime.UtcNow >= nextReport)
             {

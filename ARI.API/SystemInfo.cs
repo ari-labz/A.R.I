@@ -23,7 +23,8 @@ public class SystemInfo
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && LinuxUsedBytes() is long linuxUsed)
             return linuxUsed;
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && WindowsMemory() is { } win) return win.Total - win.Available;
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && WindowsMemory() is { } win)
+            return win.Total - win.Available;
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             return Process.GetCurrentProcess().WorkingSet64;
 
@@ -64,7 +65,8 @@ public class SystemInfo
                     string v = l[(l.LastIndexOf(':') + 1)..].Trim().TrimEnd('.');
                     return long.TryParse(v, out long n) ? n : 0;
                 }
-                if (line.StartsWith("Pages free:"))        free        = Pages(line);
+                if (line.StartsWith("Pages free:"))
+                    free = Pages(line);
                 if (line.StartsWith("Pages speculative:"))
                     speculative = Pages(line);
             }
@@ -93,7 +95,8 @@ public class SystemInfo
 
                 if (weights > 0)
                     segments.Add(new RamSegment(server.Name, server.Name, weights, "weights"));
-                if (working > 0) segments.Add(new RamSegment(weights > 0 ? $"{server.Name} KV cache" : server.Name, server.Name, working, weights > 0 ? "kv" : "weights"));
+                if (working > 0)
+                    segments.Add(new RamSegment(weights > 0 ? $"{server.Name} KV cache" : server.Name, server.Name, working, weights > 0 ? "kv" : "weights"));
             }
         }
 

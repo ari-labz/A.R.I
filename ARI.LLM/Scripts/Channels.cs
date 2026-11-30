@@ -91,7 +91,8 @@ public class Channels : IDisposable
         Thread thread = llm.GetOrCreateDialogueThread(threadKey);
         thread.ChannelService = message.Service;
         thread.ChannelTarget = message.Target;
-        if (message.IsDirect && isOwner && Shared.MasterUserId is string masterId) thread.OwnerId ??= masterId;
+        if (message.IsDirect && isOwner && Shared.MasterUserId is string masterId)
+            thread.OwnerId ??= masterId;
         ToolFactories.LoadGroup($"{message.Service}_tools", thread);
 
         List<Attachment>? attachments = message.Files.Count > 0 ? await SaveUploads(message.Files, threadKey) : null;

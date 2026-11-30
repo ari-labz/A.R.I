@@ -142,7 +142,8 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
 
     private async Task Send(object message)
     {
-        if (process is null || process.HasExited) throw new InvalidOperationException($"{Name} isn't running.");
+        if (process is null || process.HasExited)
+            throw new InvalidOperationException($"{Name} isn't running.");
         await writing.WaitAsync();
         try
         {
@@ -239,7 +240,8 @@ internal sealed class McpTool(string name, McpServer server, McpServer.ToolInfo 
             }
         bool isError = result.TryGetProperty("isError", out JsonElement ie) && ie.ValueKind == JsonValueKind.True;
         string body = text.ToString().Trim();
-        if (isError) return (ToolResult)$"Error: {(body.Length > 0 ? body : "the tool reported an error")}";
+        if (isError)
+            return (ToolResult)$"Error: {(body.Length > 0 ? body : "the tool reported an error")}";
         if (image is not null)
             return ToolResult.AsImage(image, imageType, body);
         return (ToolResult)(body.Length > 0 ? body : "Done (no output).");

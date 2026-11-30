@@ -111,7 +111,8 @@ internal sealed class SearchBrain(Thread? thread = null) : Tool
             .Where(t => t.Length > 0)
             .ToList();
         List<SearchResult> hits = Brain.Search(terms, limit);
-        if (hits.Count == 0) return Task.FromResult<ToolResult>($"No notes found for '{query}'. It likely has no note yet.");
+        if (hits.Count == 0)
+            return Task.FromResult<ToolResult>($"No notes found for '{query}'. It likely has no note yet.");
         if (thread is not null)
             hits = MoodAnchors.Rank(thread.Key, hits);
 
@@ -199,13 +200,16 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
 
         Brain.Index();
         Note? note = Brain.GetNote(name);
-        if (note is null) return Task.FromResult<ToolResult>($"No note found for '{name}'. Use search_brain to find the correct name.");
+        if (note is null)
+            return Task.FromResult<ToolResult>($"No note found for '{name}'. Use search_brain to find the correct name.");
 
         string content = note.Content;
-        if (content.Trim().Length == 0) return Task.FromResult<ToolResult>($"'{note.Title}' exists but has no content yet.");
+        if (content.Trim().Length == 0)
+            return Task.FromResult<ToolResult>($"'{note.Title}' exists but has no content yet.");
         if (thread is not null)
             MoodAnchors.Light(thread.Key, note);
-        if (thread?.HasInView(content) == true) return Task.FromResult<ToolResult>($"{note.Title} is already open above, unchanged.");
+        if (thread?.HasInView(content) == true)
+            return Task.FromResult<ToolResult>($"{note.Title} is already open above, unchanged.");
         return Task.FromResult<ToolResult>($"# {note.Title}\n\n{note.SensitivityNotice}{content}");
     }
 }
@@ -232,7 +236,8 @@ internal sealed class AskMemory(Thread thread) : Tool
             return "Error: 'question' is required.";
         if (!thread.HasMemoryAccess)
             return "Memory is not available in this conversation.";
-        if (Memory.Current is not { } memory) return "Memory is not running right now.";
+        if (Memory.Current is not { } memory)
+            return "Memory is not running right now.";
         string? notes = await memory.GetNotes(new List<ThreadMessage>(), question, null, thread.Ct, thread.IsGuarded ? PrivacyMode.Guarded : PrivacyMode.Unrestricted);
         return string.IsNullOrWhiteSpace(notes) || Agent.IsNothingNew(notes) ? "No relevant memories." : notes.Trim();
     }

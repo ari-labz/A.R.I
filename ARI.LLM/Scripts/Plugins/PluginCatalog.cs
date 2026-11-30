@@ -54,7 +54,8 @@ public static class PluginCatalog
         await gate.WaitAsync();
         try
         {
-            if (!refresh && cache is { } c && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(5)) return (Annotate(c.Entries), c.Errors);
+            if (!refresh && cache is { } c && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(5))
+                return (Annotate(c.Entries), c.Errors);
 
             List<CatalogEntry> all = new();
             List<string> errors = new();
@@ -66,7 +67,8 @@ public static class PluginCatalog
                     CatalogFile? file = JsonSerializer.Deserialize<CatalogFile>(text, json);
                     foreach (CatalogPlugin p in file?.Plugins ?? new())
                     {
-                        if (string.IsNullOrWhiteSpace(p.Id) || p.Versions is not { Count: > 0 }) continue;
+                        if (string.IsNullOrWhiteSpace(p.Id) || p.Versions is not { Count: > 0 })
+                            continue;
                         // The first catalog to list an id wins.
                         if (all.Any(e => e.Plugin.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)))
                             continue;
@@ -99,9 +101,11 @@ public static class PluginCatalog
     {
         (List<CatalogEntry> entries, _) = await LoadAsync(refresh: false);
         CatalogEntry? entry = entries.FirstOrDefault(e => e.Plugin.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-        if (entry is null) return $"No catalog lists a plugin called {id}.";
+        if (entry is null)
+            return $"No catalog lists a plugin called {id}.";
         CatalogVersion? v = version is null ? entry.Plugin.Versions[0] : entry.Plugin.Versions.FirstOrDefault(x => x.Version == version);
-        if (v is null) return $"{entry.Plugin.Name} has no version {version}.";
+        if (v is null)
+            return $"{entry.Plugin.Name} has no version {version}.";
         if (!v.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !Path.IsPathRooted(v.Url))
             return "That download isn't an https address.";
         if (string.IsNullOrWhiteSpace(v.Sha256))
@@ -127,7 +131,8 @@ public static class PluginCatalog
             (string? installed, string? error) = await ScriptPlugins.InstallAsync(package);
             if (error is not null)
                 return error;
-            if (!string.Equals(installed, entry.Plugin.Id, StringComparison.OrdinalIgnoreCase)) return $"The package is for \"{installed}\", not {entry.Plugin.Id}.";
+            if (!string.Equals(installed, entry.Plugin.Id, StringComparison.OrdinalIgnoreCase))
+                return $"The package is for \"{installed}\", not {entry.Plugin.Id}.";
             return null;
         }
         finally { try { File.Delete(temp); } catch { } }

@@ -79,7 +79,8 @@ internal sealed class PreviewAnimation : Tool
         {
             string folder = thread.FilesystemRoot is { Length: > 0 } r ? r : Paths.ScratchpadDir(thread.Key);
             string full = Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(folder, file));
-            if (!File.Exists(full)) return (ToolResult)$"[Error: {file} isn't in your working folder.]";
+            if (!File.Exists(full))
+                return (ToolResult)$"[Error: {file} isn't in your working folder.]";
             if (!full.EndsWith(".html", StringComparison.OrdinalIgnoreCase) && !full.EndsWith(".htm", StringComparison.OrdinalIgnoreCase))
                 return (ToolResult)"[Error: preview_animation plays .html pages. Put the animation in an HTML page first.]";
             html = File.ReadAllText(full);

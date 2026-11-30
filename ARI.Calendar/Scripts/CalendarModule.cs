@@ -249,7 +249,8 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
                 yield return ToInfo(calendarEvent, occurrenceStart, occurrenceEnd);
 
             DateTime? next = calendarEvent.Recurrence.NextOccurrence(occurrenceStart, occurrenceStart, occurrenceNumber);
-            if (next is null) yield break;
+            if (next is null)
+                yield break;
             occurrenceStart = next.Value;
             occurrenceNumber++;
         }

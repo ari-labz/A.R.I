@@ -14,9 +14,11 @@ public class MachineController(PersistentData persistentData) : ControllerBase
     public IActionResult Logs(Guid id, [FromQuery] int lines = 300)
     {
         LLM.Server? server = persistentData.GetServer(id);
-        if (server is null) return NotFound(new { error = "Server not found." });
+        if (server is null)
+            return NotFound(new { error = "Server not found." });
         string file = Path.Combine(Paths.Logs, $"llama-{server.Name}.log");
-        if (!System.IO.File.Exists(file)) return Ok(new { text = "", note = "No log yet. It is written when the server starts." });
+        if (!System.IO.File.Exists(file))
+            return Ok(new { text = "", note = "No log yet. It is written when the server starts." });
         try
         {
             using FileStream fs = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -57,7 +59,8 @@ public class MachineController(PersistentData persistentData) : ControllerBase
     [HttpPut("api/v1/admin/sampler-profiles/{name}")]
     public IActionResult SaveProfile(string name, [FromBody] JsonObject values)
     {
-        if (string.IsNullOrWhiteSpace(name)) return BadRequest(new { error = "Give the profile a name." });
+        if (string.IsNullOrWhiteSpace(name))
+            return BadRequest(new { error = "Give the profile a name." });
         lock (profilesLock)
         {
             JsonObject all = LoadProfiles();

@@ -29,7 +29,8 @@ public class FeedbackController : ControllerBase
     {
         if (Llm is null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "ARI is not ready yet.");
-        if (!UserSettings.Feedback.Enabled) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Feedback is switched off in the control panel." });
+        if (!UserSettings.Feedback.Enabled)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Feedback is switched off in the control panel." });
 
         if (ParseVote(req.Vote) is not { } vote)
             return BadRequest("vote must be 'up' or 'down'.");
@@ -57,7 +58,8 @@ public class FeedbackController : ControllerBase
             return BadRequest("That response has no text to rate.");
         // Taken from the rendered reply, so it is kept as the user saw it.
         string? excerpt = string.IsNullOrWhiteSpace(req.Excerpt) ? null : System.Text.RegularExpressions.Regex.Replace(req.Excerpt.Trim(), @"\s+", " ");
-        if (excerpt is { Length: > 2000 }) return BadRequest("Select a shorter part to rate (2000 characters at most).");
+        if (excerpt is { Length: > 2000 })
+            return BadRequest("Select a shorter part to rate (2000 characters at most).");
 
         ResponseFeedback saved = FeedbackStore.Save(new ResponseFeedback
         {

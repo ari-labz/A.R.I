@@ -109,7 +109,8 @@ internal static class DocumentReader
             }
             chunk.AppendLine(line.TrimEnd('\r'));
         }
-        if (chunk.ToString().Trim().Length > 0) parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim()));
+        if (chunk.ToString().Trim().Length > 0)
+            parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim()));
         return new Doc("Word document", parts, "");
     }
 
@@ -136,7 +137,8 @@ internal static class DocumentReader
                 sb.AppendLine(title ? $"# {text.Replace('\n', ' ')}" : text);
             }
             string notes = slide.NotesSlidePart?.NotesSlide.InnerText ?? "";
-            if (notes.Trim().Length > 0) sb.AppendLine($"[speaker notes] {notes.Trim()}");
+            if (notes.Trim().Length > 0)
+                sb.AppendLine($"[speaker notes] {notes.Trim()}");
             parts.Add(new DocPart($"slide {n}", sb.ToString().Trim()));
         }
         return new Doc("PowerPoint presentation", parts, "");
@@ -195,7 +197,8 @@ internal static class DocumentReader
             sb.AppendLine(block.Length > budget ? block[..budget] + "\n… (cut)" : block);
             shown++;
         }
-        if (shown < d.Parts.Count) sb.AppendLine($"… showing {shown} of {d.Parts.Count}. Ask for the rest with pages=\"{shown + 1}-{Math.Min(d.Parts.Count, shown + 10)}\".");
+        if (shown < d.Parts.Count)
+            sb.AppendLine($"… showing {shown} of {d.Parts.Count}. Ask for the rest with pages=\"{shown + 1}-{Math.Min(d.Parts.Count, shown + 10)}\".");
         return sb.ToString().TrimEnd();
     }
 
@@ -209,7 +212,8 @@ internal static class DocumentReader
             if (!int.TryParse(ends[0], out int a))
                 continue;
             int b = ends.Length == 2 && int.TryParse(ends[1], out int bb) ? bb : a;
-            for (int i = Math.Max(1, a); i <= Math.Min(count, Math.Max(a, b)); i++) pages.Add(i);
+            for (int i = Math.Max(1, a); i <= Math.Min(count, Math.Max(a, b)); i++)
+                pages.Add(i);
         }
         return pages.Distinct().ToList();
     }

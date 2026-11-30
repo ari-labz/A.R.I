@@ -139,7 +139,8 @@ internal static class ToolFactories
 
     private static FileSystem? Fs(Thread t)
     {
-        if (t.FilesystemRoot is not { } r) return t.Internal ? null : new ThreadFileSystem(t);
+        if (t.FilesystemRoot is not { } r)
+            return t.Internal ? null : new ThreadFileSystem(t);
         bool isVault = t.IsBrainVault || Directory.Exists(Path.Combine(r, ".obsidian"));
         return new ServerFileSystem(r, t.Ct, brainVault: isVault, snapshotSource: () => t.Snapshots);
     }
@@ -161,7 +162,8 @@ internal static class ToolFactories
                 tool.Register(t);
         }
         foreach (string name in t.tools.Keys.ToList())
-            if (PluginTools.Find(name) is { } owned && !PluginTools.IsAvailable(owned.Plugin)) t.UnregisterTool(name);
+            if (PluginTools.Find(name) is { } owned && !PluginTools.IsAvailable(owned.Plugin))
+                t.UnregisterTool(name);
     }
 
     private static readonly string[] filesystemReadToolNames  = ["preview_file", "read_file", "read_document", "read_docx", "read_xlsx", "read_pdf", "read_pptx", "list_directory", "search_files", "find_files", "search_vault"];
@@ -238,14 +240,16 @@ internal static class ToolFactories
             return false;
         if (PluginTools.Find(toolName) is { } owned)
         {
-            if (!PluginTools.IsAvailable(owned.Plugin) || owned.Tool.Create(thread) is not { } made) return false;
+            if (!PluginTools.IsAvailable(owned.Plugin) || owned.Tool.Create(thread) is not { } made)
+                return false;
             tool = made;
             return true;
         }
         // They can do anything their server can.
         if (McpTools.IsMcp(toolName))
         {
-            if (thread.IsGuarded || McpTools.Create(toolName) is not { } mcp) return false;
+            if (thread.IsGuarded || McpTools.Create(toolName) is not { } mcp)
+                return false;
             tool = mcp;
             return true;
         }
@@ -257,7 +261,8 @@ internal static class ToolFactories
         }
         if (!factories.TryGetValue(toolName, out Func<Thread, Tool?>? factory))
             return false;
-        if (factory(thread) is not { } built) return false;
+        if (factory(thread) is not { } built)
+            return false;
         tool = built;
         return true;
     }

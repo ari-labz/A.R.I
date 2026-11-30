@@ -113,7 +113,8 @@ internal partial class Engram : MemoryAgent, IDisposable
         {
             if (answered)
             {
-                if (serverFailures > 0) Shared.Logger.LogInformation("[Engram] Model server answering again after {N} failed tries; sweeps resume.", serverFailures);
+                if (serverFailures > 0)
+                    Shared.Logger.LogInformation("[Engram] Model server answering again after {N} failed tries; sweeps resume.", serverFailures);
                 serverFailures = 0;
                 serverRetryAt = DateTime.MinValue;
                 return;
@@ -121,7 +122,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             serverFailures++;
             double secs = Math.Min(backoffMax.TotalSeconds, backoffFirst.TotalSeconds * Math.Pow(2, serverFailures - 1));
             serverRetryAt = DateTime.UtcNow.AddSeconds(secs);
-            if (serverFailures == 1) Shared.Logger.LogWarning("[Engram] Model server isn't answering; sweeps pause and retry with a growing wait (up to {Max} min).", backoffMax.TotalMinutes);
+            if (serverFailures == 1)
+                Shared.Logger.LogWarning("[Engram] Model server isn't answering; sweeps pause and retry with a growing wait (up to {Max} min).", backoffMax.TotalMinutes);
         }
     }
 
@@ -201,7 +203,8 @@ internal partial class Engram : MemoryAgent, IDisposable
                 pendingQueue.Add(threadKey);
             return false;
         }
-        if (force) await engramLock.WaitAsync();
+        if (force)
+            await engramLock.WaitAsync();
         else if (!await engramLock.WaitAsync(0))
             return false;
         sweepingThreads[threadKey] = 0;
@@ -251,7 +254,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             // A second sweep never re-reads the full transcript.
             string transcript = transcriptSeen.Length > 0 ? transcriptSeen : BuildTranscript(recentItems, code);
             // A queued snapshot is older than the live conversation, so it must not rebuild the live summary.
-            if (context is not null && from is null) await context.RebuildFromTranscript(threadKey, transcript);
+            if (context is not null && from is null)
+                await context.RebuildFromTranscript(threadKey, transcript);
             string contextSummary = context?.GetContext(threadKey) ?? string.Empty;
             string speaker = conversationItems.OfType<Prompt>().Select(p => p.AuthorName)
                 .FirstOrDefault(a => !string.IsNullOrWhiteSpace(a))
@@ -360,14 +364,16 @@ internal partial class Engram : MemoryAgent, IDisposable
             return null;
         if (thread.IsSharedChannel)
             return "guild threads are never swept into the brain";
-        if (thread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null }) return "DMs with people other than the Master are never swept into the brain";
+        if (thread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null })
+            return "DMs with people other than the Master are never swept into the brain";
         return null;
     }
 
     internal bool TakeSnapshot(Thread thread, string trigger)
     {
         string? never = NeverSwept(thread);
-        if (never is not null) Shared.Logger.LogInformation("[Engram] [{ThreadKey}] skipped — {Why}.", thread.Key, never);
+        if (never is not null)
+            Shared.Logger.LogInformation("[Engram] [{ThreadKey}] skipped — {Why}.", thread.Key, never);
         if (never is not null || !MaySweep(thread))
         {
             thread.EngramProcessed = true;
@@ -491,7 +497,8 @@ internal partial class Engram : MemoryAgent, IDisposable
         {
             if (chunk.ToString().Trim().Length == 0)
                 return;
-            if (!failed && await ExtractChunkAsync(chunk.ToString(), contextSummary, code, project) is { } found) all.AddRange(found);
+            if (!failed && await ExtractChunkAsync(chunk.ToString(), contextSummary, code, project) is { } found)
+                all.AddRange(found);
             else
                 failed = true;
             chunk.Clear();
@@ -505,7 +512,8 @@ internal partial class Engram : MemoryAgent, IDisposable
                 label = m.Groups[1].Value;
             foreach (System.Text.RegularExpressions.Match inner in System.Text.RegularExpressions.Regex.Matches(paragraph, @"^([A-Za-z][^\n:]{0,39}): ", System.Text.RegularExpressions.RegexOptions.Multiline))
                 label = inner.Groups[1].Value;
-            if (chunk.Length > 0 && chunk.Length + paragraph.Length > EXTRACT_CHUNK_CHARS) await Flush();
+            if (chunk.Length > 0 && chunk.Length + paragraph.Length > EXTRACT_CHUNK_CHARS)
+                await Flush();
             if (chunk.Length == 0 && !m.Success && label.Length > 0)
                 chunk.Append(label).Append(" (continued): ");
             chunk.Append(paragraph).Append("\n\n");
@@ -556,7 +564,8 @@ internal partial class Engram : MemoryAgent, IDisposable
         }
         catch (Exception ex)
         {
-            if (serverFailures == 0) Shared.Logger.LogWarning("[Engram] Extraction failed ({Error}).", ex.Message);
+            if (serverFailures == 0)
+                Shared.Logger.LogWarning("[Engram] Extraction failed ({Error}).", ex.Message);
             else
                 Shared.Logger.LogDebug("[Engram] Extraction failed ({Error}).", ex.Message);
             return null;
@@ -590,7 +599,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             try
             {
                 using JsonDocument doc = JsonDocument.Parse(obj);
-                if (ToEntity(doc.RootElement) is { } entity) salvaged.Add(entity);
+                if (ToEntity(doc.RootElement) is { } entity)
+                    salvaged.Add(entity);
             }
             catch (JsonException) { /* a malformed entry — skip just that one */ }
         }
@@ -682,7 +692,8 @@ internal partial class Engram : MemoryAgent, IDisposable
                         + (lead.Date.Length > 0 ? $" · Date: {lead.Date}" : "");
             string note = lead.Correction ? "\nCORRECTION: the speaker said the older version of this is wrong, out of date or replaced by something newer. Find it, on this note or another, and replace it; do not keep both." : "";
             string thought = string.Join(" ", group.Select(i => entities[i].Thought).Where(t => t.Length > 0));
-            if (thought.Length > 0) note += $"\nMARGIN THOUGHT to leave beside the fact it relates to (as a thought, never as a fact): {thought}";
+            if (thought.Length > 0)
+                note += $"\nMARGIN THOUGHT to leave beside the fact it relates to (as a thought, never as a fact): {thought}";
             string groupHint = "";
             entityBlocks.Append($"### {header}\n{meta}{note}{groupHint}\n{r.ExistingBlock}\n\nWhat was said (speaker: {speaker}):\n{excerpts}\n\n");
         }
@@ -862,7 +873,8 @@ internal partial class Engram : MemoryAgent, IDisposable
     // The facts above are a summary, so the raw turns go with them.
     private string RecentConversation(string threadKey, bool leading, Thread? source = null)
     {
-        if ((source ?? threads.GetValueOrDefault(threadKey)) is not { } chat) return "";
+        if ((source ?? threads.GetValueOrDefault(threadKey)) is not { } chat)
+            return "";
         List<ThreadItem> recent = chat.History.Where(i => i is LLM.Prompt or Response).TakeLast(SOURCE_ITEMS).ToList();
         string text = BuildTranscript(recent);
         if (text.Length > SOURCE_CHARS)
@@ -1000,7 +1012,8 @@ internal partial class Engram : MemoryAgent, IDisposable
     private static string TrimToLastComplete(string text)
     {
         string t = text.TrimEnd();
-        if (t.Length == 0 || ".!?)]\"'".Contains(t[^1])) return t;
+        if (t.Length == 0 || ".!?)]\"'".Contains(t[^1]))
+            return t;
         int newline = t.LastIndexOf('\n');
         string head = newline >= 0 ? t[..newline] : "";
         string last = newline >= 0 ? t[(newline + 1)..] : t;

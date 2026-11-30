@@ -251,13 +251,15 @@ internal sealed class PipelineGraph
         foreach (IGrouping<string, Node> sharing in Nodes.Where(n => n.Type == NodeType.Agent && n.ThreadCode is not null).GroupBy(n => n.ThreadCode!, StringComparer.OrdinalIgnoreCase))
         {
             string[] owners = sharing.Select(n => n.Agent!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (owners.Length > 1) problems.Add($"The sub-thread code '{sharing.Key}' is used by {string.Join(" and ", owners)}; each agent needs its own.");
+            if (owners.Length > 1)
+                problems.Add($"The sub-thread code '{sharing.Key}' is used by {string.Join(" and ", owners)}; each agent needs its own.");
         }
 
         foreach (Edge e in Edges.Where(IsPathway))
         {
             Node? from = Nodes.FirstOrDefault(n => n.Id == e.From), to = Nodes.FirstOrDefault(n => n.Id == e.To);
-            if (to?.Type != NodeType.Agent) problems.Add($"{from?.Agent}: its {e.FromPort} pathway has to lead to an agent.");
+            if (to?.Type != NodeType.Agent)
+                problems.Add($"{from?.Agent}: its {e.FromPort} pathway has to lead to an agent.");
         }
         // Coder and Talking only work inside their own pipelines.
         bool isCode = Id.Equals(CODE_ID, StringComparison.OrdinalIgnoreCase), isTalk = Id.Equals(TalkId, StringComparison.OrdinalIgnoreCase);

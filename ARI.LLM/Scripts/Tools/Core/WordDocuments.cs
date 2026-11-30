@@ -70,7 +70,8 @@ internal static class WordWriter
                     {
                         List<Run> runs = r == 0 ? cell.Select(x => x with { Bold = true }).ToList() : cell;
                         TableCell tc = new(Para(main, runs));
-                        if (r == 0) tc.TableCellProperties = new TableCellProperties(new Shading { Val = ShadingPatternValues.Clear, Fill = "EEF2F4" });
+                        if (r == 0)
+                            tc.TableCellProperties = new TableCellProperties(new Shading { Val = ShadingPatternValues.Clear, Fill = "EEF2F4" });
                         row.Append(tc);
                     }
                     t.Append(row);
@@ -83,7 +84,8 @@ internal static class WordWriter
 
     private static Paragraph Picture(MainDocumentPart main, Block b, string? folder)
     {
-        if (MarkdownDoc.LoadImage(folder, b.Runs[0].Link!) is not { } pic) return Para(main, new[] { new Run($"[picture {b.Runs[0].Link} not found]", Italic: true) });
+        if (MarkdownDoc.LoadImage(folder, b.Runs[0].Link!) is not { } pic)
+            return Para(main, new[] { new Run($"[picture {b.Runs[0].Link} not found]", Italic: true) });
         ImagePart part = main.AddImagePart(pic.Mime == "image/png" ? ImagePartType.Png : ImagePartType.Jpeg);
         using (MemoryStream ms = new(pic.Bytes)) part.FeedData(ms);
         long cx = Math.Min(pic.Width * 9525L, 5_760_000), cy = cx * pic.Height / Math.Max(1, pic.Width);
@@ -106,8 +108,10 @@ internal static class WordWriter
     private static Paragraph Para(MainDocumentPart main, IEnumerable<Run> runs, string? style = null, int num = 0, int level = 0)
     {
         ParagraphProperties pp = new();
-        if (style is not null) pp.ParagraphStyleId = new ParagraphStyleId { Val = style };
-        if (num > 0) pp.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = level }, new NumberingId { Val = num });
+        if (style is not null)
+            pp.ParagraphStyleId = new ParagraphStyleId { Val = style };
+        if (num > 0)
+            pp.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = level }, new NumberingId { Val = num });
         Paragraph p = new(pp);
         foreach (Run r in runs)
         {
@@ -116,7 +120,8 @@ internal static class WordWriter
                 rp.Bold = new Bold();
             if (r.Italic)
                 rp.Italic = new Italic();
-            if (r.Code) rp.RunFonts = new RunFonts { Ascii = "Menlo", HighAnsi = "Menlo" };
+            if (r.Code)
+                rp.RunFonts = new RunFonts { Ascii = "Menlo", HighAnsi = "Menlo" };
             DocumentFormat.OpenXml.Wordprocessing.Run wr = new(rp, new Text(r.Text) { Space = SpaceProcessingModeValues.Preserve });
             if (r.Link is { } url)
             {
@@ -184,7 +189,8 @@ internal static class WordWriter
                     int at = line.IndexOf("=>", StringComparison.Ordinal);
                     string find = line[8..at].Trim().Trim('"'), with = line[(at + 2)..].Trim().Trim('"');
                     int n = ReplaceText(body, find, with);
-                    if (n == 0) problems.Add($"\"{find}\" isn't in the document");
+                    if (n == 0)
+                        problems.Add($"\"{find}\" isn't in the document");
                     else done++;
                 }
                 else if (line.StartsWith("delete ", StringComparison.OrdinalIgnoreCase))
@@ -291,7 +297,8 @@ public class EditDocx : Tool
     public override Task<string> Run()
     {
         string source = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Path) ? Path : System.IO.Path.Combine(WorkingFolder, Path));
-        if (!File.Exists(source)) return Task.FromResult($"[Error: {source} doesn't exist. Create it with write_docx.]");
+        if (!File.Exists(source))
+            return Task.FromResult($"[Error: {source} doesn't exist. Create it with write_docx.]");
         bool mine = CallThread is not null && CallThread.CreatedFiles.Contains(source);
         string target = source;
         if (!mine || !string.IsNullOrWhiteSpace(SaveAs))

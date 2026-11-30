@@ -100,7 +100,8 @@ internal sealed class GraphPipeline : Pipeline
 
         async Task<string?> RunGraph(PipelineGraph graph, string history, string message, bool isTop, int depth)
         {
-            if (depth > MAX_DEPTH) throw new InvalidOperationException($"Sub-pipelines are nested more than {MAX_DEPTH} deep.");
+            if (depth > MAX_DEPTH)
+                throw new InvalidOperationException($"Sub-pipelines are nested more than {MAX_DEPTH} deep.");
 
             // Null is a real value: the agent had nothing to say.
             ConcurrentDictionary<string, string?> outputs = new();
@@ -266,7 +267,8 @@ internal sealed class GraphPipeline : Pipeline
                     }
                     else
                     {
-                        if (agentName == SystemAgents.Walker) agent.OnStepCompletePipeline ??= AskToWriteUp;
+                        if (agentName == SystemAgents.Walker)
+                            agent.OnStepCompletePipeline ??= AskToWriteUp;
                         int maxTokens = agentName == SystemAgents.Walker ? RECALL_MAX_TOKENS : 0;
                         try
                         {
@@ -348,7 +350,8 @@ internal sealed class GraphPipeline : Pipeline
     // Messages saved before {task} existed end without it.
     private static string WithTask(CustomAgent walker, string userText, string task)
     {
-        if (walker.MessagePrompt?.Contains("{task}") == true) return userText;
+        if (walker.MessagePrompt?.Contains("{task}") == true)
+            return userText;
         return userText.Contains(SystemAgents.WALKER_FULL_TASK)
             ? userText.Replace(SystemAgents.WALKER_FULL_TASK, task)
             : $"{userText}\n\n{task}";
@@ -374,7 +377,8 @@ internal sealed class GraphPipeline : Pipeline
 
     private static string? AskToWriteUp(Thread recall, string stepText, bool hadTools)
     {
-        if (!Agent.IsNothingNew(stepText) || recall.streamingResponse is not { } turn || recall.WriteUpAsked == turn) return null;
+        if (!Agent.IsNothingNew(stepText) || recall.streamingResponse is not { } turn || recall.WriteUpAsked == turn)
+            return null;
         List<string> opened = OpenedNotes([turn]);
         if (opened.Count == 0)
             return null;
@@ -435,7 +439,8 @@ internal sealed class GraphPipeline : Pipeline
     private string OutputKey(PipelineGraph graph, PipelineGraph.Edge e)
     {
         PipelineGraph.Node? source = graph.Nodes.FirstOrDefault(n => n.Id == e.From);
-        if (source?.Type == PipelineGraph.NodeType.Start) return $"{e.From}:{e.FromPort.ToLowerInvariant()}";
+        if (source?.Type == PipelineGraph.NodeType.Start)
+            return $"{e.From}:{e.FromPort.ToLowerInvariant()}";
         return e.From;
     }
 

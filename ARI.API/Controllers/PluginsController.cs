@@ -16,10 +16,12 @@ public class PluginsController : ControllerBase
     [HttpPatch("{id}/settings")]
     public async Task<IActionResult> SetSettings(string id, [FromBody] Dictionary<string, JsonElement> changes)
     {
-        if (PluginRegistry.Find(id) is not { } plugin) return NotFound(new { error = $"There is no plugin called {id}." });
+        if (PluginRegistry.Find(id) is not { } plugin)
+            return NotFound(new { error = $"There is no plugin called {id}." });
         bool master = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Shared.MasterUserId;
 
-        if (plugin.SetValues(changes, master) is { } problem) return BadRequest(new { error = problem });
+        if (plugin.SetValues(changes, master) is { } problem)
+            return BadRequest(new { error = problem });
 
         string? startError = null;
         await plugin.StopAsync();
@@ -31,8 +33,10 @@ public class PluginsController : ControllerBase
     [HttpPost("{id}/actions/{key}")]
     public async Task<IActionResult> Run(string id, string key)
     {
-        if (PluginRegistry.Find(id) is not { } plugin) return NotFound(new { error = $"There is no plugin called {id}." });
-        if (!plugin.Actions.Any(a => a.Key == key)) return NotFound(new { error = $"{plugin.Name} has no action called {key}." });
+        if (PluginRegistry.Find(id) is not { } plugin)
+            return NotFound(new { error = $"There is no plugin called {id}." });
+        if (!plugin.Actions.Any(a => a.Key == key))
+            return NotFound(new { error = $"{plugin.Name} has no action called {key}." });
         return Ok(new { message = await plugin.RunActionAsync(key) });
     }
 
@@ -40,7 +44,8 @@ public class PluginsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Remove(string id)
     {
-        if (PluginRegistry.Find(id) is not LLM.ScriptPlugin && !LLM.CompiledPlugins.IsInstalled(id)) return BadRequest(new { error = "Only plugins that were installed or written here can be removed." });
+        if (PluginRegistry.Find(id) is not LLM.ScriptPlugin && !LLM.CompiledPlugins.IsInstalled(id))
+            return BadRequest(new { error = "Only plugins that were installed or written here can be removed." });
         return await LLM.ScriptPlugins.DeleteAsync(id) ? Ok(new { ok = true }) : NotFound(new { error = $"There is no plugin called {id}." });
     }
 
@@ -56,7 +61,8 @@ public class PluginsController : ControllerBase
     [HttpGet("{id}/package")]
     public IActionResult Package(string id)
     {
-        if (PluginRegistry.Find(id) is not LLM.ScriptPlugin) return BadRequest(new { error = "Only plugins written as source can be exported from here. A built plugin is packed by its own repo's release." });
+        if (PluginRegistry.Find(id) is not LLM.ScriptPlugin)
+            return BadRequest(new { error = "Only plugins written as source can be exported from here. A built plugin is packed by its own repo's release." });
         return LLM.ScriptPlugins.Export(id) is { } bytes ? File(bytes, "application/zip", id + ".ari") : NotFound(new { error = $"There is no plugin called {id}." });
     }
 
@@ -66,7 +72,8 @@ public class PluginsController : ControllerBase
     public async Task<IActionResult> Install()
     {
         (string? installed, string? error) = await LLM.ScriptPlugins.InstallAsync(Request.Body);
-        if (error is not null) return BadRequest(new { error });
+        if (error is not null)
+            return BadRequest(new { error });
         return Ok(new { ok = true, id = installed, plugins = PluginRegistry.All.Select(Card) });
     }
 
@@ -134,7 +141,8 @@ public class PluginsController : ControllerBase
     [HttpGet("{id}/source")]
     public IActionResult SourceFile(string id, [FromQuery] string file)
     {
-        if (PluginRegistry.Find(id) is not { } plugin) return NotFound(new { error = $"There is no plugin called {id}." });
+        if (PluginRegistry.Find(id) is not { } plugin)
+            return NotFound(new { error = $"There is no plugin called {id}." });
         return plugin.Source.TryGetValue(file ?? "", out string? text) ? Content(text, "text/plain; charset=utf-8") : NotFound(new { error = "That file isn't part of the plugin." });
     }
 

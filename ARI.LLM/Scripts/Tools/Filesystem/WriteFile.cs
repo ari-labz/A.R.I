@@ -60,7 +60,8 @@ internal sealed class WriteFile : Tool
                 if (!ok)
                 {
                     List<string> allowed = new(allowedPaths ?? Array.Empty<string>());
-                    if (allowedPrefixes is not null) allowed.AddRange(allowedPrefixes.Select(pre => $"{pre}*"));
+                    if (allowedPrefixes is not null)
+                        allowed.AddRange(allowedPrefixes.Select(pre => $"{pre}*"));
                     return $"[Blocked] This call may only write one of: {string.Join(", ", allowed)}.";
                 }
             }
@@ -107,7 +108,8 @@ internal sealed class WriteFile : Tool
     // So PreCheck lets ARI rewrite her own drafts.
     internal override ToolResult PostRun(Thread thread, string argsJson, ToolResult result)
     {
-        if (!result.Text.StartsWith("Successfully wrote", StringComparison.Ordinal) || !result.Text.Contains("(created")) return result;
+        if (!result.Text.StartsWith("Successfully wrote", StringComparison.Ordinal) || !result.Text.Contains("(created"))
+            return result;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);

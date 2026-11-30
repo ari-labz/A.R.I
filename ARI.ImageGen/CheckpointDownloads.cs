@@ -68,7 +68,8 @@ public static class CheckpointDownloads
 
         lock (Lock)
         {
-            if (current is { Finished: false }) return $"{current.File} is still downloading.";
+            if (current is { Finished: false })
+                return $"{current.File} is still downloading.";
             current = new CheckpointDownload(repo, name, 0, 0, false, null);
             cts = new CancellationTokenSource();
         }
@@ -90,7 +91,8 @@ public static class CheckpointDownloads
         try
         {
             Directory.CreateDirectory(dir);
-            if (File.Exists(dest)) throw new IOException($"{name} is already installed.");
+            if (File.Exists(dest))
+                throw new IOException($"{name} is already installed.");
 
             using HttpResponseMessage r = await http.GetAsync($"https://huggingface.co/{repo}/resolve/main/{Uri.EscapeDataString(file).Replace("%2F", "/")}", HttpCompletionOption.ResponseHeadersRead, ct);
             if (r.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
@@ -120,7 +122,8 @@ public static class CheckpointDownloads
         {
             try { File.Delete(part); } catch { }
             string why = e is OperationCanceledException ? "Cancelled." : e.Message;
-            if (e is not OperationCanceledException) Shared.Logger.LogWarning(e, "[ImageGen] Download of {File} failed.", name);
+            if (e is not OperationCanceledException)
+                Shared.Logger.LogWarning(e, "[ImageGen] Download of {File} failed.", name);
             lock (Lock)
                 current = new CheckpointDownload(repo, name, current?.DoneBytes ?? 0, current?.TotalBytes ?? 0, true, why);
         }

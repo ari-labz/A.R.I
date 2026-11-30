@@ -17,7 +17,8 @@ public class Ocr : Tool
     public override async Task<string> Run()
     {
         string full = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Path) ? Path : System.IO.Path.Combine(WorkingFolder, Path));
-        if (!File.Exists(full)) return $"[Error: {full} doesn't exist.]";
+        if (!File.Exists(full))
+            return $"[Error: {full} doesn't exist.]";
         string ext = System.IO.Path.GetExtension(full).TrimStart('.').ToLowerInvariant();
         if (ext is not ("png" or "jpg" or "jpeg" or "webp" or "bmp" or "gif" or "pdf"))
             return "[Error: ocr reads pictures (png, jpg, webp, bmp, gif) and PDFs.]";
@@ -26,7 +27,8 @@ public class Ocr : Tool
         await DocumentVenv.EnsurePackage("pypdfium2");
         string payload = JsonSerializer.Serialize(new { path = full, pages = Pages ?? "" });
         (int code, string output, string err) = await DocumentVenv.RunScript(SOURCE, payload, WorkingFolder, "ocr_run.py");
-        if (code != 0) return $"[Error: couldn't read that: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
+        if (code != 0)
+            return $"[Error: couldn't read that: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
 
         using JsonDocument doc = JsonDocument.Parse(output.Trim().Split('\n').Last());
         StringBuilder sb = new();
@@ -34,12 +36,14 @@ public class Ocr : Tool
         foreach (JsonElement p in doc.RootElement.GetProperty("pages").EnumerateArray())
         {
             string text = p.GetProperty("text").GetString() ?? "";
-            if (total > 1 || ext == "pdf") sb.AppendLine($"── page {p.GetProperty("page").GetInt32()} (confidence {p.GetProperty("confidence").GetDouble():P0}) ──");
+            if (total > 1 || ext == "pdf")
+                sb.AppendLine($"── page {p.GetProperty("page").GetInt32()} (confidence {p.GetProperty("confidence").GetDouble():P0}) ──");
             else
                 sb.AppendLine($"(confidence {p.GetProperty("confidence").GetDouble():P0})");
             sb.AppendLine(text.Length == 0 ? "(no text found)" : text).AppendLine();
         }
-        if (total > doc.RootElement.GetProperty("pages").GetArrayLength()) sb.AppendLine($"The PDF has {total} pages; ask for others with pages.");
+        if (total > doc.RootElement.GetProperty("pages").GetArrayLength())
+            sb.AppendLine($"The PDF has {total} pages; ask for others with pages.");
         string result = sb.ToString().TrimEnd();
         return result.Length > 14_000 ? result[..14_000] + "\n… (cut: ask for fewer pages at a time)" : result;
     }

@@ -63,7 +63,8 @@ internal sealed class CreateEvent : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Calendar is not { } calendar) return Task.FromResult<ToolResult>("The calendar isn't available right now.");
+        if (Modules.Calendar is not { } calendar)
+            return Task.FromResult<ToolResult>("The calendar isn't available right now.");
         JsonElement root = ToolArgs.Parse(argsJson);
 
         string title = ToolArgs.Str(root, "title");
@@ -115,7 +116,8 @@ internal sealed class CreateReminder : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Calendar is not { } calendar) return Task.FromResult<ToolResult>("The calendar isn't available right now.");
+        if (Modules.Calendar is not { } calendar)
+            return Task.FromResult<ToolResult>("The calendar isn't available right now.");
         JsonElement root = ToolArgs.Parse(argsJson);
 
         string title = ToolArgs.Str(root, "title");
@@ -133,7 +135,8 @@ internal sealed class CreateReminder : Tool
         string? notes = root.TryGetProperty("notes", out JsonElement n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
 
         // So the reminder answers in the conversation it was set in.
-        if (Agent.CurrentThreadKey.Value is { Length: > 0 } from) context = LLMModule.TagReminderThread(context, from);
+        if (Agent.CurrentThreadKey.Value is { Length: > 0 } from)
+            context = LLMModule.TagReminderThread(context, from);
         long id = calendar.CreateReminder(title, triggerTime, prompt, context, notes, CalendarRecurrence.FromArgs(root));
         return Task.FromResult<ToolResult>($"Created reminder '{title}' [{id}] for {triggerTime:g}.");
     }
@@ -161,7 +164,8 @@ internal sealed class ListEvents : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Calendar is not { } calendar) return Task.FromResult<ToolResult>("The calendar isn't available right now.");
+        if (Modules.Calendar is not { } calendar)
+            return Task.FromResult<ToolResult>("The calendar isn't available right now.");
         JsonElement root = ToolArgs.Parse(argsJson);
         if (!root.TryGetProperty("days", out JsonElement d) || d.ValueKind != JsonValueKind.Number)
             return Task.FromResult<ToolResult>("Error: 'days' is required.");
@@ -198,7 +202,8 @@ internal sealed class DeleteEntry : Tool
 
     internal override Task<ToolResult> Execute(string argsJson)
     {
-        if (Modules.Calendar is not { } calendar) return Task.FromResult<ToolResult>("The calendar isn't available right now.");
+        if (Modules.Calendar is not { } calendar)
+            return Task.FromResult<ToolResult>("The calendar isn't available right now.");
         JsonElement root = ToolArgs.Parse(argsJson);
         if (!root.TryGetProperty("id", out JsonElement i) || i.ValueKind != JsonValueKind.Number)
             return Task.FromResult<ToolResult>("Error: 'id' is required.");

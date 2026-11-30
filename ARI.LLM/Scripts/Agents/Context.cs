@@ -121,7 +121,8 @@ internal class Context : Agent
                 string? title = ExtractTitle(ref updated);
                 contexts[threadKey] = updated;
                 Shared.Logger.LogInformation("[Context] ({Thread}) context updated:\n{Context}", threadKey, updated);
-                if (title is not null) TitleUpdated?.Invoke(threadKey, title);
+                if (title is not null)
+                    TitleUpdated?.Invoke(threadKey, title);
             }
         }
         catch (Exception ex)

@@ -25,8 +25,10 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
             return NotFound();
         if (!CanAccess(project))
             return StatusCode(StatusCodes.Status403Forbidden);
-        if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
-        if (!IsCommitId(clientSha)) return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
+        if (project.RootPath is not { } root)
+            return BadRequest(new { error = "Project has no server folder." });
+        if (!IsCommitId(clientSha))
+            return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
 
         // So the desktop sees Ari's edits as changes to pull.
         CommitPending(id, root);
@@ -72,9 +74,12 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
             return NotFound();
         if (!CanAccess(project))
             return StatusCode(StatusCodes.Status403Forbidden);
-        if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
-        if (!IsCommitId(clientSha)) return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
-        if (!Directory.Exists(Path.Combine(root, ".ariproject"))) return Conflict(new { error = "This project has no sync history yet." });
+        if (project.RootPath is not { } root)
+            return BadRequest(new { error = "Project has no server folder." });
+        if (!IsCommitId(clientSha))
+            return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
+        if (!Directory.Exists(Path.Combine(root, ".ariproject")))
+            return Conflict(new { error = "This project has no sync history yet." });
         CommitPending(id, root);
 
         string tmp = Path.GetTempFileName();
@@ -112,7 +117,8 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
             return NotFound();
         if (!CanAccess(project))
             return StatusCode(StatusCodes.Status403Forbidden);
-        if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
+        if (project.RootPath is not { } root)
+            return BadRequest(new { error = "Project has no server folder." });
 
         // So two uploads can't interleave their git steps.
         SemaphoreSlim gate = pushLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));

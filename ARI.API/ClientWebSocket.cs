@@ -914,7 +914,8 @@ public static class ClientWebSocket
                 argsJson = NormalizePathArg(argsJson);
 
                 // An empty path would make the client operate on the project root.
-                if (CheckRequiredArgs(name, argsJson) is { } argErr) return argErr;
+                if (CheckRequiredArgs(name, argsJson) is { } argErr)
+                    return argErr;
 
                 if (preCheck is not null)
                 {
@@ -931,7 +932,8 @@ public static class ClientWebSocket
                         return diverted;
                 }
 
-                if (preForward is not null) await preForward(argsJson);
+                if (preForward is not null)
+                    await preForward(argsJson);
 
                 string result = await Forward(ws, log, name, argsJson, labelField);
 
@@ -1080,7 +1082,8 @@ public static class ClientWebSocket
             }
             else if (c == '\\')
                 esc = true;
-            else if (c == '"') break;
+            else if (c == '"')
+                break;
             else
                 sb.Append(c);
         }
@@ -1105,7 +1108,8 @@ public static class ClientWebSocket
             }
             else if (c == '\\')
                 esc = true;
-            else if (c == '"') break;
+            else if (c == '"')
+                break;
         }
         return count;
     }

@@ -69,7 +69,8 @@ internal partial class Engram
             if (job.Done.Count == 0)
             {
                 // The dev brain is a throwaway copy; backing it up would push out the owner's real backups.
-                if (!Shared.DevMode) Shared.Logger.LogInformation("[Engram] rework: {Backup}", BrainBackup.Backup());
+                if (!Shared.DevMode)
+                    Shared.Logger.LogInformation("[Engram] rework: {Backup}", BrainBackup.Backup());
                 Shape("Rework: link names that are mentioned and give shared names notes of their own");
             }
 
@@ -84,7 +85,8 @@ internal partial class Engram
                     return false;
                 }
                 (string name, int pass) = todo.Dequeue();
-                if (Brain.GetNote(name) is not { } note) continue;
+                if (Brain.GetNote(name) is not { } note)
+                    continue;
                 if (ServerDownUntil(out TimeSpan wait))
                 {
                     Save(file, job);
@@ -398,7 +400,8 @@ internal partial class Engram
         name = Regex.Replace(name.Replace("[[", "").Replace("]]", "").Replace(".md", ""), @"\s+", " ").Trim().Trim('/');
         if (name.Length == 0 || name.StartsWith("Conversations", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Themes", StringComparison.OrdinalIgnoreCase))
             return "";
-        if (Brain.GetNote(name) is { } existing) return existing.Name;
+        if (Brain.GetNote(name) is { } existing)
+            return existing.Name;
         string title = name.Contains('/') ? name[(name.LastIndexOf('/') + 1)..] : name;
         string folder = name.Contains('/') ? name[..name.IndexOf('/')] : "";
         if (title.Length < 2 || title.Length > 80)
@@ -435,7 +438,8 @@ internal partial class Engram
             g = g[..amp].Trim();
         // The same group under another spelling is that group.
         string canon = GroupCanon(g);
-        if (Brain.AllNotes().FirstOrDefault(n => GroupCanon(n.Title) == canon) is { } same) return same.Title;
+        if (Brain.AllNotes().FirstOrDefault(n => GroupCanon(n.Title) == canon) is { } same)
+            return same.Title;
         foreach (string known in BrainShape.KnownGroups())
             if (GroupCanon(known) == canon)
                 return known;
@@ -497,7 +501,8 @@ internal partial class Engram
         int changed = 0;
         foreach ((string member, HashSet<string> gs) in add)
         {
-            if (Brain.GetNote(member) is not { } note) continue;
+            if (Brain.GetNote(member) is not { } note)
+                continue;
             List<string> now = BrainShape.GroupsOf(note.Content);
             List<string> next = now.Concat(gs).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (next.Count == now.Count)
@@ -506,7 +511,8 @@ internal partial class Engram
             changed++;
         }
         int groupsWritten = BrainShape.SyncGroups();
-        if (changed > 0) Commit($"Rework: put {changed} note(s) into their groups ({groupsWritten} group(s) updated)");
+        if (changed > 0)
+            Commit($"Rework: put {changed} note(s) into their groups ({groupsWritten} group(s) updated)");
         Shared.Logger.LogInformation("[Engram] rework: grouped {N} note(s).", changed);
         return changed;
     }

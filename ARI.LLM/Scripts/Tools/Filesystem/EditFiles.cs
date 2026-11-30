@@ -54,11 +54,13 @@ internal sealed class EditFiles : Tool
         try
         {
             List<(string Path, string)> files = Parse(argsJson);
-            if (files.Count == 0) return "[Blocked] Give files: an array of {path, edits}.";
+            if (files.Count == 0)
+                return "[Blocked] Give files: an array of {path, edits}.";
             if (files.Select(f => PathScope.Norm(f.Path)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
                 return "[Blocked] Each file appears once; put all of a file's edits in its one item.";
             string[] unread = files.Where(f => !fs.WasRead(f.Path)).Select(f => f.Path).ToArray();
-            if (unread.Length > 0) return $"[Blocked] Read these first so you have their current line numbers: {string.Join(", ", unread)}.";
+            if (unread.Length > 0)
+                return $"[Blocked] Read these first so you have their current line numbers: {string.Join(", ", unread)}.";
         }
         catch (JsonException) { return "[Blocked] The arguments aren't valid JSON."; }
         return null;

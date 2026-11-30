@@ -31,7 +31,8 @@ public class Shell : Tool
     public override async Task<string> Run()
     {
         string cwd = string.IsNullOrWhiteSpace(Cwd) ? WorkingFolder : Path.IsPathRooted(Cwd) ? Cwd : Path.Combine(WorkingFolder, Cwd);
-        if (!Directory.Exists(cwd)) return $"[Error: the folder {cwd} doesn't exist.]";
+        if (!Directory.Exists(cwd))
+            return $"[Error: the folder {cwd} doesn't exist.]";
         (string? refusal, bool asked) = await ShellGate.Decide(CallThread, "Run a command", Command);
         if (refusal is not null)
             return refusal;
@@ -68,7 +69,8 @@ public class ShellJob : Tool
             return Task.FromResult(ShellJobs.All.Any() ? string.Join("\n", ShellJobs.All.Select(ShellJobs.Describe)) : "No background jobs.");
         if (Id is null)
             return Task.FromResult("[Error: give the job's id.]");
-        if (ShellJobs.Get(Id.Value) is not { } job) return Task.FromResult($"[Error: there is no job {Id}.]");
+        if (ShellJobs.Get(Id.Value) is not { } job)
+            return Task.FromResult($"[Error: there is no job {Id}.]");
         if (Action == "kill")
         {
             // Stopped on purpose, so it doesn't wake her.
@@ -341,7 +343,8 @@ public class ShellSession : Tool
             return ShellSessions.Read(key);
         if (string.IsNullOrWhiteSpace(Command))
             return "[Error: give the command to send.]";
-        if (await ShellGate.Approve(CallThread, "Run a command in the shell session", Command) is { } refusal) return refusal;
+        if (await ShellGate.Approve(CallThread, "Run a command in the shell session", Command) is { } refusal)
+            return refusal;
         return await ShellSessions.Send(key, WorkingFolder, Command, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
     }
 }

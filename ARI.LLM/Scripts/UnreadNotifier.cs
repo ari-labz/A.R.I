@@ -41,10 +41,12 @@ internal sealed class UnreadNotifier
             if (!unreadSince.TryGetValue(threadKey, out DateTime since) || since != started)
                 return;
             unreadSince.TryRemove(threadKey, out _);
-            if (hasWatchers(threadKey) || latest(threadKey) is not { } now || string.IsNullOrWhiteSpace(now.Text)) return;
+            if (hasWatchers(threadKey) || latest(threadKey) is not { } now || string.IsNullOrWhiteSpace(now.Text))
+                return;
             string snippet = Snippet(now.Text);
             // A reply that was only tool use has nothing to say.
-            if (snippet.Length > 0) await send(threadKey, snippet, now.OwnerId);
+            if (snippet.Length > 0)
+                await send(threadKey, snippet, now.OwnerId);
         });
     }
 

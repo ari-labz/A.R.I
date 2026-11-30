@@ -32,18 +32,21 @@ public class Archive : Tool
         {
             case "list":
             {
-                if (!File.Exists(zip)) return Task.FromResult($"[Error: {zip} doesn't exist.]");
+                if (!File.Exists(zip))
+                    return Task.FromResult($"[Error: {zip} doesn't exist.]");
                 using ZipArchive z = ZipFile.OpenRead(zip);
                 StringBuilder sb = new();
                 sb.AppendLine($"{z.Entries.Count} entries:");
                 foreach (ZipArchiveEntry e in z.Entries.Take(200))
                     sb.AppendLine($"  {e.FullName}  ({e.Length:N0} bytes)");
-                if (z.Entries.Count > 200) sb.AppendLine($"  … and {z.Entries.Count - 200} more");
+                if (z.Entries.Count > 200)
+                    sb.AppendLine($"  … and {z.Entries.Count - 200} more");
                 return Task.FromResult(sb.ToString());
             }
             case "extract":
             {
-                if (!File.Exists(zip)) return Task.FromResult($"[Error: {zip} doesn't exist.]");
+                if (!File.Exists(zip))
+                    return Task.FromResult($"[Error: {zip} doesn't exist.]");
                 string dest = Full(string.IsNullOrWhiteSpace(Dest) ? System.IO.Path.GetFileNameWithoutExtension(zip) : Dest);
                 if (!Inside(dest))
                     return Task.FromResult("[Error: unpack inside your working folder.]");
@@ -96,9 +99,11 @@ public class Archive : Tool
                     foreach (string item in items)
                     {
                         string full = Full(item);
-                        if (!Inside(full)) return Task.FromResult($"[Error: {item} is outside your working folder.]");
+                        if (!Inside(full))
+                            return Task.FromResult($"[Error: {item} is outside your working folder.]");
                         IEnumerable<string> found = Directory.Exists(full) ? Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories) : File.Exists(full) ? new[] { full } : Array.Empty<string>();
-                        if (!found.Any()) return Task.FromResult($"[Error: nothing found at {item}.]");
+                        if (!found.Any())
+                            return Task.FromResult($"[Error: nothing found at {item}.]");
                         foreach (string f in found)
                         {
                             if (System.IO.Path.GetFullPath(f) == zip)

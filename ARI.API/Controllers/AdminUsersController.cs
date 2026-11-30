@@ -94,7 +94,8 @@ public class AdminUsersController(UserStore users) : ControllerBase
             return BadRequest(new { error = "You cannot delete your own account." });
 
         User? user = users.GetById(id);
-        if (user is null) return NotFound(new { error = "No such account." });
+        if (user is null)
+            return NotFound(new { error = "No such account." });
         if (id.ToString() == Common.Shared.MasterUserId)
             return BadRequest(new { error = "The Master account cannot be deleted." });
 
@@ -126,7 +127,8 @@ public class AdminUsersController(UserStore users) : ControllerBase
     public IActionResult RevokeSession(string id)
     {
         UserSession? session = users.GetSession(id);
-        if (session is null) return NotFound(new { error = "No such session." });
+        if (session is null)
+            return NotFound(new { error = "No such session." });
         // Only the Master may sign the Master out.
         if (session.UserId.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != session.UserId.ToString())
             return BadRequest(new { error = "Only the Master can end the Master's sessions." });

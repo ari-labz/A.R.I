@@ -304,11 +304,13 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         string? title = req?.Title;
         if (!string.IsNullOrWhiteSpace(title))
             title = title.Trim();
-        if (string.IsNullOrWhiteSpace(title)) return BadRequest(new { error = "title must be a non-empty string." });
+        if (string.IsNullOrWhiteSpace(title))
+            return BadRequest(new { error = "title must be a non-empty string." });
 
         // Handles live and saved threads alike, and broadcasts the update itself.
         bool ok = Llm.SetCustomTitle(threadKey, title);
-        if (!ok) return NotFound(new { error = "Thread not found." });
+        if (!ok)
+            return NotFound(new { error = "Thread not found." });
         return Ok(new { ok = true, title });
     }
 
@@ -370,9 +372,11 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     public IActionResult GetPipelines()
     {
         List<object> list = [new { id = "dialogue", label = "Default" }, new { id = "code", label = "Code" }];
-        if (Modules.Voice is not null) list.Add(new { id = "speech", label = "Talk" });
+        if (Modules.Voice is not null)
+            list.Add(new { id = "speech", label = "Talk" });
         foreach ((string id, string name) in Llm?.ReplyPipelines() ?? [])
-            if (!id.Equals("default", StringComparison.OrdinalIgnoreCase)) list.Add(new { id, label = name });
+            if (!id.Equals("default", StringComparison.OrdinalIgnoreCase))
+                list.Add(new { id, label = name });
         return Ok(list);
     }
 
@@ -388,12 +392,14 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (!CanAccessThread(thread))
             return StatusCode(StatusCodes.Status403Forbidden);
         string? id = req?.Pipeline;
-        if (string.IsNullOrWhiteSpace(id)) return BadRequest(new { error = "pipeline is required." });
+        if (string.IsNullOrWhiteSpace(id))
+            return BadRequest(new { error = "pipeline is required." });
         if (id.Equals("code", StringComparison.OrdinalIgnoreCase))
             Llm.ForcePipeline(threadKey, ThreadPipeline.Code);
         else if (id.Equals("speech", StringComparison.OrdinalIgnoreCase))
         {
-            if (Modules.Voice is null) return BadRequest(new { error = "Talk needs the Voice module, which is turned off." });
+            if (Modules.Voice is null)
+                return BadRequest(new { error = "Talk needs the Voice module, which is turned off." });
             Llm.ForcePipeline(threadKey, ThreadPipeline.Speech);
         }
         else
@@ -401,7 +407,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             if (id.Equals("dialogue", StringComparison.OrdinalIgnoreCase))
                 id = "default";
             Llm.ForcePipeline(threadKey, ThreadPipeline.Dialogue);
-            if (!Llm.SetThreadPipeline(threadKey, id)) return NotFound(new { error = $"No pipeline '{id}' can run." });
+            if (!Llm.SetThreadPipeline(threadKey, id))
+                return NotFound(new { error = $"No pipeline '{id}' can run." });
         }
         return Ok(new { ok = true });
     }
@@ -748,7 +755,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (!CanSeeBrowser(threadKey))
             return NotFound();
         BrowserHost.Session? s = BrowserHost.SessionOf(threadKey);
-        if (s is null) return Ok(new { open = false });
+        if (s is null)
+            return Ok(new { open = false });
         return Ok(new { open = true, waiting = s.Handover is not null, prompt = s.Prompt, tabs = s.Tabs.Select(t => t.Url).ToArray(), active = s.Active });
     }
 
@@ -825,7 +833,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
         bool isMaster = User.FindFirstValue(ClaimTypes.NameIdentifier) == Shared.MasterUserId;
         string? result = await Llm.HandleCommand(req.ThreadKey, req.Input, isMaster);
-        if (result is null) return BadRequest(new { error = $"Unknown command: {req.Input}" });
+        if (result is null)
+            return BadRequest(new { error = $"Unknown command: {req.Input}" });
         return Ok(new { result });
     }
     /// ##########################
@@ -891,8 +900,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             {
                 if (string.IsNullOrEmpty(entry.Name))
                     continue;
-                if (entry.Name.StartsWith('.'))        continue;
-                if (IsSkippedZipPath(entry.FullName))  continue;
+                if (entry.Name.StartsWith('.'))
+                    continue;
+                if (IsSkippedZipPath(entry.FullName))
+                    continue;
 
                 // A crafted entry like "../../x" would escape the folder (zip slip).
                 string destPath = Path.GetFullPath(Path.Combine(targetRoot, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
@@ -925,7 +936,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
         Directory.CreateDirectory(targetDir);
         string fileDest = Path.Combine(targetDir, fileName);
-        if (ProjectStore.PassesThroughLink(targetDir, fileDest)) return BadRequest(new { error = "That file name is not allowed." });
+        if (ProjectStore.PassesThroughLink(targetDir, fileDest))
+            return BadRequest(new { error = "That file name is not allowed." });
         await using FileStream destFs = System.IO.File.Create(fileDest);
         await file.CopyToAsync(destFs);
         pendingFileNotes.GetOrAdd(threadKey, _ => new()).Add(fileName);
@@ -1010,7 +1022,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Project service not available." });
 
         ProjectSummary? summary = svc.Create(req.Name.Trim(), req.Category, "ServerFs");
-        if (summary is null) return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Failed to create project record." });
+        if (summary is null)
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Failed to create project record." });
 
         Project? project = projectStore.Get(summary.Id);
         // The project belongs to whoever made it, so a guest keeps access to their promoted files.
@@ -1055,9 +1068,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return Ok(new { projectId = (string?)null });
         }
         Project? project = projectStore.Get(req.ProjectId);
-        if (project is null || !CanUseProject(project)) return NotFound(new { error = "Project not found." });
-        if (Modules.Projects is not { } svc) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Project service not available." });
-        if (!svc.BindThread(threadKey, project.Id)) return NotFound(new { error = "Project not found." });
+        if (project is null || !CanUseProject(project))
+            return NotFound(new { error = "Project not found." });
+        if (Modules.Projects is not { } svc)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Project service not available." });
+        if (!svc.BindThread(threadKey, project.Id))
+            return NotFound(new { error = "Project not found." });
         return Ok(new { projectId = project.Id });
     }
     /// ##########################
@@ -1103,7 +1119,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         {
             Directory.CreateDirectory(Paths.ScratchpadDir(threadKey));
             string destPath = Path.Combine(Paths.ScratchpadDir(threadKey), fileName);
-            if (ProjectStore.PassesThroughLink(Paths.ScratchpadDir(threadKey), destPath)) return BadRequest(new { error = "That file name is not allowed." });
+            if (ProjectStore.PassesThroughLink(Paths.ScratchpadDir(threadKey), destPath))
+                return BadRequest(new { error = "That file name is not allowed." });
             await System.IO.File.WriteAllTextAsync(destPath, content);
             return Ok(new { name = fileName, isImage = false, mimeType = mime, promoted = true });
         }
@@ -1114,7 +1131,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             string scratchDir = Paths.ScratchpadDir(threadKey);
             Directory.CreateDirectory(scratchDir);
             byte[] imgBytes = Convert.FromBase64String(content);
-            if (ProjectStore.PassesThroughLink(scratchDir, Path.Combine(scratchDir, fileName))) return BadRequest(new { error = "That file name is not allowed." });
+            if (ProjectStore.PassesThroughLink(scratchDir, Path.Combine(scratchDir, fileName)))
+                return BadRequest(new { error = "That file name is not allowed." });
             await System.IO.File.WriteAllBytesAsync(Path.Combine(scratchDir, fileName), imgBytes);
         }
 
@@ -1205,7 +1223,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpPut("{id}/context")]
     public IActionResult SetApiContext([FromRoute(Name = "id")] string threadKey, [FromBody] ApiContextRequest req)
     {
-        if (FindThread(threadKey) is not { } thread) return NotFound(new { error = "No such thread." });
+        if (FindThread(threadKey) is not { } thread)
+            return NotFound(new { error = "No such thread." });
         if (req?.Context is { Length: > MAX_API_CONTEXT_CHARS })
             return BadRequest(new { error = $"context is too long ({MAX_API_CONTEXT_CHARS} characters at most)." });
         thread.ApiContext = string.IsNullOrWhiteSpace(req?.Context) ? null : req.Context.Trim();
@@ -1215,7 +1234,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     [HttpDelete("{id}/context")]
     public IActionResult ClearApiContext([FromRoute(Name = "id")] string threadKey)
     {
-        if (FindThread(threadKey) is not { } thread) return NotFound(new { error = "No such thread." });
+        if (FindThread(threadKey) is not { } thread)
+            return NotFound(new { error = "No such thread." });
         thread.ApiContext = null;
         return Ok(new { context = (string?)null });
     }
@@ -1265,7 +1285,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     {
         if (Llm is null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "ARI is not ready yet.");
-        if (!PersonaStore.Exists(body?.PersonaId)) return NotFound(new { error = "No such persona." });
+        if (!PersonaStore.Exists(body?.PersonaId))
+            return NotFound(new { error = "No such persona." });
         return Llm.SetThreadPersona(threadKey, body!.PersonaId!) ? Ok() : NotFound();
     }
 
@@ -1507,7 +1528,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             // Owner-only pinned tools are kept for the owner and taken back from a guest.
             ToolFactories.SyncPinned(chatThread);
 
-            if (v2) await WriteEventAsync(events.Format("message.start", new { threadId = threadKey }));
+            if (v2)
+                await WriteEventAsync(events.Format("message.start", new { threadId = threadKey }));
             await Llm.PromptStreaming(threadKey, prompt, username, platformContext, async accumulated =>
             {
                 if (v2)

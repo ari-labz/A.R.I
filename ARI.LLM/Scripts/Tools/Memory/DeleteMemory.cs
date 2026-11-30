@@ -56,12 +56,14 @@ internal sealed class DeleteMemory : Tool
         string name           = root.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "" : "";
         string commitMessage  = root.TryGetProperty("commit_message", out JsonElement cm) ? cm.GetString() ?? "" : "";
 
-        if (name.Length == 0)          return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (name.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'name' is required.");
         if (commitMessage.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
 
         Note? note = Brain.GetNote(name);
-        if (note is null) return Task.FromResult<ToolResult>($"No note found for '{name}'.");
+        if (note is null)
+            return Task.FromResult<ToolResult>($"No note found for '{name}'.");
         string title = note.Title, path = note.Path;
 
         try { Brain.DeleteNote(name); }

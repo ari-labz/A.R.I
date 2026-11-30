@@ -74,8 +74,10 @@ public static class BrandingStore
     // A single uploaded logo rebrands the sidebar too.
     public static (string Path, string ContentType, bool Derived)? Resolve(string key)
     {
-        if (Custom(key) is { } own) return (own.Path, own.ContentType, false);
-        if (key is "logo-dark" or "logo-header" && Custom("logo-light") is { } light) return (light.Path, light.ContentType, true);
+        if (Custom(key) is { } own)
+            return (own.Path, own.ContentType, false);
+        if (key is "logo-dark" or "logo-header" && Custom("logo-light") is { } light)
+            return (light.Path, light.ContentType, true);
         return null;
     }
 

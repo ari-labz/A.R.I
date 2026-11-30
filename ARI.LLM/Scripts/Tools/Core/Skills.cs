@@ -97,7 +97,8 @@ public class WriteSkill : Tool
 
     public override string OnValidate()
     {
-        if (CallThread is not { IsGuarded: false }) return "Skills belong to the owner's conversations.";
+        if (CallThread is not { IsGuarded: false })
+            return "Skills belong to the owner's conversations.";
         return SkillStore.NameRx.IsMatch((Name ?? "").Trim().ToLowerInvariant()) ? null : "A skill name uses lowercase letters, numbers, - and _ (2 to 41 characters).";
     }
 
@@ -121,7 +122,8 @@ public class DeleteSkill : Tool
     public override Task<string> Run()
     {
         string name = (Name ?? "").Trim().ToLowerInvariant();
-        if (!SkillStore.NameRx.IsMatch(name) || !SkillStore.Exists(name)) return Task.FromResult($"[Error: no skill called '{name}'.]");
+        if (!SkillStore.NameRx.IsMatch(name) || !SkillStore.Exists(name))
+            return Task.FromResult($"[Error: no skill called '{name}'.]");
         if (Directory.Exists(SkillStore.FolderOf(name)))
             Directory.Delete(SkillStore.FolderOf(name), true);
         else

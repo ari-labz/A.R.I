@@ -38,8 +38,10 @@ public static class ThemeStore
     {
         foreach ((string k, string v) in t.Overrides ?? [])
         {
-            if (!Name.IsMatch(k)) return $"'{k}' is not a valid colour name.";
-            if (!Colour.IsMatch(v ?? "")) return $"'{k}': {v} is not a colour (use #RRGGBB or rgba(r,g,b,a)).";
+            if (!Name.IsMatch(k))
+                return $"'{k}' is not a valid colour name.";
+            if (!Colour.IsMatch(v ?? ""))
+                return $"'{k}': {v} is not a colour (use #RRGGBB or rgba(r,g,b,a)).";
         }
         lock (Lock)
         {

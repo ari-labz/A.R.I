@@ -246,7 +246,8 @@ public static class Brain
     // Thoughts are not carried over: only for code that has already placed them itself.
     public static void ReplaceBody(string name, string body)
     {
-        if (GetNote(name) is not { } n) return;
+        if (GetNote(name) is not { } n)
+            return;
         Note.Write(n.Path, StripSelfLinks(NormaliseLinks(body), n.Name), n.Aliases, null);
         Index();
     }

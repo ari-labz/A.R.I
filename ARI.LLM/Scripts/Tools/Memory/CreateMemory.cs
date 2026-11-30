@@ -101,8 +101,10 @@ internal sealed class CreateMemory : Tool
         List<string> keywords = root.TryGetProperty("keywords", out JsonElement kw) && kw.ValueKind == JsonValueKind.Array
             ? kw.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList() : new();
 
-        if (name.Length == 0)          return Task.FromResult<ToolResult>("Error: 'name' is required.");
-        if (content.Length == 0)       return Task.FromResult<ToolResult>("Error: 'content' is required.");
+        if (name.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (content.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'content' is required.");
         if (commitMessage.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
 

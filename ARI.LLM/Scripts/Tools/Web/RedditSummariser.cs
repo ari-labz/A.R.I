@@ -64,7 +64,8 @@ internal static class RedditSummariser
     private static void RenderComments(HtmlNode container, StringBuilder builder, int depth)
     {
         StringBuilder prefixBuilder = new StringBuilder();
-        for (int level = 0; level < depth; level++) prefixBuilder.Append("| ");
+        for (int level = 0; level < depth; level++)
+            prefixBuilder.Append("| ");
         string prefix = prefixBuilder.ToString();
 
         foreach (HtmlNode thing in container.ChildNodes)

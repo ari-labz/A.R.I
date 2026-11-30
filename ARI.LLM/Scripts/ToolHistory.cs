@@ -40,7 +40,8 @@ internal static class ToolHistory
             else if (step.Kind == TraceKind.ToolResult)
             {
                 int i = current.FindIndex(c => c.Result is null && c.Name == step.Name);
-                if (i >= 0) current[i] = current[i] with { Result = step.Text ?? "" };
+                if (i >= 0)
+                    current[i] = current[i] with { Result = step.Text ?? "" };
                 resultsSeen = true;
             }
         }

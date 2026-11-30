@@ -213,7 +213,8 @@ public class ProjectStore
 
     public static (int ExitCode, string Output) RunGit(string workTree, string arguments)
     {
-        if (workTree.Contains('"')) return (-1, "That folder name is not allowed.");
+        if (workTree.Contains('"'))
+            return (-1, "That folder name is not allowed.");
         string ariDir = Path.Combine(workTree, ".ariproject");
         string fullArgs = $"-c core.fsmonitor= -c core.hooksPath=/dev/null -c core.symlinks=false -c core.attributesFile=/dev/null -c protocol.ext.allow=never --git-dir=\"{ariDir}\" --work-tree=\"{workTree}\" {arguments}";
         using Process proc = new Process

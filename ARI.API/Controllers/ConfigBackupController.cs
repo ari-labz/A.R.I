@@ -32,7 +32,8 @@ public class ConfigBackupController : ControllerBase
     [RequestSizeLimit(1_000_000_000)]
     public async Task<IActionResult> Restore(IFormFile? file)
     {
-        if (file is null || file.Length == 0) return BadRequest(new { error = "Send the backup zip as the form field \"file\"." });
+        if (file is null || file.Length == 0)
+            return BadRequest(new { error = "Send the backup zip as the form field \"file\"." });
 
         string upload = Path.Combine(Path.GetTempPath(), $"ari-restore-{Guid.NewGuid():N}.zip");
         try

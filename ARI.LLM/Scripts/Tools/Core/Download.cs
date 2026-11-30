@@ -23,7 +23,8 @@ public class DownloadFile : Tool
         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(Cancelled);
         cts.CancelAfter(TimeSpan.FromMinutes(10));
         using HttpResponseMessage res = await Http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        if (!res.IsSuccessStatusCode) return $"[Error: the server answered HTTP {(int)res.StatusCode} {res.ReasonPhrase}.]";
+        if (!res.IsSuccessStatusCode)
+            return $"[Error: the server answered HTTP {(int)res.StatusCode} {res.ReasonPhrase}.]";
         if (res.Content.Headers.ContentLength > 200L * 1024 * 1024)
             return "[Error: that file is over 200 MB, which is more than I'll download.]";
 

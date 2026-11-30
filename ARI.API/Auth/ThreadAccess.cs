@@ -17,7 +17,8 @@ public static class ThreadAccess
         if (!llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread))
         {
             // Saved conversations still belong to their owner.
-            if (llm.GetPersistedInfo(threadKey) is { } saved) return saved.OwnerId is not null && saved.OwnerId == user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (llm.GetPersistedInfo(threadKey) is { } saved)
+                return saved.OwnerId is not null && saved.OwnerId == user.FindFirstValue(ClaimTypes.NameIdentifier);
             return IsClientKey(threadKey);
         }
         string? id = user.FindFirstValue(ClaimTypes.NameIdentifier);

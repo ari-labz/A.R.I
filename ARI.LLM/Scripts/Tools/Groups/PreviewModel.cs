@@ -45,9 +45,11 @@ internal sealed class PreviewModel : Tool
         string file = Str("file");
         string folder = thread.FilesystemRoot is { Length: > 0 } r ? r : Paths.ScratchpadDir(thread.Key);
         string full = Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(folder, file));
-        if (!File.Exists(full)) return (ToolResult)$"[Error: {file} isn't in your working folder.]";
+        if (!File.Exists(full))
+            return (ToolResult)$"[Error: {file} isn't in your working folder.]";
         string kind = Path.GetExtension(full).TrimStart('.').ToLowerInvariant();
-        if (!kinds.Contains(kind)) return (ToolResult)$"[Error: preview_model draws {string.Join(", ", kinds.Select(k => "." + k))} files.]";
+        if (!kinds.Contains(kind))
+            return (ToolResult)$"[Error: preview_model draws {string.Join(", ", kinds.Select(k => "." + k))} files.]";
         if (new FileInfo(full).Length > MAX_BYTES)
             return (ToolResult)"[Error: that model is over 40 MB. Decimate it or export a lighter copy to look at.]";
 
@@ -58,7 +60,8 @@ internal sealed class PreviewModel : Tool
         int size = int.TryParse(Str("size"), out int sz) ? Math.Clamp(sz, 160, 900) : 400;
 
         (byte[]? sheet, string facts, List<string> errors) = await BrowserHost.RenderModel(File.ReadAllBytes(full), kind, views, wire, size);
-        if (sheet is null) return (ToolResult)$"[Error: couldn't draw {Path.GetFileName(full)}: {string.Join("; ", errors)}]";
+        if (sheet is null)
+            return (ToolResult)$"[Error: couldn't draw {Path.GetFileName(full)}: {string.Join("; ", errors)}]";
         return ToolResult.AsImage(sheet, "image/png", $"{Path.GetFileName(full)} from {views.Count} angles{(wire ? ", wireframe" : "")}. Facts: {facts}." +
                                                      (errors.Count > 0 ? $" Warnings: {string.Join("; ", errors)}." : ""));
     }

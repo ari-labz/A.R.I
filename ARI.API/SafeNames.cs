@@ -19,7 +19,8 @@ public static class SafeNames
         {
             bool bad = context.RouteData.Values.Any(v => v.Value is string s && !IsSafe(s))
                     || namingQueryKeys.Any(k => context.HttpContext.Request.Query.TryGetValue(k, out StringValues values) && values.Any(v => !IsSafe(v)));
-            if (bad) context.Result = new BadRequestObjectResult(new { error = "That name is not allowed." });
+            if (bad)
+                context.Result = new BadRequestObjectResult(new { error = "That name is not allowed." });
         }
 
         public void OnActionExecuted(ActionExecutedContext context) { }

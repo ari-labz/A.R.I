@@ -162,9 +162,12 @@ internal static class MarkdownDoc
         string R(IEnumerable<Run> runs) => string.Concat(runs.Select(r =>
         {
             string s = Esc(r.Text);
-            if (r.Code) s = $"<code>{s}</code>";
-            if (r.Bold) s = $"<strong>{s}</strong>";
-            if (r.Italic) s = $"<em>{s}</em>";
+            if (r.Code)
+                s = $"<code>{s}</code>";
+            if (r.Bold)
+                s = $"<strong>{s}</strong>";
+            if (r.Italic)
+                s = $"<em>{s}</em>";
             return r.Link is { } l ? $"<a href=\"{Esc(l)}\">{s}</a>" : s;
         }));
         sb.Append("<!doctype html><html><head><meta charset=\"utf-8\"><title>").Append(Esc(title)).Append("</title><style>")
@@ -206,7 +209,8 @@ internal static class MarkdownDoc
                     sb.Append("</table>");
                     break;
                 case BlockKind.Image:
-                    if (LoadImage(folder, b.Runs[0].Link!) is { } pic) sb.Append($"<figure style=\"margin:8pt 0;text-align:center\"><img style=\"max-width:100%\" src=\"data:{pic.Mime};base64,{Convert.ToBase64String(pic.Bytes)}\">{(b.Runs[0].Text.Length > 0 ? $"<figcaption style=\"font-size:9pt;color:#555\">{Esc(b.Runs[0].Text)}</figcaption>" : "")}</figure>");
+                    if (LoadImage(folder, b.Runs[0].Link!) is { } pic)
+                        sb.Append($"<figure style=\"margin:8pt 0;text-align:center\"><img style=\"max-width:100%\" src=\"data:{pic.Mime};base64,{Convert.ToBase64String(pic.Bytes)}\">{(b.Runs[0].Text.Length > 0 ? $"<figcaption style=\"font-size:9pt;color:#555\">{Esc(b.Runs[0].Text)}</figcaption>" : "")}</figure>");
                     else
                         sb.Append($"<p><em>[picture {Esc(b.Runs[0].Link!)} not found]</em></p>");
                     break;

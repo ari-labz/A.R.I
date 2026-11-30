@@ -34,10 +34,14 @@ internal sealed class ReadDocument : Tool
         get
         {
             Dictionary<string, object> props = new() { ["path"] = new { type = "string", description = "The file's path in the project or working folder." } };
-            if (extras.Contains("pages")) props["pages"] = new { type = "string", description = "Which pages, slides or sections: \"5\", \"5-8\" or \"1-3,9\". At most about 14,000 characters come back per call." };
-            if (extras.Contains("find"))  props["find"]  = new { type = "string", description = "Search the whole file for this text and list where it appears (use this on a long file, then read just those parts)." };
-            if (extras.Contains("sheet")) props["sheet"] = new { type = "string", description = "The sheet name (shown in the overview)." };
-            if (extras.Contains("range")) props["range"] = new { type = "string", description = "Cells to read, e.g. A1:F50. Needs sheet." };
+            if (extras.Contains("pages"))
+                props["pages"] = new { type = "string", description = "Which pages, slides or sections: \"5\", \"5-8\" or \"1-3,9\". At most about 14,000 characters come back per call." };
+            if (extras.Contains("find"))
+                props["find"] = new { type = "string", description = "Search the whole file for this text and list where it appears (use this on a long file, then read just those parts)." };
+            if (extras.Contains("sheet"))
+                props["sheet"] = new { type = "string", description = "The sheet name (shown in the overview)." };
+            if (extras.Contains("range"))
+                props["range"] = new { type = "string", description = "Cells to read, e.g. A1:F50. Needs sheet." };
             return new { type = "function", function = new { name, description, parameters = new { type = "object", properties = props, required = new[] { "path" } } } };
         }
     }
@@ -66,8 +70,10 @@ internal sealed class ReadDocument : Tool
         // Judged by content when the name doesn't say.
         if (!DocumentReader.Extensions.Contains(ext))
             ext = Read.DocumentKind(raw) ?? ext;
-        if (!DocumentReader.Extensions.Contains(ext)) return $"[Error: that isn't a PDF, Word, PowerPoint or Excel file; use read_file for .{ext}.]";
-        if (only is not null && ext != only) return $"[Error: {name} opens .{only} files; this is .{ext}. Use read_{ext} (or read_file) instead.]";
+        if (!DocumentReader.Extensions.Contains(ext))
+            return $"[Error: that isn't a PDF, Word, PowerPoint or Excel file; use read_file for .{ext}.]";
+        if (only is not null && ext != only)
+            return $"[Error: {name} opens .{only} files; this is .{ext}. Use read_{ext} (or read_file) instead.]";
 
         try
         {
@@ -80,7 +86,8 @@ internal sealed class ReadDocument : Tool
                 return DocumentReader.Overview(d, path);
 
             List<int> wanted = DocumentReader.ParsePages(pages, d.Parts.Count);
-            if (wanted.Count == 0) return $"[Error: {Path.GetFileName(path)} has {d.Parts.Count} parts; \"{pages}\" names none of them.]";
+            if (wanted.Count == 0)
+                return $"[Error: {Path.GetFileName(path)} has {d.Parts.Count} parts; \"{pages}\" names none of them.]";
             // A scanned page has no text, only a picture.
             if (ext == "pdf" && wanted.All(n => d.Parts[n - 1].Text.Trim().Length == 0) && ScannedPage(raw, wanted[0]) is { } picture)
                 return ToolResult.AsImage(picture.Bytes, picture.Mime);
@@ -111,7 +118,8 @@ internal sealed class ReadDocument : Tool
             IPdfImage? biggest = pdf.GetPage(page).GetImages().OrderByDescending(i => (long)i.WidthInSamples * i.HeightInSamples).FirstOrDefault();
             if (biggest is null)
                 return null;
-            if (biggest.TryGetPng(out byte[]? png) && png is { Length: > 0 }) return (png, "image/png");
+            if (biggest.TryGetPng(out byte[]? png) && png is { Length: > 0 })
+                return (png, "image/png");
             byte[] bytes = biggest.RawBytes.ToArray();
             return bytes.Length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? (bytes, "image/jpeg") : null;
         }
@@ -125,7 +133,8 @@ internal sealed class ReadDocument : Tool
         if (!wb.TryGetWorksheet(sheet, out IXLWorksheet? ws))
             return $"[Error: there is no sheet called \"{sheet}\". The sheets are: {string.Join(", ", wb.Worksheets.Select(w => $"\"{w.Name}\""))}.]";
         IXLRange? used = ws.RangeUsed();
-        if (used is null) return $"Sheet \"{sheet}\" is empty.";
+        if (used is null)
+            return $"Sheet \"{sheet}\" is empty.";
         IXLRange r;
         try { r = range.Length > 0 ? ws.Range(range) : ws.Range(used.RangeAddress.FirstAddress, used.RangeAddress.LastAddress); }
         catch { return $"[Error: \"{range}\" isn't a range. Use something like A1:F50.]"; }

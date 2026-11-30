@@ -114,7 +114,8 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
             return auth.ValidateToken(token);
 
         PersonalToken? pat = store.FindTokenByHash(HashToken(token));
-        if (pat is null || store.GetById(pat.UserId) is not { } owner) return null;
+        if (pat is null || store.GetById(pat.UserId) is not { } owner)
+            return null;
         store.TouchToken(pat.Id, pat.LastUsedAt);
         return new ClaimsPrincipal(new ClaimsIdentity(
         [

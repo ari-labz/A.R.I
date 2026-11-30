@@ -38,16 +38,21 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
     [HttpPatch]
     public IActionResult Patch([FromBody] SettingsPatch patch)
     {
-        if (patch.EngramTurns is < 0) return BadRequest(new { error = "Engram turns can't be negative." });
-        if (patch.ReasoningEffort is < 0 or > 2) return BadRequest(new { error = "Reasoning effort is 0 (low), 1 (medium) or 2 (xhigh)." });
-        if (patch.Logging is { RetentionDays: < 0 }) return BadRequest(new { error = "Retention days can't be negative." });
-        if (patch.DreamingEnabled is not null && Modules.Llm is null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "LLM is not available." });
+        if (patch.EngramTurns is < 0)
+            return BadRequest(new { error = "Engram turns can't be negative." });
+        if (patch.ReasoningEffort is < 0 or > 2)
+            return BadRequest(new { error = "Reasoning effort is 0 (low), 1 (medium) or 2 (xhigh)." });
+        if (patch.Logging is { RetentionDays: < 0 })
+            return BadRequest(new { error = "Retention days can't be negative." });
+        if (patch.DreamingEnabled is not null && Modules.Llm is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "LLM is not available." });
 
         AgentDefinition? engram = null;
         if (patch.EngramTurns is not null)
         {
             engram = persistentData.GetAgent("Engram");
-            if (engram is null) return NotFound(new { error = "Engram agent definition not found." });
+            if (engram is null)
+                return NotFound(new { error = "Engram agent definition not found." });
         }
 
         bool restartRequired = false;
@@ -73,12 +78,18 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
             SafeModePromptStore.Set(patch.SafeModePrompt);
         if (patch.Persona        is not null)
             PersonaStore.Set(patch.Persona);
-        if (patch.PersistedThreadsEnabled is { } persisted) UserSettings.PersistedThreads.Set(persisted);
-        if (patch.FeedbackEnabled is { } feedbackOn) UserSettings.Feedback.Set(feedbackOn);
-        if (patch.DevMode is { } dev) Llm?.SetDevMode(dev);
-        if (patch.EngramOthers is { } others) UserSettings.EngramOthers.Set(others);
-        if (patch.ReasoningEffort is { } effort) ReasoningEffortStore.Step = effort;
-        if (patch.DreamingEnabled is { } dreaming) Modules.Llm!.DreamingEnabled = dreaming;
+        if (patch.PersistedThreadsEnabled is { } persisted)
+            UserSettings.PersistedThreads.Set(persisted);
+        if (patch.FeedbackEnabled is { } feedbackOn)
+            UserSettings.Feedback.Set(feedbackOn);
+        if (patch.DevMode is { } dev)
+            Llm?.SetDevMode(dev);
+        if (patch.EngramOthers is { } others)
+            UserSettings.EngramOthers.Set(others);
+        if (patch.ReasoningEffort is { } effort)
+            ReasoningEffortStore.Step = effort;
+        if (patch.DreamingEnabled is { } dreaming)
+            Modules.Llm!.DreamingEnabled = dreaming;
         if (engram is not null)
         {
             // Applied to the running Engram as well, so no restart is needed.
@@ -121,7 +132,8 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
     private static void WriteLogging(LoggingSettings logging)
     {
         JsonObject root = ReadRoot() ?? throw new InvalidOperationException("AriConfig.json is missing.");
-        if (root["Recording"] is not JsonObject rec) root["Recording"] = rec = new JsonObject();
+        if (root["Recording"] is not JsonObject rec)
+            root["Recording"] = rec = new JsonObject();
         rec["Enabled"]             = logging.Enabled;
         rec["IncludeFullRequests"] = logging.IncludeFullRequests;
         rec["IncludeToolResults"]  = logging.IncludeToolResults;

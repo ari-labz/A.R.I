@@ -88,7 +88,8 @@ internal sealed class DreamOrchestrator : IDisposable
                 dreamer.ResetWake();
             }
 
-            if (dreamTask is { IsCompleted: false }) continue;
+            if (dreamTask is { IsCompleted: false })
+                continue;
             // Resting after a quiet dream, but only for a while.
             if (dreamedSinceActivity && DateTime.Now < restUntil)
                 continue;
@@ -148,7 +149,8 @@ internal sealed class DreamOrchestrator : IDisposable
             consecutiveFailures = 0;
             nextRetryAt         = DateTime.MinValue;
             bool woke = dreamer.WakeRequest is not null;
-            if (dreamer.WakeRequest is { } wake) log.RecordWake(wake.SendAt is { } at ? $"(held until {at:HH:mm}) {wake.Text}" : wake.Text);
+            if (dreamer.WakeRequest is { } wake)
+                log.RecordWake(wake.SendAt is { } at ? $"(held until {at:HH:mm}) {wake.Text}" : wake.Text);
             if (!woke && Sleep.Requested is { } sleep)
             {
                 // Not done for the night, just waiting.

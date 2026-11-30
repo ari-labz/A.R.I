@@ -77,8 +77,10 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
                 ("post", "/api/v1/admin/voice/uploads/{id}") => new { required = true, content = new Dictionary<string, object> { ["application/octet-stream"] = new { schema = new { type = "string", format = "binary" } } } },
                 _ => null,
             };
-            if (body is not null) operation["requestBody"] = body;
-            if (openPaths.Contains(path)) operation["security"] = Array.Empty<object>();
+            if (body is not null)
+                operation["requestBody"] = body;
+            if (openPaths.Contains(path))
+                operation["security"] = Array.Empty<object>();
 
             if (!paths.TryGetValue(path, out SortedDictionary<string, object>? verbs))
                 paths[path] = verbs = new();
@@ -131,21 +133,30 @@ public class OpenApiController(IApiDescriptionGroupCollectionProvider routes) : 
 
     private static object SchemaOf(Type? type, int depth = 0)
     {
-        if (type is null) return new { type = "object" };
+        if (type is null)
+            return new { type = "object" };
         type = Nullable.GetUnderlyingType(type) ?? type;
-        if (type == typeof(string) || type == typeof(Guid) || type == typeof(char)) return new { type = "string" };
-        if (type == typeof(bool)) return new { type = "boolean" };
-        if (type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte)) return new { type = "integer" };
-        if (type == typeof(float) || type == typeof(double) || type == typeof(decimal)) return new { type = "number" };
-        if (type == typeof(DateTime) || type == typeof(DateTimeOffset)) return new { type = "string", format = "date-time" };
-        if (type.IsEnum) return new { type = "string", @enum = Enum.GetNames(type) };
+        if (type == typeof(string) || type == typeof(Guid) || type == typeof(char))
+            return new { type = "string" };
+        if (type == typeof(bool))
+            return new { type = "boolean" };
+        if (type == typeof(int) || type == typeof(long) || type == typeof(short) || type == typeof(byte))
+            return new { type = "integer" };
+        if (type == typeof(float) || type == typeof(double) || type == typeof(decimal))
+            return new { type = "number" };
+        if (type == typeof(DateTime) || type == typeof(DateTimeOffset))
+            return new { type = "string", format = "date-time" };
+        if (type.IsEnum)
+            return new { type = "string", @enum = Enum.GetNames(type) };
         if (typeof(System.Collections.IEnumerable).IsAssignableFrom(type) && type != typeof(string))
         {
             Type? item = type.IsArray ? type.GetElementType() : type.GetGenericArguments().FirstOrDefault();
             return new { type = "array", items = depth > 3 ? new { type = "object" } : SchemaOf(item, depth + 1) };
         }
-        if (type.FullName?.StartsWith("System.Text.Json.Nodes") == true) return new { type = "object", additionalProperties = true };
-        if (depth > 3) return new { type = "object" };
+        if (type.FullName?.StartsWith("System.Text.Json.Nodes") == true)
+            return new { type = "object", additionalProperties = true };
+        if (depth > 3)
+            return new { type = "object" };
 
         Dictionary<string, object> props = new();
         foreach (PropertyInfo p in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))

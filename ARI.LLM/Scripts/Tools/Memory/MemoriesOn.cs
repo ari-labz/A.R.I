@@ -46,11 +46,13 @@ internal sealed class MemoriesOn : Tool
         List<string> written = new();
         foreach (string title in Brain.GetTitles())
         {
-            if (Brain.GetNote(title) is not { } note) continue;
+            if (Brain.GetNote(title) is not { } note)
+                continue;
             string file = Path.Combine(Brain.VaultRoot, note.Path.EndsWith(".md") ? note.Path : note.Path + ".md");
             if (!File.Exists(file))
                 continue;
-            if (created.Match(File.ReadAllText(file)) is { Success: true } m && m.Groups[1].Value == iso) written.Add(note.Name);
+            if (created.Match(File.ReadAllText(file)) is { Success: true } m && m.Groups[1].Value == iso)
+                written.Add(note.Name);
         }
         if (written.Count > 0)
             sb.AppendLine("\nNOTES WRITTEN THAT DAY:\n" + string.Join("\n", written.Select(n => "- " + n)));

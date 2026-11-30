@@ -265,7 +265,8 @@ public class LLMModule : ILLMModule, IDisposable
                                                                  || (instructions is { Length: > 0 } && k.Equals("AgentPrompt", StringComparison.OrdinalIgnoreCase))).ToList()) def.Remove(k);
             def["ServerName"] = server.Name;
             def["SlotName"]   = parts.Length > 1 ? parts[1] : "";
-            if (instructions is { Length: > 0 }) def["AgentPrompt"] = instructions;
+            if (instructions is { Length: > 0 })
+                def["AgentPrompt"] = instructions;
             Subagent made = Deserialize<Subagent>(JsonDocument.Parse(def.ToJsonString()).RootElement);
             // A worker sent to a named slot borrows it, rather than taking it from the floating agents for good.
             RecomputeHeldSlots();
@@ -562,7 +563,8 @@ public class LLMModule : ILLMModule, IDisposable
         new RequestTools(thread).Register(thread);
         new ToolSearch(thread).Register(thread);
         // The reflex for corrections and "remember this" is always on for people-facing chats.
-        if (type is ThreadPipeline.Dialogue or ThreadPipeline.Speech) new RememberTool(thread).Register(thread);
+        if (type is ThreadPipeline.Dialogue or ThreadPipeline.Speech)
+            new RememberTool(thread).Register(thread);
         bool isChannel = thread.Medium == ThreadMedium.Channel;
         // The moment worth proposing a persona change is when the user is criticising her.
         if (!isChannel && type is ThreadPipeline.Dialogue or ThreadPipeline.Code)
@@ -693,7 +695,8 @@ public class LLMModule : ILLMModule, IDisposable
     {
         if (!string.IsNullOrEmpty(id) && graphs.TryGetValue(id, out PipelineGraph? g))
             return g;
-        if (!string.IsNullOrEmpty(id)) logger.LogWarning("Pipeline '{Id}' can't run any more — answering with Default.", id);
+        if (!string.IsNullOrEmpty(id))
+            logger.LogWarning("Pipeline '{Id}' can't run any more — answering with Default.", id);
         return graphs.TryGetValue(PipelineGraph.DEFAULT_ID, out PipelineGraph? d) ? d : PipelineGraph.BuiltInDefault(memory is not null);
     }
 
@@ -710,7 +713,8 @@ public class LLMModule : ILLMModule, IDisposable
     public Dictionary<string, string[]> AgentOptionalPorts()
     {
         Dictionary<string, string[]> result = new(PipelineGraph.OptionalPorts, StringComparer.OrdinalIgnoreCase);
-        if (graphPipeline?.PortsOf("Dialogue") is { } d) result["Dialogue"] = d.Where(p => !p.Equals("history", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (graphPipeline?.PortsOf("Dialogue") is { } d)
+            result["Dialogue"] = d.Where(p => !p.Equals("history", StringComparison.OrdinalIgnoreCase)).ToArray();
         return result;
     }
 
@@ -718,8 +722,10 @@ public class LLMModule : ILLMModule, IDisposable
     {
         Dictionary<string, string[]> result = new(StringComparer.OrdinalIgnoreCase);
         foreach (string name in agentMap.Keys)
-            if (graphPipeline?.PortsOf(name) is { } ports) result[name] = ports;
-        if (talkingAgent is not null) result["Talking"] = PipelineGraph.BuiltInPorts["Talking"];
+            if (graphPipeline?.PortsOf(name) is { } ports)
+                result[name] = ports;
+        if (talkingAgent is not null)
+            result["Talking"] = PipelineGraph.BuiltInPorts["Talking"];
         return result;
     }
 
@@ -773,7 +779,8 @@ public class LLMModule : ILLMModule, IDisposable
                 List<string> asSub   = graph.Validate(env, asSub: true);
                 if (asReply.Count == 0)
                     loaded[graph.Id] = graph;
-                if (asSub.Count == 0)   loadedSub[graph.Id] = graph;
+                if (asSub.Count == 0)
+                    loadedSub[graph.Id] = graph;
                 if (asReply.Count > 0 && asSub.Count > 0)
                     logger.LogWarning("Pipeline '{Name}' can't run and is not available: {Problems}", graph.Name, string.Join(" | ", asReply));
             }
@@ -807,7 +814,8 @@ public class LLMModule : ILLMModule, IDisposable
     {
         if (!agentMap.TryGetValue(agentName, out Agent? agent))
             return;
-        if (patch["agentPrompt"]?.GetValue<string>() is { } prompt) agent.AgentPrompt = prompt;
+        if (patch["agentPrompt"]?.GetValue<string>() is { } prompt)
+            agent.AgentPrompt = prompt;
         if (patch["promptTemplates"] is System.Text.Json.Nodes.JsonObject tpl)
         {
             Dictionary<string, string> merged = new(agent.PromptTemplates ?? new());
@@ -816,8 +824,10 @@ public class LLMModule : ILLMModule, IDisposable
                     merged[k] = v.GetValue<string>();
             agent.PromptTemplates = merged;
         }
-        if (patch["think"]?.GetValue<bool>() is { } think) agent.Think = think;
-        if (patch["maxToolCalls"]?.GetValue<int>() is { } cap) agent.MaxToolCalls = cap;
+        if (patch["think"]?.GetValue<bool>() is { } think)
+            agent.Think = think;
+        if (patch["maxToolCalls"]?.GetValue<int>() is { } cap)
+            agent.MaxToolCalls = cap;
     }
 
     public bool AssignAgentServer(string agentName, string serverName)
@@ -844,9 +854,11 @@ public class LLMModule : ILLMModule, IDisposable
     private void RecomputeHeldSlots()
     {
         foreach (Server server in _servers)
-            lock (server.Held) server.Held.Clear();
+            lock (server.Held)
+                server.Held.Clear();
         foreach (Agent a in agentMap.Values.Append(talkingAgent).OfType<Agent>().Distinct())
-            if (!a.Floating && a is { Server: { } srv, Slot: { } held }) lock (srv.Held) srv.Held.Add(held.Id);
+            if (!a.Floating && a is { Server: { } srv, Slot: { } held })
+                lock (srv.Held) srv.Held.Add(held.Id);
     }
 
     public bool AssignAgentSlot(string agentName, string? slotName)
@@ -953,20 +965,23 @@ public class LLMModule : ILLMModule, IDisposable
 
     private async Task WarmDialogueAsync()
     {
-        if (textingAgent?.Server is not { Status: ServerStatus.Online }) return;
+        if (textingAgent?.Server is not { Status: ServerStatus.Online })
+            return;
         // The tool list is part of the shared prefix, so warming waits for image generation.
         for (int waited = 0; !ToolFactories.ImagesAvailable && waited < 120; waited += 2)
             await Task.Delay(2000);
         // Lets anything that starts with it settle.
         await Task.Delay(2000);
         await Warm(textingAgent, ThreadPipeline.Dialogue, WARMUP_KEY_PREFIX + "chat");
-        if (talkingAgent is not null) await Warm(talkingAgent, ThreadPipeline.Speech, WARMUP_KEY_PREFIX + "voice");
+        if (talkingAgent is not null)
+            await Warm(talkingAgent, ThreadPipeline.Speech, WARMUP_KEY_PREFIX + "voice");
     }
 
     // So the first message of the session doesn't wait for it.
     private async Task WarmRecallAsync()
     {
-        if (graphPipeline is null || Engram.ReadStoredUserName() is not { } owner) return;
+        if (graphPipeline is null || Engram.ReadStoredUserName() is not { } owner)
+            return;
         try { await graphPipeline.WarmRecallAsync(owner); }
         catch (Exception ex) { logger.LogWarning(ex, "Warming Recall's opening failed; the first message will read it instead."); }
     }
@@ -1172,11 +1187,13 @@ public class LLMModule : ILLMModule, IDisposable
                     lastBusy = DateTime.UtcNow;
                     continue;
                 }
-                if (DateTime.UtcNow - lastBusy < TimeSpan.FromMinutes(2) || Reflector.Current is not { } reflector) continue;
+                if (DateTime.UtcNow - lastBusy < TimeSpan.FromMinutes(2) || Reflector.Current is not { } reflector)
+                    continue;
                 try
                 {
                     int n = await BrainCuration.Suggest(reflector, 3, CancellationToken.None);
-                    if (n > 0) logger.LogInformation("[BrainCuration] left {N} suggestion(s) for the brain.", n);
+                    if (n > 0)
+                        logger.LogInformation("[BrainCuration] left {N} suggestion(s) for the brain.", n);
                 }
                 catch (Exception ex) { logger.LogWarning("[BrainCuration] suggestion pass failed: {Err}", ex.Message); }
                 List<string> lines = ReflectionProposals.Unanalysed(8, out int total);
@@ -1185,7 +1202,8 @@ public class LLMModule : ILLMModule, IDisposable
                 List<ReflectionProposal> found = await reflector.Propose(lines, CancellationToken.None);
                 ReflectionProposals.Add(found);
                 ReflectionProposals.MarkAnalysed(total);
-                if (found.Count > 0) logger.LogInformation("[Reflector] left {N} suggestion(s) for review.", found.Count);
+                if (found.Count > 0)
+                    logger.LogInformation("[Reflector] left {N} suggestion(s) for review.", found.Count);
             }
             catch (Exception ex) { logger.LogWarning("[Reflector] suggestion pass failed: {Err}", ex.Message); }
         }
@@ -1212,7 +1230,8 @@ public class LLMModule : ILLMModule, IDisposable
             await Task.Delay(TimeSpan.FromSeconds(5));
             try
             {
-                if (!IdleForMemory() || engram is not { IsEnabled: true } e) continue;
+                if (!IdleForMemory() || engram is not { IsEnabled: true } e)
+                    continue;
                 if (Engram.QueuedSnapshots().FirstOrDefault() is not { } file)
                 {
                     if (Engram.QueuedReplays().FirstOrDefault() is { } replay) { if (!await e.RunReplay(replay, IdleForMemory)) await Task.Delay(TimeSpan.FromMinutes(1)); }
@@ -1227,7 +1246,8 @@ public class LLMModule : ILLMModule, IDisposable
                 if (File.Exists(file) && done)
                     Engram.DropSnapshot(file);
                 // Gives the server a minute before retrying a snapshot the model couldn't answer.
-                if (!done) await Task.Delay(TimeSpan.FromMinutes(1));
+                if (!done)
+                    await Task.Delay(TimeSpan.FromMinutes(1));
             }
             catch (Exception ex)
             {
@@ -1240,7 +1260,8 @@ public class LLMModule : ILLMModule, IDisposable
     private async Task SweepOrHandOff(string key, string trigger, Func<Task> engramSweep)
     {
         HookSweep sweep = new(key, trigger);
-        if (await PluginHooks.TakeMemorySweep(sweep) is { } taker) logger.LogInformation("[Idle] Plugin {Plugin} handled the memory sweep of {Key} instead of Engram.", taker, key);
+        if (await PluginHooks.TakeMemorySweep(sweep) is { } taker)
+            logger.LogInformation("[Idle] Plugin {Plugin} handled the memory sweep of {Key} instead of Engram.", taker, key);
         else
             await engramSweep();
         PluginHooks.Fire(p => p.OnMemorySweep(sweep));
@@ -1551,7 +1572,8 @@ public class LLMModule : ILLMModule, IDisposable
 
         if (threadKey is not null && threads.TryGetValue(threadKey, out Thread? cmdThread))
         {
-            if (result is not null) cmdThread.AddItem(new CommandResponse { Response = result, Timestamp = DateTime.Now });
+            if (result is not null)
+                cmdThread.AddItem(new CommandResponse { Response = result, Timestamp = DateTime.Now });
             else
                 cmdThread.DropLastCommandInput();
         }

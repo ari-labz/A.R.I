@@ -189,7 +189,8 @@ internal partial class Engram
         foreach (Match m in Regex.Matches(transcript, @"^\[(\d{2}:\d{2})\] ([^:\n]{1,60}): (.*?)(?=^\[\d{2}:\d{2}\] |\z)", RegexOptions.Multiline | RegexOptions.Singleline))
         {
             string who = m.Groups[2].Value.Trim(), said = m.Groups[3].Value.Trim();
-            if (who.Equals("ARI", StringComparison.OrdinalIgnoreCase)) t.History.Add(new Response { Content = ContentBlock.Parse(said), State = State.Complete });
+            if (who.Equals("ARI", StringComparison.OrdinalIgnoreCase))
+                t.History.Add(new Response { Content = ContentBlock.Parse(said), State = State.Complete });
             else
                 t.History.Add(new Prompt { Text = said, AuthorName = who });
         }

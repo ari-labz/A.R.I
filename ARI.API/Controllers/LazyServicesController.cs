@@ -47,7 +47,8 @@ public class LazyServicesController : ControllerBase
     public IActionResult Put([FromBody] IdleRequest req)
     {
         bool stayLoaded = req.OnDemand == false;
-        if (!stayLoaded && req.IdleMinutes is < 1 or > 1440) return BadRequest(new { error = "Choose between 1 minute and 24 hours." });
+        if (!stayLoaded && req.IdleMinutes is < 1 or > 1440)
+            return BadRequest(new { error = "Choose between 1 minute and 24 hours." });
         int minutes = stayLoaded ? 0 : req.IdleMinutes;
         if (!System.IO.File.Exists(Paths.AriConfig))
             return NotFound();

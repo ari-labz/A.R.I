@@ -58,7 +58,8 @@ public class WriteTool : Tool
         foreach (ToolDiagnostic d in info.Diagnostics)
             sb.AppendLine($"{d.Severity} {d.Id} at line {d.Line}, column {d.Column}: {d.Message}");
         bool errors = info.Diagnostics.Any(d => d.Severity == "Error");
-        if (!errors && info.Compiled) sb.Insert(0, $"Compiled. The tool '{info.Name}' is live. Try it with test_tool, or load it with request_tools.\n");
+        if (!errors && info.Compiled)
+            sb.Insert(0, $"Compiled. The tool '{info.Name}' is live. Try it with test_tool, or load it with request_tools.\n");
         else
             sb.Insert(0, $"It didn't compile.{(info.Compiled ? " The previous version is still running." : "")}\n");
         return Task.FromResult(sb.ToString().TrimEnd());

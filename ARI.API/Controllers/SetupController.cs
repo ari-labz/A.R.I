@@ -37,19 +37,23 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         // Two requests at once must not both see "no accounts yet".
         lock (accountGate)
         {
-        if (users.CountUsers() > 0) return Conflict(new { error = "An account already exists." });
+        if (users.CountUsers() > 0)
+            return Conflict(new { error = "An account already exists." });
 
         string ip = ClientAddress.Of(HttpContext);
         if (!SetupState.TokenMatches(req.Token))
         {
             int attempts = users.RecordFailedAttempt(ip);
-            if (attempts >= 3) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Too many wrong tokens. This IP has been locked out." });
+            if (attempts >= 3)
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "Too many wrong tokens. This IP has been locked out." });
             return Unauthorized(new { error = "That Setup Token is not right. It is printed in the ARI log (docker logs)." });
         }
 
         string name = (req.Username ?? "").Trim();
-        if (AccountRules.CheckUsername(name) is { } usernameProblem) return BadRequest(new { error = usernameProblem });
-        if (AccountRules.CheckPassword(req.Password) is { } passwordProblem) return BadRequest(new { error = passwordProblem });
+        if (AccountRules.CheckUsername(name) is { } usernameProblem)
+            return BadRequest(new { error = usernameProblem });
+        if (AccountRules.CheckPassword(req.Password) is { } passwordProblem)
+            return BadRequest(new { error = passwordProblem });
 
         User user = users.CreateUser(name, AuthService.HashPassword(req.Password!), Role.Admin, name);
         users.SetPassword(user.Id, user.PasswordHash, mustChange: false);
@@ -84,10 +88,12 @@ public class AdminSetupController(PersistentData persistentData, ILoggerFactory 
             return BadRequest(new { error = "That doesn't look like a Hugging Face link. Paste a model page or file link, e.g. https://huggingface.co/unsloth/Qwen3.5-9B-GGUF" });
 
         RepoListing listing = await ModelInspector.ListAsync(repo, file, ct);
-        if (listing.Error is not null) return BadRequest(new { error = listing.Error });
+        if (listing.Error is not null)
+            return BadRequest(new { error = listing.Error });
 
         HardwareReport hw = HardwareInfo.Detect();
-        if (listing.Files.Count == 0) return BadRequest(new { error = "No .gguf files were found there." });
+        if (listing.Files.Count == 0)
+            return BadRequest(new { error = "No .gguf files were found there." });
         double kvPerTok   = ModelInspector.KvBytesPerToken(listing.Arch, listing.Files[listing.Files.Count / 2].SizeBytes);
 
         var files = listing.Files.Select(f =>
@@ -111,7 +117,8 @@ public class AdminSetupController(PersistentData persistentData, ILoggerFactory 
     [HttpPost("model")]
     public IActionResult ChooseModel([FromBody] ModelRequest req)
     {
-        if (SetupDownload.Running) return Conflict(new { error = "A download is already running." });
+        if (SetupDownload.Running)
+            return Conflict(new { error = "A download is already running." });
         if (string.IsNullOrWhiteSpace(req.Repo) || string.IsNullOrWhiteSpace(req.File) || string.IsNullOrWhiteSpace(req.DownloadUrl)
             || !System.Text.RegularExpressions.Regex.IsMatch(req.Repo, @"^[\w.-]+/[\w.-]+$") || req.Repo.Contains(".."))
             return BadRequest(new { error = "repo, file and downloadUrl are required." });
@@ -154,7 +161,8 @@ public class AdminSetupController(PersistentData persistentData, ILoggerFactory 
     {
         if (req.SetupComplete is true)
             SetupState.Set(setup: true);
-        if (req.TutorialComplete is { } tutorial) SetupState.Set(tutorial: tutorial);
+        if (req.TutorialComplete is { } tutorial)
+            SetupState.Set(tutorial: tutorial);
         return Ok(new { ok = true, setupComplete = SetupState.SetupComplete, tutorialComplete = SetupState.TutorialComplete });
     }
 }
@@ -171,7 +179,8 @@ public static class SetupDownload
 
     public static object Snapshot()
     {
-        lock (gate) return new { phase, message, bytesDone = done, bytesTotal = total };
+        lock (gate)
+            return new { phase, message, bytesDone = done, bytesTotal = total };
     }
 
     public static void Start(string url, string dest, long expected, ILogger log, Action onDone)

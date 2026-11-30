@@ -48,7 +48,8 @@ internal static class ReflectSettings
     {
         try
         {
-            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Values>(File.ReadAllText(FilePath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<Values>(File.ReadAllText(FilePath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
         }
         catch { }
         return new();
@@ -78,7 +79,8 @@ internal class Reflector : Agent
             prompt.AppendLine("- it invents what the user is doing, where they are, or what happened to them");
             prompt.AppendLine("- a casual reply explains or pads where one short line would do");
             prompt.AppendLine("- it gives advice nobody asked for, or tells the user what to do with their day");
-            if (bannedHits.Any()) prompt.AppendLine("- it uses a phrase that must never be used: " + string.Join("; ", bannedHits.Select(h => $"\"{h}\"")));
+            if (bannedHits.Any())
+                prompt.AppendLine("- it uses a phrase that must never be used: " + string.Join("; ", bannedHits.Select(h => $"\"{h}\"")));
             prompt.AppendLine("Never touch writing the user asked for (a story, poem, description or letter): its imagery and detail are the point, not padding. Never touch her feelings, warmth or reassurance.");
         }
         else
@@ -240,7 +242,8 @@ internal static class ReflectionProposals
 
     private static void Save(List<ReflectionProposal> all)
     {
-        lock (gate) File.WriteAllText(ProposalsPath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+        lock (gate)
+            File.WriteAllText(ProposalsPath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     internal static bool Decide(string id, bool approve)
