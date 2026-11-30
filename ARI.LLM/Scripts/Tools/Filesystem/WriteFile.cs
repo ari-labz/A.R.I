@@ -5,18 +5,12 @@ using System.Linq;
 
 namespace ARI.LLM;
 
-/// <summary>write_file tool — thin wrapper that delegates to the thread's <see cref="FileSystem"/>.</summary>
 internal sealed class WriteFile : Tool
 {
     private readonly FileSystem fs;
-    // See EditFile's allowedPaths — same per-instance scope guard, same reason. A set rather than a
-    // single path so a call that legitimately needs to touch two notes it already resolved by exact
-    // match (e.g. splitting a section out of one note into a new one) can — while anything not in this
-    // pre-resolved set is still structurally unreachable, regardless of what the model asks for.
+    // The same per-instance scope guard as EditFile.
     private readonly IReadOnlyCollection<string>? allowedPaths;
-    // Lets a scoped write create a not-yet-existing sibling note (a split-off from an oversized one)
-    // without knowing its exact name ahead of time — the write still can't leave this entity's own
-    // family of notes. See PathScope.MatchesPrefix.
+    // So a scoped write can create a split-off sibling note.
     private readonly IReadOnlyCollection<string>? allowedPrefixes;
     internal WriteFile(FileSystem fs, IReadOnlyCollection<string>? allowedPaths = null, IReadOnlyCollection<string>? allowedPrefixes = null)
     {
@@ -54,8 +48,7 @@ internal sealed class WriteFile : Tool
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             if (doc.RootElement.TryGetProperty("path", out JsonElement p) && p.GetString() is { } path)
             {
-                // Enforced here rather than asked for in the description: a model stuck on edit_file used to
-                // rewrite whole existing files from memory, silently dropping code.
+                // Enforced here, since a model stuck in a loop ignores the description.
                 if (fs.GuardsOverwrites && fs.WriteTarget(path) is { } target
                     && File.Exists(target) && !thread.CreatedFiles.Contains(target))
                     return $"[Blocked] '{path}' already exists. Change it with edit_file; write_file only creates new files.";
@@ -76,7 +69,6 @@ internal sealed class WriteFile : Tool
         return null;
     }
 
-    // The window the chat opens beside it for this write (a new file shows all its lines as added); see EditWindow.
     private readonly ConcurrentDictionary<string, string> windows = new();
 
     internal override async Task<ToolResult> Execute(string argsJson)
@@ -97,7 +89,7 @@ internal sealed class WriteFile : Tool
         {
             try { windows[argsJson] = EditWindow.Marker(path, before, Encoding.UTF8.GetString(await fs.ReadBytes(path))); }
             catch { }
-            // A page is run, not just written: an error that only shows once it plays (a script that throws mid-animation) comes back now.
+            // An error that only shows once the page runs is caught now.
             if (result.Text.StartsWith("Successfully", StringComparison.Ordinal) && Path.GetExtension(path).ToLowerInvariant() is ".html" or ".htm")
             {
                 List<string> problems = new();
@@ -111,7 +103,7 @@ internal sealed class WriteFile : Tool
 
     internal override Func<string, string>? DisplayAfter => args => windows.TryRemove(args, out string? m) ? m : "";
 
-    // Remember files created here so PreCheck lets ARI rewrite her own drafts later in the conversation.
+    // So PreCheck lets ARI rewrite her own drafts.
     internal override ToolResult PostRun(Thread thread, string argsJson, ToolResult result)
     {
         if (!result.Text.StartsWith("Successfully wrote", StringComparison.Ordinal) || !result.Text.Contains("(created")) return result;
@@ -126,7 +118,7 @@ internal sealed class WriteFile : Tool
         return result;
     }
 
-    // Enriched tool-start marker (with the +added diff from args) so the card keeps its badge and flips Writing→Wrote.
+    // So the card shows the added lines while it streams.
     internal override Func<string, string>? Display => args =>
     {
         try

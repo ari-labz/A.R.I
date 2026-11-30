@@ -5,11 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Everything between a chat service and Ari's pipelines, for every service the same way. A plugin that implements <see cref="IChannel"/>
-/// hands each message to <see cref="Receive"/>; this finds the person, picks the thread, decides whether she answers, runs the pipeline and
-/// gives the reply back to the plugin. A plugin that implements <see cref="INotifier"/> receives <see cref="Notify"/>.
-/// </summary>
 public class Channels : IDisposable
 {
     private const string PASS_TOKEN = "[PASS]";
@@ -36,15 +31,11 @@ public class Channels : IDisposable
 
     public void Dispose() => stopping.Cancel();
 
-    /// <summary>Where a conversation lives, from the key this class (and a chat plugin's voice channels) build for it:
-    /// "dm:…" is a direct message, "guild:…" a server channel. The one place that reads a key; everything else asks the
-    /// thread (<see cref="Thread.Medium"/>, <see cref="Thread.InSharedChannel"/>).</summary>
     public static (ThreadMedium Medium, bool Shared) PlaceOf(string threadKey) =>
         threadKey.StartsWith("guild:", StringComparison.OrdinalIgnoreCase) ? (ThreadMedium.Channel, true)
         : threadKey.StartsWith("dm:", StringComparison.OrdinalIgnoreCase) ? (ThreadMedium.Channel, false)
         : (ThreadMedium.Web, false);
 
-    /// <summary>Marks a new thread as a chat-service conversation when its key says so, before its tools are chosen.</summary>
     internal static void StampPlace(Thread thread)
     {
         (ThreadMedium medium, bool shared) = PlaceOf(thread.Key);
@@ -58,7 +49,6 @@ public class Channels : IDisposable
 
     public bool IsOwner(string service, string id) => owners.TryGetValue(service, out string? owner) && owner == id;
 
-    /// <summary>The running plugin that carries this service.</summary>
     public IChannel? Find(string service)
     {
         foreach (IPlugin plugin in PluginRegistry.All)
@@ -78,7 +68,7 @@ public class Channels : IDisposable
         bool isOwner = IsOwner(message.Service, message.SenderId);
         Conversations.Chat? chat = message.IsDirect ? Conversations.OpenFor(message.Service, message.SenderId) : null;
 
-        // Anyone but the owner reaches her in a DM only through a conversation she opened.
+        // Only the owner reaches her in a DM directly.
         if (message.IsDirect && !isOwner && chat is null)
             return;
 
@@ -140,7 +130,6 @@ public class Channels : IDisposable
 
     public Task<string?> Command(string text, bool isOwner) => llm.HandleCommand(null, text, isOwner);
 
-    /// <summary>A reply from a thread that something else woke (a conversation's report) goes where that conversation is.</summary>
     private async Task DeliverWoken(string threadKey, string reply)
     {
         string text = ContentBlock.PlainText(reply);
@@ -156,7 +145,6 @@ public class Channels : IDisposable
         catch (Exception ex) { Shared.Logger.LogWarning("[Channels] Couldn't deliver a woken reply [{ThreadKey}]: {Error}", threadKey, ex.Message); }
     }
 
-    /// <summary>Sends a file to where this thread's conversation is. Returns null on success, otherwise why not.</summary>
     public async Task<string?> SendFile(Thread thread, string path, string? text)
     {
         IChannel? channel = thread.ChannelService is null ? null : Find(thread.ChannelService);
@@ -226,7 +214,7 @@ public class Channels : IDisposable
             string name = upload.Name;
             if (isImage)
             {
-                // Images repeat names ("image.png"), so the copy kept for generate_image gets a unique suffix.
+                // Images repeat names, so the kept copy is renamed.
                 string safe = Path.GetFileName(upload.Name);
                 name = $"{Path.GetFileNameWithoutExtension(safe)}-{Guid.NewGuid().ToString("N")[..6]}{Path.GetExtension(safe)}";
                 string folder = Paths.ScratchpadDir(threadKey);

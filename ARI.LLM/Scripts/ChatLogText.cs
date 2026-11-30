@@ -4,17 +4,14 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>Turns a message as the chat window stores it into text a person can read in a chat log. The window's
-/// markers (<c>&lt;!--ari-…--&gt;</c>) become one line each, like "[tool call: read_file notes.txt]"; the ones that
-/// only carry data for the window (file diffs, review passes, batch ends) are dropped.</summary>
 internal static class ChatLogText
 {
     private static readonly Regex Marker = new(@"<!--ari-(?<kind>[a-z]+(?:-[a-z]+)*)(?::(?<rest>.*?))?-->", RegexOptions.Singleline | RegexOptions.Compiled);
 
-    // A chat service message arrives as "[21/11/2026 14:35] [name via DM]: text" (or "[name [MASTER] in #general]").
     private static readonly Regex servicePrefix = new(@"^\[\d{2}/\d{2}/\d{4} \d{2}:\d{2}\] \[(?<who>.+?)(?: \[MASTER\])? (?:via|in) [^\]]*\]: ?", RegexOptions.Multiline | RegexOptions.Compiled);
 
-    private const char MARK = '\u0002';   // tags a line made from a marker until the tidy pass
+    // Tags a line made from a marker until the tidy pass.
+    private const char MARK = '\u0002';
 
     internal static string Readable(string text, string speaker)
     {
@@ -31,8 +28,6 @@ internal static class ChatLogText
             return line.Length == 0 ? "" : $"\n{MARK}{line}\n";
         });
 
-        // Tidy: no trailing spaces, at most one blank line in a row, and none next to a marker line, so a run
-        // of tool calls reads as one block.
         StringBuilder sb = new();
         bool blank = false, lastWasMark = false;
         foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
@@ -64,7 +59,7 @@ internal static class ChatLogText
             {
                 (string name, string label) = NameAndLabel(rest);
                 string key = $"{name}\u0001{label}";
-                // A call shows as start, then done/end with the same label: one line for the pair.
+                // One line per call, not two.
                 if (kind != "tool-start" && started.Contains(key))
                     return "";
                 started.Add(key);
@@ -100,11 +95,11 @@ internal static class ChatLogText
             case "persona-edit":
                 return "[persona edit proposed]";
             default:
-                return "";   // batch-end, edit and review carry data for the chat window only
+                // batch-end, edit and review carry data for the chat window only.
+                return "";
         }
     }
 
-    // "write_file:staff-summon.html|+353|-2|<diff>" → ("write_file", "staff-summon.html")
     private static (string Name, string Label) NameAndLabel(string rest)
     {
         int colon = rest.IndexOf(':');

@@ -3,11 +3,9 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>An isolated subagent works in its own git worktree on its own branch, so two agents (or an agent and Ari) never edit the
-/// same files at once. Its changes come back only when merged, which the owner approves.</summary>
+// So it can't disturb the conversation's own checkout.
 internal static class AgentWorktrees
 {
-    // File tools are rebuilt for the worktree; anything that runs commands isn't given, since it would act on the main folder.
     internal static readonly HashSet<string> Rebuilt = new(StringComparer.Ordinal)
         { "preview_file", "read_file", "list_directory", "search_files", "find_files", "edit_file", "edit_files", "write_file", "git", "build_project" };
     internal static readonly HashSet<string> NotInWorktree = new(StringComparer.Ordinal) { "shell", "shell_job", "run_code", "ssh" };
@@ -26,17 +24,15 @@ internal static class AgentWorktrees
         (code, string output) = await Git(top, "worktree", "add", "-b", branch, path, "HEAD");
         if (code != 0)
             return (null, null, "couldn't make a worktree: " + output.Trim());
-        // The agent sees the same subfolder of the repo the conversation is bound to.
         string sub = Path.GetRelativePath(top, repoRoot);
         return (sub == "." ? path : Path.Combine(path, sub), branch, null);
     }
 
-    /// <summary>Commits whatever the agent left uncommitted on its branch, and describes the change against where it started.</summary>
     internal static async Task<string> Summarise(string worktree, string branch)
     {
         await Git(worktree, "add", "-A");
         await Git(worktree, "-c", "user.name=ARI", "-c", "user.email=ari@localhost", "commit", "-q", "-m", "Agent work");
-        // Where the branch started: the oldest entry in its reflog is the commit it was made from.
+        // The oldest reflog entry is the commit it branched from.
         (_, string reflog) = await Git(worktree, "reflog", "show", "--format=%H", branch);
         string start = reflog.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()?.Trim() ?? "HEAD";
         (_, string stat) = await Git(worktree, "diff", "--stat", $"{start}..HEAD");
@@ -73,7 +69,6 @@ internal static class AgentWorktrees
     }
 }
 
-/// <summary>merge_agent_work / discard_agent_work: bring an isolated agent's branch into the project (owner approves), or throw it away.</summary>
 internal sealed class AgentWorkTool(Thread parent, bool merge) : Tool
 {
     internal override string Name => merge ? "merge_agent_work" : "discard_agent_work";

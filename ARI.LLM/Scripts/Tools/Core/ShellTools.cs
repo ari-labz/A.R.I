@@ -7,7 +7,6 @@ namespace ARI.LLM;
                "Commit, push, merge or tag only when asked. A refused command means stop and ask; never try it another way.", TimeoutSeconds = 700)]
 public class Shell : Tool
 {
-    // A conversation the desktop app has joined runs its commands on that machine, not on the server.
     internal override string? PreCheck(Thread thread, string argsJson) =>
         !thread.DesktopBound ? null
         : thread.DesktopConnected
@@ -72,7 +71,8 @@ public class ShellJob : Tool
         if (ShellJobs.Get(Id.Value) is not { } job) return Task.FromResult($"[Error: there is no job {Id}.]");
         if (Action == "kill")
         {
-            job.Stopped = true;   // stopped on purpose, so it doesn't wake her
+            // Stopped on purpose, so it doesn't wake her.
+            job.Stopped = true;
             if (job.Running) try { job.Process.Kill(entireProcessTree: true); } catch { }
             return Task.FromResult($"Stopped job {job.Id}.");
         }
@@ -137,7 +137,7 @@ public class Jobs : Tool
     [Param("Which job, as the list names it: e.g. \"write_pdf #2\" or \"shell #1\". A bare number works when it is unambiguous. Not needed for list.", Optional = true)]
     public string Id;
 
-    /// <summary>A running job is waited on for up to half a minute before answering, so asking again and again doesn't spend a step each time.</summary>
+    // So a quick job answers in one call.
     private async Task<string> StatusOf(AsyncToolJobs.Job tool)
     {
         for (int waited = 0; tool.State == "running" && waited < 60 && !Cancelled.IsCancellationRequested; waited++)
@@ -189,7 +189,7 @@ public class Jobs : Tool
     }
 }
 
-/// <summary>One long-lived shell per conversation, so the folder it is in, the variables it has set and the environment it activated survive from one command to the next.</summary>
+// So the folder and variables carry from one command to the next.
 internal static class ShellSessions
 {
     private sealed class Session
@@ -234,7 +234,6 @@ internal static class ShellSessions
         return "Shell session closed.";
     }
 
-    /// <summary>Runs one command in the session and returns what it printed, its exit code and the folder the shell is now in.</summary>
     internal static async Task<string> Send(string key, string cwd, string command, TimeSpan timeout, CancellationToken ct)
     {
         Session s = Get(key, cwd);
@@ -246,7 +245,7 @@ internal static class ShellSessions
             s.LastUsed = DateTime.UtcNow;
             string id = Guid.NewGuid().ToString("N")[..10];
             lock (s.Buffer) s.Buffer.Clear();
-            // The command, then a marker line carrying its exit code and the folder, so the end of its output is known exactly.
+            // The marker tells where the output ends.
             await s.Process.StandardInput.WriteLineAsync($"{command}\nprintf '\\n__ARI_END_{id}_%s_%s\\n' \"$?\" \"$PWD\"");
             await s.Process.StandardInput.FlushAsync();
 
@@ -296,13 +295,13 @@ internal static class ShellSessions
         return $"{(output.Length == 0 ? "(no output)" : output)}\n\n[{head} · now in {cwd}]";
     }
 
-    /// <summary>What the session has printed since the last send, without sending anything (for a command that was still running).</summary>
     internal static string Read(string key)
     {
         if (!sessions.TryGetValue(key, out Session? s))
             return "There is no shell session open.";
         string text; lock (s.Buffer) text = s.Buffer.ToString();
-        text = string.Join('\n', text.Split('\n').Where(l => !l.StartsWith("__ARI_END_", StringComparison.Ordinal))).Trim();   // the end markers are ours
+        // The end markers are ours.
+        text = string.Join('\n', text.Split('\n').Where(l => !l.StartsWith("__ARI_END_", StringComparison.Ordinal))).Trim();
         if (text.Length > MAX_CHARS)
             text = "…(earlier output cut)…\n" + text[^MAX_CHARS..];
         return text.Length == 0 ? "(nothing new)" : text;

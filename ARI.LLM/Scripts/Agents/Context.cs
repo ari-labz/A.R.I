@@ -20,7 +20,6 @@ internal class Context : Agent
     private readonly SemaphoreSlim updateLock = new(1, 1);
     private string resolvedPrompt;
 
-    /// <summary>Raised (threadKey, title) when an update yields a fresh 3-4 word thread title. Wired by LLMModule to rename the thread.</summary>
     internal Action<string, string>? TitleUpdated;
 
     public Context()
@@ -37,8 +36,6 @@ internal class Context : Agent
     internal string GetContext(string threadKey)
         => contexts.TryGetValue(threadKey, out string? ctx) ? ctx : string.Empty;
 
-    /// <summary>Pulls a trailing "TITLE: ..." line out of the model's summary output, returning a cleaned
-    /// 3-4 word title (or null if absent) and rewriting <paramref name="summary"/> without that line.</summary>
     private static string? ExtractTitle(ref string summary)
     {
         string[] lines = summary.Replace("\r\n", "\n").Split('\n');
@@ -48,13 +45,13 @@ internal class Context : Agent
             if (line.Length == 0)
                 continue;
             int idx = line.IndexOf("TITLE:", StringComparison.OrdinalIgnoreCase);
-            // last non-empty line isn't a title line — give up
+            // The last line isn't a title line.
             if (idx < 0)
                 break;
 
             string title = line[(idx + "TITLE:".Length)..].Trim().Trim('"', '\'', '.', '*', '#').Trim();
             summary = string.Join("\n", lines.Take(i)).TrimEnd();
-            // Guard against a runaway/empty title; cap to a sane length.
+            // A runaway or empty title is capped.
             if (title.Length == 0 || title.Length > 60)
                 return null;
             return title;
@@ -71,8 +68,6 @@ internal class Context : Agent
                 ? "No context yet — this is the first exchange."
                 : contexts[threadKey];
 
-            // If the brain has a note for this user (matched by title or alias), inject it so the
-            // context model has explicit identity/pronoun facts rather than inferring them.
             Note? userNote = Brain.GetNote(username);
             string userProfile = userNote is not null
                 ? $"USER PROFILE ({username}):\n{userNote.ToPrompt()}\n\n"
@@ -98,8 +93,7 @@ internal class Context : Agent
                 top_p          = CONTEXT_TOP_P,
                 top_k          = CONTEXT_TOP_K,
                 repeat_penalty = CONTEXT_REPEAT,
-                // The template force-opens a <think> block unless disabled via kwargs — the in-band
-                // <|think_off|> text alone doesn't stop it, and thinking eats the token budget.
+                // The template force-opens a think block unless disabled.
                 thinking             = false,
                 enable_thinking      = false,
                 chat_template_kwargs = new { enable_thinking = false }
@@ -123,8 +117,7 @@ internal class Context : Agent
 
             if (!string.IsNullOrWhiteSpace(updated))
             {
-                // Split off the trailing "TITLE: ..." line so the stored summary stays clean; use the
-                // title to rename the thread. If the model omits it, we simply keep the previous title.
+                // So the stored summary stays clean.
                 string? title = ExtractTitle(ref updated);
                 contexts[threadKey] = updated;
                 Shared.Logger.LogInformation("[Context] ({Thread}) context updated:\n{Context}", threadKey, updated);

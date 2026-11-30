@@ -3,11 +3,7 @@ using ARI.BrainVault;
 
 namespace ARI.LLM;
 
-// Brain-specific read tools for the memory agents. Writes go through create_memory/edit_memory/
-// delete_memory (CreateMemory.cs/EditMemory.cs/DeleteMemory.cs) — never the generic filesystem tools —
-// so every note write goes through Brain's own shape-aware logic (sticky frontmatter, rename-merge,
-// reference repointing) instead of a raw overwrite. These cover the rest: search, full-note read, the
-// graph skeleton, and structural merge.
+// Writes go through the guarded save path.
 
 file static class Args
 {
@@ -29,8 +25,7 @@ file static class Args
 /// ##########################
 ///     neighbours
 /// ##########################
-// The adjacency skeleton BFS-reachable from a seed. Reindexes first so it always reflects edits the
-// agent just made through the file tools.
+// Reindexes first so it sees the latest edits.
 internal sealed class Neighbours : Tool
 {
     internal override string     Name   => "neighbours";
@@ -74,10 +69,7 @@ internal sealed class Neighbours : Tool
 /// ##########################
 ///     search_brain
 /// ##########################
-// Alias-aware lookup over the memory index. Where a raw file search sees only filenames (find_files) or
-// literal text (search_files), this resolves by note title, alias, AND content — so an entity referred to
-// by an alias (e.g. "[Nickname]" → the "Person A" note) is still found. Reindexes first so results reflect edits
-// the agent just made. Ranked: exact title, then alias, then content.
+// A raw file search sees only file names, not aliases.
 internal sealed class SearchBrain(Thread? thread = null) : Tool
 {
     private const int DEFAULT_LIMIT = 15;
@@ -132,9 +124,6 @@ internal sealed class SearchBrain(Thread? thread = null) : Tool
 /// ##########################
 ///     merge_notes
 /// ##########################
-// Fold one note into another: the loser's title + aliases become aliases on the winner, every
-// [[loser]] reference is repointed, and the loser file is deleted. This is a structural graph op that
-// file edits can't express cleanly (the reference repoint is graph-wide).
 internal sealed class MergeNotesTool : Tool
 {
     internal override string Name => "merge_notes";
@@ -179,9 +168,6 @@ internal sealed class MergeNotesTool : Tool
 /// ##########################
 ///     recall_memory
 /// ##########################
-// Reads a brain note's full content. Sensitive content is fine to read in any conversation — the
-// restriction is on repeating it to someone other than the master, not on reading it. Given the thread it runs on, a note that is
-// already in front of the model comes back as a one-line reminder instead of being read (and paid for) again.
 internal sealed class RecallMemory(Thread? thread = null) : Tool
 {
     internal override string     Name   => "recall_memory";
@@ -224,8 +210,6 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
     }
 }
 
-/// <summary>A second look at memory, whenever she wants one: a plain question goes to the memory agent, which searches the brain and answers
-/// with what it found, or that there is nothing. The first recall happens before every reply; this is for a topic that comes up later.</summary>
 internal sealed class AskMemory(Thread thread) : Tool
 {
     internal override string     Name   => "ask_memory";

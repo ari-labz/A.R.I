@@ -9,11 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// MCP servers: the tool servers other AI apps share. Each one in McpServers.json (data folder) is started as a program ARI talks to over
-/// its stdin and stdout (MCP's stdio transport, JSON-RPC one message per line). Every tool it offers becomes one of Ari's tools, named
-/// mcp_&lt;server&gt;_&lt;tool&gt;, for the owner only. Edited and reloaded from the control panel's Tools tab.
-/// </summary>
 internal static class McpTools
 {
     internal sealed record ServerConfig(string Name, string Command, List<string>? Args, Dictionary<string, string>? Env, bool Enabled = true);
@@ -30,12 +25,10 @@ internal static class McpTools
 
     internal static Tool? Create(string name) => byName.TryGetValue(name, out (McpServer Server, McpServer.ToolInfo Tool) t) ? new McpTool(name, t.Server, t.Tool) : null;
 
-    /// <summary>Each configured server and how it is doing, for the control panel.</summary>
     internal static List<object> Status() => servers.Values.Select(s => (object)new { name = s.Name, state = s.State, tools = s.Tools.Select(t => t.Name).ToList() }).ToList();
 
     internal static string ReadConfig() => File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : JsonSerializer.Serialize(new Config(new()), json);
 
-    /// <summary>Saves the config after checking it parses. Returns null on success, otherwise why not.</summary>
     internal static string? SaveConfig(string text)
     {
         try { if (JsonSerializer.Deserialize<Config>(text, json) is null) return "It's empty."; }
@@ -45,7 +38,6 @@ internal static class McpTools
         return null;
     }
 
-    /// <summary>Stops every running server and starts the enabled ones from the config again.</summary>
     internal static async Task ReloadAsync()
     {
         await reloading.WaitAsync();
@@ -83,7 +75,6 @@ internal static class McpTools
     }
 }
 
-/// <summary>One MCP server process and the JSON-RPC conversation with it.</summary>
 internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
 {
     internal sealed record ToolInfo(string Name, string Description, JsonNode Schema);
@@ -153,7 +144,7 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
                 bool hasId = msg.TryGetProperty("id", out JsonElement idEl);
                 if (msg.TryGetProperty("method", out JsonElement method))
                 {
-                    // A request from the server (ping, roots/list, sampling…): answer what's harmless, refuse the rest.
+                    // Unanswered requests would stall the server.
                     if (!hasId)
                         continue;
                     object reply = method.GetString() switch
@@ -184,7 +175,6 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
     }
 }
 
-/// <summary>One MCP server's tool, as one of Ari's tools.</summary>
 internal sealed class McpTool(string name, McpServer server, McpServer.ToolInfo info) : Tool
 {
     internal override string Name => name;

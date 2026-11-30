@@ -5,16 +5,9 @@ using System.Text;
 
 namespace ARI.LLM;
 
-/// <summary>edit_file tool — thin wrapper that delegates to the thread's <see cref="FileSystem"/>.</summary>
 internal sealed class EditFile : Tool
 {
     private readonly FileSystem fs;
-    // When set, this instance can only touch paths in this set — used by Engram's per-entity placement
-    // calls so a write structurally cannot reach a note outside what was already resolved by exact
-    // match, regardless of what the model was told in the prompt (an unrelated commit once silently
-    // stripped another note's content with no guard catching it — this closes that class of bug). A set
-    // rather than one path so a legitimate two-note operation (splitting a section into its own note)
-    // can still touch both of the specific notes that were resolved for it, and nothing else.
     private readonly IReadOnlyCollection<string>? allowedPaths;
     internal EditFile(FileSystem fs, IReadOnlyCollection<string>? allowedPaths = null) { this.fs = fs; this.allowedPaths = allowedPaths; }
 
@@ -61,8 +54,7 @@ internal sealed class EditFile : Tool
         return null;
     }
 
-    // The edit window the chat opens beside it: built from the file before and after, handed to DisplayAfter
-    // (keyed by the call's args) once the edit has run. The tool card itself is unchanged.
+    // Built from the file before the edit, so the window shows the real change.
     private readonly ConcurrentDictionary<string, string> windows = new();
 
     internal override async Task<ToolResult> Execute(string argsJson)
@@ -88,8 +80,6 @@ internal sealed class EditFile : Tool
 
     internal override Func<string, string>? DisplayAfter => args => windows.TryRemove(args, out string? m) ? m : "";
 
-    // Emit the enriched tool-start marker (with the +A/-R diff computed from args), not a plain label — so the
-    // committed card keeps its diff badges and the client flips it Editing→Edited via the trailing batch-end.
     internal override Func<string, string>? Display => args =>
     {
         try
@@ -105,9 +95,7 @@ internal sealed class EditFile : Tool
     };
 }
 
-/// <summary>Path comparison for the allowedPath scope guard — case-insensitive, tolerant of a leading
-/// slash or backslash-vs-forward-slash mismatch, since the model may echo the path back slightly
-/// differently than it was given.</summary>
+// Case-insensitive to match the file systems ARI runs on.
 internal static class PathScope
 {
     internal static string Norm(string p) => p.Replace('\\', '/').Trim('/', ' ');
@@ -115,16 +103,10 @@ internal static class PathScope
     internal static bool Matches(string given, string allowed) =>
         string.Equals(Norm(given), Norm(allowed), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>True if <paramref name="given"/> starts with <paramref name="prefix"/> — lets a scoped write
-    /// create a not-yet-existing sibling note (e.g. a split-off "Private/Person A - Topic.md" alongside
-    /// "Private/Person A.md") without knowing its exact name in advance, while still confining the write to
-    /// that one entity's family of notes.</summary>
     internal static bool MatchesPrefix(string given, string prefix) =>
         Norm(given).StartsWith(Norm(prefix), StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Computes +added / -removed line counts for an edit/write call from its arguments, for the diff badge
-/// on the tool card. Shared by edit_file and write_file Display.</summary>
 internal static class DiffCounts
 {
     internal static (int Added, int Removed) Of(JsonElement root, string contentProp = "new_string")
@@ -160,8 +142,6 @@ internal static class DiffCounts
     }
 }
 
-/// <summary>Builds the marker that opens an edit window in the chat: the changed lines of a file with two lines of
-/// context either side, as base64 JSON so it survives the marker and transport. Empty when nothing changed.</summary>
 internal static class EditWindow
 {
     private const int MAX_LINES = 16, MaxLineChars = 200;
