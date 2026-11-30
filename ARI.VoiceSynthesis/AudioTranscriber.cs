@@ -27,8 +27,8 @@ public class AudioTranscriber
     private readonly List<TranscribedClip> _clips = new();
 
     private static readonly object gate = new();
-    private static AudioTranscriber? _current;
-    public static AudioTranscriber? Current { get { lock (gate) return _current; } }
+    private static AudioTranscriber? current;
+    public static AudioTranscriber? Current { get { lock (gate) return current; } }
 
     private AudioTranscriber(string stageDir, string workDir, ILogger logger)
     {
@@ -41,14 +41,14 @@ public class AudioTranscriber
     {
         lock (gate)
         {
-            if (_current?.IsRunning == true)
+            if (current?.IsRunning == true)
                 throw new InvalidOperationException("A transcription job is already running.");
             string workDir = Path.Combine(dataDir, "transcribe_work");
             if (Directory.Exists(workDir))
                 Directory.Delete(workDir, recursive: true);
             Directory.CreateDirectory(workDir);
             AudioTranscriber t = new AudioTranscriber(stageDir, workDir, logger);
-            _current = t;
+            current = t;
             _ = Task.Run(() => t.Run(ct), ct);
             return t;
         }

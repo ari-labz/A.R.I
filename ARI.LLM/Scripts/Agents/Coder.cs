@@ -114,7 +114,7 @@ internal sealed class Coder : Agent
     // #112: during long exploration the agent goes minutes emitting only tool calls. Every ~90s of
     // tool-only work, force a one-sentence check-in — better UX and it re-anchors purpose against the
     // "search because my history is all searches" momentum that drives over-exploration.
-    private DateTime _lastNarrationUtc = DateTime.UtcNow;
+    private DateTime lastNarrationUtc = DateTime.UtcNow;
     private const int NarrationIntervalSeconds = 90;
     private const string NarrationNudge =
         "[System: Pause and check in. In ONE sentence to the user, say what you've " +
@@ -124,8 +124,8 @@ internal sealed class Coder : Agent
     internal override string DynamicContext(Thread thread, bool lastStepToolOnly)
     {
         if (!lastStepToolOnly) return "";
-        if ((DateTime.UtcNow - _lastNarrationUtc).TotalSeconds < NarrationIntervalSeconds) return "";
-        _lastNarrationUtc = DateTime.UtcNow;
+        if ((DateTime.UtcNow - lastNarrationUtc).TotalSeconds < NarrationIntervalSeconds) return "";
+        lastNarrationUtc = DateTime.UtcNow;
         return NarrationNudge;
     }
 

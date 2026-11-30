@@ -509,7 +509,7 @@ public class ARI : BackgroundService, IModuleLifecycle
             else
                 await ImageGenDependency.Check(config.Modules.ImageGen.ComfyUiPath);
 
-            if (config.Modules.ImageGen.IsRemote || string.IsNullOrEmpty(ImageGenDependency.Status))
+            if (config.Modules.ImageGen.IsRemote || ImageGenDependency.State != InstallState.Unavailable)
             {
                 imageGenModule = new ImageGenModule(config.Modules.ImageGen);
                 CommonModules.Register(imageGen: imageGenModule);
@@ -525,7 +525,7 @@ public class ARI : BackgroundService, IModuleLifecycle
             }
             else
             {
-                logger.LogWarning("ImageGen unavailable: {Reason}", ImageGenDependency.Status);
+                logger.LogWarning("ImageGen unavailable: {Reason}", ImageGenDependency.Reason);
             }
         }
         catch (Exception ex)

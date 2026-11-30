@@ -14,7 +14,7 @@ internal sealed class SpeechPipeline : Pipeline
 
     // Pending speech steering contexts, keyed by thread key.
     // Set by LLMModule before ExecuteAsync, consumed and cleared in RunAsync.
-    private readonly ConcurrentDictionary<string, SpeechSteeringContext?> _pendingSteering = new();
+    private readonly ConcurrentDictionary<string, SpeechSteeringContext?> pendingSteering = new();
 
     protected override Agent  PrimaryAgent => talkingAgent;
     protected override string PipelineName => "Speech";
@@ -42,7 +42,7 @@ internal sealed class SpeechPipeline : Pipeline
     }
 
     internal void SetSteering(string threadKey, SpeechSteeringContext? ctx)
-        => _pendingSteering[threadKey] = ctx;
+        => pendingSteering[threadKey] = ctx;
 
     protected override LiveCallInfo BuildLiveCall(string threadKey) =>
         new("Speech", threadKey, 0, talkingAgent.BudgetResponse, talkingAgent.BudgetContext, talkingAgent.BudgetImage);
@@ -88,7 +88,7 @@ internal sealed class SpeechPipeline : Pipeline
             recallSeconds = recallSw.Elapsed.TotalSeconds;
         }
 
-        _pendingSteering.TryRemove(threadKey, out SpeechSteeringContext? steering);
+        pendingSteering.TryRemove(threadKey, out SpeechSteeringContext? steering);
 
         talkingAgent.Steering = steering;
         try

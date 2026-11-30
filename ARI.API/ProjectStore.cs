@@ -37,8 +37,8 @@ public record Project(
 
 public class ProjectStore
 {
-    private readonly string _filePath;
-    private readonly string _threadMapPath;
+    private readonly string filePath;
+    private readonly string threadMapPath;
     private readonly object _lock = new();
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -50,8 +50,8 @@ public class ProjectStore
     public ProjectStore()
     {
         string dir = Paths.ClientData;
-        _filePath      = Path.Combine(dir, "Projects.json");
-        _threadMapPath = Path.Combine(dir, "thread-projects.json");
+        filePath      = Path.Combine(dir, "Projects.json");
+        threadMapPath = Path.Combine(dir, "thread-projects.json");
     }
 
     // ── Projects ─────────────────────────────────────────────────────────────────
@@ -60,8 +60,8 @@ public class ProjectStore
     {
         lock (_lock)
         {
-            if (!File.Exists(_filePath)) return new();
-            try   { return JsonSerializer.Deserialize<List<Project>>(File.ReadAllText(_filePath), JsonOpts) ?? new(); }
+            if (!File.Exists(filePath)) return new();
+            try   { return JsonSerializer.Deserialize<List<Project>>(File.ReadAllText(filePath), JsonOpts) ?? new(); }
             catch { return new(); }
         }
     }
@@ -98,7 +98,7 @@ public class ProjectStore
     }
 
     private void Save(List<Project> projects)
-        => File.WriteAllText(_filePath, JsonSerializer.Serialize(projects, JsonOpts));
+        => File.WriteAllText(filePath, JsonSerializer.Serialize(projects, JsonOpts));
 
     // ── Server-side project folder (ServerFs backend only) ──────────────────────────
 
@@ -281,17 +281,17 @@ public class ProjectStore
     // Owned here (not by a controller) so both ThreadsController and ProjectServiceAdapter — the
     // REST path and the tool-call path — read/write the exact same shared state.
 
-    private ConcurrentDictionary<string, string>? _threadProjects;
+    private ConcurrentDictionary<string, string>? threadProjects;
     public ConcurrentDictionary<string, string> ThreadProjects
-        => _threadProjects ??= new ConcurrentDictionary<string, string>(LoadThreadMap());
+        => threadProjects ??= new ConcurrentDictionary<string, string>(LoadThreadMap());
 
     public void BindThread(string threadKey, string projectId) => ThreadProjects[threadKey] = projectId;
 
     public Dictionary<string, string> LoadThreadMap()
     {
         // Threads are in-memory only. Any persisted map is stale — ignore it.
-        if (File.Exists(_threadMapPath))
-            try { File.Delete(_threadMapPath); } catch { /* best-effort */ }
+        if (File.Exists(threadMapPath))
+            try { File.Delete(threadMapPath); } catch { /* best-effort */ }
         return new();
     }
 

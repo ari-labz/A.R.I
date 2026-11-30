@@ -6,7 +6,7 @@ namespace ARI.VoiceSynthesis;
 public class VoiceSynthesisModule : IVoiceSynthesisModule
 {
     private readonly object _lock = new();
-    private TrainingJob? _current;
+    private TrainingJob? current;
 
     public bool IsSetupComplete { get; private set; }
     public void MarkSetupComplete() => IsSetupComplete = true;
@@ -14,18 +14,18 @@ public class VoiceSynthesisModule : IVoiceSynthesisModule
 
     public TrainingJob? Current
     {
-        get { lock (_lock) return _current; }
+        get { lock (_lock) return current; }
     }
 
     public TrainingJob Start(IVoiceTrainer trainer, string modelName, CancellationToken appStopping)
     {
         lock (_lock)
         {
-            if (_current?.IsRunning == true)
+            if (current?.IsRunning == true)
                 throw new InvalidOperationException("A training job is already running.");
 
             TrainingJob job = new(modelName, appStopping);
-            _current = job;
+            current = job;
             job.Run(trainer);
             return job;
         }
@@ -34,8 +34,8 @@ public class VoiceSynthesisModule : IVoiceSynthesisModule
 
 public class TrainingJob
 {
-    private readonly List<TrainingProgressEvent> _events = new();
-    private readonly CancellationTokenSource     _cts;
+    private readonly List<TrainingProgressEvent> events = new();
+    private readonly CancellationTokenSource     cts;
 
     public string  JobId     { get; } = Guid.NewGuid().ToString("N")[..8];
     public string  ModelName { get; }
@@ -46,27 +46,27 @@ public class TrainingJob
 
     public IReadOnlyList<TrainingProgressEvent> Events
     {
-        get { lock (_events) return _events.ToList(); }
+        get { lock (events) return events.ToList(); }
     }
 
     internal TrainingJob(string modelName, CancellationToken appStopping)
     {
         ModelName = modelName;
-        _cts      = CancellationTokenSource.CreateLinkedTokenSource(appStopping);
+        cts      = CancellationTokenSource.CreateLinkedTokenSource(appStopping);
     }
 
     internal void Run(IVoiceTrainer trainer)
     {
         Progress<TrainingProgress> progress = new(p =>
         {
-            lock (_events) _events.Add(new TrainingProgressEvent(p.Step, p.Percent, p.Detail, DateTime.UtcNow));
+            lock (events) events.Add(new TrainingProgressEvent(p.Step, p.Percent, p.Detail, DateTime.UtcNow));
         });
 
         _ = Task.Run(async () =>
         {
             try
             {
-                Checkpoint = await trainer.Train(progress, _cts.Token);
+                Checkpoint = await trainer.Train(progress, cts.Token);
                 IsSuccess  = true;
                 AddEvent("Complete", 100, $"Model saved to {Path.GetFileName(Checkpoint)}");
             }
@@ -81,14 +81,14 @@ public class TrainingJob
                 AddEvent("Error", 0, ex.Message);
             }
             finally { IsRunning = false; }
-        }, _cts.Token);
+        }, cts.Token);
     }
 
-    public void Cancel() => _cts.Cancel();
+    public void Cancel() => cts.Cancel();
 
     private void AddEvent(string step, int pct, string? detail)
     {
-        lock (_events) _events.Add(new TrainingProgressEvent(step, pct, detail, DateTime.UtcNow));
+        lock (events) events.Add(new TrainingProgressEvent(step, pct, detail, DateTime.UtcNow));
     }
 }
 

@@ -8,12 +8,13 @@ namespace ARI.ImageGen;
 
 public static class Dependency
 {
-    private const string COMFYUI_REPO    = "https://github.com/comfyanonymous/ComfyUI";
+    private const string COMFYUI_REPO = "https://github.com/comfyanonymous/ComfyUI";
     private const string COMFYUI_ARCHIVE = "https://github.com/comfyanonymous/ComfyUI/archive/refs/heads/master.zip";
-    private const string MARKER_FILE     = ".ari-installed";
+    private const string MARKER_FILE = ".ari-installed";
 
-    // null = check in progress, "" = ready, non-empty = unavailable with reason
-    public static string? Status { get; private set; } = null;
+    public static InstallState State { get; private set; } = InstallState.Checking;
+    // Why it is Unavailable.
+    public static string Reason { get; private set; } = "";
     public static string? ComfyUiPath { get; private set; } = null;
 
     public static async Task Check(string configuredPath)
@@ -27,13 +28,12 @@ public static class Dependency
         string? python = await FindPython();
         string? git    = await FindGit();
 
-        // Step 1: ComfyUI core
         if (!File.Exists(Path.Combine(installDir, MARKER_FILE)))
         {
             if (python is null)
             {
-                Status = $"ComfyUI needs Python {PYTHON_VERSION}, which couldn't be downloaded.";
-                Shared.Logger.LogWarning("[ImageGen] {Status}", Status);
+                MarkUnavailable($"ComfyUI needs Python {PYTHON_VERSION}, which couldn't be downloaded.");
+                Shared.Logger.LogWarning("[ImageGen] {Status}", Reason);
                 return;
             }
 
@@ -53,19 +53,19 @@ public static class Dependency
             }
             catch (Exception ex)
             {
-                Status = $"ComfyUI installation failed: {ex.Message}";
-                Shared.Logger.LogWarning("[ImageGen] {Status}", Status);
+                MarkUnavailable($"ComfyUI installation failed: {ex.Message}");
+                Shared.Logger.LogWarning("[ImageGen] {Status}", Reason);
                 return;
             }
         }
 
         Shared.Logger.LogInformation("[ImageGen] ComfyUI ready.");
-        Status = "";
+        State = InstallState.Ready;
     }
 
     private static async Task CloneWithGit(string git, string installDir)
     {
-        // Clone into a temp name then move contents so installDir itself is the repo root.
+        // Cloned under a temporary name so installDir itself becomes the repo root.
         string tempDir = installDir + "_clone_tmp";
         if (Directory.Exists(tempDir))
             Directory.Delete(tempDir, recursive: true);
@@ -96,7 +96,7 @@ public static class Dependency
         ZipFile.ExtractToDirectory(zipPath, extractTemp);
         File.Delete(zipPath);
 
-        // The zip contains a single top-level folder (ComfyUI-master); move its contents.
+        // The zip holds a single ComfyUI-master folder.
         string[] roots = Directory.GetDirectories(extractTemp);
         string source  = roots.Length == 1 ? roots[0] : extractTemp;
 
@@ -104,8 +104,7 @@ public static class Dependency
         Directory.Delete(extractTemp, recursive: true);
     }
 
-    // Move entries from source into dest. Directories that already exist in dest are skipped
-    // (preserving any user content like pre-downloaded model files); files are overwritten.
+    // Folders already there are skipped, so models the user downloaded survive a reinstall.
     private static void MergeIntoInstallDir(string source, string dest)
     {
         foreach (string entry in Directory.GetFileSystemEntries(source))
@@ -116,7 +115,6 @@ public static class Dependency
             {
                 if (!Directory.Exists(destPath))
                     Directory.Move(entry, destPath);
-                // else: directory already exists (e.g. models/) — leave it alone
             }
             else
             {
@@ -131,7 +129,7 @@ public static class Dependency
         if (!File.Exists(req))
             return;
 
-        // Create a venv so ComfyUI's dependencies are isolated from the system Python.
+        // Its own venv keeps ComfyUI's packages apart from everything else.
         string venvDir = Path.Combine(installDir, "venv");
         Shared.Logger.LogInformation("[ImageGen] Preparing the Python venv...");
         await PythonRuntime.EnsureVenv(venvDir, python);
@@ -141,14 +139,12 @@ public static class Dependency
         await Run(venvPip, $"install -r \"{req}\" --quiet");
     }
 
-    // Returns the path to the venv's pip executable, or null if the venv hasn't been created yet.
     private static string? VenvPip(string installDir)
     {
         string pip = VenvExecutable(Path.Combine(installDir, "venv"), "pip");
         return File.Exists(pip) ? pip : null;
     }
 
-    // Returns the path to the venv's Python executable (used by ImageGenModule to launch ComfyUI).
     public static string? VenvPython(string installDir)
     {
         string venvPython = VenvExecutable(Path.Combine(installDir, "venv"), "python");
@@ -213,4 +209,12 @@ public static class Dependency
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "comfyui")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "comfyui");
     }
+
+    private static void MarkUnavailable(string reason)
+    {
+        State = InstallState.Unavailable;
+        Reason = reason;
+    }
 }
+
+public enum InstallState { Checking, Ready, Unavailable }

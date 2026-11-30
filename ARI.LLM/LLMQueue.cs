@@ -28,8 +28,8 @@ internal sealed class LLMQueue
     // The running prompt's priority, and the switch that asks it to stand aside. A live reply (Normal or
     // above) arriving behind a background prompt (below 0) trips it: the background step drops its
     // request and queues again, so the wait is the background step's teardown, not its whole generation.
-    private int _holderPriority;
-    private CancellationTokenSource? _holderPreempt;
+    private int holderPriority;
+    private CancellationTokenSource? holderPreempt;
 
     // Each waiter is (tcs, cancellationRegistration). PriorityQueue dequeues the SMALLEST key first, but
     // InferencePriority is "bigger number = more urgent" — so waiters are enqueued under -priority,
@@ -54,8 +54,8 @@ internal sealed class LLMQueue
                 return Hold((int)priority);
             }
 
-            if ((int)priority >= 0 && _holderPriority < 0)
-                _holderPreempt?.Cancel();
+            if ((int)priority >= 0 && holderPriority < 0)
+                holderPreempt?.Cancel();
 
             tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             CancellationTokenRegistration reg = ct.Register(() =>
@@ -68,16 +68,16 @@ internal sealed class LLMQueue
         // Cancelled while waiting throws here — we never held the slot, nothing to release. The hand-off in
         // Release() already registered this caller as the holder.
         await tcs.Task;
-        lock (_lock) return new Slot(this, _holderPreempt!.Token);
+        lock (_lock) return new Slot(this, holderPreempt!.Token);
     }
 
     // Caller holds _lock.
     private Slot Hold(int priority)
     {
-        _holderPreempt?.Dispose();
-        _holderPriority = priority;
-        _holderPreempt  = new CancellationTokenSource();
-        return new Slot(this, _holderPreempt.Token);
+        holderPreempt?.Dispose();
+        holderPriority = priority;
+        holderPreempt  = new CancellationTokenSource();
+        return new Slot(this, holderPreempt.Token);
     }
 
     private void Release()
@@ -104,15 +104,15 @@ internal sealed class LLMQueue
     internal sealed class Slot : IDisposable
     {
         private readonly LLMQueue queue;
-        private bool _disposed;
+        private bool disposed;
         internal CancellationToken Preempted { get; }
 
         internal Slot(LLMQueue queue, CancellationToken preempted) { this.queue = queue; Preempted = preempted; }
 
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
+            if (disposed) return;
+            disposed = true;
             queue.Release();
         }
     }

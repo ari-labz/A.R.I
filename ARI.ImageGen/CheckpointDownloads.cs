@@ -5,18 +5,11 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.ImageGen;
 
-/// <summary>A checkpoint file in a Hugging Face repo.</summary>
 public sealed record HfFile(string Path, long Size);
 
-/// <summary>Where a download has got to. Error is set when it stopped without finishing.</summary>
 public sealed record CheckpointDownload(string Repo, string File, long DoneBytes, long TotalBytes, bool Finished, string? Error);
 
-/// <summary>
-/// Finds and downloads checkpoints from Hugging Face into the managed ComfyUI's models/checkpoints folder, one at a
-/// time. Only <c>.safetensors</c> files from huggingface.co are fetched: that format holds plain weights, where the
-/// older <c>.ckpt</c> can carry code that runs when it is loaded, and ARI never fetches from anywhere else on a
-/// name it was given.
-/// </summary>
+// Only .safetensors from huggingface.co: that format holds plain weights, where .ckpt can run code when loaded.
 public static class CheckpointDownloads
 {
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
@@ -31,7 +24,6 @@ public static class CheckpointDownloads
 
     public static CheckpointDownload? Current { get { lock (Lock) return current; } }
 
-    /// <summary>Reads a pasted Hugging Face file link into its repo and path, or null when it isn't one.</summary>
     public static (string Repo, string File)? ParseLink(string link)
     {
         Match m = LinkRx.Match(link.Trim());
@@ -61,7 +53,7 @@ public static class CheckpointDownloads
             .OrderBy(f => f.Path).ToList();
     }
 
-    /// <summary>Starts a download in the background. Returns an error message, or null when it began.</summary>
+    // Returns an error message, or null when it began.
     public static string? Start(string repo, string file)
     {
         if (!RepoRx.IsMatch(repo))

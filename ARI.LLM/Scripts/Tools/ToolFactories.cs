@@ -13,7 +13,7 @@ namespace ARI.LLM;
 /// </summary>
 internal static class ToolFactories
 {
-    private static readonly Dictionary<string, Func<Thread, Tool?>> _factories = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, Func<Thread, Tool?>> factories = new(StringComparer.OrdinalIgnoreCase)
     {
         // The one git tool: auto-discovers the repos in the bound folder (project or Brain vault) so ARI
         // never constructs paths. Every commit it makes is signed via AriGit.
@@ -207,16 +207,16 @@ internal static class ToolFactories
                 tool.Register(thread);
     }
 
-    internal static IEnumerable<string> AllNames() => _factories.Keys.Concat(CustomTools.Names).Concat(PluginTools.Names).Concat(McpTools.Names).Distinct(StringComparer.OrdinalIgnoreCase);
+    internal static IEnumerable<string> AllNames() => factories.Keys.Concat(CustomTools.Names).Concat(PluginTools.Names).Concat(McpTools.Names).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>True for a tool ARI itself ships, not one a plugin brought.</summary>
-    internal static bool IsCoreBuiltIn(string name) => _factories.ContainsKey(name) && !PluginReplaceable.Contains(name);
+    internal static bool IsCoreBuiltIn(string name) => factories.ContainsKey(name) && !PluginReplaceable.Contains(name);
 
     /// <summary>Built-in tools a plugin may bring its own version of. While that plugin runs, its version is the one Ari gets
     /// (TryBuild asks plugins first). generate_image: the ComfyUI plugin replaces the ImageGen module's.</summary>
     private static readonly HashSet<string> PluginReplaceable = new(StringComparer.OrdinalIgnoreCase) { "generate_image" };
 
-    internal static bool IsBuiltIn(string name) => _factories.ContainsKey(name) || PluginTools.IsProvided(name);
+    internal static bool IsBuiltIn(string name) => factories.ContainsKey(name) || PluginTools.IsProvided(name);
 
     /// <summary>Why a known tool didn't resolve for this thread — the real reason, so ARI doesn't blame a
     /// missing project binding for everything (e.g. git fails on a bound project with no repos in it).</summary>
@@ -286,7 +286,7 @@ internal static class ToolFactories
             tool = CustomTools.Host(toolName, thread);
             return true;
         }
-        if (!_factories.TryGetValue(toolName, out Func<Thread, Tool?>? factory)) return false;
+        if (!factories.TryGetValue(toolName, out Func<Thread, Tool?>? factory)) return false;
         if (factory(thread) is not { } built) return false;
         tool = built;
         return true;

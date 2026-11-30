@@ -13,7 +13,7 @@ public record RamSegment(string Label, string ServerName, long Bytes, string Kin
 /// <summary>Provides system RAM telemetry for the control panel.</summary>
 public class SystemInfo
 {
-    private LLMModule? _llm => (LLMModule?)Modules.Llm;
+    private LLMModule? llm => (LLMModule?)Modules.Llm;
     private readonly string modelsPath;
 
     public SystemInfo(string modelsPath)
@@ -79,9 +79,9 @@ public class SystemInfo
         long totalSystem = GetTotalRamBytes();
         List<RamSegment> segments = new List<RamSegment>();
 
-        if (_llm is not null)
+        if (llm is not null)
         {
-            foreach (Server server in _llm.Servers)
+            foreach (Server server in llm.Servers)
             {
                 if (server.Status != ServerStatus.Online || server.Pid <= 0 || server.ActiveModel is null)
                     continue;

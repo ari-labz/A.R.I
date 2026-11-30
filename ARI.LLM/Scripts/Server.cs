@@ -258,9 +258,9 @@ public class Server : IDisposable
 
     private ILogger? _logger;
     private Process? _process;
-    private StreamWriter? _llamaLog;   // llama-server's own output — kept out of ARI's console/log
+    private StreamWriter? llamaLog;   // llama-server's own output — kept out of ARI's console/log
     private string _modelsPath = "";
-    private string _serverDir  = "";
+    private string serverDir  = "";
 
     public void SetLogger(ILogger logger) => _logger = logger;
 
@@ -287,7 +287,7 @@ public class Server : IDisposable
         Status = ServerStatus.Starting;
         Interlocked.Increment(ref lifecycle);
         _modelsPath = modelsPath;
-        _serverDir  = Paths.PersistentData;
+        serverDir  = Paths.PersistentData;
         ActiveModel = model;
 
         Log.LogInformation("[{Server}] Preparing to start...", Name);
@@ -411,8 +411,8 @@ public class Server : IDisposable
         _process = null;
         Pid = -1;
 
-        _llamaLog?.Dispose();
-        _llamaLog = null;
+        llamaLog?.Dispose();
+        llamaLog = null;
     }
 
     public async Task RestartAsync()
@@ -617,7 +617,7 @@ public class Server : IDisposable
             // required when using --chat-template-file so the engine accepts arbitrary templates rather
             // than only the built-in named set.
             jinja && model?.ChatTemplatePath is { Length: > 0 } tmpl
-                ? $"--jinja --chat-template-file \"{Path.Combine(_serverDir, tmpl)}\""
+                ? $"--jinja --chat-template-file \"{Path.Combine(serverDir, tmpl)}\""
                 : jinja ? "--jinja" : "",
             // Reasoning: separate the chain-of-thought into message.reasoning_content, and — since thinking
             // is budgeted PER-REQUEST via `thinking_budget_tokens` — leave the server budget unset (never pass
@@ -649,9 +649,9 @@ public class Server : IDisposable
         }) ?? throw new Exception($"[{Name}] Failed to start llama-server process.");
 
         Directory.CreateDirectory(Paths.Logs);
-        _llamaLog = new StreamWriter(Path.Combine(Paths.Logs, $"llama-{Name}.log"), append: false) { AutoFlush = true };
-        _process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (_llamaLog) _llamaLog.WriteLine(e.Data); };
-        _process.ErrorDataReceived  += (_, e) => { if (e.Data is not null) lock (_llamaLog) _llamaLog.WriteLine(e.Data); };
+        llamaLog = new StreamWriter(Path.Combine(Paths.Logs, $"llama-{Name}.log"), append: false) { AutoFlush = true };
+        _process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (llamaLog) llamaLog.WriteLine(e.Data); };
+        _process.ErrorDataReceived  += (_, e) => { if (e.Data is not null) lock (llamaLog) llamaLog.WriteLine(e.Data); };
         _process.BeginOutputReadLine();
         _process.BeginErrorReadLine();
 

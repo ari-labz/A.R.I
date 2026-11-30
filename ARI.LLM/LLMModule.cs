@@ -77,7 +77,7 @@ public class LLMModule : ILLMModule, IDisposable
     private readonly List<Server>  _servers    = new();
     private IReadOnlyList<Model>   _allModels  = Array.Empty<Model>();
     private string                    _modelsPath = "";
-    private ILogger                   _logger;
+    private ILogger                   logger;
 
     /// <summary>All managed llama servers.</summary>
     private readonly ConcurrentDictionary<string, byte> nearFull = new(StringComparer.OrdinalIgnoreCase);   // chats whose context is close to compaction and already swept for it
@@ -121,7 +121,7 @@ public class LLMModule : ILLMModule, IDisposable
     public LLMModule(IReadOnlyList<Server> servers, string agentsJsonPath, BrainConfig? brainConfig = null, ILoggerFactory? loggerFactory = null)
     {
         Channels = new Channels(this);
-        _logger = loggerFactory is not null
+        logger = loggerFactory is not null
             ? loggerFactory.CreateLogger("ARI.LLM")
             : Shared.Logger;
 
@@ -184,13 +184,13 @@ public class LLMModule : ILLMModule, IDisposable
         {
             if (Shared.DevMode) brainConfig.VaultPath = PrepareDevSandbox(brainConfig);
             IndexStats brainStats = Brain.Initialize(brainConfig);
-            _logger.LogInformation("Brain vault indexed: {Notes} notes, {Edges} edges, {Aliases} aliases, {Thoughts} thoughts.",
+            logger.LogInformation("Brain vault indexed: {Notes} notes, {Edges} edges, {Aliases} aliases, {Thoughts} thoughts.",
                 brainStats.Notes, brainStats.Edges, brainStats.Aliases, brainStats.Thoughts);
             if (brainStats.SkippedNotes.Count > 0)
             {
-                _logger.LogWarning("Brain vault: {Count} note(s) skipped on index due to duplicate titles — reconcile these in the vault:", brainStats.SkippedNotes.Count);
+                logger.LogWarning("Brain vault: {Count} note(s) skipped on index due to duplicate titles — reconcile these in the vault:", brainStats.SkippedNotes.Count);
                 foreach (string skipped in brainStats.SkippedNotes)
-                    _logger.LogWarning("  [Brain] skipped note: {Detail}", skipped);
+                    logger.LogWarning("  [Brain] skipped note: {Detail}", skipped);
             }
             StartBrainWatch();
         }
@@ -203,7 +203,7 @@ public class LLMModule : ILLMModule, IDisposable
                 CustomAgent custom = Deserialize<CustomAgent>(customEl);
                 customAgents[customName] = custom;
                 agentMap[customName]     = custom;
-                _logger.LogInformation("Custom agent '{Agent}' is active.", customName);
+                logger.LogInformation("Custom agent '{Agent}' is active.", customName);
             }
 
         if (rawAgents.TryGetValue("Context", out JsonElement contextEl))
@@ -223,7 +223,7 @@ public class LLMModule : ILLMModule, IDisposable
                     Broadcast(new AppEvent("threadUpdated", key));
                 }
             };
-            _logger.LogInformation("Context tracker is active.");
+            logger.LogInformation("Context tracker is active.");
         }
 
         if (rawAgents.TryGetValue("Dialogue", out JsonElement dialogueEl))
@@ -252,7 +252,7 @@ public class LLMModule : ILLMModule, IDisposable
         {
             codeArchitect = Deserialize<Coder>(architectEl);
             agentMap["Coder"] = codeArchitect;
-            _logger.LogInformation("Coder agent is active. MaxContext: {Ctx} tokens.", codeArchitect.BudgetContext);
+            logger.LogInformation("Coder agent is active. MaxContext: {Ctx} tokens.", codeArchitect.BudgetContext);
         }
 
         // Subagents (spawn_agent). An Agents.json entry pins its server/slot; without one it falls back like any
@@ -294,12 +294,12 @@ public class LLMModule : ILLMModule, IDisposable
         if (rawAgents.TryGetValue("Awareness", out JsonElement awarenessEl))
         {
             awareness = Deserialize<Awareness>(awarenessEl);
-            _logger.LogInformation("Awareness is active.");
+            logger.LogInformation("Awareness is active.");
         }
         else if (_servers.Count > 0 && !disabledAgents.Contains("Awareness"))
         {
             awareness = Deserialize<Awareness>(JsonDocument.Parse("{\"name\":\"Awareness\"}").RootElement);
-            _logger.LogWarning("No Awareness entry in Agents.json — using default server/slot with no system prompt. Add an Awareness entry to configure it.");
+            logger.LogWarning("No Awareness entry in Agents.json — using default server/slot with no system prompt. Add an Awareness entry to configure it.");
         }
 
         // The reflector reads a finished reply and says what should change in it (see Reflector). No Reflector entry means no
@@ -307,7 +307,7 @@ public class LLMModule : ILLMModule, IDisposable
         if (rawAgents.TryGetValue("Reflector", out JsonElement reflectorEl) && !disabledAgents.Contains("Reflector"))
         {
             Reflector.Current = Deserialize<Reflector>(reflectorEl);
-            _logger.LogInformation("Reflector is active.");
+            logger.LogInformation("Reflector is active.");
             _ = Task.Run(ReflectionProposalLoop);
             PluginHooks.Ask = async (text, ct) =>
             {
@@ -324,7 +324,7 @@ public class LLMModule : ILLMModule, IDisposable
                 memory = mem;
                 Memory.Current = mem;
                 agentMap["Memory"] = memory;
-                _logger.LogInformation("Memory agent is active. Hop limit: {HopLimit}.", memory.HopLimit);
+                logger.LogInformation("Memory agent is active. Hop limit: {HopLimit}.", memory.HopLimit);
             }
         }
 
@@ -340,7 +340,7 @@ public class LLMModule : ILLMModule, IDisposable
                 engram.SweepCompleted += key => NotifyWatchers(key);
                 agentMap["Engram"] = engram;
                 _ = Task.Run(MemoryQueueLoop);
-                _logger.LogInformation("Engram is active. Brain connected.");
+                logger.LogInformation("Engram is active. Brain connected.");
             }
 
             ToolApprovals.Notify = NotifyWatchers;   // approval prompts ride the thread's watch stream
@@ -477,7 +477,7 @@ public class LLMModule : ILLMModule, IDisposable
         WirePhaseTracking(custom);
         customAgents[custom.Name] = custom;
         agentMap[custom.Name]     = custom;
-        _logger.LogInformation("Custom agent '{Agent}' added.", custom.Name);
+        logger.LogInformation("Custom agent '{Agent}' added.", custom.Name);
         ReloadPipelines();
         return true;
     }
@@ -487,7 +487,7 @@ public class LLMModule : ILLMModule, IDisposable
     {
         if (!customAgents.TryRemove(name, out _)) return false;
         agentMap.TryRemove(name, out _);
-        _logger.LogInformation("Custom agent '{Agent}' removed.", name);
+        logger.LogInformation("Custom agent '{Agent}' removed.", name);
         ReloadPipelines();
         return true;
     }
@@ -529,7 +529,7 @@ public class LLMModule : ILLMModule, IDisposable
             // otherwise. Logged because "why is this agent on that server" should be answerable
             // from the log rather than by reading this method.
             Server first = _servers[0];
-            _logger.LogInformation(
+            logger.LogInformation(
                 agent.ServerName.Length == 0
                     ? "Agent '{Agent}' has no server binding — defaulting to '{Server}' slot 0."
                     : "Agent '{Agent}' is bound to unknown server '{Missing}' — defaulting to '{Server}' slot 0.",
@@ -541,7 +541,7 @@ public class LLMModule : ILLMModule, IDisposable
         }
         else
         {
-            _logger.LogError("Agent '{Agent}' cannot be bound — no servers are configured.", agent.Name);
+            logger.LogError("Agent '{Agent}' cannot be bound — no servers are configured.", agent.Name);
         }
 
         if (agent.Server is not null)
@@ -550,7 +550,7 @@ public class LLMModule : ILLMModule, IDisposable
             {
                 agent.Slot = agent.Server.Slots.FirstOrDefault(sl => sl.Name.Equals(agent.SlotName, StringComparison.OrdinalIgnoreCase));
                 if (agent.Slot is null)
-                    _logger.LogWarning("Agent '{Agent}' names slot '{Slot}' which doesn't exist on server '{Server}' — it will take any free slot there instead.",
+                    logger.LogWarning("Agent '{Agent}' names slot '{Slot}' which doesn't exist on server '{Server}' — it will take any free slot there instead.",
                         agent.Name, agent.SlotName, agent.Server.Name);
             }
             // No slot named (or it didn't resolve): the agent belongs to the server and each turn takes a free slot there,
@@ -680,7 +680,7 @@ public class LLMModule : ILLMModule, IDisposable
                     }
                     if (!engram.ShouldIntervalSweep(threadKey) && !nearCompaction) return;
                     try { engram.TakeSnapshot(thread, nearCompaction ? "compaction" : "interval"); }
-                    catch (Exception ex) { _logger.LogWarning("[Engram] snapshot failed for {Key}: {Err}", threadKey, ex.Message); }
+                    catch (Exception ex) { logger.LogWarning("[Engram] snapshot failed for {Key}: {Err}", threadKey, ex.Message); }
                 };
         }
         Broadcast(new AppEvent("newThread", threadKey));
@@ -735,7 +735,7 @@ public class LLMModule : ILLMModule, IDisposable
     private PipelineGraph GraphFor(string? id)
     {
         if (!string.IsNullOrEmpty(id) && graphs.TryGetValue(id, out PipelineGraph? g)) return g;
-        if (!string.IsNullOrEmpty(id)) _logger.LogWarning("Pipeline '{Id}' can't run any more — answering with Default.", id);
+        if (!string.IsNullOrEmpty(id)) logger.LogWarning("Pipeline '{Id}' can't run any more — answering with Default.", id);
         return graphs.TryGetValue(PipelineGraph.DefaultId, out PipelineGraph? d) ? d : PipelineGraph.BuiltInDefault(memory is not null);
     }
 
@@ -826,12 +826,12 @@ public class LLMModule : ILLMModule, IDisposable
                 if (asReply.Count == 0) loaded[graph.Id] = graph;
                 if (asSub.Count == 0)   loadedSub[graph.Id] = graph;
                 if (asReply.Count > 0 && asSub.Count > 0)
-                    _logger.LogWarning("Pipeline '{Name}' can't run and is not available: {Problems}", graph.Name, string.Join(" | ", asReply));
+                    logger.LogWarning("Pipeline '{Name}' can't run and is not available: {Problems}", graph.Name, string.Join(" | ", asReply));
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Could not read Pipelines.json — only the built-in Default pipeline is available.");
+            logger.LogError(ex, "Could not read Pipelines.json — only the built-in Default pipeline is available.");
         }
     
         if (!loaded.ContainsKey(PipelineGraph.DefaultId)) loaded[PipelineGraph.DefaultId] = PipelineGraph.BuiltInDefault(graphPipeline.PortsOf("Memory") is not null);
@@ -941,7 +941,7 @@ public class LLMModule : ILLMModule, IDisposable
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[{Server}] model download failed — this server will not start; others continue.", server.Name);
+                logger.LogError(ex, "[{Server}] model download failed — this server will not start; others continue.", server.Name);
             }
         }
 
@@ -963,7 +963,7 @@ public class LLMModule : ILLMModule, IDisposable
             try { await server.StartAsync(model, modelsPath); }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "[{Server}] failed to start — leaving it offline; other servers continue.", server.Name);
+                logger.LogError(ex, "[{Server}] failed to start — leaving it offline; other servers continue.", server.Name);
                 server.Stop();
             }
         }
@@ -1028,7 +1028,7 @@ public class LLMModule : ILLMModule, IDisposable
     {
         if (graphPipeline is null || Engram.ReadStoredUserName() is not { } owner) return;
         try { await graphPipeline.WarmRecallAsync(owner); }
-        catch (Exception ex) { _logger.LogWarning(ex, "Warming Recall's opening failed; the first message will read it instead."); }
+        catch (Exception ex) { logger.LogWarning(ex, "Warming Recall's opening failed; the first message will read it instead."); }
     }
 
     private async Task Warm(Agent agent, ThreadPipeline type, string key)
@@ -1042,7 +1042,7 @@ public class LLMModule : ILLMModule, IDisposable
             ToolFactories.SyncPinned(thread);   // same as ThreadsController does for every owner message
             await agent.Prompt(thread, ".", new PromptOptions { Username = "ARI", WarmOnly = true });
         }
-        catch (Exception ex) { _logger.LogWarning(ex, "Warming {Agent}'s shared prompt failed; the first message will read it instead.", agent.Name); }
+        catch (Exception ex) { logger.LogWarning(ex, "Warming {Agent}'s shared prompt failed; the first message will read it instead.", agent.Name); }
         finally { threads.TryRemove(key, out _); }
     }
 
@@ -1072,10 +1072,10 @@ public class LLMModule : ILLMModule, IDisposable
                     {
                         IndexStats? stats = Brain.IndexIfChanged();
                         if (stats is not null)
-                            _logger.LogInformation("[Brain] files changed — re-indexed: {Notes} notes, {Edges} edges, {Aliases} aliases.",
+                            logger.LogInformation("[Brain] files changed — re-indexed: {Notes} notes, {Edges} edges, {Aliases} aliases.",
                                 stats.Notes, stats.Edges, stats.Aliases);
                     }
-                    catch (Exception ex) { _logger.LogWarning("[Brain] periodic re-index failed: {Err}", ex.Message); }
+                    catch (Exception ex) { logger.LogWarning("[Brain] periodic re-index failed: {Err}", ex.Message); }
                 }
             }
             catch (OperationCanceledException) { }
@@ -1100,7 +1100,7 @@ public class LLMModule : ILLMModule, IDisposable
             BrainConfig config = new() { Enabled = realBrainConfig.Enabled, VaultPath = realBrainConfig.VaultPath, BackupPath = realBrainConfig.BackupPath, MaxBackups = realBrainConfig.MaxBackups };
             if (on) config.VaultPath = PrepareDevSandbox(config);
             IndexStats stats = Brain.Initialize(config);
-            _logger.LogWarning("Dev Mode switched {State}: brain is now {Root} ({Notes} notes).", on ? "ON" : "OFF", Brain.VaultRoot, stats.Notes);
+            logger.LogWarning("Dev Mode switched {State}: brain is now {Root} ({Notes} notes).", on ? "ON" : "OFF", Brain.VaultRoot, stats.Notes);
         }
     }
 
@@ -1116,12 +1116,12 @@ public class LLMModule : ILLMModule, IDisposable
         // ARI_DEVRUN_KEEP=1 carries the last run's throwaway brain over instead of copying the real one again (for long Engram runs).
         if (Environment.GetEnvironmentVariable("ARI_DEVRUN_KEEP") == "1" && Directory.Exists(sandbox))
         {
-            _logger.LogWarning("DevMode: keeping last run's throwaway brain at {Sandbox} (ARI_DEVRUN_KEEP=1); your real brain at {Real} is untouched.", sandbox, real);
+            logger.LogWarning("DevMode: keeping last run's throwaway brain at {Sandbox} (ARI_DEVRUN_KEEP=1); your real brain at {Real} is untouched.", sandbox, real);
             return sandbox;
         }
         if (Directory.Exists(sandbox)) Directory.Delete(sandbox, recursive: true);   // only ever our own ".devrun" copy
         if (Directory.Exists(real)) CopyDirectory(real, sandbox);
-        _logger.LogWarning("DevMode: the brain for this run is a throwaway copy at {Sandbox}. Engram runs in full and its notes are written there; your real brain at {Real} is untouched.", sandbox, real);
+        logger.LogWarning("DevMode: the brain for this run is a throwaway copy at {Sandbox}. Engram runs in full and its notes are written there; your real brain at {Real} is untouched.", sandbox, real);
         return sandbox;
     }
 
@@ -1230,16 +1230,16 @@ public class LLMModule : ILLMModule, IDisposable
                 if (!IsIdle) { lastBusy = DateTime.UtcNow; continue; }
                 if (DateTime.UtcNow - lastBusy < TimeSpan.FromMinutes(2) || Reflector.Current is not { } reflector) continue;
                 // The brain's own tidy-up suggestions, a few at a time.
-                try { int n = await BrainCuration.Suggest(reflector, 3, CancellationToken.None); if (n > 0) _logger.LogInformation("[BrainCuration] left {N} suggestion(s) for the brain.", n); }
-                catch (Exception ex) { _logger.LogWarning("[BrainCuration] suggestion pass failed: {Err}", ex.Message); }
+                try { int n = await BrainCuration.Suggest(reflector, 3, CancellationToken.None); if (n > 0) logger.LogInformation("[BrainCuration] left {N} suggestion(s) for the brain.", n); }
+                catch (Exception ex) { logger.LogWarning("[BrainCuration] suggestion pass failed: {Err}", ex.Message); }
                 List<string> lines = ReflectionProposals.Unanalysed(8, out int total);
                 if (lines.Count == 0) continue;
                 List<ReflectionProposal> found = await reflector.Propose(lines, CancellationToken.None);
                 ReflectionProposals.Add(found);
                 ReflectionProposals.MarkAnalysed(total);
-                if (found.Count > 0) _logger.LogInformation("[Reflector] left {N} suggestion(s) for review.", found.Count);
+                if (found.Count > 0) logger.LogInformation("[Reflector] left {N} suggestion(s) for review.", found.Count);
             }
-            catch (Exception ex) { _logger.LogWarning("[Reflector] suggestion pass failed: {Err}", ex.Message); }
+            catch (Exception ex) { logger.LogWarning("[Reflector] suggestion pass failed: {Err}", ex.Message); }
         }
     }
 
@@ -1278,7 +1278,7 @@ public class LLMModule : ILLMModule, IDisposable
                 // A snapshot the model couldn't answer for stays first in line; give the server a minute before trying it again.
                 if (!done) await Task.Delay(TimeSpan.FromMinutes(1));
             }
-            catch (Exception ex) { _logger.LogWarning("[Idle] memory queue: {Err}", ex.Message); await Task.Delay(TimeSpan.FromMinutes(1)); }
+            catch (Exception ex) { logger.LogWarning("[Idle] memory queue: {Err}", ex.Message); await Task.Delay(TimeSpan.FromMinutes(1)); }
         }
     }
 
@@ -1286,7 +1286,7 @@ public class LLMModule : ILLMModule, IDisposable
     private async Task SweepOrHandOff(string key, string trigger, Func<Task> engramSweep)
     {
         HookSweep sweep = new(key, trigger);
-        if (await PluginHooks.TakeMemorySweep(sweep) is { } taker) _logger.LogInformation("[Idle] Plugin {Plugin} handled the memory sweep of {Key} instead of Engram.", taker, key);
+        if (await PluginHooks.TakeMemorySweep(sweep) is { } taker) logger.LogInformation("[Idle] Plugin {Plugin} handled the memory sweep of {Key} instead of Engram.", taker, key);
         else await engramSweep();
         PluginHooks.Fire(p => p.OnMemorySweep(sweep));
     }
@@ -1299,7 +1299,7 @@ public class LLMModule : ILLMModule, IDisposable
         if (thread.Pipeline is ThreadPipeline.Dialogue or ThreadPipeline.Speech or ThreadPipeline.Code)
         {
             try { engram!.TakeSnapshot(thread, "dormant"); }
-            catch (Exception ex) { _logger.LogWarning("[Dormant] Engram snapshot failed for {Key}: {Err}", thread.Key, ex.Message); }
+            catch (Exception ex) { logger.LogWarning("[Dormant] Engram snapshot failed for {Key}: {Err}", thread.Key, ex.Message); }
         }
         else
         {
@@ -1324,7 +1324,7 @@ public class LLMModule : ILLMModule, IDisposable
             if (thread.Pipeline is ThreadPipeline.Dialogue or ThreadPipeline.Speech or ThreadPipeline.Code)
             {
                 try { engram.TakeSnapshot(thread, "closed"); }
-                catch (Exception ex) { _logger.LogWarning("[Close] Engram snapshot failed for {Key}: {Err}", threadKey, ex.Message); }
+                catch (Exception ex) { logger.LogWarning("[Close] Engram snapshot failed for {Key}: {Err}", threadKey, ex.Message); }
             }
         }
 
@@ -1350,7 +1350,7 @@ public class LLMModule : ILLMModule, IDisposable
             return await awareness.IsAddressed(transcript, context, ct);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { _logger.LogWarning(ex, "[Awareness] evaluation failed; assuming addressed."); return true; }
+        catch (Exception ex) { logger.LogWarning(ex, "[Awareness] evaluation failed; assuming addressed."); return true; }
     }
 
     /// <summary>
@@ -1369,7 +1369,7 @@ public class LLMModule : ILLMModule, IDisposable
             return await awareness.ShouldRespond(recent, latestMessage, ct);
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) { _logger.LogWarning(ex, "[Awareness] text evaluation failed; assuming addressed."); return true; }
+        catch (Exception ex) { logger.LogWarning(ex, "[Awareness] text evaluation failed; assuming addressed."); return true; }
     }
 
     public Task<string> Prompt(string threadKey, string prompt, string username, string? platformContext = null, List<Attachment>? messageAttachments = null, InferencePriority priority = InferencePriority.Normal)
@@ -1427,7 +1427,7 @@ public class LLMModule : ILLMModule, IDisposable
         if (wakeStreak.AddOrUpdate(threadKey, 1, (_, n) => n + 1) > MaxWakesWithoutUser)
         {
             waking.TryRemove(threadKey, out _);
-            _logger.LogWarning("[Wake] ({Thread}) not woken: {Max} wakes in a row without a user message. Reports wait for the next one.", threadKey, MaxWakesWithoutUser);
+            logger.LogWarning("[Wake] ({Thread}) not woken: {Max} wakes in a row without a user message. Reports wait for the next one.", threadKey, MaxWakesWithoutUser);
             return;
         }
         _ = Task.Run(() => WakeAsync(threadKey, thread));
@@ -1441,7 +1441,7 @@ public class LLMModule : ILLMModule, IDisposable
             string prompt = string.Join("\n\n", new[] { ParentReports.TakeAll(threadKey), SubagentManager.TakeUnwaitedResults(thread) }
                 .Where(s => s is not null));
             if (prompt.Length == 0) return;
-            _logger.LogInformation("[Wake] ({Thread}) woken by sub-thread reports.", threadKey);
+            logger.LogInformation("[Wake] ({Thread}) woken by sub-thread reports.", threadKey);
             int startedBefore = AsyncToolJobs.StartedCount(threadKey) + SubagentManager.StartedCount(threadKey);
             // The thread's own platform context keeps its privacy as it was (a non-Master DM stays guarded).
             reply = await Route(threadKey, prompt, ReportAuthor, thread.PlatformContext, null, CancellationToken.None);
@@ -1449,7 +1449,7 @@ public class LLMModule : ILLMModule, IDisposable
                 wakeStreak.AddOrUpdate(threadKey, 0, (_, n) => Math.Max(0, n - 1));
         }
         catch (OperationCanceledException) { return; }   // the user sent a message mid-wake; it carries on from there
-        catch (Exception ex) { _logger.LogWarning(ex, "[Wake] ({Thread}) failed: {Err}", threadKey, ex.Message); return; }
+        catch (Exception ex) { logger.LogWarning(ex, "[Wake] ({Thread}) failed: {Err}", threadKey, ex.Message); return; }
         finally { waking.TryRemove(threadKey, out _); }
 
         ThreadWoke?.Invoke(threadKey, reply);
@@ -1500,7 +1500,7 @@ public class LLMModule : ILLMModule, IDisposable
         if (forcedPipelines.TryGetValue(threadKey, out ThreadPipeline forced))
         {
             agent = forced.ToString();
-            _logger.LogInformation($"[Router] ({threadKey}) → {agent} (forced)");
+            logger.LogInformation($"[Router] ({threadKey}) → {agent} (forced)");
         }
         else if (agent is null)
         {
@@ -1550,7 +1550,7 @@ public class LLMModule : ILLMModule, IDisposable
         if (codePipeline is null) return null;
 
         string threadKey = dlgThread.Key;
-        _logger.LogInformation("[Router] ({Thread}) → Code (handoff from Dialogue)", threadKey);
+        logger.LogInformation("[Router] ({Thread}) → Code (handoff from Dialogue)", threadKey);
         Thread codeThread = Recategorise(ThreadPipeline.Code, threadKey, platformContext);
 
         CancellationTokenSource cts = externalCt.CanBeCanceled
@@ -1808,8 +1808,8 @@ public class LLMModule : ILLMModule, IDisposable
                 Directory.CreateDirectory(PersistentDataDir);
                 File.WriteAllText(DreamingStatePath, JsonSerializer.Serialize(new DreamingState(value)));
             }
-            catch (Exception ex) { _logger.LogWarning(ex, "[Dream] Could not persist dreaming state."); }
-            _logger.LogInformation("[Dream] Dreaming {State}.", value ? "enabled" : "disabled");
+            catch (Exception ex) { logger.LogWarning(ex, "[Dream] Could not persist dreaming state."); }
+            logger.LogInformation("[Dream] Dreaming {State}.", value ? "enabled" : "disabled");
         }
     }
 
@@ -1921,7 +1921,7 @@ public class LLMModule : ILLMModule, IDisposable
             Broadcast(new AppEvent("threadUpdated", fromThread));        // an open window shows it at once
             Broadcast(new AppEvent("streamingFinished", fromThread));    // and marks it unread / chimes like any finished reply
             PushIfUnwatched(origin, fromThread);
-            _logger.LogInformation("[Reminder] '{Title}' answered in the conversation it was set in ({Key}).", title, fromThread);
+            logger.LogInformation("[Reminder] '{Title}' answered in the conversation it was set in ({Key}).", title, fromThread);
             return;
         }
         CreateProactiveDialogueThread(reply, title, context);
@@ -1946,7 +1946,7 @@ public class LLMModule : ILLMModule, IDisposable
     private async Task SendProactivePush(string body, string threadKey, string? ownerId)
     {
         try { await (Modules.WebPush?.SendPushNotification(body, url: $"/?thread={threadKey}", title: "Ari", ownerUserId: ownerId, tag: $"ari-{threadKey}") ?? Task.CompletedTask); }
-        catch (Exception ex) { _logger.LogWarning("[Push] notification failed for thread '{Key}': {Msg}", threadKey, ex.Message); }
+        catch (Exception ex) { logger.LogWarning("[Push] notification failed for thread '{Key}': {Msg}", threadKey, ex.Message); }
     }
 
     /// <summary>A reply nobody was watching is the case a push exists for, but not at once: someone may be about to look. If the thread is
@@ -2175,11 +2175,11 @@ public class LLMModule : ILLMModule, IDisposable
         foreach (string dir in Directory.GetDirectories(scratchpadRoot))
         {
             try { Directory.Delete(dir, recursive: true); deleted++; }
-            catch (Exception ex) { _logger.LogWarning("[LLM] Scratchpad cleanup failed for {Dir}: {Err}", dir, ex.Message); }
+            catch (Exception ex) { logger.LogWarning("[LLM] Scratchpad cleanup failed for {Dir}: {Err}", dir, ex.Message); }
         }
 
         if (deleted > 0)
-            _logger.LogInformation("[LLM] Cleaned up {Count} stale scratchpad(s) from previous run.", deleted);
+            logger.LogInformation("[LLM] Cleaned up {Count} stale scratchpad(s) from previous run.", deleted);
     }
 
 // ── Data types ───────────────────────────────────────────────────────────────

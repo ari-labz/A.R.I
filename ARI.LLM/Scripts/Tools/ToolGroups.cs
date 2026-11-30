@@ -21,8 +21,8 @@ internal sealed record ToolGroupDef(
 internal static class ToolGroups
 {
     // What ToolGroups.json ships, and the groups after the user's moves (see ToolRegistry) are applied to it.
-    private static Dictionary<string, ToolGroupDef> _file   = new(StringComparer.OrdinalIgnoreCase);
-    private static Dictionary<string, ToolGroupDef> _base => _file.Concat(PluginTools.Groups().Where(g => !_file.ContainsKey(g.Key))).ToDictionary(g => g.Key, g => g.Value, StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, ToolGroupDef> fileGroups = new(StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, ToolGroupDef> AllGroups => fileGroups.Concat(PluginTools.Groups().Where(g => !fileGroups.ContainsKey(g.Key))).ToDictionary(g => g.Key, g => g.Value, StringComparer.OrdinalIgnoreCase);
     private static Dictionary<string, ToolGroupDef> _groups = new(StringComparer.OrdinalIgnoreCase);
 
     internal static void Load(string path)
@@ -34,7 +34,7 @@ internal static class ToolGroups
         }
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip });
         if (doc.RootElement.TryGetProperty("Groups", out JsonElement groupsEl))
-            _file = JsonSerializer.Deserialize<Dictionary<string, ToolGroupDef>>(groupsEl.GetRawText(),
+            fileGroups = JsonSerializer.Deserialize<Dictionary<string, ToolGroupDef>>(groupsEl.GetRawText(),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
         Rebuild();
         PluginRegistry.Changed -= Rebuild; PluginRegistry.Changed += Rebuild;   // a plugin added later brings its tools' group with it
@@ -45,7 +45,7 @@ internal static class ToolGroups
     internal static void Rebuild()
     {
         Dictionary<string, List<string>> members = new(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, ToolGroupDef> baseGroups = _base;
+        Dictionary<string, ToolGroupDef> baseGroups = AllGroups;
         foreach (string g in baseGroups.Keys) members[g] = new();
         foreach (string name in baseGroups.Values.SelectMany(d => d.Tools).Concat(ToolFactories.AllNames()).Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -62,10 +62,10 @@ internal static class ToolGroups
 
     /// <summary>The group ToolGroups.json puts a tool in, ignoring the user's moves. Null when it has none.</summary>
     internal static string? BaseGroupOf(string toolName)
-        => _base.FirstOrDefault(g => g.Value.Tools.Contains(toolName, StringComparer.OrdinalIgnoreCase)).Key;
+        => AllGroups.FirstOrDefault(g => g.Value.Tools.Contains(toolName, StringComparer.OrdinalIgnoreCase)).Key;
 
     internal static IEnumerable<string> AllNames() => _groups.Keys;
-    internal static bool IsShipped(string group) => _base.ContainsKey(group);
+    internal static bool IsShipped(string group) => AllGroups.ContainsKey(group);
 
     internal static bool TryGet(string name, out ToolGroupDef def) => _groups.TryGetValue(name, out def!);
 

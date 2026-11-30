@@ -15,19 +15,18 @@ public class ImageGenModule : IImageGenModule
     private const int COMFYUI_STARTUP_RETRY_DELAY_MS = 500;
 
     private readonly ImageGenConfig config;
-    private readonly object         _lock    = new();
-    private Process?                _process = null;
-    private Timer?                  _idleTimer;
+    private readonly object         processLock    = new();
+    private Process?                comfyProcess = null;
+    private Timer?                  idleTimer;
 
-    // A remote ComfyUI needs nothing installed here, so it is ready as soon as it is configured.
-    public bool IsReady => config.IsRemote || Dependency.Status == "";
+    // A remote ComfyUI needs nothing installed here.
+    public bool IsReady => config.IsRemote || Dependency.State == InstallState.Ready;
 
-    /// <summary>Whether ComfyUI is loaded right now. It starts on the first image and is stopped after the idle time.</summary>
-    public bool IsRunning { get { lock (_lock) return _process is { HasExited: false }; } }
+    // Started on the first image and stopped after the idle time.
+    public bool IsRunning { get { lock (processLock) return comfyProcess is { HasExited: false }; } }
 
     public ImageGenConfig Config => config;
 
-    /// <summary>Where ComfyUI answers: the configured remote URL, or the copy ARI runs on this machine.</summary>
     public string BaseUrl => config.IsRemote ? config.RemoteUrl.Trim().TrimEnd('/') : $"http://127.0.0.1:{config.Port}";
 
     public ImageGenModule(ImageGenConfig config)
@@ -61,10 +60,9 @@ public class ImageGenModule : IImageGenModule
         int drawWidth  = width  ?? config.Width;
         int drawHeight = height ?? config.Height;
 
-        // Upload reference images to ComfyUI's input directory before building the workflow.
         string baseUrl = BaseUrl;
         List<string> uploadedNames = new();
-        using HttpClient hc = new();
+        using HttpClient http = new();
         foreach (string path in referenceImages)
         {
             if (!File.Exists(path))
@@ -73,7 +71,7 @@ public class ImageGenModule : IImageGenModule
             byte[] imgBytes = await File.ReadAllBytesAsync(path, ct);
             form.Add(new ByteArrayContent(imgBytes), "image", Path.GetFileName(path));
             form.Add(new StringContent("true"), "overwrite");
-            HttpResponseMessage upResp = await hc.PostAsync($"{baseUrl}/upload/image", form, ct);
+            HttpResponseMessage upResp = await http.PostAsync($"{baseUrl}/upload/image", form, ct);
             if (upResp.IsSuccessStatusCode)
             {
                 JsonNode? upJson = JsonNode.Parse(await upResp.Content.ReadAsStringAsync(ct));
@@ -87,22 +85,20 @@ public class ImageGenModule : IImageGenModule
             ? BuildImg2ImgWorkflow(prompt, negativePrompt, checkpointFilename, drawSteps, drawWidth, drawHeight, seed, uploadedNames[0], denoise)
             : BuildWorkflow(prompt, negativePrompt, checkpointFilename, drawSteps, drawWidth, drawHeight, seed);
 
-        // Submit the prompt
-        HttpResponseMessage submitResp = await hc.PostAsync(
+        HttpResponseMessage submitResponse = await http.PostAsync(
             $"{baseUrl}/prompt",
             new StringContent(workflow, System.Text.Encoding.UTF8, "application/json"),
             ct);
-        if (!submitResp.IsSuccessStatusCode)
+        if (!submitResponse.IsSuccessStatusCode)
         {
-            string body = await submitResp.Content.ReadAsStringAsync(ct);
-            throw new Exception($"ComfyUI rejected workflow ({(int)submitResp.StatusCode}): {body}");
+            string body = await submitResponse.Content.ReadAsStringAsync(ct);
+            throw new Exception($"ComfyUI rejected workflow ({(int)submitResponse.StatusCode}): {body}");
         }
 
-        JsonNode? submitJson = JsonNode.Parse(await submitResp.Content.ReadAsStringAsync(ct));
+        JsonNode? submitJson = JsonNode.Parse(await submitResponse.Content.ReadAsStringAsync(ct));
         string promptId = submitJson?["prompt_id"]?.GetValue<string>()
             ?? throw new Exception("ComfyUI did not return a prompt_id.");
 
-        // Poll history until the prompt completes
         int consecutiveErrors = 0;
         while (!ct.IsCancellationRequested)
         {
@@ -110,7 +106,7 @@ public class ImageGenModule : IImageGenModule
 
             try
             {
-                HttpResponseMessage histResp = await hc.GetAsync($"{baseUrl}/history/{promptId}", ct);
+                HttpResponseMessage histResp = await http.GetAsync($"{baseUrl}/history/{promptId}", ct);
                 histResp.EnsureSuccessStatusCode();
 
                 JsonNode? history = JsonNode.Parse(await histResp.Content.ReadAsStringAsync(ct));
@@ -121,14 +117,14 @@ public class ImageGenModule : IImageGenModule
                     continue;
                 }
 
-                // Detect ComfyUI execution errors (e.g. BrokenPipeError from MPS OOM)
-                string? statusStr = entry["status"]?["status_str"]?.GetValue<string>();
-                if (statusStr == "error")
+                // An execution error such as a BrokenPipeError from running out of memory.
+                string? status = entry["status"]?["status_str"]?.GetValue<string>();
+                if (status == "error")
                 {
-                    JsonNode? msgs = entry["status"]?["messages"];
+                    JsonNode? messages = entry["status"]?["messages"];
                     string errMsg = "unknown error";
-                    if (msgs is not null)
-                        foreach (JsonNode? msg in msgs.AsArray())
+                    if (messages is not null)
+                        foreach (JsonNode? msg in messages.AsArray())
                             if (msg?[0]?.GetValue<string>() == "execution_error")
                             {
                                 errMsg = msg[1]?["exception_message"]?.GetValue<string>() ?? errMsg;
@@ -144,7 +140,6 @@ public class ImageGenModule : IImageGenModule
                     continue;
                 }
 
-                // Find the first image output across all nodes
                 foreach (JsonNode? node in outputs.AsObject().Select(kv => kv.Value))
                 {
                     JsonNode? images = node?["images"];
@@ -162,7 +157,7 @@ public class ImageGenModule : IImageGenModule
                     string imageUrl = $"{baseUrl}/view?filename={Uri.EscapeDataString(filename)}"
                         + $"&subfolder={Uri.EscapeDataString(subfolder)}&type={type}";
 
-                    return await hc.GetByteArrayAsync(imageUrl, ct);
+                    return await http.GetByteArrayAsync(imageUrl, ct);
                 }
                 consecutiveErrors = 0;
             }
@@ -171,7 +166,7 @@ public class ImageGenModule : IImageGenModule
             {
                 consecutiveErrors++;
                 Shared.Logger.LogWarning("[ImageGen] Poll error ({Count}): {Msg}", consecutiveErrors, ex.Message);
-                // If ComfyUI has crashed (10 consecutive failures), give up rather than hanging forever.
+                // Ten failures in a row means ComfyUI has crashed, so it gives up rather than hanging forever.
                 if (consecutiveErrors >= MAX_CONSECUTIVE_POLL_ERRORS)
                     throw new Exception($"ComfyUI stopped responding after {consecutiveErrors} consecutive poll failures: {ex.Message}", ex);
             }
@@ -185,12 +180,12 @@ public class ImageGenModule : IImageGenModule
     /// ##########################
     private async Task EnsureRunning(CancellationToken ct)
     {
-        // not ours to start
+        // Never start a ComfyUI that isn't ours.
         if (config.IsRemote)
             return;
-        lock (_lock)
+        lock (processLock)
         {
-            if (_process is { HasExited: false }) return;
+            if (comfyProcess is { HasExited: false }) return;
         }
 
         await StartComfyUi(ct);
@@ -210,7 +205,7 @@ public class ImageGenModule : IImageGenModule
         if (!File.Exists(mainScript))
             throw new Exception($"ComfyUI main.py not found at {mainScript}. Is it installed?");
 
-        ProcessStartInfo psi = new(python, $"\"{mainScript}\" --port {config.Port} --listen 127.0.0.1 --preview-method none")
+        ProcessStartInfo startInfo = new(python, $"\"{mainScript}\" --port {config.Port} --listen 127.0.0.1 --preview-method none")
         {
             UseShellExecute        = false,
             RedirectStandardOutput = true,
@@ -218,18 +213,17 @@ public class ImageGenModule : IImageGenModule
             WorkingDirectory       = installDir,
         };
 
-        Process process = Process.Start(psi)!;
-        // Drain stdout/stderr continuously so ComfyUI's logger never blocks on a full pipe.
+        Process process = Process.Start(startInfo)!;
+        // A full pipe would block ComfyUI's logger.
         process.OutputDataReceived += (_, _) => { };
         process.ErrorDataReceived  += (_, _) => { };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        lock (_lock) _process = process;
+        lock (processLock) comfyProcess = process;
 
         Shared.Logger.LogInformation("[ImageGen] ComfyUI starting on port {Port}...", config.Port);
 
-        // Wait until the HTTP server is ready
-        using HttpClient hc = new() { Timeout = TimeSpan.FromSeconds(2) };
+        using HttpClient http = new() { Timeout = TimeSpan.FromSeconds(2) };
         string url = $"http://127.0.0.1:{config.Port}";
         Stopwatch sw = Stopwatch.StartNew();
 
@@ -237,7 +231,7 @@ public class ImageGenModule : IImageGenModule
         {
             try
             {
-                HttpResponseMessage r = await hc.GetAsync(url, ct);
+                HttpResponseMessage r = await http.GetAsync(url, ct);
                 if (r.IsSuccessStatusCode)
                     break;
             }
@@ -250,35 +244,35 @@ public class ImageGenModule : IImageGenModule
 
     public void Shutdown()
     {
-        lock (_lock)
+        lock (processLock)
         {
-            _idleTimer?.Dispose();
-            _idleTimer = null;
+            idleTimer?.Dispose();
+            idleTimer = null;
 
-            if (_process is { HasExited: false })
+            if (comfyProcess is { HasExited: false })
             {
-                _process.Kill(entireProcessTree: true);
+                comfyProcess.Kill(entireProcessTree: true);
                 Shared.Logger.LogInformation("[ImageGen] ComfyUI stopped.");
             }
-            _process = null;
+            comfyProcess = null;
         }
     }
 
-    /// <summary>Starts ComfyUI now. Used at startup when image generation is set to stay loaded (IdleSeconds 0).</summary>
+    // For image generation set to stay loaded.
     public Task WarmAsync(CancellationToken ct = default) => EnsureRunning(ct);
 
     private void ResetIdleTimer()
     {
-        // never stop a ComfyUI that isn't ours
+        // Never stop a ComfyUI that isn't ours.
         if (config.IsRemote)
             return;
-        // set to stay loaded
+        // Set to stay loaded.
         if (config.IdleSeconds <= 0)
             return;
-        lock (_lock)
+        lock (processLock)
         {
-            _idleTimer?.Dispose();
-            _idleTimer = new Timer(_ => Shutdown(), null,
+            idleTimer?.Dispose();
+            idleTimer = new Timer(_ => Shutdown(), null,
                 TimeSpan.FromSeconds(config.IdleSeconds),
                 Timeout.InfiniteTimeSpan);
         }
@@ -293,8 +287,7 @@ public class ImageGenModule : IImageGenModule
         string prompt, string negativePrompt, string checkpoint,
         int steps, int width, int height, long seed)
     {
-        // Standard KSampler text-to-image workflow.
-        // Node IDs are arbitrary stable strings ComfyUI uses to wire inputs/outputs.
+        // Node ids are arbitrary stable strings ComfyUI wires inputs and outputs by.
         JsonObject workflow = new()
         {
             ["1"] = new JsonObject
@@ -365,7 +358,6 @@ public class ImageGenModule : IImageGenModule
         return JsonSerializer.Serialize(new JsonObject { ["prompt"] = workflow });
     }
 
-    // Standard img2img: load reference image → VAE encode → KSampler with denoise < 1 → SaveImage.
     private string BuildImg2ImgWorkflow(
         string prompt, string negativePrompt, string checkpoint,
         int steps, int width, int height, long seed,
@@ -396,13 +388,11 @@ public class ImageGenModule : IImageGenModule
                     ["clip"] = new JsonArray { "1", 1 }
                 }
             },
-            // Load the reference image
             ["8"] = new JsonObject
             {
                 ["class_type"] = "LoadImage",
                 ["inputs"]     = new JsonObject { ["image"] = referenceImageName, ["upload"] = "image" }
             },
-            // Resize to target resolution before encoding
             ["9"] = new JsonObject
             {
                 ["class_type"] = "ImageScale",
@@ -415,7 +405,6 @@ public class ImageGenModule : IImageGenModule
                     ["crop"]           = "center"
                 }
             },
-            // VAE encode to latent
             ["10"] = new JsonObject
             {
                 ["class_type"] = "VAEEncode",

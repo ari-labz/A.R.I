@@ -22,31 +22,31 @@ public static class UpdateCheck
     public  static string  ServerVersion { get; } = BuildInfo.Version;
     public  static string? LatestVersion { get; private set; }
     public  static bool    Outdated      { get; private set; }
-    private static DateTime _lastChecked = DateTime.MinValue;
-    private static IReadOnlyDictionary<string, string> _latestAssets = new Dictionary<string, string>();
+    private static DateTime lastChecked = DateTime.MinValue;
+    private static IReadOnlyDictionary<string, string> latestAssets = new Dictionary<string, string>();
 
     /// <summary>The download link of one of the latest release's files, by name (e.g. ARI_Server_v0.11.4_mac.zip).</summary>
-    public static string? AssetUrl(string name) => _latestAssets.GetValueOrDefault(name);
+    public static string? AssetUrl(string name) => latestAssets.GetValueOrDefault(name);
 
     /// <param name="force">Ask GitHub now instead of using a result up to <see cref="CheckInterval"/> old.</param>
     public static async Task EnsureCheckedAsync(bool force = false)
     {
-        if (!force && DateTime.UtcNow - _lastChecked < CheckInterval)
+        if (!force && DateTime.UtcNow - lastChecked < CheckInterval)
             return;
 
         await Gate.WaitAsync();
         try
         {
-            if (!force && DateTime.UtcNow - _lastChecked < CheckInterval)
+            if (!force && DateTime.UtcNow - lastChecked < CheckInterval)
                 return;
 
             (string Version, Dictionary<string, string> Assets)? latest = await FetchLatestAsync();
-            _lastChecked = DateTime.UtcNow;
+            lastChecked = DateTime.UtcNow;
             if (latest is null)
                 return;   // check failed — keep the last known state
 
             LatestVersion = latest.Value.Version;
-            _latestAssets = latest.Value.Assets;
+            latestAssets = latest.Value.Assets;
             Outdated      = CompareVersions(LatestVersion, ServerVersion) > 0;
         }
         finally
