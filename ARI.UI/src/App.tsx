@@ -299,6 +299,15 @@ export default function App() {
 
     const [pendingCommand, setPendingCommand] = useState<{ command: string; title?: string; heading?: string; segment?: SegmentInfo; resolve: (d: CommandDecision) => void } | null>(null)
     const shownApprovalRef = useRef<string | null>(null)
+    // Messages sent mid-turn that the server hasn't folded into the history yet. A history refresh would otherwise
+    // drop them until she reaches a point where she reads them.
+    const pendingInterjectionsRef = useRef<ThreadItem[]>([])
+
+    const withPendingInterjections = (history: ThreadItem[]): ThreadItem[] => {
+        const arrived = new Set(history.filter(it => it.type === "userMessage" && it.clientId).map(it => it.clientId))
+        pendingInterjectionsRef.current = pendingInterjectionsRef.current.filter(it => !arrived.has(it.clientId))
+        return dedupeRecentUserMessages([...history, ...pendingInterjectionsRef.current])
+    }
     const commandAllowlistRef = useRef<string[]>([])
     const [pendingConfirm, setPendingConfirm] = useState<{ title: string; body: string; resolve: (ok: boolean) => void } | null>(null)
     // So stable callbacks (the tool socket) read the latest list.
@@ -386,7 +395,7 @@ export default function App() {
                     case "threadUpdated":
                         loadThreads()
                         if (data.threadKey === activeThreadRef.current && !streamingRef.current)
-                            loadHistory(data.threadKey).then(hist => setItems(dedupeRecentUserMessages(hist))).catch(() => {})
+                            loadHistory(data.threadKey).then(hist => setItems(withPendingInterjections(hist))).catch(() => {})
                         break
                     case "streaming":
                         if (data.threadKey === activeThreadRef.current && !streamingRef.current) {
@@ -415,7 +424,7 @@ export default function App() {
                         if (data.threadKey === activeThreadRef.current) {
                             refreshThreadAttach(data.threadKey)
                             if (!streamingRef.current)
-                                loadHistory(data.threadKey).then(hist => setItems(dedupeRecentUserMessages(hist))).catch(() => {})
+                                loadHistory(data.threadKey).then(hist => setItems(withPendingInterjections(hist))).catch(() => {})
                         }
                         break
                     case "threadExpired":
@@ -517,7 +526,7 @@ export default function App() {
             if (activeThreadRef.current && !watchStreamRef.current) attachWatchRef.current?.(activeThreadRef.current)
             if (activeThreadRef.current && !streamingRef.current)
                 loadHistory(activeThreadRef.current)
-                    .then(hist => { if (activeThreadRef.current) setItems(dedupeRecentUserMessages(hist)) })
+                    .then(hist => { if (activeThreadRef.current) setItems(withPendingInterjections(hist)) })
                     .catch(() => {})
         }
         document.addEventListener("visibilitychange", handleVisibilityChange)
@@ -953,6 +962,7 @@ export default function App() {
         if (detail && typeof (detail as { isCodeMode?: boolean }).isCodeMode === "boolean" && activeThreadRef.current === key)
             setCodeMode((detail as { isCodeMode?: boolean }).isCodeMode!)
         const hist = detail?.history ?? await loadHistory(key, internal).catch(() => [])
+        pendingInterjectionsRef.current = []
         setItems(hist)
         activate(hist.length > 0)
 
@@ -962,7 +972,7 @@ export default function App() {
             stopPollRef.current = pollThreadWhileStreaming(key, d => {
                 if (activeThreadRef.current !== key) return
                 // The server already excludes cancelled items.
-                setItems(d.history)
+                setItems(withPendingInterjections(d.history))
                 if (d.state !== "streaming") {
                     setIsStreaming(false)
                     loadThreads()
@@ -1087,8 +1097,9 @@ export default function App() {
             // Appended after the streaming bubble, which keeps streaming above it.
             const interjectStamp = new Date().toISOString()
             const clientId = crypto.randomUUID()
+            const msg: ThreadItem = { type: "userMessage", content: prompt, clientId, timestamp: interjectStamp, attachments: interjectAttach as Attachment[] | undefined }
+            pendingInterjectionsRef.current = [...pendingInterjectionsRef.current, msg]
             setItems(prev => {
-                const msg: ThreadItem = { type: "userMessage", content: prompt, clientId, timestamp: interjectStamp, attachments: interjectAttach as Attachment[] | undefined }
                 const last = prev[prev.length - 1]
                 const pending = last?.type === "ariResponse" && last.isStreaming && !last.content && !(last.blocks?.length)
                 return pending ? [...prev.slice(0, -1), msg, last] : [...prev, msg]
@@ -1106,6 +1117,7 @@ export default function App() {
             }
             // 409: the turn finished between keypress and send, or she hasn't started it yet.
             if (res && res.ok) return
+            pendingInterjectionsRef.current = pendingInterjectionsRef.current.filter(it => it.clientId !== clientId)
             setItems(prev => prev
                 .filter(it => !(it.type === "userMessage" && it.clientId === clientId))
                 .filter(it => !(it.type === "ariResponse" && it.isStreaming && !it.content && !(it.blocks?.length)))
@@ -1303,8 +1315,8 @@ export default function App() {
                         setIsStreaming(false)
                         loadThreads()
                         fetchThread(keyForStream).then(detail => {
-                            if (!detail) return loadHistory(keyForStream).then(hist => { if (activeThreadRef.current === keyForStream) setItems(dedupeRecentUserMessages(hist)) }).catch(() => {})
-                            if (activeThreadRef.current === keyForStream) setItems(dedupeRecentUserMessages(detail.history))
+                            if (!detail) return loadHistory(keyForStream).then(hist => { if (activeThreadRef.current === keyForStream) setItems(withPendingInterjections(hist)) }).catch(() => {})
+                            if (activeThreadRef.current === keyForStream) setItems(withPendingInterjections(detail.history))
                         }).catch(() => {})
                         return
                     }
@@ -1343,6 +1355,8 @@ export default function App() {
                         const msgText  = hasId ? fields.slice(3).join("\u0001") : fields.length >= 3 ? fields.slice(2).join("\u0001") : fields[fields.length - 1]
                         const isSame   = (it: ThreadItem) => it.type === "userMessage" && (clientId && it.clientId ? it.clientId === clientId : it.content === msgText)
                         const mkMsg = () => ({ type: "userMessage" as const, content: msgText, clientId, timestamp: new Date().toISOString() })
+                        // She has folded it in, so the stream places it from here on.
+                        pendingInterjectionsRef.current = pendingInterjectionsRef.current.filter(it => !isSame(it))
                         setItems(prev => {
                             const arr = [...prev]
                             let respIdx = -1
@@ -1398,8 +1412,8 @@ export default function App() {
                 })
                 if (activeThreadRef.current === keyForStream) {
                     fetchThread(keyForStream).then(detail => {
-                        if (!detail) return loadHistory(keyForStream).then(hist => { if (activeThreadRef.current === keyForStream) setItems(dedupeRecentUserMessages(hist)) }).catch(() => {})
-                        if (activeThreadRef.current === keyForStream) setItems(dedupeRecentUserMessages(detail.history))
+                        if (!detail) return loadHistory(keyForStream).then(hist => { if (activeThreadRef.current === keyForStream) setItems(withPendingInterjections(hist)) }).catch(() => {})
+                        if (activeThreadRef.current === keyForStream) setItems(withPendingInterjections(detail.history))
                     }).catch(() => {})
                 }
             }
