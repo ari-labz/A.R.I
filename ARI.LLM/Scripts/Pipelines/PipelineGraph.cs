@@ -4,9 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>One pipeline as the control panel's node editor draws it: START (the conversation) → agents → END (the user).
-/// An agent's input ports are fixed by what it is — the built-ins name theirs in <see cref="BuiltInPorts"/>,
-/// a custom agent gets one per {token} in its prompt. Each port takes exactly one wire.</summary>
 internal sealed class PipelineGraph
 {
     /// <param name="Type">start, end, agent (a named agent), pipeline (another pipeline run as a single step).</param>
@@ -14,7 +11,6 @@ internal sealed class PipelineGraph
     /// <param name="ThreadCode">An agent step with a code keeps its own sub-thread under the chat, found again by that code on every message, so it remembers what it did before.</param>
     internal sealed record Node(string Id, string Type, string? Agent, string? Pipeline = null, string? OnError = null, string? ThreadCode = null);
 
-    /// <summary>How the validator looks things up: an agent's input ports, or another pipeline.</summary>
     internal sealed record Env(Func<string, string[]?> PortsOf, Func<string, PipelineGraph?> PipelineById);
     /// <param name="FromPort">Which output of the source the wire leaves from. Only START has more than one: "history" and "message".</param>
     /// <param name="MaxRounds">On a pathway wire (one leaving an agent's pathway tool, such as Fail): how many times it may be taken in one turn.</param>
@@ -28,7 +24,7 @@ internal sealed class PipelineGraph
 
     internal string       Id    { get; init; } = "";
     internal string       Name  { get; init; } = "";
-    /// <summary>Left out of the new-thread selector. Default is never hidden, since every thread starts on it.</summary>
+    // Default is never hidden, since every thread starts on it.
     internal bool Hidden { get; init; }
     internal List<Node> Nodes { get; init; } = new();
     internal List<Edge> Edges { get; init; } = new();
@@ -43,20 +39,17 @@ internal sealed class PipelineGraph
     {
         ["Memory"]   = ["history"],
         ["Dialogue"] = ["history", "memories", "critique"],
-        // Only in the Code and Talk pipelines, which are drawn as graphs too.
         ["Coder"]    = ["history", "critique"],
         ["Talking"]  = ["history", "memories"],
     };
 
-    /// <summary>Input ports a graph may leave unwired: the agent then simply runs without that input. Lets a pipeline be
-    /// just Dialogue talking straight to the model, with no Memory step.</summary>
     internal static readonly IReadOnlyDictionary<string, string[]> OptionalPorts = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
         ["Dialogue"] = ["memories"],
     };
 
     internal static bool IsOptional(string agent, string port) =>
-        // Dialogue only needs the conversation; everything else it takes (memories, and any {token} its prompt adds) may be left unwired.
+        // Everything else Dialogue takes is optional.
         agent.Equals("Dialogue", StringComparison.OrdinalIgnoreCase) ? !port.Equals("history", StringComparison.OrdinalIgnoreCase)
             : OptionalPorts.TryGetValue(agent, out string[]? o) && o.Contains(port, StringComparer.OrdinalIgnoreCase);
 
@@ -68,7 +61,7 @@ internal sealed class PipelineGraph
         List<Edge> edges = [new(START_ID, "dia", "history", false), new("dia", EndId, "stream", true)];
         if (withMemory)
         {
-            // Recall: if it fails, Dialogue still answers, and says it couldn't remember.
+            // If it fails, Dialogue still answers and says it couldn't remember.
             nodes.Insert(1, new Node("mem", "agent", "Memory", OnError: MEMORY_UNAVAILABLE_TEXT, ThreadCode: "memory"));
             edges.Insert(0, new Edge(START_ID, "mem", "history", false));
             edges.Insert(2, new Edge("mem", "dia", "memories", false));
@@ -78,11 +71,10 @@ internal sealed class PipelineGraph
 
     internal const string DEFAULT_ID = "default", MemoryId = "memory";
 
-    /// <summary>What Dialogue is told when memory recall fails, so it can say so instead of answering as if it had remembered.</summary>
+    // So it can say so instead of answering as if it knew.
     internal const string MEMORY_UNAVAILABLE_TEXT = "Memory recall is unavailable right now — the memory server appears to be offline. Tell the user at the start of your response that you cannot access your memories at the moment and that your answer may be inaccurate or incomplete as a result. Then respond as best you can.";
 
-    /// <summary>A saved Default whose Memory step is the sub-pipeline from earlier builds goes back to the plain Memory step (shown as
-    /// Recall), with the history wired in and a fallback if it fails. Returns true if it changed anything.</summary>
+    // Builds before this had Memory as a sub-pipeline.
     internal static bool UpgradeLegacyDefault(JsonObject root)
     {
         if (root["pipelines"] is not JsonArray list)
@@ -104,11 +96,7 @@ internal sealed class PipelineGraph
         return true;
     }
 
-    /// <summary>Shipped pipelines other than Default, which can be edited but never deleted.</summary>
-    /// <summary>Pipelines ARI ships besides Default: none. Memory is the Recall step inside Default.</summary>
     internal const string WALK_ID = "memory-walk", WalkChatId = "walker-chat";
-    /// <summary>Code and Talk are graphs too, so they show in the editor like any pipeline. Their core agent (Coder, Talking) can't be
-    /// swapped; Code can take a reviewer (a code review loop), Talk can't (a spoken reply can't be revised once said).</summary>
     internal const string CODE_ID = "code", TalkId = "talk";
     internal static readonly string[] ShippedIds = [CODE_ID, TalkId];
     internal static readonly string[] StepOnlyIds = [];
@@ -123,7 +111,6 @@ internal sealed class PipelineGraph
         ] }
         """;
 
-    /// <summary>Tokens a custom agent's prompt can use without wiring: the user's latest message.</summary>
     internal static readonly string[] ImplicitTokens = ["message", "since", "starting", "audience", "attempt", "max_attempts", "attempt_log", "seconds_since_reply", "changes", "conventions"];
 
     private static readonly Regex tokenRx = new(@"\{(\w+)\}", RegexOptions.Compiled);
@@ -132,8 +119,6 @@ internal sealed class PipelineGraph
         tokenRx.Matches(prompt).Select(m => m.Groups[1].Value)
             .Where(t => !ImplicitTokens.Contains(t, StringComparer.OrdinalIgnoreCase)).Distinct().ToList();
 
-    /// <summary>Takes every step that names an agent <paramref name="exists"/> says is gone out of saved pipelines JSON, with the wires touching it,
-    /// so a deleted agent can't linger in the editor. True when anything changed.</summary>
     internal static bool RemoveMissingAgents(JsonObject data, Func<string, bool> exists)
     {
         bool changed = false;
@@ -185,8 +170,6 @@ internal sealed class PipelineGraph
 
     private static string Str(JsonElement el, string name) => el.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
-    /// <summary>What is wrong with this graph, empty when it can run. <paramref name="portsOf"/> returns an agent's input
-    /// ports, or null when no such agent is loaded.</summary>
     internal List<string> Validate(Env env, bool asSub = false, HashSet<string>? chain = null)
     {
         List<string> problems = new();
@@ -217,14 +200,12 @@ internal sealed class PipelineGraph
                     problems.Add($"{n.Agent}: {{{port}}} has nothing wired in.");
         }
 
-        // The agent that answers writes straight into the user's thread, so it has to be the one feeding END; and
-        // the built-in Dialogue can only ever be that one (its output is the thread).
+        // It writes straight into the user's thread, so it has to be the last step.
         string? replyId = intoEnd.FirstOrDefault()?.From;
         foreach (Node n in Nodes.Where(n => n.Type == "agent" && n.Agent!.Equals("Dialogue", StringComparison.OrdinalIgnoreCase) && n.Id != replyId))
             problems.Add("The built-in Dialogue agent must be the one connected to END.");
 
-        // Sub-pipelines: what feeds END at the top level is the reply, which is written into the chat, so it has to be an agent.
-        // Inside a sub-pipeline nothing can write to the chat, so Dialogue (whose output IS the chat) can't be used there.
+        // What feeds END is written into the user's thread.
         if (!asSub && Nodes.FirstOrDefault(n => n.Id == replyId) is { } feeder)
         {
             if (feeder.Type is "pipeline")
@@ -247,7 +228,7 @@ internal sealed class PipelineGraph
         foreach (Node n in Nodes.Where(n => n.Type is not ("start" or "end" or "agent" or "pipeline")))
             problems.Add($"A '{n.Type}' step isn't supported any more; remove it.");
 
-        // A sub-thread code belongs to one agent: two different agents can't share "memory".
+        // Two agents can't share one sub-thread.
         foreach (IGrouping<string, Node> sharing in Nodes.Where(n => n.Type == "agent" && n.ThreadCode is not null).GroupBy(n => n.ThreadCode!, StringComparer.OrdinalIgnoreCase))
         {
             string[] owners = sharing.Select(n => n.Agent!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -259,7 +240,7 @@ internal sealed class PipelineGraph
             Node? from = Nodes.FirstOrDefault(n => n.Id == e.From), to = Nodes.FirstOrDefault(n => n.Id == e.To);
             if (to?.Type != "agent") problems.Add($"{from?.Agent}: its {e.FromPort} pathway has to lead to an agent.");
         }
-        // The Code and Talk pipelines keep their own core agent; Coder and Talking only work there.
+        // Coder and Talking only work inside their own pipelines.
         bool isCode = Id.Equals(CODE_ID, StringComparison.OrdinalIgnoreCase), isTalk = Id.Equals(TalkId, StringComparison.OrdinalIgnoreCase);
         foreach (Node n in Nodes.Where(n => n.Type == "agent"))
         {
@@ -279,8 +260,6 @@ internal sealed class PipelineGraph
         return problems;
     }
 
-    /// <summary>Agent nodes grouped into waves: every node in a wave has all its sources in earlier waves, so a wave can run
-    /// in parallel. Null if there is a cycle.</summary>
     internal List<List<Node>>? Order()
     {
         HashSet<string> done = new() { START_ID };

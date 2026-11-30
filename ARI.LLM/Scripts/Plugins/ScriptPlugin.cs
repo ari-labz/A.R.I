@@ -117,9 +117,7 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
     /// ##########################
     ///     Hooks: ARI tells a running plugin what is happening, so it can do something alongside, or instead
     /// ##########################
-    // A plugin overrides only the ones it needs. The On… hooks add a step: they run in the background, in HookOrder, and never hold
-    // anything up. RewriteUserMessage and ReplacesMemorySweep replace a step: ARI waits for them (briefly), in HookOrder. A hook that
-    // throws is logged and ignored.
+    // The On… hooks add a step; they never replace ARI's own.
 
     /// <summary>Where this plugin's hooks run among other plugins' hooks on the same step: lower first. Ties go by plugin id.</summary>
     public virtual int HookOrder => 0;
@@ -237,7 +235,7 @@ public sealed record HookMessage(string ThreadKey, string Text, bool IsOwner, Da
 public sealed record HookReply(string ThreadKey, string Text);
 public sealed record HookSweep(string ThreadKey, string Trigger);
 
-/// <summary>Calls the hooks of every running script plugin. Fire and forget: a slow or failing plugin never delays Ari.</summary>
+// Fire and forget, so a slow or failing plugin never holds up a chat.
 internal static class PluginHooks
 {
     internal static Func<string, CancellationToken, Task<string>>? Ask { get; set; }

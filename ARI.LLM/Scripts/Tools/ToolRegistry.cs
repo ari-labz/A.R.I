@@ -5,12 +5,10 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>What the user changed about one tool. Only deviations from the defaults are stored: enabled, not async,
-/// in the group ToolGroups.json puts it in.</summary>
+// Only deviations from the defaults are stored.
 public sealed record ToolSetting(bool Enabled = true, bool Async = false, string? Group = null, bool? Pinned = null);
 
-/// <summary>A change to one tool. Null fields are left alone. Group: "@default" restores the shipped group, "" takes
-/// it out of every group, anything else moves it there.</summary>
+// Null fields are left alone; @default restores the shipped group.
 public sealed record ToolPatch(bool? Enabled, bool? Async, string? Group, bool? Pinned = null);
 
 public sealed record ToolInfo(string Name, string Description, string Group, string DEFAULT_GROUP, string Source,
@@ -18,18 +16,11 @@ public sealed record ToolInfo(string Name, string Description, string Group, str
 
 public sealed record ToolParam(string Name, string Type, bool Required, string Description);
 
-/// <summary>Everything the Tools tab's sidebar shows for one tool. Code is the tool's source: editable for a custom
-/// tool (CodeFile is its script), read-only for a built-in.</summary>
 public sealed record ToolDetail(string Name, string Description, string Source, string? Module, string Group, bool Enabled, bool Async, bool Pinned,
                                 List<ToolParam> Parameters, string? Code, string? CodeFile, bool Editable);
 
 public sealed record ToolGroupInfo(string Name, string Description, bool Custom, bool Enabled);
 
-/// <summary>
-/// The user's per-tool settings (enabled, async, group), kept in the persistent data folder and applied everywhere a
-/// tool is built, listed or run. The catalogue of tools themselves still comes from <see cref="ToolFactories"/>;
-/// this only decides which are offered and how they behave. See Documentation/Server/Tool-Settings.md.
-/// </summary>
 public static class ToolRegistry
 {
     public const string DEFAULT_GROUP = "@default";
@@ -40,8 +31,7 @@ public static class ToolRegistry
 
     private static string FilePath => Path.Combine(Paths.PersistentData, "tool_settings.json");
 
-    // Tools that only exist while a module is on. Shown in the control panel so it's clear why one is missing.
-    // Registered on every conversation outside the tool factories (the meta tools and the two always-on reflexes).
+    // So it is clear why they are missing when the module is off.
     internal static readonly string[] SystemTools = ["list_tools", "request_tools", "tool_search", "remember", "switch_pipeline"];
 
     private static readonly Dictionary<string, string> moduleOf = new(StringComparer.OrdinalIgnoreCase)
@@ -89,7 +79,7 @@ public static class ToolRegistry
         lock (Lock) return !Load().TryGetValue(name, out ToolSetting? s) || s.Enabled;
     }
 
-    // The tools every conversation starts with in hand, so Ari doesn't have to find them first. The owner can pin or unpin any tool.
+    // So Ari doesn't have to find them first.
     private static readonly HashSet<string> defaultPinned = new(StringComparer.OrdinalIgnoreCase)
     {
         "read_file", "write_file", "edit_file", "list_directory", "search_files", "find_files", "deliver_file", "jobs",
@@ -102,7 +92,7 @@ public static class ToolRegistry
             : defaultPinned.Contains(name) || WebRoles.IsSearch(name) || PluginTools.Find(name) is { Tool.Pinned: true };
     }
 
-    /// <summary>Pinned tools, in a fixed order so the prompt Ari starts with is the same every time and stays cached.</summary>
+    // A fixed order keeps the starting prompt the same, so it stays cached.
     internal static List<string> PinnedNames()
         => ToolFactories.AllNames().Where(IsPinned).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
 
@@ -111,14 +101,13 @@ public static class ToolRegistry
         lock (Lock) return Load().TryGetValue(name, out ToolSetting? s) && s.Async;
     }
 
-    /// <summary>The group the user moved a tool to: null when untouched, "" when taken out of every group.</summary>
+    // Null when untouched; empty when taken out of every group.
     internal static string? GroupOverride(string name)
     {
         lock (Lock) return Load().TryGetValue(name, out ToolSetting? s) ? s.Group : null;
     }
 
-    /// <summary>Gives a tool the group and async setting its author chose, the first time ARI sees it. After that the
-    /// user's own choices in the control panel are the only ones that count.</summary>
+    // Only the first time, so the user's own changes stick.
     internal static void SeedIfNew(string name, string? group, bool async)
     {
         lock (Lock)
@@ -136,7 +125,6 @@ public static class ToolRegistry
 
     internal static void ForgetDescription(string name) => descriptions.TryRemove(name, out _);
 
-    /// <summary>Applies a change and rebuilds the group table. Returns false when the tool is unknown.</summary>
     public static bool Update(string name, ToolPatch patch)
     {
         if (!ToolFactories.AllNames().Contains(name, StringComparer.OrdinalIgnoreCase))
@@ -155,7 +143,7 @@ public static class ToolRegistry
         return true;
     }
 
-    /// <summary>Applies one change to many tools at once, saving once. Unknown names are skipped; returns how many changed.</summary>
+    // Saves once.
     public static int UpdateMany(IEnumerable<string> names, ToolPatch patch)
     {
         HashSet<string> known = new(ToolFactories.AllNames(), StringComparer.OrdinalIgnoreCase);
@@ -180,7 +168,6 @@ public static class ToolRegistry
         return n;
     }
 
-    /// <summary>One tool in full, for the sidebar. Null when there's no such tool.</summary>
     public static ToolDetail? Detail(string name)
     {
         bool system = SystemTools.Contains(name);
@@ -225,11 +212,8 @@ public static class ToolRegistry
 
     private static readonly Lazy<string> emptyDir = new(() => Directory.CreateTempSubdirectory("ari-tools-").FullName);
 
-    // A thread to build tools on when no conversation is involved. It has an empty folder bound so the file tools
-    // can describe themselves.
     private static Thread Scratch() => new(ThreadPipeline.Dialogue, "tool-catalogue") { Internal = true, FilesystemRoot = emptyDir.Value };
 
-    /// <summary>Switches every tool in a group on or off. Returns false when no such group exists.</summary>
     public static bool SetGroupEnabled(string group, bool enabled)
     {
         if (!ToolGroups.TryGet(group, out ToolGroupDef def))
@@ -248,7 +232,6 @@ public static class ToolRegistry
         return true;
     }
 
-    /// <summary>Everything the control panel's Tools tab shows.</summary>
     public static (List<ToolInfo> Tools, List<ToolGroupInfo> Groups) Catalogue()
     {
         List<ToolInfo> tools = new();
@@ -258,7 +241,7 @@ public static class ToolRegistry
             tools.Add(new ToolInfo(name, Describe(name), group ?? "", ToolGroups.BaseGroupOf(name) ?? "", CustomTools.IsCustom(name) ? "custom" : "builtin",
                                    moduleOf.GetValueOrDefault(name), IsEnabled(name), IsAsync(name), IsPinned(name)));
         }
-        // Tools every conversation gets by itself. They're shown so everything Ari can use is visible, but they can't be switched off.
+        // Shown so everything Ari can use is visible.
         foreach (string name in SystemTools)
             tools.Add(new ToolInfo(name, Describe(name), "", "", "system", null, true, false, true));
 
@@ -270,8 +253,7 @@ public static class ToolRegistry
         return (tools, groups);
     }
 
-    // A tool's own description needs a built instance, and many need context (a bound project) a catalogue
-    // doesn't have, so those come back empty and the panel falls back to the group's description.
+    // Many tools need context to build, so a blank thread stands in.
     private static string Describe(string name) => descriptions.GetOrAdd(name, n =>
     {
         try
@@ -284,11 +266,7 @@ public static class ToolRegistry
     });
 }
 
-/// <summary>
-/// Runs an async tool in the background. The model gets an immediate "started" message and carries on; the real
-/// result comes back through <see cref="ParentReports"/>, which folds it into a running turn at its next step or
-/// wakes an idle conversation — the same path subagent results take.
-/// </summary>
+// The model gets an immediate started message and the result later.
 internal static class AsyncToolJobs
 {
     internal sealed class Job
@@ -302,13 +280,12 @@ internal static class AsyncToolJobs
     private static readonly ConcurrentDictionary<string, int> nextId = new();
     private static readonly ConcurrentDictionary<string, List<Job>> jobs = new();
 
-    /// <summary>The running job's cancel token, so the tool it runs stops when the job is stopped or given up on.</summary>
+    // So the tool stops when the job is stopped.
     internal static readonly AsyncLocal<CancellationToken> CurrentJob = new();
 
-    /// <summary>How many background jobs this conversation has ever started (a woken turn that starts none isn't a loop).</summary>
     internal static int StartedCount(string threadKey) => nextId.TryGetValue(threadKey, out int n) ? n : 0;
 
-    /// <summary>The background jobs this conversation has started, oldest first (finished ones stay listed so their result can be read again).</summary>
+    // Finished jobs stay so they can be listed.
     internal static List<Job> For(string threadKey) { lock (jobs) return jobs.TryGetValue(threadKey, out List<Job>? l) ? l.ToList() : new(); }
 
     internal static Job? Find(string threadKey, string id) =>
@@ -328,7 +305,6 @@ internal static class AsyncToolJobs
         Job job = new() { Label = label, ToolName = tool.Name, Thread = key, Started = DateTime.Now, Cancel = new CancellationTokenSource() };
         lock (jobs) { if (!jobs.TryGetValue(key, out List<Job>? l)) jobs[key] = l = new(); l.Add(job); if (l.Count > 30) l.RemoveAt(0); }
 
-        // A tool that says it needs longer than the usual limit (a slow picture waiting its turn) gets its own.
         TimeSpan limit = TimeSpan.FromSeconds(Math.Max(maxRunTime.TotalSeconds, tool.TimeoutSeconds + 60));
         _ = Task.Run(async () =>
         {
@@ -338,8 +314,7 @@ internal static class AsyncToolJobs
             {
                 ToolResult result = await tool.Execute(argsJson).WaitAsync(limit, job.Cancel.Token);
                 result = tool.PostRun(thread, argsJson, result);
-                // A picture can't be attached to a report that arrives later, so a tool that saved one says where (its vision note)
-                // and she opens it to look.
+                // A picture can't be attached to a report that arrives later.
                 text = result.Kind == ToolResult.ContentKind.Text ? result.Text
                     : result.Kind == ToolResult.ContentKind.Image && result.VisionNote.Length > 0
                         ? result.VisionNote + "\n(The picture isn't attached to this report: open the saved file with read_file to look at it.)"
@@ -349,7 +324,8 @@ internal static class AsyncToolJobs
             catch (OperationCanceledException) { job.Result = "cancelled"; return; }   // already reported to her by the cancel itself
             catch (TimeoutException)
             {
-                job.Cancel.Cancel();   // stop the tool too, so it doesn't keep working for nobody
+                // Stops the tool too, so it doesn't keep working for nobody.
+                job.Cancel.Cancel();
                 text = $"it ran past its {limit.TotalMinutes:0}-minute limit and was given up on"; job.State = "failed";
             }
             catch (Exception e)

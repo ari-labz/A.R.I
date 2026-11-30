@@ -9,8 +9,6 @@ using PuppeteerSharp.BrowserData;
 
 namespace ARI.LLM;
 
-/// <summary>One headless browser for the whole server, with a page per conversation. Chrome or Chromium is found on the machine; if
-/// there isn't one it's downloaded once into ARI's data folder (about 150 MB), the same way ARI fetches its other dependencies.</summary>
 internal static class BrowserHost
 {
     private static IBrowser? browser;
@@ -25,30 +23,28 @@ internal static class BrowserHost
     private const int MIN_HEIGHT = 240;
     private const int MAX_HEIGHT = 1400;
 
-    /// <summary>One conversation's browser: its tabs, which one it is looking at, and whether it is waiting for the person to do something.</summary>
     internal sealed class Session
     {
         internal readonly List<IPage> Tabs = new();
         internal int Active;
-        internal string? Prompt;                      // what the person is being asked to do (login, captcha, …); null when nothing is waiting
+        // What the person is asked to do (login, captcha); null when nothing is waiting.
+        internal string? Prompt;
         internal TaskCompletionSource? Handover;
         internal readonly List<(string Url, string Name, IPage Page)> Downloads = new();
-        internal string? LastDialog;                  // what a pop-up (alert, confirm) said; they are accepted so a page never hangs on one
-        internal ViewPortOptions Viewport = new() { Width = DEFAULT_WIDTH, Height = DEFAULT_HEIGHT };   // the size of the pane the person watches it in
+        // Pop-ups are accepted so a page never hangs on one.
+        internal string? LastDialog;
+        internal ViewPortOptions Viewport = new() { Width = DEFAULT_WIDTH, Height = DEFAULT_HEIGHT };
         internal IPage? Page => Active >= 0 && Active < Tabs.Count ? Tabs[Active] : null;
     }
 
-    /// <summary>The browser to use, or null for the Chromium ARI downloads. By default Ari has her own: a Chromium of exactly the version the
-    /// automation library was built for, fetched once into ARI's data folder, so a Chrome update on this machine can't break her. Set ARI_CHROME
-    /// to the path of an installed Chrome or Chromium to use that instead.</summary>
+    // By default Ari has her own Chromium, apart from the person's browser.
     internal static string? ExecutablePath()
     {
         string? fromEnv = Environment.GetEnvironmentVariable("ARI_CHROME");
         return !string.IsNullOrWhiteSpace(fromEnv) && File.Exists(fromEnv) ? fromEnv : null;
     }
 
-    // Chrome installed on this machine: a last resort when ARI's own Chromium can't be fetched. A Chrome newer than the automation library
-    // knows can misbehave, which is why it isn't the default.
+    // A last resort when ARI's own Chromium can't be fetched.
     private static string? InstalledChrome() => new[]
     {
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -60,7 +56,6 @@ internal static class BrowserHost
     {
         if (ExecutablePath() is { } chosen) return chosen;
         BrowserFetcher fetcher = new(new BrowserFetcherOptions { Path = Path.Combine(Paths.AppData, "Browser") });
-        // Already fetched on an earlier run?
         foreach (InstalledBrowser? have in fetcher.GetInstalledBrowsers()) if (File.Exists(have.GetExecutablePath())) return have.GetExecutablePath();
         try
         {
@@ -84,7 +79,7 @@ internal static class BrowserHost
         browser = await Puppeteer.LaunchAsync(new LaunchOptions
         {
             Headless = true, ExecutablePath = exe,
-            // One profile for all her pages, so a site the person logs her into stays logged in across conversations and restarts.
+            // So a site the person logs her into stays logged in across conversations.
             UserDataDir = Path.Combine(Paths.AppData, "Browser", "profile"),
             Args = new[] { "--no-sandbox", "--disable-dev-shm-usage", "--hide-scrollbars", "--window-size=1280,900" },
             DefaultViewport = new ViewPortOptions { Width = 1280, Height = 900 },
@@ -93,7 +88,6 @@ internal static class BrowserHost
         return browser;
     }
 
-    /// <summary>Downloads the page started since the last call, saved into the folder with the page's own cookies (so a logged-in download works). Returns the file names.</summary>
     internal static async Task<List<string>> CollectDownloads(string conversation, string folder)
     {
         List<string> saved = new();
@@ -149,7 +143,7 @@ internal static class BrowserHost
         IPage page = await (await Launch()).NewPageAsync();
         page.DefaultTimeout = 30_000;
         page.DefaultNavigationTimeout = 30_000;
-        // Chrome's own downloader stalls in a headless profile, so a download is spotted when it begins and fetched with the page's cookies instead.
+        // Chrome's own downloader stalls in a headless profile.
         try { await page.Client.SendAsync("Page.setDownloadBehavior", new { behavior = "deny" }); } catch { }
         page.Client.MessageReceived += (_, e) =>
         {
@@ -175,7 +169,7 @@ internal static class BrowserHost
         s.Tabs.RemoveAll(t => t.IsClosed); s.Active = Math.Max(0, Math.Min(s.Active, s.Tabs.Count - 1));
     }
 
-    /// <summary>Makes the pages the size of the pane the person watches them in, so the picture fills it exactly.</summary>
+    // So the picture fills the pane without scaling.
     internal static async Task Resize(string conversation, int width, int height)
     {
         if (SessionOf(conversation) is not { } session) return;
@@ -183,7 +177,6 @@ internal static class BrowserHost
         foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed)) await tab.SetViewportAsync(session.Viewport);
     }
 
-    /// <summary>A picture of the page the conversation is looking at, for the person to watch. Null if there isn't one.</summary>
     internal static async Task<(byte[] Jpeg, string Url, string Title)?> Snapshot(string conversation)
     {
         if (SessionOf(conversation)?.Page is not { } page) return null;
@@ -191,7 +184,6 @@ internal static class BrowserHost
         return (jpeg, page.Url, await page.GetTitleAsync());
     }
 
-    /// <summary>The person using the page themselves, through the picture they see: a click, some typing, a key or a scroll.</summary>
     internal static async Task Input(string conversation, string kind, double x, double y, string text, double deltaY)
     {
         if (SessionOf(conversation)?.Page is not { } page) throw new InvalidOperationException("No page is open.");
@@ -206,7 +198,6 @@ internal static class BrowserHost
         }
     }
 
-    /// <summary>Hands the page to the person (to log in, solve a check, pick something) and waits until they say they're done.</summary>
     internal static async Task<bool> WaitForPerson(string conversation, string prompt, CancellationToken ct)
     {
         if (SessionOf(conversation) is not { } s) throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
@@ -223,7 +214,7 @@ internal static class BrowserHost
         h.TrySetResult(); return true;
     }
 
-    /// <summary>Prints HTML to an A4 PDF in a throwaway page, so it never disturbs the page a conversation has open.</summary>
+    // A throwaway page never disturbs the page a conversation is on.
     internal static async Task<byte[]> PdfFromHtml(string html)
     {
         IPage page;
@@ -238,7 +229,6 @@ internal static class BrowserHost
         finally { try { await page.CloseAsync(); } catch { } }
     }
 
-    /// <summary>Loads a page of HTML in a throwaway tab and returns the JavaScript errors it raised, so a visual Ari wrote can be fixed before anyone sees it broken.</summary>
     internal static async Task<List<string>> CheckHtml(string html)
     {
         List<string> errors = new();
@@ -260,9 +250,7 @@ internal static class BrowserHost
         return errors.Distinct().Take(6).ToList();
     }
 
-    // A clock the page can't tell from the real one, which only moves when __ariSeek is called: requestAnimationFrame, timers,
-    // performance.now and Date.now all follow it, and CSS animations and transitions are paused and set to the same moment. So a frame
-    // at 400 ms is exactly what the page shows 400 ms in, however long the screenshot takes.
+    // So an animation can be captured at exact moments.
     private const string VIRTUAL_CLOCK = """
         () => {
           let now = 0, ids = 0; const start = Date.now(), rafs = new Map(), timers = [], born = new WeakMap();
@@ -287,7 +275,6 @@ internal static class BrowserHost
         }
         """;
 
-    /// <summary>The page at each moment (ms from load), laid out as one labelled contact sheet, plus any errors the page raised.</summary>
     internal static async Task<(byte[] Sheet, List<string> Errors)> RenderFrames(string html, IReadOnlyList<int> times, int width, int height)
     {
         List<string> errors = new();
@@ -298,7 +285,7 @@ internal static class BrowserHost
         {
             page.PageError += (_, e) => errors.Add(e.Message.Split('\n')[0]);
             await page.SetViewportAsync(new ViewPortOptions { Width = width, Height = height });
-            // SetContent writes into the open document rather than loading a new one, so the clock goes in as the page's first script.
+            // The clock must survive, so the document is written into rather than reloaded.
             string clock = $"<script>({VIRTUAL_CLOCK})()</script>";
             Match head = Regex.Match(html, @"<head[^>]*>|<html[^>]*>", RegexOptions.IgnoreCase);
             html = head.Success ? html.Insert(head.Index + head.Length, clock) : clock + html;
@@ -315,7 +302,6 @@ internal static class BrowserHost
         finally { try { await page.CloseAsync(); } catch { } }
     }
 
-    /// <summary>Lays screenshots out as one labelled sheet on the page and returns it as a PNG.</summary>
     private static async Task<byte[]> Sheet(IPage page, List<string> shots, List<string> labels, int width)
     {
         int columns = shots.Count <= 4 ? shots.Count : shots.Count <= 9 ? 3 : 4;
@@ -328,7 +314,6 @@ internal static class BrowserHost
         return await page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Png, FullPage = true });
     }
 
-    // A three.js viewer: __load(base64, kind) loads a model and frames the camera on it, __view(yaw, pitch, wire) draws it from there.
     private const string MODEL_VIEWER = """
         <!doctype html><html><body style="margin:0;background:#2a3439">
         <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -372,7 +357,6 @@ internal static class BrowserHost
         </script></body></html>
         """;
 
-    /// <summary>A 3D model drawn from each (yaw, pitch) as one labelled sheet, with its triangle count and size, or why it couldn't be drawn.</summary>
     internal static async Task<(byte[]? Sheet, string Facts, List<string> Errors)> RenderModel(byte[] model, string kind, IReadOnlyList<(int Yaw, int Pitch, string Label)> views, bool wireframe, int size)
     {
         List<string> errors = new();
@@ -407,8 +391,6 @@ internal static class BrowserHost
     }
 }
 
-/// <summary>browser: look at a web page the way a person does. It can open a page, read its text, take a screenshot she can see, click, type,
-/// press keys, scroll and run a little JavaScript, and it handles pages that need JavaScript to show anything.</summary>
 internal sealed class BrowserTool : Tool
 {
     private readonly Thread thread;
@@ -443,7 +425,6 @@ internal sealed class BrowserTool : Tool
         }
     };
 
-    // One line for the chat, after each step: what she just did. The chat turns it into a card that opens the browser pane.
     internal override Func<string, string>? DisplayAfter => args =>
     {
         try
