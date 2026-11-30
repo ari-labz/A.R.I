@@ -76,7 +76,8 @@ public static class ToolRegistry
 
     internal static bool IsEnabled(string name)
     {
-        lock (Lock) return !Load().TryGetValue(name, out ToolSetting? s) || s.Enabled;
+        lock (Lock)
+            return !Load().TryGetValue(name, out ToolSetting? s) || s.Enabled;
     }
 
     // So Ari doesn't have to find them first.
@@ -98,13 +99,15 @@ public static class ToolRegistry
 
     internal static bool IsAsync(string name)
     {
-        lock (Lock) return Load().TryGetValue(name, out ToolSetting? s) && s.Async;
+        lock (Lock)
+            return Load().TryGetValue(name, out ToolSetting? s) && s.Async;
     }
 
     // Null when untouched; empty when taken out of every group.
     internal static string? GroupOverride(string name)
     {
-        lock (Lock) return Load().TryGetValue(name, out ToolSetting? s) ? s.Group : null;
+        lock (Lock)
+            return Load().TryGetValue(name, out ToolSetting? s) ? s.Group : null;
     }
 
     // Only the first time, so the user's own changes stick.
@@ -136,7 +139,9 @@ public static class ToolRegistry
             string? group = patch.Group switch { null => current.Group, DEFAULT_GROUP => null, { } g => g.Trim() };
             ToolSetting next = current with { Enabled = patch.Enabled ?? current.Enabled, Async = patch.Async ?? current.Async, Group = group, Pinned = patch.Pinned ?? current.Pinned };
             if (next == new ToolSetting())
-                all.Remove(name); else all[name] = next;
+                all.Remove(name);
+            else
+                all[name] = next;
             Save();
         }
         ToolGroups.Rebuild();
@@ -157,7 +162,9 @@ public static class ToolRegistry
                 string? group = patch.Group switch { null => current.Group, DEFAULT_GROUP => null, { } g => g.Trim() };
                 ToolSetting next = current with { Enabled = patch.Enabled ?? current.Enabled, Async = patch.Async ?? current.Async, Group = group, Pinned = patch.Pinned ?? current.Pinned };
                 if (next == new ToolSetting())
-                    all.Remove(name); else all[name] = next;
+                    all.Remove(name);
+                else
+                    all[name] = next;
                 n++;
             }
             if (n > 0)
@@ -225,7 +232,9 @@ public static class ToolRegistry
             {
                 ToolSetting next = (all.TryGetValue(name, out ToolSetting? s) ? s : new ToolSetting()) with { Enabled = enabled };
                 if (next == new ToolSetting())
-                    all.Remove(name); else all[name] = next;
+                    all.Remove(name);
+                else
+                    all[name] = next;
             }
             Save();
         }

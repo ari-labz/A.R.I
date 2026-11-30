@@ -198,7 +198,8 @@ internal static class Database
         command.CommandText = "SELECT n.title, a.alias FROM aliases a JOIN notes n USING(noteID) ORDER BY n.title";
         List<(string, string)> pairs = new();
         using SqliteDataReader reader = command.ExecuteReader();
-        while (reader.Read()) pairs.Add((reader.GetString(0), reader.GetString(1)));
+        while (reader.Read())
+            pairs.Add((reader.GetString(0), reader.GetString(1)));
         return pairs;
     }
 
@@ -499,7 +500,8 @@ internal static class Database
         using SqliteCommand command = Command(db, sql, parameters);
         List<string> results = new();
         using SqliteDataReader reader = command.ExecuteReader();
-        while (reader.Read()) results.Add(reader.GetString(0));
+        while (reader.Read())
+            results.Add(reader.GetString(0));
         return results;
     }
 
@@ -510,7 +512,8 @@ internal static class Database
         using SqliteCommand command = Command(db, sql, parameters);
         List<(long Id, string Title, string NotePath)> rows = new();
         using (SqliteDataReader reader = command.ExecuteReader())
-            while (reader.Read()) rows.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
+            while (reader.Read())
+                rows.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2)));
 
         List<Note> notes = new();
         foreach ((long id, string title, string notePath) in rows)
@@ -551,7 +554,8 @@ internal static class Database
     {
         SqliteCommand command = db.CreateCommand();
         command.CommandText = sql;
-        foreach ((string name, object value) in parameters) command.Parameters.AddWithValue(name, value);
+        foreach ((string name, object value) in parameters)
+            command.Parameters.AddWithValue(name, value);
         return command;
     }
     /// ##########################

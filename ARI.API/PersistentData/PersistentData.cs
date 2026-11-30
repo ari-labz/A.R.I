@@ -117,17 +117,20 @@ public class PersistentData
     /// ##########################
     public IReadOnlyList<Server> GetServers()
     {
-        lock (serversLock) return LoadServers().Servers;
+        lock (serversLock)
+            return LoadServers().Servers;
     }
 
     public Server? GetServer(Guid id)
     {
-        lock (serversLock) return LoadServers().Servers.FirstOrDefault(s => s.Id == id);
+        lock (serversLock)
+            return LoadServers().Servers.FirstOrDefault(s => s.Id == id);
     }
 
     public Server? GetServerByName(string name)
     {
-        lock (serversLock) return LoadServers().Servers.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        lock (serversLock)
+            return LoadServers().Servers.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
     public Server AddServer(Server server)
@@ -188,12 +191,14 @@ public class PersistentData
     /// ##########################
     public IReadOnlyList<Model> GetModels()
     {
-        lock (modelsLock) return LoadModels().Models;
+        lock (modelsLock)
+            return LoadModels().Models;
     }
 
     public Model? GetModel(string name)
     {
-        lock (modelsLock) return LoadModels().Models.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        lock (modelsLock)
+            return LoadModels().Models.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 
     public Model AddModel(Model model)
@@ -241,7 +246,8 @@ public class PersistentData
     /// ##########################
     public Dictionary<string, string> GetAllNotes()
     {
-        lock (modelsLock) return new Dictionary<string, string>(LoadModels().ModelNotes);
+        lock (modelsLock)
+            return new Dictionary<string, string>(LoadModels().ModelNotes);
     }
 
     public void SetNote(string modelName, string notes)
@@ -264,12 +270,14 @@ public class PersistentData
     /// ##########################
     public IReadOnlyList<AgentDefinition> GetAgents()
     {
-        lock (agentsLock) return LoadAgents().Agents;
+        lock (agentsLock)
+            return LoadAgents().Agents;
     }
 
     public SharedPromptsFile GetSharedPrompts()
     {
-        lock (agentsLock) return LoadAgents().Shared ?? new SharedPromptsFile();
+        lock (agentsLock)
+            return LoadAgents().Shared ?? new SharedPromptsFile();
     }
 
     public void UpdateSharedPrompts(SharedPromptsFile updated) =>
@@ -335,7 +343,8 @@ public class PersistentData
             }
             if (v is JsonObject po && target[existing] is JsonObject to)
                 MergeInto(to, po);
-            else target[existing] = v?.DeepClone();
+            else
+                target[existing] = v?.DeepClone();
         }
     }
 
@@ -438,7 +447,8 @@ public class PersistentData
 
     public void SavePipelinesRaw(JsonObject pipelines)
     {
-        lock (pipelinesLock) File.WriteAllText(PipelinesPath, pipelines.ToJsonString(jsonOpts));
+        lock (pipelinesLock)
+            File.WriteAllText(PipelinesPath, pipelines.ToJsonString(jsonOpts));
     }
 
     public AgentDefinition AddAgent(AgentDefinition agent)

@@ -78,7 +78,8 @@ public static class CheckpointDownloads
 
     public static void Cancel()
     {
-        lock (Lock) cts?.Cancel();
+        lock (Lock)
+            cts?.Cancel();
     }
 
     private static async Task Run(string repo, string file, string name, CancellationToken ct)
@@ -106,11 +107,13 @@ public static class CheckpointDownloads
                 {
                     await dst.WriteAsync(buf.AsMemory(0, n), ct);
                     done += n;
-                    lock (Lock) current = new CheckpointDownload(repo, name, done, total, false, null);
+                    lock (Lock)
+                        current = new CheckpointDownload(repo, name, done, total, false, null);
                 }
             }
             File.Move(part, dest);
-            lock (Lock) current = new CheckpointDownload(repo, name, done, total, true, null);
+            lock (Lock)
+                current = new CheckpointDownload(repo, name, done, total, true, null);
             Shared.Logger.LogInformation("[ImageGen] Downloaded {File} from {Repo}.", name, repo);
         }
         catch (Exception e)
@@ -118,7 +121,8 @@ public static class CheckpointDownloads
             try { File.Delete(part); } catch { }
             string why = e is OperationCanceledException ? "Cancelled." : e.Message;
             if (e is not OperationCanceledException) Shared.Logger.LogWarning(e, "[ImageGen] Download of {File} failed.", name);
-            lock (Lock) current = new CheckpointDownload(repo, name, current?.DoneBytes ?? 0, current?.TotalBytes ?? 0, true, why);
+            lock (Lock)
+                current = new CheckpointDownload(repo, name, current?.DoneBytes ?? 0, current?.TotalBytes ?? 0, true, why);
         }
     }
 }

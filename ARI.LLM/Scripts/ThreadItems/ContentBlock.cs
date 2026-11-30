@@ -110,7 +110,8 @@ public abstract class ContentBlock
             if (m.Groups["batch"].Success)
             {
                 FlushText(m.Index);
-                foreach (DiffCard c in pendingDiff.Values) c.Flip();
+                foreach (DiffCard c in pendingDiff.Values)
+                    c.Flip();
                 pendingDiff.Clear();
                 pos = m.Index + m.Length;
                 continue;
@@ -145,7 +146,11 @@ public abstract class ContentBlock
         return blocks;
     }
 
-    private static string DiffFile(string label) { int bar = label.IndexOf('|'); return bar < 0 ? label : label[..bar]; }
+    private static string DiffFile(string label)
+    {
+        int bar = label.IndexOf('|');
+        return bar < 0 ? label : label[..bar];
+    }
 
     private static Card? ToCard(Match m)
     {

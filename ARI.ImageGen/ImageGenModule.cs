@@ -219,7 +219,8 @@ public class ImageGenModule : IImageGenModule
         process.ErrorDataReceived  += (_, _) => { };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        lock (processLock) comfyProcess = process;
+        lock (processLock)
+            comfyProcess = process;
 
         Shared.Logger.LogInformation("[ImageGen] ComfyUI starting on port {Port}...", config.Port);
 

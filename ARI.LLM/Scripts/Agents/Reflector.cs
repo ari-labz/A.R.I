@@ -156,7 +156,8 @@ internal class Reflector : Agent
         prompt.AppendLine("PROPOSAL\nkind: banned_phrase  (a short phrase, under 8 words, she keeps using and should never use) OR note  (one plain sentence about a pattern, for her owner to read)\ntext: <the phrase, or the sentence>\nwhy: <one short reason from the corrections>\nEND");
         prompt.AppendLine("Only suggest what several corrections support. If nothing repeats, answer only: NONE");
         prompt.AppendLine();
-        foreach (string l in logLines) prompt.AppendLine(Clip(l, 600));
+        foreach (string l in logLines)
+            prompt.AppendLine(Clip(l, 600));
         try
         {
             Thread ephemeral = new(ThreadPipeline.Dialogue, $"__reflect_{Guid.NewGuid():N}") { Internal = true };

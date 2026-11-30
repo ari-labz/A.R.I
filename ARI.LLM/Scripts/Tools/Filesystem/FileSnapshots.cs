@@ -59,7 +59,8 @@ internal sealed class FileSnapshots
     private static string LedgerKey(string path)
     {
         string key = path.Trim('"', '\'', ' ').Replace('\\', '/');
-        while (key.StartsWith("./", StringComparison.Ordinal)) key = key[2..];
+        while (key.StartsWith("./", StringComparison.Ordinal))
+            key = key[2..];
         return key;
     }
 

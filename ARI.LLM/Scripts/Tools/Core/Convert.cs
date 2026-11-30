@@ -64,11 +64,16 @@ public class ConvertDocument : Tool
 
             switch (to)
             {
-                case "md": await File.WriteAllTextAsync(full, md); break;
-                case "txt": await File.WriteAllTextAsync(full, ToPlainText(md)); break;
-                case "html": await File.WriteAllTextAsync(full, MarkdownDoc.Html(md, title, WorkingFolder)); break;
-                case "pdf": await File.WriteAllBytesAsync(full, await BrowserHost.PdfFromHtml(MarkdownDoc.Html(md, title, WorkingFolder))); break;
-                case "docx": WordWriter.Write(full, md, WorkingFolder); break;
+                case "md": await File.WriteAllTextAsync(full, md);
+                break;
+                case "txt": await File.WriteAllTextAsync(full, ToPlainText(md));
+                break;
+                case "html": await File.WriteAllTextAsync(full, MarkdownDoc.Html(md, title, WorkingFolder));
+                break;
+                case "pdf": await File.WriteAllBytesAsync(full, await BrowserHost.PdfFromHtml(MarkdownDoc.Html(md, title, WorkingFolder)));
+                break;
+                case "docx": WordWriter.Write(full, md, WorkingFolder);
+                break;
             }
             SaveRules.Created(CallThread, full);
             return $"Converted {System.IO.Path.GetFileName(src)} to {full}. Text, headings, lists and tables are carried over; the exact layout, fonts and colours are not. Give it to the user with deliver_file.";
@@ -80,15 +85,21 @@ public class ConvertDocument : Tool
     {
         if (from == "csv")
         {
-            using XLWorkbook wb = new(); IXLWorksheet ws = wb.AddWorksheet("Sheet1"); int row = 0;
+            using XLWorkbook wb = new();
+            IXLWorksheet ws = wb.AddWorksheet("Sheet1");
+            int row = 0;
             foreach (string line in File.ReadAllText(src).Replace("\r", "").Split('\n'))
             {
-                if (line.Length == 0) continue; row++;
+                if (line.Length == 0)
+                    continue;
+                row++;
                 List<string> cells = Xlsx.SplitCsv(line);
                 for (int c = 0; c < cells.Count; c++) Xlsx.SetValue(ws.Cell(row, c + 1), cells[c]);
             }
-            ws.RangeUsed()?.FirstRow().Style.Font.Bold = true; ws.Columns().AdjustToContents(1, 60);
-            wb.SaveAs(full); SaveRules.Created(CallThread, full);
+            ws.RangeUsed()?.FirstRow().Style.Font.Bold = true;
+            ws.Columns().AdjustToContents(1, 60);
+            wb.SaveAs(full);
+            SaveRules.Created(CallThread, full);
             return $"Converted to {full} ({row} rows). Give it to the user with deliver_file.";
         }
         using XLWorkbook book = new(src);
@@ -101,7 +112,9 @@ public class ConvertDocument : Tool
             if (s.RangeUsed() is { } used)
                 foreach (IXLRangeRow r in used.Rows())
                     sb.AppendLine(string.Join(",", r.Cells().Select(c => Csv(c.GetFormattedString()))));
-            File.WriteAllText(target, sb.ToString()); SaveRules.Created(CallThread, target); written.Add(target);
+            File.WriteAllText(target, sb.ToString());
+            SaveRules.Created(CallThread, target);
+            written.Add(target);
         }
         return $"Converted to {written.Count} CSV file{(written.Count == 1 ? "" : "s")}:\n{string.Join("\n", written)}\nGive them to the user with deliver_file.";
     }
@@ -176,7 +189,8 @@ public class ConvertDocument : Tool
                     : style.StartsWith("Heading", StringComparison.OrdinalIgnoreCase) && int.TryParse(style[7..], out int h) ? Math.Clamp(h, 1, 6) : 0;
                 if (level > 0) sb.AppendLine($"{new string('#', level)} {text}").AppendLine();
                 else if (p.ParagraphProperties?.NumberingProperties is not null || style.Contains("List", StringComparison.OrdinalIgnoreCase)) sb.AppendLine($"- {text}");
-                else sb.AppendLine(text).AppendLine();
+                else
+                    sb.AppendLine(text).AppendLine();
             }
             else if (el is W.Table t)
                 sb.AppendLine().AppendLine(Table(t.Elements<W.TableRow>().Select(r => r.Elements<W.TableCell>().Select(c => string.Join(" ", c.Elements<W.Paragraph>().Select(ParagraphText))).ToList()).ToList()));
@@ -205,24 +219,31 @@ public class ConvertDocument : Tool
 
     private static string HtmlToMarkdown(string html)
     {
-        HtmlDocument doc = new(); doc.LoadHtml(html);
-        foreach (HtmlNode junk in doc.DocumentNode.SelectNodes("//script|//style|//nav|//noscript")?.ToList() ?? new List<HtmlNode>()) junk.Remove();
+        HtmlDocument doc = new();
+        doc.LoadHtml(html);
+        foreach (HtmlNode junk in doc.DocumentNode.SelectNodes("//script|//style|//nav|//noscript")?.ToList() ?? new List<HtmlNode>())
+            junk.Remove();
         StringBuilder sb = new();
         void Walk(HtmlNode n)
         {
             switch (n.Name.ToLowerInvariant())
             {
                 case "h1" or "h2" or "h3" or "h4" or "h5" or "h6": sb.AppendLine().AppendLine($"{new string('#', n.Name[1] - '0')} {Clean(n)}").AppendLine(); return;
-                case "p": sb.AppendLine(Clean(n)).AppendLine(); return;
+                case "p": sb.AppendLine(Clean(n)).AppendLine();
+                return;
                 case "li": sb.AppendLine($"- {Clean(n)}"); return;
-                case "br": sb.AppendLine(); return;
-                case "hr": sb.AppendLine("---").AppendLine(); return;
+                case "br": sb.AppendLine();
+                return;
+                case "hr": sb.AppendLine("---").AppendLine();
+                return;
                 case "table":
                     sb.AppendLine().AppendLine(Table(n.Descendants("tr").Select(r => r.Elements("th").Concat(r.Elements("td")).Select(c => Clean(c)).ToList()).ToList()));
                     return;
-                case "#text": if (n.InnerText.Trim().Length > 0 && n.ParentNode.Name is "body" or "div" or "section" or "article" or "main" or "#document") sb.AppendLine(HtmlEntity.DeEntitize(n.InnerText.Trim())).AppendLine(); return;
+                case "#text": if (n.InnerText.Trim().Length > 0 && n.ParentNode.Name is "body" or "div" or "section" or "article" or "main" or "#document") sb.AppendLine(HtmlEntity.DeEntitize(n.InnerText.Trim())).AppendLine();
+                return;
             }
-            foreach (HtmlNode c in n.ChildNodes) Walk(c);
+            foreach (HtmlNode c in n.ChildNodes)
+                Walk(c);
         }
         string Clean(HtmlNode n) => System.Text.RegularExpressions.Regex.Replace(HtmlEntity.DeEntitize(n.InnerText), @"\s+", " ").Trim();
         Walk(doc.DocumentNode);

@@ -73,7 +73,8 @@ internal sealed class WriteFile : Tool
 
     internal override async Task<ToolResult> Execute(string argsJson)
     {
-        string? path = null; string before = "";
+        string? path = null;
+        string before = "";
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);

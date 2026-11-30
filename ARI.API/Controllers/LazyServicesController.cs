@@ -58,11 +58,13 @@ public class LazyServicesController : ControllerBase
             case "voice":
                 if (ModuleNode(root, "Voice") is not JsonObject v)
                     return NotFound();
-                v["IdleStopMinutes"] = minutes; break;
+                v["IdleStopMinutes"] = minutes;
+                break;
             case "image":
                 if (ModuleNode(root, "ImageGen") is not JsonObject i)
                     return NotFound();
-                i["IdleSeconds"] = minutes * 60; break;
+                i["IdleSeconds"] = minutes * 60;
+                break;
             default: return BadRequest(new { error = "Unknown service." });
         }
         ConfigFile.Write(Paths.AriConfig, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

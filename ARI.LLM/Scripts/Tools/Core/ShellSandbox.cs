@@ -45,7 +45,11 @@ internal static class ShellSandbox
     // sandbox-exec matches real paths, so /tmp and /var are written resolved.
     private static string Resolve(string path)
     {
-        try { string full = Path.GetFullPath(path); return new DirectoryInfo(full).ResolveLinkTarget(true)?.FullName ?? full; }
+        try
+        {
+            string full = Path.GetFullPath(path);
+            return new DirectoryInfo(full).ResolveLinkTarget(true)?.FullName ?? full;
+        }
         catch { return path; }
     }
 
@@ -69,7 +73,8 @@ internal static class ShellSandbox
         psi.ArgumentList.Add("-p");
         psi.ArgumentList.Add(Profile(psi.WorkingDirectory, thread, network));
         psi.ArgumentList.Add(inner);
-        foreach (string a in args) psi.ArgumentList.Add(a);
+        foreach (string a in args)
+            psi.ArgumentList.Add(a);
         return psi;
     }
 

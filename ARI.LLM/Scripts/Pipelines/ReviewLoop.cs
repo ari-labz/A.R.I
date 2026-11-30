@@ -136,7 +136,8 @@ internal sealed class ReviewLoop
         if (outOfRounds)
             added.AppendLine("You are out of attempts: the reply can't be sent back again.");
         added.AppendLine("Finish by calling exactly one of your tools:");
-        foreach (PathwayTool p in offered) added.AppendLine($"  {p.Signature}  {p.Description}");
+        foreach (PathwayTool p in offered)
+            added.AppendLine($"  {p.Signature}  {p.Description}");
 
         using IDisposable _ = CustomAgent.Resolve(PipelineGraph.Fill(Reviewer.AgentPrompt, filled));
         await Reviewer.Prompt(scratch, userText + added, new PromptOptions { Ct = ct, MaxTokensOverride = 800 });
@@ -173,7 +174,8 @@ internal static class ReplyDiff
 
     internal static List<ReplyEdit> Edits(string before, string after)
     {
-        before = before.Trim(); after = after.Trim();
+        before = before.Trim();
+        after = after.Trim();
         string[] a = Token.Matches(before).Select(m => m.Value).ToArray(), b = Token.Matches(after).Select(m => m.Value).ToArray();
         if (a.Length == 0 || a.Length > 1500 || b.Length > 1500) return new() { new ReplyEdit(before, after) };
 
@@ -198,7 +200,9 @@ internal static class ReplyDiff
             while ((x < a.Length || y < b.Length) && !(x < a.Length && y < b.Length && a[x] == b[y]))
             {
                 if (y >= b.Length || (x < a.Length && lcs[x + 1, y] >= lcs[x, y + 1]))
-                    x++; else y++;
+                    x++;
+                else
+                    y++;
             }
             hunks.Add((ax, x, by, y));
         }
@@ -268,7 +272,8 @@ internal static class CodeReview
             try
             {
                 ProcessStartInfo psi = new("git") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, WorkingDirectory = root };
-                foreach (string a in new[] { "diff", "--no-color", "-U2", "--" }.Concat(files)) psi.ArgumentList.Add(a);
+                foreach (string a in new[] { "diff", "--no-color", "-U2", "--" }.Concat(files))
+                    psi.ArgumentList.Add(a);
                 using Process p = Process.Start(psi)!;
                 Task<string> output = p.StandardOutput.ReadToEndAsync();
                 if (p.WaitForExit(20000) && output.Result.Trim().Length > 0)
@@ -307,7 +312,8 @@ internal static class CodeReview
             if (changes.Length == 0)
                 return;
             string? hard = HardRuleBroken(changes);
-            string choice; string reason = "";
+            string choice;
+            string reason = "";
             if (hard is not null)
             {
                 choice = back?.FromPort ?? "Fail";

@@ -93,7 +93,8 @@ public class ImageGenController(APIConfig config) : ControllerBase
 
         if (modules["ImageGen"] is not null) modules["ImageGen"] = ig;
         else if (modules["imagegen"] is not null) modules["imagegen"] = ig;
-        else modules["ImageGen"] = ig;
+        else
+            modules["ImageGen"] = ig;
 
         ConfigFile.Write(path,
             root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));

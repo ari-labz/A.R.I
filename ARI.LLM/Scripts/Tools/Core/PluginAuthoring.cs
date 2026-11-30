@@ -76,11 +76,13 @@ public class WritePlugin : Tool
         try { info = await ScriptPlugins.SaveAsync(Plugin.Trim(), File.Trim(), Code); }
         catch (ArgumentException e) { return $"[Error: {e.Message}]"; }
         StringBuilder sb = new();
-        foreach (ToolDiagnostic d in info.Diagnostics) sb.AppendLine($"{d.Severity} {d.Id} at line {d.Line}, column {d.Column}: {d.Message}");
+        foreach (ToolDiagnostic d in info.Diagnostics)
+            sb.AppendLine($"{d.Severity} {d.Id} at line {d.Line}, column {d.Column}: {d.Message}");
         if (info.Compiled && !info.Diagnostics.Any(d => d.Severity == "Error"))
             sb.Insert(0, $"Compiled. The plugin '{info.Name}' is on the Plugins page" + (info.Enabled ? " and switched on" : ", switched off. The owner switches it on there (it runs with full access to this machine); until then you can try its tools with test_plugin") +
                          (info.Tools.Count > 0 ? $". Its tools: {string.Join(", ", info.Tools)}.\n" : ". It has no tools yet.\n"));
-        else sb.Insert(0, $"It didn't compile.{(info.Compiled ? " The previous version is still running." : "")}\n");
+        else
+            sb.Insert(0, $"It didn't compile.{(info.Compiled ? " The previous version is still running." : "")}\n");
         return sb.ToString().TrimEnd();
     }
 }

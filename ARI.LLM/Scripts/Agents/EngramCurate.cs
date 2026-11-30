@@ -106,7 +106,11 @@ internal partial class Engram
     private static bool ParsesAsPlan(string answer)
     {
         if (OuterJson(answer, '{', '}') is not { } json) return false;
-        try { using JsonDocument d = JsonDocument.Parse(json); return d.RootElement.TryGetProperty("groups", out _) || d.RootElement.TryGetProperty("merge", out _); }
+        try
+        {
+            using JsonDocument d = JsonDocument.Parse(json);
+            return d.RootElement.TryGetProperty("groups", out _) || d.RootElement.TryGetProperty("merge", out _);
+        }
         catch (JsonException) { return false; }
     }
 
@@ -125,7 +129,8 @@ internal partial class Engram
             // A person and their own other name is that person's note.
             if (a.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase))
             {
-                if (MergeNotes(rel.Name, a.Name)) changed++;
+                if (MergeNotes(rel.Name, a.Name))
+                    changed++;
                 continue;
             }
             // One under an old name is the same bond.
@@ -185,7 +190,8 @@ internal partial class Engram
         int all = Brain.AllNotes().Count();
         int dense = Math.Max(20, Math.Min(150, (int)Math.Round(all * .08))), spiral = Math.Max(6, (int)Math.Round(dense * .3));
         Dictionary<string, Note> byTitle = new(StringComparer.OrdinalIgnoreCase);
-        foreach (Note n in Brain.AllNotes()) byTitle.TryAdd(n.Title, n);
+        foreach (Note n in Brain.AllNotes())
+            byTitle.TryAdd(n.Title, n);
 
         Dictionary<string, int> size = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, List<string>> parents = new(StringComparer.OrdinalIgnoreCase);
@@ -194,10 +200,12 @@ internal partial class Engram
         foreach (Note n in notes)
         {
             List<string> gs = BrainShape.GroupsOf(n.Content).Select(GroupTitle).ToList();
-            foreach (string g in gs) groupNames.Add(g);
+            foreach (string g in gs)
+                groupNames.Add(g);
             if (gs.Count == 0)
             {
-                if (!n.Content.Contains("**Members:**")) loose.Add(n.Title);
+                if (!n.Content.Contains("**Members:**"))
+                    loose.Add(n.Title);
                 continue;
             }
             size[gs[0]] = size.GetValueOrDefault(gs[0]) + 1;

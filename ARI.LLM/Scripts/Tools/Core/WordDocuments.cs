@@ -34,9 +34,11 @@ internal static class WordWriter
         using WordprocessingDocument doc = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document);
         MainDocumentPart main = doc.AddMainDocumentPart();
         main.Document = new Document(new Body());
-        AddStyles(main); AddNumbering(main);
+        AddStyles(main);
+        AddNumbering(main);
         Body body = main.Document.Body!;
-        foreach (Block b in MarkdownDoc.Parse(markdown)) body.Append(Build(main, b, folder));
+        foreach (Block b in MarkdownDoc.Parse(markdown))
+            body.Append(Build(main, b, folder));
         body.Append(new SectionProperties(new PageSize { Width = 11906, Height = 16838 }, new PageMargin { Top = 1134, Bottom = 1134, Left = 1134, Right = 1134, Header = 708, Footer = 708 }));
         main.Document.Save();
     }
@@ -46,14 +48,18 @@ internal static class WordWriter
         switch (b.Kind)
         {
             case BlockKind.Heading: yield return Para(main, b.Runs, style: $"Heading{b.Level}"); break;
-            case BlockKind.Paragraph: yield return Para(main, b.Runs); break;
-            case BlockKind.Bullet: yield return Para(main, b.Runs, style: "ListParagraph", num: 1, level: b.Level); break;
-            case BlockKind.Number: yield return Para(main, b.Runs, style: "ListParagraph", num: 2, level: b.Level); break;
+            case BlockKind.Paragraph: yield return Para(main, b.Runs);
+            break;
+            case BlockKind.Bullet: yield return Para(main, b.Runs, style: "ListParagraph", num: 1, level: b.Level);
+            break;
+            case BlockKind.Number: yield return Para(main, b.Runs, style: "ListParagraph", num: 2, level: b.Level);
+            break;
             case BlockKind.Rule:
                 yield return new Paragraph(new ParagraphProperties(new ParagraphBorders(new BottomBorder { Val = BorderValues.Single, Size = 6, Color = "BBBBBB", Space = 1 })));
                 break;
             case BlockKind.Image:
-                yield return Picture(main, b, folder); break;
+                yield return Picture(main, b, folder);
+                break;
             case BlockKind.PageBreak: yield return new Paragraph(new DocumentFormat.OpenXml.Wordprocessing.Run(new Break { Type = BreakValues.Page })); break;
             case BlockKind.Table:
                 Table t = new(new TableProperties(new TableStyle { Val = "TableGrid" }, new TableWidth { Width = "5000", Type = TableWidthUnitValues.Pct }));
@@ -69,7 +75,8 @@ internal static class WordWriter
                     }
                     t.Append(row);
                 }
-                yield return t; yield return new Paragraph();
+                yield return t;
+                yield return new Paragraph();
                 break;
         }
     }
@@ -117,7 +124,8 @@ internal static class WordWriter
                 string id = main.AddHyperlinkRelationship(new Uri(url, UriKind.RelativeOrAbsolute), true).Id;
                 p.Append(new Hyperlink(wr) { Id = id });
             }
-            else p.Append(wr);
+            else
+                p.Append(wr);
         }
         return p;
     }
@@ -161,7 +169,8 @@ internal static class WordWriter
         using WordprocessingDocument doc = WordprocessingDocument.Open(path, true);
         MainDocumentPart main = doc.MainDocumentPart!;
         Body body = main.Document.Body!;
-        int done = 0; List<string> problems = new();
+        int done = 0;
+        List<string> problems = new();
         foreach (string raw in edits)
         {
             string line = raw.Trim();
@@ -188,12 +197,15 @@ internal static class WordWriter
                     foreach (Block b in MarkdownDoc.Parse(line[7..].Replace("\\n", "\n")))
                         foreach (OpenXmlElement el in Build(main, b))
                         {
-                            if (sect is not null) body.InsertBefore(el, sect);
-                            else body.Append(el);
+                            if (sect is not null)
+                                body.InsertBefore(el, sect);
+                            else
+                                body.Append(el);
                         }
                     done++;
                 }
-                else problems.Add($"\"{line}\": use  replace OLD => NEW,  delete TEXT,  or  append MARKDOWN");
+                else
+                    problems.Add($"\"{line}\": use  replace OLD => NEW,  delete TEXT,  or  append MARKDOWN");
             }
             catch (Exception e) { problems.Add($"\"{line}\": {e.Message}"); }
         }
@@ -212,15 +224,18 @@ internal static class WordWriter
             int idx;
             while ((idx = joined.IndexOf(find, StringComparison.Ordinal)) >= 0)
             {
-                int pos = 0, end = idx + find.Length; bool placed = false;
+                int pos = 0, end = idx + find.Length;
+                bool placed = false;
                 foreach (Text t in texts)
                 {
-                    int start = pos, stop = pos + t.Text.Length; pos = stop;
+                    int start = pos, stop = pos + t.Text.Length;
+                    pos = stop;
                     if (stop <= idx || start >= end)
                         continue;
                     int from = Math.Max(idx, start) - start, to = Math.Min(end, stop) - start;
                     t.Text = t.Text[..from] + (placed ? "" : with) + t.Text[to..];
-                    t.Space = SpaceProcessingModeValues.Preserve; placed = true;
+                    t.Space = SpaceProcessingModeValues.Preserve;
+                    placed = true;
                 }
                 joined = string.Concat(texts.Select(t => t.Text)); count++;
                 if (with.Contains(find))

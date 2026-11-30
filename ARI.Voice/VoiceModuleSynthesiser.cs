@@ -124,7 +124,11 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
         DateTime giveUp = DateTime.UtcNow.AddMinutes(30);
         while (true)
         {
-            try { await EnsureRunning(ct); return; }
+            try
+            {
+                await EnsureRunning(ct);
+                return;
+            }
             catch (TimeoutException) when (DateTime.UtcNow < giveUp && server is { HasExited: false })
             {
                 logger?.LogInformation("[{Engine}] Still loading (it may be downloading its models); waiting.", EngineName);

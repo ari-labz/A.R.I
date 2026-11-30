@@ -79,7 +79,8 @@ internal partial class Engram : MemoryAgent, IDisposable
         {
             lastRun.Remove(threadKey);
             lastHistoryCount.Remove(threadKey);
-            lock (pendingQueue) pendingQueue.Remove(threadKey);
+            lock (pendingQueue)
+                pendingQueue.Remove(threadKey);
         };
     }
 
@@ -99,7 +100,11 @@ internal partial class Engram : MemoryAgent, IDisposable
 
     private bool ServerDownUntil(out TimeSpan wait)
     {
-        lock (serverLock) { wait = serverRetryAt - DateTime.UtcNow; return wait > TimeSpan.Zero; }
+        lock (serverLock)
+        {
+            wait = serverRetryAt - DateTime.UtcNow;
+            return wait > TimeSpan.Zero;
+        }
     }
 
     private void NoteServerAnswer(bool answered)
@@ -109,7 +114,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             if (answered)
             {
                 if (serverFailures > 0) Shared.Logger.LogInformation("[Engram] Model server answering again after {N} failed tries; sweeps resume.", serverFailures);
-                serverFailures = 0; serverRetryAt = DateTime.MinValue;
+                serverFailures = 0;
+                serverRetryAt = DateTime.MinValue;
                 return;
             }
             serverFailures++;
@@ -191,7 +197,8 @@ internal partial class Engram : MemoryAgent, IDisposable
 
         if (!IsEnabled && !force)
         {
-            lock (pendingQueue) pendingQueue.Add(threadKey);
+            lock (pendingQueue)
+                pendingQueue.Add(threadKey);
             return false;
         }
         if (force) await engramLock.WaitAsync();
@@ -397,7 +404,8 @@ internal partial class Engram : MemoryAgent, IDisposable
     {
         get
         {
-            lock (pendingQueue) if (pendingQueue.Count > 0) return true;
+            lock (pendingQueue)
+                if (pendingQueue.Count > 0) return true;
             return !sweepingThreads.IsEmpty || !reflexDraining.IsEmpty || (Directory.Exists(QueueDir) && QueuedSnapshots().Count > 0);
         }
     }
@@ -483,7 +491,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             if (chunk.ToString().Trim().Length == 0)
                 return;
             if (!failed && await ExtractChunkAsync(chunk.ToString(), contextSummary, code, project) is { } found) all.AddRange(found);
-            else failed = true;
+            else
+                failed = true;
             chunk.Clear();
         }
         // A chunk starting mid-message would lose who is speaking.
@@ -547,7 +556,8 @@ internal partial class Engram : MemoryAgent, IDisposable
         catch (Exception ex)
         {
             if (serverFailures == 0) Shared.Logger.LogWarning("[Engram] Extraction failed ({Error}).", ex.Message);
-            else                     Shared.Logger.LogDebug("[Engram] Extraction failed ({Error}).", ex.Message);
+            else
+                Shared.Logger.LogDebug("[Engram] Extraction failed ({Error}).", ex.Message);
             return null;
         }
     }
@@ -733,7 +743,11 @@ internal partial class Engram : MemoryAgent, IDisposable
 
         return (commits, blocked);
         }
-        finally { mini.EngramReflex = false; mini.RunLock.Release(); }
+        finally
+        {
+            mini.EngramReflex = false;
+            mini.RunLock.Release();
+        }
     }
     /// ##########################
 
@@ -744,7 +758,11 @@ internal partial class Engram : MemoryAgent, IDisposable
     private static string NoMd(string path) => path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
 
     // A link to a missing note is kept: it marks what the brain is missing.
-    private static void CleanLinks() { Shape("Link up notes after a conversation"); MaybeQueueCurate(); }
+    private static void CleanLinks()
+    {
+        Shape("Link up notes after a conversation");
+        MaybeQueueCurate();
+    }
     /// ##########################
 
 
@@ -775,7 +793,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             return Task.CompletedTask;
         ExtractedEntity entity = new(about.Trim().Equals("Ari", StringComparison.OrdinalIgnoreCase) ? "ARI" : about.Trim(), false, fact.Trim(), false, Correction: correction);
         List<ExtractedEntity> queue = reflexQueue.GetOrAdd(threadKey, _ => new());
-        lock (queue) queue.Add(entity);
+        lock (queue)
+            queue.Add(entity);
         if (reflexDraining.TryAdd(threadKey, 0))
             _ = Task.Run(() => DrainReflex(threadKey, queue));
         return Task.CompletedTask;
@@ -790,7 +809,11 @@ internal partial class Engram : MemoryAgent, IDisposable
                 // Lets the rest of a burst arrive.
                 await Task.Delay(2500);
                 List<ExtractedEntity> batch;
-                lock (queue) { batch = queue.ToList(); queue.Clear(); }
+                lock (queue)
+                {
+                    batch = queue.ToList();
+                    queue.Clear();
+                }
                 if (batch.Count == 0)
                     break;
                 await reflexLock.WaitAsync();
@@ -805,7 +828,8 @@ internal partial class Engram : MemoryAgent, IDisposable
                     Shared.Logger.LogWarning("[Engram] reflex failed ({Error}); will retry.", ex.Message);
                     bool giveUp = batch.All(b => b.Retries >= 3);
                     if (!giveUp) { lock (queue) queue.AddRange(batch.Select(b => b with { Retries = b.Retries + 1 })); await Task.Delay(20000); }
-                    else Shared.Logger.LogError("[Engram] gave up saving {Count} fact(s) after retries: {About}", batch.Count, string.Join(", ", batch.Select(b => b.Entity)));
+                    else
+                        Shared.Logger.LogError("[Engram] gave up saving {Count} fact(s) after retries: {About}", batch.Count, string.Join(", ", batch.Select(b => b.Entity)));
                 }
                 finally { reflexLock.Release(); }
             }

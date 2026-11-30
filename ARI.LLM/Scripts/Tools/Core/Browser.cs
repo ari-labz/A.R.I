@@ -56,7 +56,8 @@ internal static class BrowserHost
     {
         if (ExecutablePath() is { } chosen) return chosen;
         BrowserFetcher fetcher = new(new BrowserFetcherOptions { Path = Path.Combine(Paths.AppData, "Browser") });
-        foreach (InstalledBrowser? have in fetcher.GetInstalledBrowsers()) if (File.Exists(have.GetExecutablePath())) return have.GetExecutablePath();
+        foreach (InstalledBrowser? have in fetcher.GetInstalledBrowsers())
+            if (File.Exists(have.GetExecutablePath())) return have.GetExecutablePath();
         try
         {
             Shared.Logger.LogInformation("[Browser] Getting ARI's own Chromium (one time: about 150 MB to download, about 550 MB on disk)…");
@@ -94,11 +95,16 @@ internal static class BrowserHost
         if (SessionOf(conversation) is not { } s) return saved;
         for (int wait = 0; wait < 6; wait++)
         {
-            lock (s.Downloads) if (s.Downloads.Count > 0) break;
+            lock (s.Downloads)
+                if (s.Downloads.Count > 0) break;
             await Task.Delay(400);
         }
         (string Url, string Name, IPage Page)[] items;
-        lock (s.Downloads) { items = s.Downloads.ToArray(); s.Downloads.Clear(); }
+        lock (s.Downloads)
+        {
+            items = s.Downloads.ToArray();
+            s.Downloads.Clear();
+        }
         foreach ((string Url, string Name, IPage Page) d in items)
         {
             try
@@ -150,11 +156,13 @@ internal static class BrowserHost
             if (e.MessageID != "Page.downloadWillBegin")
                 return;
             string url = e.MessageData.GetProperty("url").GetString() ?? "", name = e.MessageData.TryGetProperty("suggestedFilename", out JsonElement n) ? n.GetString() ?? "" : "";
-            lock (session.Downloads) session.Downloads.Add((url, name, page));
+            lock (session.Downloads)
+                session.Downloads.Add((url, name, page));
         };
         page.Dialog += async (_, e) => { session.LastDialog = $"{e.Dialog.DialogType}: {e.Dialog.Message}"; try { await e.Dialog.Accept(); } catch { } };
         await page.SetViewportAsync(session.Viewport);
-        session.Tabs.Add(page); session.Active = session.Tabs.Count - 1;
+        session.Tabs.Add(page);
+        session.Active = session.Tabs.Count - 1;
         return page;
     }
 
@@ -174,7 +182,8 @@ internal static class BrowserHost
     {
         if (SessionOf(conversation) is not { } session) return;
         session.Viewport = new ViewPortOptions { Width = Math.Clamp(width, MIN_WIDTH, MAX_WIDTH), Height = Math.Clamp(height, MIN_HEIGHT, MAX_HEIGHT) };
-        foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed)) await tab.SetViewportAsync(session.Viewport);
+        foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed))
+            await tab.SetViewportAsync(session.Viewport);
     }
 
     internal static async Task<(byte[] Jpeg, string Url, string Title)?> Snapshot(string conversation)
@@ -189,11 +198,17 @@ internal static class BrowserHost
         if (SessionOf(conversation)?.Page is not { } page) throw new InvalidOperationException("No page is open.");
         switch (kind)
         {
-            case "click": await page.Mouse.ClickAsync((decimal)x, (decimal)y); break;
-            case "type": await page.Keyboard.TypeAsync(text); break;
-            case "key": await page.Keyboard.PressAsync(text); break;
-            case "scroll": await page.Mouse.MoveAsync((decimal)x, (decimal)y); await page.Mouse.WheelAsync(0, (decimal)deltaY); break;
-            case "navigate": if (Uri.TryCreate(text, UriKind.Absolute, out Uri? u) && u.Scheme is "http" or "https") await page.GoToAsync(text, WaitUntilNavigation.Load); break;
+            case "click": await page.Mouse.ClickAsync((decimal)x, (decimal)y);
+            break;
+            case "type": await page.Keyboard.TypeAsync(text);
+            break;
+            case "key": await page.Keyboard.PressAsync(text);
+            break;
+            case "scroll": await page.Mouse.MoveAsync((decimal)x, (decimal)y);
+            await page.Mouse.WheelAsync(0, (decimal)deltaY);
+            break;
+            case "navigate": if (Uri.TryCreate(text, UriKind.Absolute, out Uri? u) && u.Scheme is "http" or "https") await page.GoToAsync(text, WaitUntilNavigation.Load);
+            break;
             default: throw new ArgumentException($"unknown input {kind}");
         }
     }
@@ -202,16 +217,26 @@ internal static class BrowserHost
     {
         if (SessionOf(conversation) is not { } s) throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
         TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        s.Prompt = prompt; s.Handover = tcs;
-        try { await tcs.Task.WaitAsync(TimeSpan.FromMinutes(15), ct); return true; }
+        s.Prompt = prompt;
+        s.Handover = tcs;
+        try
+        {
+            await tcs.Task.WaitAsync(TimeSpan.FromMinutes(15), ct);
+            return true;
+        }
         catch (TimeoutException) { return false; }
-        finally { s.Prompt = null; s.Handover = null; }
+        finally
+        {
+            s.Prompt = null;
+            s.Handover = null;
+        }
     }
 
     internal static bool FinishHandover(string conversation)
     {
         if (!sessions.TryGetValue(conversation, out Session? s) || s.Handover is not { } h) return false;
-        h.TrySetResult(); return true;
+        h.TrySetResult();
+        return true;
     }
 
     // A throwaway page never disturbs the page a conversation is on.
@@ -378,7 +403,11 @@ internal static class BrowserHost
             }
             return (await Sheet(page, shots, views.Select(v => v.Label).ToList(), size), facts.GetRawText(), errors.Distinct().Take(6).ToList());
         }
-        catch (Exception e) { errors.Add(e.Message.Split('\n')[0]); return (null, "", errors.Distinct().Take(6).ToList()); }
+        catch (Exception e)
+        {
+            errors.Add(e.Message.Split('\n')[0]);
+            return (null, "", errors.Distinct().Take(6).ToList());
+        }
         finally { try { await page.CloseAsync(); } catch { } }
     }
 
@@ -481,7 +510,8 @@ internal sealed class BrowserTool : Tool
                 IPage tab = await BrowserHost.OpenTab(thread.Key);
                 if (Arg("url") is { Length: > 0 } nu)
                 {
-                    if (!Uri.TryCreate(nu, UriKind.Absolute, out Uri? tu) || tu.Scheme is not ("http" or "https" or "file")) return "[Error: give a full address starting with http://, https:// or file://.]";
+                    if (!Uri.TryCreate(nu, UriKind.Absolute, out Uri? tu) || tu.Scheme is not ("http" or "https" or "file"))
+                        return "[Error: give a full address starting with http://, https:// or file://.]";
                     await tab.GoToAsync(nu, WaitUntilNavigation.Load);
                 }
                 return $"Opened a new tab ({BrowserHost.SessionOf(thread.Key)!.Tabs.Count} open).";
@@ -553,7 +583,8 @@ internal sealed class BrowserTool : Tool
                                 return false; m.click(); return true; }", words);
                         if (!hit) return $"[Error: nothing on the page shows the text \"{words}\".]";
                     }
-                    else await page.ClickAsync(sel);
+                    else
+                        await page.ClickAsync(sel);
                     await Task.Delay(600);
                     return await After($"Clicked. Now at {page.Url} — \"{await page.GetTitleAsync()}\".");
                 }
@@ -580,12 +611,15 @@ internal sealed class BrowserTool : Tool
                     string json = await page.EvaluateExpressionAsync<string>(@"(() => {
                         document.querySelectorAll('[data-ari-ref]').forEach(e => e.removeAttribute('data-ari-ref'));
                         const sel = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[onclick],[contenteditable=true]';
-                        const out = []; let n = 0;
+                        const out = [];
+                        let n = 0;
                         for (const e of document.querySelectorAll(sel)) {
-                            const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
+                            const r = e.getBoundingClientRect();
+                            const st = getComputedStyle(e);
                             if (r.width < 2 || r.height < 2 || st.visibility === 'hidden' || st.display === 'none' || e.disabled)
                                 continue;
-                            n++; e.setAttribute('data-ari-ref', n);
+                            n++;
+                            e.setAttribute('data-ari-ref', n);
                             const tag = e.tagName.toLowerCase(), type = e.getAttribute('type') || '';
                             const label = (e.innerText || e.value || e.getAttribute('aria-label') || e.placeholder || e.title || e.name || e.alt || '').trim().replace(/\s+/g, ' ').slice(0, 70);
                             const kind = tag === 'a' ? 'link' : tag === 'input' ? (type || 'text') + ' field' : tag === 'textarea' ? 'text area' : tag === 'select' ? 'dropdown' : tag;
@@ -617,7 +651,8 @@ internal sealed class BrowserTool : Tool
                 {
                     string w = Arg("text");
                     if (int.TryParse(w, out int ms)) await Task.Delay(Math.Clamp(ms, 0, 30_000));
-                    else await page.WaitForSelectorAsync(w, new WaitForSelectorOptions { Timeout = 15_000 });
+                    else
+                        await page.WaitForSelectorAsync(w, new WaitForSelectorOptions { Timeout = 15_000 });
                     return $"Waited. Now at {page.Url} — \"{await page.GetTitleAsync()}\".";
                 }
                 case "handover": case "ask_user":

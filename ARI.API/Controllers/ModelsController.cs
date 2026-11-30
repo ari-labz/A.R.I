@@ -121,7 +121,8 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         if (!SafeNames.IsSafe(model.Name))
             return BadRequest(new { error = "name is required and must be a plain name." });
         // A model path may not be absolute or climb out of the models folder.
-        model.Path ??= ""; model.MmprojPath ??= "";
+        model.Path ??= "";
+        model.MmprojPath ??= "";
         if (Path.IsPathRooted(model.Path) || model.Path.Contains("..") || Path.IsPathRooted(model.MmprojPath) || model.MmprojPath.Contains(".."))
             return BadRequest(new { error = "path must stay inside the models folder." });
 

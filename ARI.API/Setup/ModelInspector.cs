@@ -25,7 +25,8 @@ public static class ModelInspector
 
     public static bool TryParse(string input, out string repo, out string? file)
     {
-        repo = ""; file = null;
+        repo = "";
+        file = null;
         string s = input.Trim();
         if (s.Length == 0)
             return false;
@@ -126,7 +127,8 @@ public static class ModelInspector
         if (free <= 0)
             return 0;
         int best = 0;
-        foreach (int c in ContextSteps) if (kvPerToken * c <= free) best = c;
+        foreach (int c in ContextSteps)
+            if (kvPerToken * c <= free) best = c;
         return best;
     }
 }

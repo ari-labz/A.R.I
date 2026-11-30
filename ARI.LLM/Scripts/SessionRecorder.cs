@@ -157,7 +157,8 @@ public static class SessionRecorder
             StringBuilder entry = new(head);
             if (body.Length > 0)
                 entry.Append(body.Contains('\n') ? "\n" : " ").Append(body);
-            foreach (string f in files) entry.Append('\n').Append(f);
+            foreach (string f in files)
+                entry.Append('\n').Append(f);
             entry.Append("\n\n");
 
             string file = Path.Combine(DayDir(Paths.ChatLogs), $"{Sanitize(threadKey)}.md");
@@ -442,7 +443,8 @@ public static class SessionRecorder
                 ["agent"]    = run.Agent,
                 ["event"]    = eventName,
             };
-            foreach ((string key, object? value) in payload) line[key] = value;
+            foreach ((string key, object? value) in payload)
+                line[key] = value;
 
             Append(run.File, line);
         }
@@ -489,7 +491,8 @@ public static class SessionRecorder
     private static string RootOf(Thread thread)
     {
         Thread root = thread;
-        while (root.Parent is { } parent) root = parent;
+        while (root.Parent is { } parent)
+            root = parent;
         return root.Key;
     }
 

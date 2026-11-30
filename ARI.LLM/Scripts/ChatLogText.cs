@@ -44,7 +44,8 @@ internal static class ChatLogText
             if (sb.Length > 0)
                 sb.Append(blank && !mark && !lastWasMark ? "\n\n" : "\n");
             sb.Append(line);
-            blank = false; lastWasMark = mark;
+            blank = false;
+            lastWasMark = mark;
         }
         return sb.ToString();
     }

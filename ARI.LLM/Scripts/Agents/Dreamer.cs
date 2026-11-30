@@ -21,7 +21,11 @@ internal sealed class Dreamer : Agent
 
     internal IReadOnlyList<string> CoveredSubjects => covered;
     internal void ForgetSubjects() => covered = new();
-    internal void BeginDream() { toolCalls = 0; toolCallsAtLastFinish = -1; }
+    internal void BeginDream()
+    {
+        toolCalls = 0;
+        toolCallsAtLastFinish = -1;
+    }
 
     internal void NoteToolCall(string name)
     {

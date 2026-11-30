@@ -80,7 +80,8 @@ public class PdfExtractPages : Tool
         string src = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Source) ? Source : System.IO.Path.Combine(WorkingFolder, Source));
         if (!File.Exists(src)) return Task.FromResult($"[Error: {Source} doesn't exist.]");
         byte[] bytes = File.ReadAllBytes(src);
-        int total; using (PdfDocument d = PdfDocument.Open(bytes)) total = d.NumberOfPages;
+        int total;
+        using (PdfDocument d = PdfDocument.Open(bytes)) total = d.NumberOfPages;
         List<int> keep = new();
         foreach (string part in Pages.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {

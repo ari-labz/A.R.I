@@ -47,7 +47,13 @@ public static class ClientWebSocket
 
         public FileToolState Root
         {
-            get { FileToolState s = this; while (s.Parent is not null) s = s.Parent; return s; }
+            get
+            {
+                FileToolState s = this;
+                while (s.Parent is not null)
+                    s = s.Parent;
+                return s;
+            }
         }
 
         // Linked scopes' line numbers are stale too, so they forget the file as well.
@@ -519,7 +525,8 @@ public static class ClientWebSocket
         (int reqStart, int reqEnd) = Read.ExtractRange(argsJson);
         // The same algorithm as the server disk, so both filesystems dedup identically.
         List<(int Start, int End)> thisTurn;
-        lock (ranges) thisTurn = ranges.Where(r => r.Turn == turn).Select(r => (r.Start, r.End)).ToList();
+        lock (ranges)
+            thisTurn = ranges.Where(r => r.Turn == turn).Select(r => (r.Start, r.End)).ToList();
         return FileSnapshots.RedundancyNudge(path, thisTurn, reqStart, reqEnd);
     }
 
@@ -618,7 +625,8 @@ public static class ClientWebSocket
             return;
         (int start, int end) = Read.ExtractRange(argsJson);
         List<(int Start, int End, int Turn)> ranges = fileState.ReadRanges.GetOrAdd(path, _ => new List<(int, int, int)>());
-        lock (ranges) ranges.Add((start, end, epochThread.TurnSerial));
+        lock (ranges)
+            ranges.Add((start, end, epochThread.TurnSerial));
     }
 
     // One oversized read dumps thousands of uncached tokens into every following step.
@@ -963,7 +971,11 @@ public static class ClientWebSocket
     {
         private readonly WebSocket ws;
         private readonly ILogger log;
-        internal ClientFileSystem(WebSocket ws, ILogger log) { this.ws = ws; this.log = log; }
+        internal ClientFileSystem(WebSocket ws, ILogger log)
+        {
+            this.ws = ws;
+            this.log = log;
+        }
 
         public override Task<string> Read(string a)    => Forward("read_file", a);
         // A pre-v3 client doesn't know read_bytes and gets a clear error.
@@ -1065,7 +1077,8 @@ public static class ClientWebSocket
             else if (c == '\\')
                 esc = true;
             else if (c == '"') break;
-            else sb.Append(c);
+            else
+                sb.Append(c);
         }
         return sb.ToString();
     }
@@ -1082,7 +1095,8 @@ public static class ClientWebSocket
             char c = partial[i];
             if (esc)
             {
-                if (c == 'n') count++;
+                if (c == 'n')
+                    count++;
                 esc = false;
             }
             else if (c == '\\')
@@ -1153,7 +1167,11 @@ public static class ClientWebSocket
                 string json = Encoding.UTF8.GetString(ms.ToArray());
                 JsonDocument doc;
                 try   { doc = JsonDocument.Parse(json); }
-                catch (Exception ex) { log.LogError(ex, "[Client] Failed to parse JSON"); continue; }
+                catch (Exception ex)
+                {
+                    log.LogError(ex, "[Client] Failed to parse JSON");
+                    continue;
+                }
 
                 using (doc)
                 {

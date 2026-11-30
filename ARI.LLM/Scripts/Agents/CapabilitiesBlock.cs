@@ -53,7 +53,8 @@ internal static class CapabilitiesBlock
             if (skills.Count > 0)
             {
                 sb.AppendLine("Skills you've saved for yourself (read one with read_skill before starting that kind of job):");
-                foreach ((string Name, string Description) s in skills.Take(40)) sb.AppendLine($"- {s.Name}: {s.Description}");
+                foreach ((string Name, string Description) s in skills.Take(40))
+                    sb.AppendLine($"- {s.Name}: {s.Description}");
             }
             else if (ToolRegistry.IsEnabled("write_skill"))
                 sb.AppendLine("When you work out how to do something worth repeating, save the steps with write_skill so next time you can read them instead of starting again.");
@@ -87,12 +88,14 @@ internal static class CapabilitiesBlock
         if (lines.Count > 0)
         {
             sb.AppendLine("More you can load when a job needs it. Call tool_search with what you want to do (\"read a pdf\", \"resize a picture\", \"run a command on another machine\"), or request_tools with a group name:");
-            foreach (string l in lines) sb.AppendLine(l);
+            foreach (string l in lines)
+                sb.AppendLine(l);
         }
 
         if (!owner)
             return;
-        Dictionary<string, List<string>> off = new(); List<string> disabled = new();
+        Dictionary<string, List<string>> off = new();
+        List<string> disabled = new();
         foreach (string n in ToolFactories.AllNames().OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
         {
             if (ToolFactories.Withheld(n, thread))
@@ -112,7 +115,8 @@ internal static class CapabilitiesBlock
         if (off.Count > 0)
         {
             sb.AppendLine("These exist but can't be used in this conversation right now. If the user asks for one, say what it needs:");
-            foreach ((string? reason, List<string>? names) in off) sb.AppendLine($"- {reason}: {string.Join(", ", names.Take(12))}");
+            foreach ((string? reason, List<string>? names) in off)
+                sb.AppendLine($"- {reason}: {string.Join(", ", names.Take(12))}");
         }
         if (disabled.Count > 0) sb.AppendLine($"Switched off by the owner in the control panel: {string.Join(", ", disabled.Take(20))}.");
     }

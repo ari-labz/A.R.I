@@ -35,7 +35,8 @@ public class Ocr : Tool
         {
             string text = p.GetProperty("text").GetString() ?? "";
             if (total > 1 || ext == "pdf") sb.AppendLine($"── page {p.GetProperty("page").GetInt32()} (confidence {p.GetProperty("confidence").GetDouble():P0}) ──");
-            else sb.AppendLine($"(confidence {p.GetProperty("confidence").GetDouble():P0})");
+            else
+                sb.AppendLine($"(confidence {p.GetProperty("confidence").GetDouble():P0})");
             sb.AppendLine(text.Length == 0 ? "(no text found)" : text).AppendLine();
         }
         if (total > doc.RootElement.GetProperty("pages").GetArrayLength()) sb.AppendLine($"The PDF has {total} pages; ask for others with pages.");

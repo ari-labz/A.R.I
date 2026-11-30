@@ -43,8 +43,10 @@ internal static class McpTools
         await reloading.WaitAsync();
         try
         {
-            foreach (McpServer s in servers.Values) s.Dispose();
-            servers.Clear(); byName.Clear();
+            foreach (McpServer s in servers.Values)
+                s.Dispose();
+            servers.Clear();
+            byName.Clear();
             if (!File.Exists(ConfigPath))
                 return;
             Config? config;
@@ -59,7 +61,8 @@ internal static class McpTools
                 try
                 {
                     await server.StartAsync();
-                    foreach (McpServer.ToolInfo tool in server.Tools) byName[ToolName(sc.Name, tool.Name)] = (server, tool);
+                    foreach (McpServer.ToolInfo tool in server.Tools)
+                        byName[ToolName(sc.Name, tool.Name)] = (server, tool);
                     Shared.Logger.LogInformation("[MCP] {Server}: {Count} tool(s).", sc.Name, server.Tools.Count);
                 }
                 catch (Exception e) { server.State = "failed: " + e.Message.Split('\n')[0]; Shared.Logger.LogWarning("[MCP] {Server} didn't start: {Err}", sc.Name, e.Message); }
@@ -92,8 +95,10 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
     internal async Task StartAsync()
     {
         ProcessStartInfo psi = new(config.Command) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (string a in config.Args ?? new()) psi.ArgumentList.Add(a);
-        foreach ((string k, string v) in config.Env ?? new()) psi.Environment[k] = v;
+        foreach (string a in config.Args ?? new())
+            psi.ArgumentList.Add(a);
+        foreach ((string k, string v) in config.Env ?? new())
+            psi.Environment[k] = v;
         process = Process.Start(psi) ?? throw new InvalidOperationException("couldn't start " + config.Command);
         process.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Shared.Logger.LogDebug("[MCP {Server}] {Line}", Name, e.Data); };
         process.BeginErrorReadLine();
@@ -127,7 +132,11 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
     {
         if (process is null || process.HasExited) throw new InvalidOperationException($"{Name} isn't running.");
         await writing.WaitAsync();
-        try { await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message)); await process.StandardInput.FlushAsync(); }
+        try
+        {
+            await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message));
+            await process.StandardInput.FlushAsync();
+        }
         finally { writing.Release(); }
     }
 
@@ -160,12 +169,14 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
                     continue;
                 if (msg.TryGetProperty("error", out JsonElement err))
                     tcs.TrySetException(new InvalidOperationException(err.TryGetProperty("message", out JsonElement m) ? m.GetString() : err.GetRawText()));
-                else tcs.TrySetResult(msg.TryGetProperty("result", out JsonElement r) ? r : default);
+                else
+                    tcs.TrySetResult(msg.TryGetProperty("result", out JsonElement r) ? r : default);
             }
         }
         catch { }
         State = "stopped";
-        foreach (TaskCompletionSource<JsonElement> p in pending.Values) p.TrySetException(new InvalidOperationException($"{Name} stopped."));
+        foreach (TaskCompletionSource<JsonElement> p in pending.Values)
+            p.TrySetException(new InvalidOperationException($"{Name} stopped."));
     }
 
     public void Dispose()
@@ -194,7 +205,8 @@ internal sealed class McpTool(string name, McpServer server, McpServer.ToolInfo 
         catch (Exception e) { return (ToolResult)$"[Error: {server.Name}: {e.Message}]"; }
 
         StringBuilder text = new();
-        byte[]? image = null; string imageType = "";
+        byte[]? image = null;
+        string imageType = "";
         if (result.TryGetProperty("content", out JsonElement content) && content.ValueKind == JsonValueKind.Array)
             foreach (JsonElement part in content.EnumerateArray())
             {

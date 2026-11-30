@@ -60,7 +60,8 @@ internal static class AriGit
         };
         // Never hang waiting for a password nobody will type.
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        foreach (string arg in args) psi.ArgumentList.Add(arg);
+        foreach (string arg in args)
+            psi.ArgumentList.Add(arg);
 
         using Process proc = Process.Start(psi)!;
         if (stdin is not null)

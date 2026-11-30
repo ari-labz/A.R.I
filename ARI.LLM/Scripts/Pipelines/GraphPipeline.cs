@@ -195,7 +195,8 @@ internal sealed class GraphPipeline : Pipeline
                     Dictionary<string, string> dialogueTokens = inputs.ToDictionary(kv => kv.Key, kv => kv.Value ?? "", StringComparer.OrdinalIgnoreCase);
                     dialogueTokens["memory"] = dialogueTokens["memories"] = mem?.Trim() ?? "";
                     // An unwired input reads as empty, not as the literal token.
-                    foreach (string extra in PortsOf("Dialogue") ?? []) dialogueTokens.TryAdd(extra, "");
+                    foreach (string extra in PortsOf("Dialogue") ?? [])
+                        dialogueTokens.TryAdd(extra, "");
                     bool placesMemory = System.Text.RegularExpressions.Regex.IsMatch(textingAgent.AgentPrompt, @"\{(memory|memories)\}");
                     Agent.PromptTokens.Value = dialogueTokens;
                     if (isReply)
@@ -215,7 +216,11 @@ internal sealed class GraphPipeline : Pipeline
                             OnTextDelta         = onTextDelta,
                         });
                     }
-                    finally { Agent.PromptTokens.Value = null; ReviewLoop.Active.Value = null; }
+                    finally
+                    {
+                        Agent.PromptTokens.Value = null;
+                        ReviewLoop.Active.Value = null;
+                    }
                 }
 
                 CustomAgent agent = customAgents[agentName];
@@ -314,7 +319,12 @@ internal sealed class GraphPipeline : Pipeline
                     if (memory is null || !thread.HasMemoryAccess)
                         return null;
                     Stopwatch recallSw = Stopwatch.StartNew();
-                    try { string? notes = await memory.GetNotes(thread.GetChatHistory(), message, contextSummary, cts.Token, privacy); recallSeconds = recallSw.Elapsed.TotalSeconds; return notes; }
+                    try
+                    {
+                        string? notes = await memory.GetNotes(thread.GetChatHistory(), message, contextSummary, cts.Token, privacy);
+                        recallSeconds = recallSw.Elapsed.TotalSeconds;
+                        return notes;
+                    }
                     catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw; }
                     catch (Exception ex)
                     {
@@ -429,7 +439,8 @@ internal sealed class GraphPipeline : Pipeline
     private static string FormatHistory(List<ThreadMessage> history)
     {
         StringBuilder sb = new();
-        foreach (ThreadMessage m in history) sb.Append(m.Username).Append(": ").AppendLine(m.Content);
+        foreach (ThreadMessage m in history)
+            sb.Append(m.Username).Append(": ").AppendLine(m.Content);
         return sb.ToString().TrimEnd();
     }
     /// ##########################

@@ -635,7 +635,8 @@ public class VoiceController(
             Directory.Move(from, temp);
             Directory.Move(temp, to);
         }
-        else Directory.Move(from, to);
+        else
+            Directory.Move(from, to);
     }
 
     private static readonly Dictionary<string, string> avatarTypes = new()
@@ -671,7 +672,8 @@ public class VoiceController(
         if (file.Length > MAX_AVATAR_BYTES)
             return BadRequest(new { error = "That image is too big (8 MB max)." });
 
-        while (FindAvatar(dir) is { } old) System.IO.File.Delete(old);
+        while (FindAvatar(dir) is { } old)
+            System.IO.File.Delete(old);
         await using (FileStream fs = System.IO.File.Create(Path.Combine(dir, "avatar" + ext)))
             await file.CopyToAsync(fs);
         return Ok(new { ok = true });
@@ -683,7 +685,8 @@ public class VoiceController(
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
         string dir = Path.Combine(vsConfig.VoicesPath, engine, modelName);
-        while (FindAvatar(dir) is { } old) System.IO.File.Delete(old);
+        while (FindAvatar(dir) is { } old)
+            System.IO.File.Delete(old);
         return Ok(new { ok = true });
     }
 
@@ -740,7 +743,8 @@ public class VoiceController(
         await new VoiceModuleSetupService(engine, logger).Install();
         VoiceModuleSynthesiser server = new(Path.Combine(Paths.VoiceModules, engine), voiceDir, port, logger);
         await server.Start();
-        lock (trainingServers) trainingServers[engine] = server;
+        lock (trainingServers)
+            trainingServers[engine] = server;
     }
 
     [HttpPost("training/stop")]
@@ -983,7 +987,8 @@ public class VoiceController(
         string modelName = settings.ModelName;
         _ = Task.Run(async () =>
         {
-            while (job.IsRunning) await Task.Delay(2000);
+            while (job.IsRunning)
+                await Task.Delay(2000);
             if (job.IsSuccess)
             {
                 logger.LogInformation("[Voice] Voice Synthesis of {ModelName} complete", modelName);
@@ -1093,7 +1098,8 @@ public class VoiceController(
         _ = Task.Run(async () =>
         {
             if (llm is not null) await llm.StopAllServersAsync();
-            while (builder.IsRunning) await Task.Delay(DATASET_POLL_MS);
+            while (builder.IsRunning)
+                await Task.Delay(DATASET_POLL_MS);
             if (llm is not null) await llm.RestartAllServersAsync();
         });
 

@@ -156,7 +156,11 @@ internal partial class Engram
 
     private static void Commit(string message)
     {
-        try { AriGit.Run(Brain.VaultRoot, ["add", "-A"]); AriGit.Commit(Brain.VaultRoot, message); }
+        try
+        {
+            AriGit.Run(Brain.VaultRoot, ["add", "-A"]);
+            AriGit.Commit(Brain.VaultRoot, message);
+        }
         catch (Exception ex) { Shared.Logger.LogWarning("[Engram] rework commit failed: {Err}", ex.Message); }
     }
 
@@ -185,7 +189,8 @@ internal partial class Engram
             {
                 if (prose.Length == 0)
                     return;
-                foreach (string s in sentenceEnd.Split(prose.ToString().Trim())) if (s.Trim().Length > 0) blocks.Add(new Block(blocks.Count, p, s.Trim(), false));
+                foreach (string s in sentenceEnd.Split(prose.ToString().Trim()))
+                    if (s.Trim().Length > 0) blocks.Add(new Block(blocks.Count, p, s.Trim(), false));
                 prose.Clear();
             }
             for (int i = 0; i < lines.Length; i++)
@@ -197,7 +202,8 @@ internal partial class Engram
                 {
                     FlushProse();
                     StringBuilder item = new(line);
-                    while (i + 1 < lines.Length && lines[i + 1].StartsWith("  ") && !listItem.IsMatch(lines[i + 1].TrimStart() == lines[i + 1] ? lines[i + 1] : "x")) item.Append('\n').Append(lines[++i]);
+                    while (i + 1 < lines.Length && lines[i + 1].StartsWith("  ") && !listItem.IsMatch(lines[i + 1].TrimStart() == lines[i + 1] ? lines[i + 1] : "x"))
+                        item.Append('\n').Append(lines[++i]);
                     blocks.Add(new Block(blocks.Count, p, item.ToString(), false));
                     continue;
                 }
@@ -219,7 +225,8 @@ internal partial class Engram
             if (lastPara is not null)
                 sb.Append(b.Paragraph != lastPara || line || lastWasLine ? (b.Paragraph != lastPara ? "\n\n" : "\n") : " ");
             sb.Append(b.Text);
-            lastPara = b.Paragraph; lastWasLine = line;
+            lastPara = b.Paragraph;
+            lastWasLine = line;
         }
         return Regex.Replace(sb.ToString(), @"(?m)^#{1,6} .*\n+(?=#{1,6} |\z)", "").Trim();
     }
@@ -296,7 +303,8 @@ internal partial class Engram
         string kept = JoinBlocks(blocks.Where(b => !taken.Contains(b.Id) && !(b.Heading && (b.Text.StartsWith("**Members:**") || b.Text.StartsWith("**Related:**") || b.Text.StartsWith("**Facets:**") || b.Text.StartsWith("**Facet of:**")))));
         string sourceBody = WithThoughts(kept);
         // Its fact is gone from everywhere, so it is kept and flagged for re-anchoring.
-        foreach (ThoughtRecord t in unplaced) sourceBody = Brain.PlaceThought(sourceBody, t);
+        foreach (ThoughtRecord t in unplaced)
+            sourceBody = Brain.PlaceThought(sourceBody, t);
         Brain.ReplaceBody(note.Name, sourceBody);
         BrainShape.SyncGroups();
 
@@ -337,7 +345,8 @@ internal partial class Engram
                     : new();
                 if (Brain.GetNote(name) is not null && ids.Count > MAX_INTO_EXISTING)
                 {
-                    foreach (int extra in ids.Skip(MAX_INTO_EXISTING)) used.Remove(extra);
+                    foreach (int extra in ids.Skip(MAX_INTO_EXISTING))
+                        used.Remove(extra);
                     ids = ids.Take(MAX_INTO_EXISTING).ToList();
                 }
                 if (ids.Count == 0)
@@ -347,7 +356,9 @@ internal partial class Engram
                     : new();
                 Move? same = moves.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (same is not null)
-                    same.Blocks.AddRange(ids); else moves.Add(new Move(name, type, ids, groups));
+                    same.Blocks.AddRange(ids);
+                else
+                    moves.Add(new Move(name, type, ids, groups));
             }
         }
         catch (JsonException) { return new(); }
@@ -366,7 +377,8 @@ internal partial class Engram
             return "";
         if (!subjectFolders.Contains(folder, StringComparer.OrdinalIgnoreCase))
             folder = type switch { "person" or "facet" => "People", "place" => "Places", "project" => "Projects", "event" => "Events", "relationship" => "Relationships", "organisation" => "Organisations", _ => "Topics" };
-        else folder = subjectFolders.First(f => f.Equals(folder, StringComparison.OrdinalIgnoreCase));
+        else
+            folder = subjectFolders.First(f => f.Equals(folder, StringComparison.OrdinalIgnoreCase));
         return $"{folder}/{title}";
     }
 
@@ -396,7 +408,8 @@ internal partial class Engram
         // The same group under another spelling is that group.
         string canon = GroupCanon(g);
         if (Brain.AllNotes().FirstOrDefault(n => GroupCanon(n.Title) == canon) is { } same) return same.Title;
-        foreach (string known in BrainShape.KnownGroups()) if (GroupCanon(known) == canon) return known;
+        foreach (string known in BrainShape.KnownGroups())
+            if (GroupCanon(known) == canon) return known;
         return Brain.GetNote(g)?.Title ?? g;
     }
 

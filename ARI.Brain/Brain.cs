@@ -191,9 +191,12 @@ public static class Brain
     public static int StripUnresolvedLinks()
     {
         HashSet<string> known = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string title in Database.AllTitles()) known.Add(title);
-        foreach ((string _, string alias) in Database.AliasPairs()) known.Add(alias);
-        foreach (string path in Database.AllPaths()) known.Add(path);
+        foreach (string title in Database.AllTitles())
+            known.Add(title);
+        foreach ((string _, string alias) in Database.AliasPairs())
+            known.Add(alias);
+        foreach (string path in Database.AllPaths())
+            known.Add(path);
 
         Regex link = new(@"\[\[([^\]|]+?)(\|[^\]]*)?\]\]", RegexOptions.Compiled);
         int changed = 0;
@@ -276,7 +279,8 @@ public static class Brain
             return new List<RecallPath>();
 
         Dictionary<Note, Dictionary<long, (int Depth, long? Predecessor)>> reach = new();
-        foreach (Note seed in seeds) reach[seed] = Database.Reachability(seed.id, maxJumps);
+        foreach (Note seed in seeds)
+            reach[seed] = Database.Reachability(seed.id, maxJumps);
 
         List<RecallPath> paths = new();
         for (int i = 0; i < seeds.Count; i++)

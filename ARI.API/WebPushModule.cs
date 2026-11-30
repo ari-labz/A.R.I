@@ -108,7 +108,8 @@ public sealed class WebPushModule : IWebPushModule
 
         if (dead.Count > 0)
         {
-            foreach (string endpoint in dead) subs.TryRemove(endpoint, out _);
+            foreach (string endpoint in dead)
+                subs.TryRemove(endpoint, out _);
             Save();
             log.LogInformation("[WebPush] pruned {Count} expired subscription(s).", dead.Count);
         }

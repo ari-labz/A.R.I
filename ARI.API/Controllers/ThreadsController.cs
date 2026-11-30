@@ -287,7 +287,9 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
         HashSet<string> hidden = LoadHiddenKeys(selfId);
         if (hide)
-            hidden.Add(threadKey); else hidden.Remove(threadKey);
+            hidden.Add(threadKey);
+        else
+            hidden.Remove(threadKey);
         SaveHiddenKeys(selfId, hidden);
         return Ok(new { ok = true, hidden = hide });
     }
@@ -448,7 +450,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             // An agent's sub-thread hangs off its parent as "{parent}:{code}".
             thread = null;
             LLM.Thread? Find(LLM.Thread t) => t.Children.Select(c => string.Equals(c.Key, threadKey, StringComparison.OrdinalIgnoreCase) ? c : Find(c)).FirstOrDefault(c => c is not null);
-            foreach (LLM.Thread root in Llm.Threads.Values) if ((thread = Find(root)) is not null) break;
+            foreach (LLM.Thread root in Llm.Threads.Values)
+                if ((thread = Find(root)) is not null) break;
             if (thread is null)
                 return NotFound();
         }
@@ -765,7 +768,11 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     {
         if (!CanSeeBrowser(threadKey))
             return NotFound();
-        try { await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY); return Ok(); }
+        try
+        {
+            await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY);
+            return Ok();
+        }
         catch (Exception e) { return BadRequest(new { error = e.Message }); }
     }
 
@@ -789,7 +796,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     {
         if (!CanSeeBrowser(threadKey))
             return NotFound();
-        await BrowserHost.Close(threadKey); return Ok();
+        await BrowserHost.Close(threadKey);
+        return Ok();
     }
 
     [HttpPost("~/api/v1/commands")]
@@ -1497,7 +1505,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             {
                 if (v2)
                 {
-                    foreach (string evt in events.FromAccumulated(accumulated)) await WriteEventAsync(evt);
+                    foreach (string evt in events.FromAccumulated(accumulated))
+                        await WriteEventAsync(evt);
                     return;
                 }
                 string escaped = accumulated.Replace("\n", "\\n").Replace("\r", "");
@@ -1509,7 +1518,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 Response? finished = chatThread.History.OfType<Response>().LastOrDefault();
                 await WriteEventAsync(events.Format("message.done", new { message = finished is null ? null : JsonSerializer.SerializeToNode<ThreadItem>(finished, mvcJson) }));
             }
-            else await WriteEventAsync("data: [DONE]\n\n");
+            else
+                await WriteEventAsync("data: [DONE]\n\n");
         }
         catch (OperationCanceledException)
         {

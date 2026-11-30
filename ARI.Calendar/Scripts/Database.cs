@@ -188,7 +188,8 @@ internal static class Database
     {
         SqliteCommand command = db.CreateCommand();
         command.CommandText = sql;
-        foreach ((string name, object value) in parameters) command.Parameters.AddWithValue(name, value);
+        foreach ((string name, object value) in parameters)
+            command.Parameters.AddWithValue(name, value);
         return command;
     }
 

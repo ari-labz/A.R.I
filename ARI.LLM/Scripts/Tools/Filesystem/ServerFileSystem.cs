@@ -43,7 +43,8 @@ internal sealed class ServerFileSystem : FileSystem
         this.brainVault = brainVault;
         if (snapshotSource is not null)
             SnapshotSource = snapshotSource;
-        else                            Snapshots      = gate;
+        else
+                                       Snapshots      = gate;
     }
 
     internal override bool GuardsOverwrites => !brainVault;
@@ -360,12 +361,16 @@ internal sealed class ServerFileSystem : FileSystem
                         sb.Append(".*");
                         i++;
                     }
-                    else sb.Append("[^/]*");
+                    else
+                        sb.Append("[^/]*");
                     break;
-                case '?': sb.Append("[^/]"); break;
+                case '?': sb.Append("[^/]");
+                break;
                 case '.' or '(' or ')' or '+' or '|' or '^' or '$' or '{' or '}' or '[' or ']' or '\\':
-                    sb.Append('\\').Append(c); break;
-                default: sb.Append(c); break;
+                    sb.Append('\\').Append(c);
+                    break;
+                default: sb.Append(c);
+                break;
             }
         }
         sb.Append('$');
@@ -431,7 +436,8 @@ internal sealed class ServerFileSystem : FileSystem
 
             List<EditSpec> edits = new();
             if (rootEl.TryGetProperty("edits", out JsonElement editsEl) && editsEl.ValueKind == JsonValueKind.Array)
-                foreach (JsonElement e in editsEl.EnumerateArray()) edits.Add(Parse(e));
+                foreach (JsonElement e in editsEl.EnumerateArray())
+                    edits.Add(Parse(e));
             else
                 edits.Add(Parse(rootEl));
             if (edits.Count == 0)
@@ -506,7 +512,8 @@ internal sealed class ServerFileSystem : FileSystem
                 if (en - s + 1 > MAX_REPLACE_SPAN && ed.New.Trim().Length > 0 && !deletionHeavy)
                     return $"This edit{label} replaces {en - s + 1} lines at once ({s}-{en}). Edit only the line(s) that actually change — pass an 'edits' array with one tight item per changed spot (start_line==end_line for a single line); don't re-type the surrounding unchanged code, it gets dropped. For a genuine whole-block rewrite use write_file. (Deleting a range with an empty new_string, or replacing it with at most half as many lines, is allowed at any size.)";
                 int offStart = lineStarts[s - 1];
-                int offEnd; bool hadNL;
+                int offEnd;
+                bool hadNL;
                 if (en < totalLines) { offEnd = lineStarts[en]; hadNL = true; } else { offEnd = buf0.Length; hadNL = false; }
                 string rep = ed.New;
                 if (rep.Length > 0)
@@ -594,7 +601,11 @@ internal sealed class ServerFileSystem : FileSystem
     {
         for (int attempt = 0; ; attempt++)
         {
-            try { await File.WriteAllTextAsync(absPath, data, ct); return; }
+            try
+            {
+                await File.WriteAllTextAsync(absPath, data, ct);
+                return;
+            }
             catch (IOException) when (attempt < 3) { await Task.Delay(40 * (attempt + 1), ct); }
             catch (UnauthorizedAccessException) when (attempt < 3) { await Task.Delay(40 * (attempt + 1), ct); }
         }
@@ -605,7 +616,8 @@ internal sealed class ServerFileSystem : FileSystem
     private static string LeadingWhitespace(string buf, int offset)
     {
         int i = offset;
-        while (i < buf.Length && (buf[i] == ' ' || buf[i] == '\t')) i++;
+        while (i < buf.Length && (buf[i] == ' ' || buf[i] == '\t'))
+            i++;
         return buf[offset..i];
     }
 
@@ -615,7 +627,8 @@ internal sealed class ServerFileSystem : FileSystem
             return rep;
 
         int firstIndent = 0;
-        while (firstIndent < rep.Length && (rep[firstIndent] == ' ' || rep[firstIndent] == '\t')) firstIndent++;
+        while (firstIndent < rep.Length && (rep[firstIndent] == ' ' || rep[firstIndent] == '\t'))
+            firstIndent++;
         if (firstIndent >= targetIndent.Length)
             return rep;
 
@@ -626,8 +639,10 @@ internal sealed class ServerFileSystem : FileSystem
     {
         atLine = 0;
         List<string> rl = rep.Replace("\r", "").Split('\n').Select(l => l.Trim()).ToList();
-        while (rl.Count > 0 && rl[0].Length == 0)        rl.RemoveAt(0);
-        while (rl.Count > 0 && rl[^1].Length == 0)       rl.RemoveAt(rl.Count - 1);
+        while (rl.Count > 0 && rl[0].Length == 0)
+            rl.RemoveAt(0);
+        while (rl.Count > 0 && rl[^1].Length == 0)
+            rl.RemoveAt(rl.Count - 1);
         if (rl.Count(l => l.Length > 0) < 3)
             return false;
 
@@ -789,7 +804,8 @@ internal sealed class ServerFileSystem : FileSystem
                 continue;
             if (Directory.Exists(entry))
                 dirs.Add(entry);
-            else files.Add(entry);
+            else
+                files.Add(entry);
         }
 
         foreach (string entry in dirs)

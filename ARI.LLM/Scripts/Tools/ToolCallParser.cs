@@ -60,7 +60,8 @@ internal static class ToolCallParser
 
                 // A quote followed by : , } or ] legitimately closes the string.
                 int j = i + 1;
-                while (j < argsJson.Length && argsJson[j] == ' ') j++;
+                while (j < argsJson.Length && argsJson[j] == ' ')
+                    j++;
                 char next = j < argsJson.Length ? argsJson[j] : '\0';
 
                 if (next is ':' or ',' or '}' or ']' or '\0')
@@ -170,7 +171,8 @@ internal static class ToolCallParser
             return null;
 
         int i = k + needle.Length;
-        while (i < partialJson.Length && (char.IsWhiteSpace(partialJson[i]) || partialJson[i] == ':')) i++;
+        while (i < partialJson.Length && (char.IsWhiteSpace(partialJson[i]) || partialJson[i] == ':'))
+            i++;
         if (i >= partialJson.Length || partialJson[i] != '"') return null; // value not a string, or not started
         // Past the opening quote.
         i++;

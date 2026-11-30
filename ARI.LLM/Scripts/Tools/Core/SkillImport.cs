@@ -48,7 +48,8 @@ internal static class SkillImport
         {
             if (source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 ZipFile.ExtractToDirectory(source, work);
-            else File.Copy(source, Path.Combine(work, "SKILL.md"));
+            else
+                File.Copy(source, Path.Combine(work, "SKILL.md"));
             return work;
         }
         if (!Uri.TryCreate(source, UriKind.Absolute, out Uri? uri) || uri.Scheme != "https")

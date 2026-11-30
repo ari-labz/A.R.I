@@ -25,9 +25,11 @@ internal static class ParentReports
         lock (q)
         {
             List<Report> all = new();
-            while (q.TryDequeue(out Report? r)) all.Add(r);
+            while (q.TryDequeue(out Report? r))
+                all.Add(r);
             Report? hit = all.FirstOrDefault(r => r.FromKey == fromKey);
-            foreach (Report r in all) if (!ReferenceEquals(r, hit)) q.Enqueue(r);
+            foreach (Report r in all)
+                if (!ReferenceEquals(r, hit)) q.Enqueue(r);
             return hit?.Text;
         }
     }
@@ -38,7 +40,8 @@ internal static class ParentReports
             return null;
         List<string> texts = new();
         lock (q)
-            while (q.TryDequeue(out Report? r)) texts.Add(r.Text);
+            while (q.TryDequeue(out Report? r))
+                texts.Add(r.Text);
         return texts.Count == 0 ? null : string.Join("\n\n", texts);
     }
 }

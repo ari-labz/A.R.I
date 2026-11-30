@@ -66,12 +66,17 @@ internal static class EditChecks
         return null;
     }
 
-    private static string Trim(string s) { s = s.Trim(); return s.Length > 800 ? s[..800] + "…" : s; }
+    private static string Trim(string s)
+    {
+        s = s.Trim();
+        return s.Length > 800 ? s[..800] + "…" : s;
+    }
 
     private static async Task<(int Code, string Output)> Exec(string exe, string cwd, CancellationToken ct, params string[] args)
     {
         ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo(exe), cwd);
-        foreach (string a in args) psi.ArgumentList.Add(a);
+        foreach (string a in args)
+            psi.ArgumentList.Add(a);
         try
         {
             ProcessRunner.Result r = await ProcessRunner.Run(psi, limit, ct);

@@ -80,7 +80,8 @@ internal static class SubagentManager
     {
         if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
             return null;
-        lock (state) return state.Runs.FirstOrDefault(r => r.Id == id);
+        lock (state)
+            return state.Runs.FirstOrDefault(r => r.Id == id);
     }
 
     internal static (Run? Run, string Message) Spawn(Thread parent, string title, string task, string? context, IReadOnlyList<string>? toolNames, string? where = null, string? instructions = null, bool isolated = false)
@@ -117,7 +118,8 @@ internal static class SubagentManager
             child.FilesystemRoot = worktree;
             (given, refused) = InheritTools(parent, child, toolNames, rebuildIn: child);
         }
-        else (given, refused) = InheritTools(parent, child, toolNames);
+        else
+            (given, refused) = InheritTools(parent, child, toolNames);
 
         CancellationTokenSource cts = new(MaxRunTime);
         Run run = new()
@@ -134,7 +136,8 @@ internal static class SubagentManager
             Worktree = worktree,
             Branch   = branch,
         };
-        lock (state) state.Runs.Add(run);
+        lock (state)
+            state.Runs.Add(run);
         run.Task.ContinueWith(_ => ParentReports.Nudge?.Invoke(parent.Key), TaskScheduler.Default);
 
         Shared.Logger.LogInformation("[Subagents] ({Thread}) started agent {Id} \"{Title}\" with [{Tools}]: {Task}",
@@ -266,7 +269,8 @@ internal static class SubagentManager
     {
         if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
             return false;
-        lock (state) return state.Runs.Any(r => r.Finished && !r.Delivered);
+        lock (state)
+            return state.Runs.Any(r => r.Finished && !r.Delivered);
     }
 
     internal static string? TakeUnwaitedResults(Thread parent)

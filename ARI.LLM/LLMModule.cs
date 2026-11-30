@@ -118,7 +118,8 @@ public class LLMModule : ILLMModule, IDisposable
         }
 
         _servers.AddRange(servers);
-        foreach (Server s in _servers) queues[s] = new LLMQueue();
+        foreach (Server s in _servers)
+            queues[s] = new LLMQueue();
 
         pipelinesPath = Path.Combine(Path.GetDirectoryName(agentsJsonPath) ?? ".", "Pipelines.json");
         dreamingEnabled = LoadDreamingState();
@@ -145,7 +146,8 @@ public class LLMModule : ILLMModule, IDisposable
             ToolGroups.Load(Path.Combine(Paths.BuildPath, "ToolGroups.json"));
             CustomTools.Start();
             // So she can keep talking while long jobs work.
-            foreach (string slow in new[] { "write_pdf", "write_pptx", "make_chart", "ocr", "edit_image", "convert_document", "download_file", "generate_image", "git_clone" }) ToolRegistry.SeedIfNew(slow, null, async: true);
+            foreach (string slow in new[] { "write_pdf", "write_pptx", "make_chart", "ocr", "edit_image", "convert_document", "download_file", "generate_image", "git_clone" })
+                ToolRegistry.SeedIfNew(slow, null, async: true);
 
             if (TryGetPropCI(doc.RootElement, "Agents", out JsonElement arr) && arr.ValueKind == JsonValueKind.Array)
                 foreach (JsonElement el in arr.EnumerateArray())
@@ -223,7 +225,8 @@ public class LLMModule : ILLMModule, IDisposable
                 {
                     talkingAgent.Slot = voiceSlot;
                     talkingAgent.Floating = false;
-                    lock (talkingAgent.Server.Held) talkingAgent.Server.Held.Add(voiceSlot.Id);
+                    lock (talkingAgent.Server.Held)
+                        talkingAgent.Server.Held.Add(voiceSlot.Id);
                 }
             }
             agentMap["Dialogue"] = textingAgent;
@@ -428,7 +431,8 @@ public class LLMModule : ILLMModule, IDisposable
         if (dreamer is not null)
             agentMap["Dreamer"] = dreamer;
 
-        foreach (Agent agent in agentMap.Values) WirePhaseTracking(agent);
+        foreach (Agent agent in agentMap.Values)
+            WirePhaseTracking(agent);
     }
 
     private void WirePhaseTracking(Agent agent)
@@ -438,7 +442,8 @@ public class LLMModule : ILLMModule, IDisposable
             Shared.Logger.LogDebug("[PhaseChange] {Agent} ({Thread}) → {Phase}", agent.Name, threadKey, phase);
             if (phase == ThreadPhase.Idle)
                 threadPhases.TryRemove(threadKey, out _);
-            else                           threadPhases[threadKey] = phase;
+            else
+                                          threadPhases[threadKey] = phase;
             NotifyWatchers(threadKey);
         };
     }
@@ -782,10 +787,14 @@ public class LLMModule : ILLMModule, IDisposable
             loaded[PipelineGraph.DEFAULT_ID] = PipelineGraph.BuiltInDefault(graphPipeline.PortsOf("Memory") is not null);
 
         CodeGraph = loaded.GetValueOrDefault(PipelineGraph.CODE_ID);
-        foreach (string gone in graphs.Keys.Where(k => !loaded.ContainsKey(k)).ToList()) graphs.TryRemove(gone, out _);
-        foreach ((string id, PipelineGraph g) in loaded) graphs[id] = g;
-        foreach (string gone in subGraphs.Keys.Where(k => !loadedSub.ContainsKey(k)).ToList()) subGraphs.TryRemove(gone, out _);
-        foreach ((string id, PipelineGraph g) in loadedSub) subGraphs[id] = g;
+        foreach (string gone in graphs.Keys.Where(k => !loaded.ContainsKey(k)).ToList())
+            graphs.TryRemove(gone, out _);
+        foreach ((string id, PipelineGraph g) in loaded)
+            graphs[id] = g;
+        foreach (string gone in subGraphs.Keys.Where(k => !loadedSub.ContainsKey(k)).ToList())
+            subGraphs.TryRemove(gone, out _);
+        foreach ((string id, PipelineGraph g) in loadedSub)
+            subGraphs[id] = g;
     }
     /// ##########################
 
@@ -802,7 +811,8 @@ public class LLMModule : ILLMModule, IDisposable
         if (patch["promptTemplates"] is System.Text.Json.Nodes.JsonObject tpl)
         {
             Dictionary<string, string> merged = new(agent.PromptTemplates ?? new());
-            foreach ((string k, System.Text.Json.Nodes.JsonNode? v) in tpl) if (v is not null) merged[k] = v.GetValue<string>();
+            foreach ((string k, System.Text.Json.Nodes.JsonNode? v) in tpl)
+                if (v is not null) merged[k] = v.GetValue<string>();
             agent.PromptTemplates = merged;
         }
         if (patch["think"]?.GetValue<bool>() is { } think) agent.Think = think;
@@ -832,7 +842,8 @@ public class LLMModule : ILLMModule, IDisposable
     // Every slot no live agent names for itself is shared by the floating agents.
     private void RecomputeHeldSlots()
     {
-        foreach (Server server in _servers) lock (server.Held) server.Held.Clear();
+        foreach (Server server in _servers)
+            lock (server.Held) server.Held.Clear();
         foreach (Agent a in agentMap.Values.Append(talkingAgent).OfType<Agent>().Distinct())
             if (!a.Floating && a is { Server: { } srv, Slot: { } held }) lock (srv.Held) srv.Held.Add(held.Id);
     }
@@ -917,7 +928,8 @@ public class LLMModule : ILLMModule, IDisposable
         _servers.Clear();
         _servers.AddRange(servers);
         queues.Clear();
-        foreach (Server s in _servers) queues[s] = new LLMQueue();
+        foreach (Server s in _servers)
+            queues[s] = new LLMQueue();
     }
 
     public void AddServer(Server server)
@@ -1220,7 +1232,8 @@ public class LLMModule : ILLMModule, IDisposable
     {
         HookSweep sweep = new(key, trigger);
         if (await PluginHooks.TakeMemorySweep(sweep) is { } taker) logger.LogInformation("[Idle] Plugin {Plugin} handled the memory sweep of {Key} instead of Engram.", taker, key);
-        else await engramSweep();
+        else
+            await engramSweep();
         PluginHooks.Fire(p => p.OnMemorySweep(sweep));
     }
 
@@ -1518,7 +1531,8 @@ public class LLMModule : ILLMModule, IDisposable
         if (threadKey is not null && threads.TryGetValue(threadKey, out Thread? cmdThread))
         {
             if (result is not null) cmdThread.AddItem(new CommandResponse { Response = result, Timestamp = DateTime.Now });
-            else                    cmdThread.DropLastCommandInput();
+            else
+                cmdThread.DropLastCommandInput();
         }
         return result;
     }
@@ -1753,7 +1767,8 @@ public class LLMModule : ILLMModule, IDisposable
 
     internal void CloseThreadWhenIdle(string threadKey) => _ = Task.Run(async () =>
     {
-        while (IsThreadProcessing(threadKey)) await Task.Delay(500);
+        while (IsThreadProcessing(threadKey))
+            await Task.Delay(500);
         await CloseThreadAsync(threadKey);
     });
 
@@ -2070,7 +2085,11 @@ public class LLMModule : ILLMModule, IDisposable
         int deleted = 0;
         foreach (string dir in Directory.GetDirectories(scratchpadRoot))
         {
-            try { Directory.Delete(dir, recursive: true); deleted++; }
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+                deleted++;
+            }
             catch (Exception ex) { logger.LogWarning("[LLM] Scratchpad cleanup failed for {Dir}: {Err}", dir, ex.Message); }
         }
 

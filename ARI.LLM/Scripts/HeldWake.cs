@@ -22,7 +22,8 @@ internal sealed record HeldWake(string Content, string Context, string Title, st
 
     internal static void Hold(HeldWake wake)
     {
-        lock (gate) File.WriteAllText(FilePath, JsonSerializer.Serialize(wake, new JsonSerializerOptions { WriteIndented = true }));
+        lock (gate)
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(wake, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     // So only one caller ever sends it.

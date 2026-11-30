@@ -153,7 +153,8 @@ internal static class ToolFactories
             bool withheld = (t.IsGuarded && masterOnlyTools.Contains(name)) || (adminChatOnly.Contains(name) && !t.IsAdminChat);
             if (t.tools.ContainsKey(name))
             {
-                if (withheld) t.UnregisterTool(name);
+                if (withheld)
+                    t.UnregisterTool(name);
                 continue;
             }
             if (!withheld && TryBuild(name, t, out Tool tool))
@@ -263,7 +264,8 @@ internal static class ToolFactories
 
     internal static (List<Tool> Loaded, List<string> Unavailable) LoadGroup(string group, Thread thread)
     {
-        List<Tool> loaded = new(); List<string> unavailable = new();
+        List<Tool> loaded = new();
+        List<string> unavailable = new();
         if (ToolGroups.TryGet(group, out ToolGroupDef def))
             foreach (string name in def.Tools)
                 if (TryBuild(name, thread, out Tool tool))
@@ -271,15 +273,21 @@ internal static class ToolFactories
                     tool.Register(thread);
                     loaded.Add(tool);
                 }
-                else unavailable.Add(name);
+                else
+                    unavailable.Add(name);
         return (loaded, unavailable);
     }
 
     // No owning agent needed.
     private sealed class BuildProjectTool : Tool
     {
-        private readonly Thread thread; private readonly string root;
-        internal BuildProjectTool(Thread thread, string root) { this.thread = thread; this.root = root; }
+        private readonly Thread thread;
+        private readonly string root;
+        internal BuildProjectTool(Thread thread, string root)
+        {
+            this.thread = thread;
+            this.root = root;
+        }
 
         internal override string Name   => "build_project";
         internal override object Schema => Coder.BuildProjectSchema;

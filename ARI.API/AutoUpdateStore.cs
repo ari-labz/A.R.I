@@ -21,7 +21,11 @@ public static class AutoUpdateStore
     // False when a check is already waiting.
     public static bool RequestCheck()
     {
-        try { wake.Release(); return true; }
+        try
+        {
+            wake.Release();
+            return true;
+        }
         catch (SemaphoreFullException) { return false; }
     }
 

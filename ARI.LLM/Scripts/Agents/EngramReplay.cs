@@ -47,7 +47,11 @@ internal partial class Engram
     {
         ReplayJob? job;
         try { job = JsonSerializer.Deserialize<ReplayJob>(File.ReadAllText(file), jobJson); }
-        catch { DropSnapshot(file); return true; }
+        catch
+        {
+            DropSnapshot(file);
+            return true;
+        }
         if (job is null)
         {
             DropSnapshot(file);
@@ -181,7 +185,8 @@ internal partial class Engram
         {
             string who = m.Groups[2].Value.Trim(), said = m.Groups[3].Value.Trim();
             if (who.Equals("ARI", StringComparison.OrdinalIgnoreCase)) t.History.Add(new Response { Content = ContentBlock.Parse(said), State = State.Complete });
-            else t.History.Add(new Prompt { Text = said, AuthorName = who });
+            else
+                t.History.Add(new Prompt { Text = said, AuthorName = who });
         }
         return t;
     }

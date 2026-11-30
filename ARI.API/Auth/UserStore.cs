@@ -37,7 +37,8 @@ public class UserStore
             Setup.SetupState.SetMaster(first.Id);
             log.LogInformation("[Setup] Existing install: '{User}' is the Master account.", first.Username);
         }
-        else Shared.MasterUserId = Setup.SetupState.MasterUserId.Value.ToString();
+        else
+            Shared.MasterUserId = Setup.SetupState.MasterUserId.Value.ToString();
     }
 
     /// ##########################
@@ -140,7 +141,8 @@ public class UserStore
         cmd.CommandText = "SELECT * FROM Users ORDER BY CreatedAt";
         using SqliteDataReader r = cmd.ExecuteReader();
         List<User> list = new List<User>();
-        while (r.Read()) list.Add(ReadUser(r));
+        while (r.Read())
+            list.Add(ReadUser(r));
         return list;
     }
 
@@ -268,7 +270,8 @@ public class UserStore
             cmd.Parameters.AddWithValue("$u", userId);
         using SqliteDataReader r = cmd.ExecuteReader();
         List<PersonalToken> list = new();
-        while (r.Read()) list.Add(ReadToken(r));
+        while (r.Read())
+            list.Add(ReadToken(r));
         return list;
     }
 
@@ -349,7 +352,8 @@ public class UserStore
         cmd.Parameters.AddWithValue("$now", now);
         using SqliteDataReader r = cmd.ExecuteReader();
         List<UserSession> list = new List<UserSession>();
-        while (r.Read()) list.Add(ReadSession(r));
+        while (r.Read())
+            list.Add(ReadSession(r));
         return list;
     }
 
@@ -362,7 +366,8 @@ public class UserStore
         cmd.Parameters.AddWithValue("$now", now);
         using SqliteDataReader r = cmd.ExecuteReader();
         List<UserSession> list = new List<UserSession>();
-        while (r.Read()) list.Add(ReadSession(r));
+        while (r.Read())
+            list.Add(ReadSession(r));
         return list;
     }
 

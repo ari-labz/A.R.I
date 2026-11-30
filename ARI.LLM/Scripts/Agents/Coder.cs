@@ -527,7 +527,8 @@ internal sealed class Coder : Agent
             {
                 if (!errors.TryGetValue(kv.Key, out List<string>? l))
                     errors[kv.Key] = l = new();
-                foreach (string e in kv.Value) if (!l.Contains(e)) l.Add(e);
+                foreach (string e in kv.Value)
+                    if (!l.Contains(e)) l.Add(e);
             }
         }
         if (!anyRan)           return "[System: the project could not be built on this machine — skip the build and write your summary.]";
@@ -544,7 +545,8 @@ internal sealed class Coder : Agent
             if (yours)
                 anyYours = true;
             sb.AppendLine($"`{file}` {(yours ? "[you edited this file — fix it]" : "[pre-existing — you did NOT touch this file]")}:");
-            foreach (string e in errs) sb.AppendLine($"  - {e}");
+            foreach (string e in errs)
+                sb.AppendLine($"  - {e}");
         }
         sb.Append(anyYours
             ? "\nFix the errors in the file(s) YOU edited by spawning coders, then call build_project again."
@@ -645,7 +647,8 @@ internal sealed class Coder : Agent
             {
                 if (windows.Count > 0 && s <= windows[^1].End + 2)
                     windows[^1] = (windows[^1].Start, Math.Max(windows[^1].End, e));
-                else windows.Add((s, e));
+                else
+                    windows.Add((s, e));
             }
         }
 
@@ -692,7 +695,8 @@ internal sealed class Coder : Agent
             };
             psi.ArgumentList.Add("build");
             psi.ArgumentList.Add(csproj);
-            psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("Debug");
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("Debug");
             psi.ArgumentList.Add("--nologo");
             psi.ArgumentList.Add("-clp:ErrorsOnly");
             // Lets Windows-targeted projects get far enough to surface real errors.
@@ -716,7 +720,8 @@ internal sealed class Coder : Agent
                     throw;
                 return (false, "build timed out");
             }
-            lock (buf) return (true, buf.ToString());
+            lock (buf)
+                return (true, buf.ToString());
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { return (false, $"build could not run: {ex.Message}"); }

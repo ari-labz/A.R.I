@@ -40,8 +40,10 @@ internal static class DocumentReader
             "xlsx" => Sheets(raw),
             _      => throw new NotSupportedException($".{ext} isn't a document ARI can open."),
         };
-        cache[key] = doc; order.Enqueue(key);
-        while (order.Count > 8 && order.TryDequeue(out string? old)) cache.TryRemove(old, out _);
+        cache[key] = doc;
+        order.Enqueue(key);
+        while (order.Count > 8 && order.TryDequeue(out string? old))
+            cache.TryRemove(old, out _);
         return doc;
     }
 

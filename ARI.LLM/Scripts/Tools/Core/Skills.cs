@@ -124,7 +124,8 @@ public class DeleteSkill : Tool
         if (!SkillStore.NameRx.IsMatch(name) || !SkillStore.Exists(name)) return Task.FromResult($"[Error: no skill called '{name}'.]");
         if (Directory.Exists(SkillStore.FolderOf(name)))
             Directory.Delete(SkillStore.FolderOf(name), true);
-        else File.Delete(SkillStore.PathOf(name));
+        else
+            File.Delete(SkillStore.PathOf(name));
         return Task.FromResult($"Deleted skill '{name}'.");
     }
 }

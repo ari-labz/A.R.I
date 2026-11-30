@@ -28,14 +28,16 @@ internal static class ToolGroups
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
         Rebuild();
         // A plugin added later brings its tools' group with it.
-        PluginRegistry.Changed -= Rebuild; PluginRegistry.Changed += Rebuild;
+        PluginRegistry.Changed -= Rebuild;
+        PluginRegistry.Changed += Rebuild;
     }
 
     internal static void Rebuild()
     {
         Dictionary<string, List<string>> members = new(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, ToolGroupDef> baseGroups = AllGroups;
-        foreach (string g in baseGroups.Keys) members[g] = new();
+        foreach (string g in baseGroups.Keys)
+            members[g] = new();
         foreach (string name in baseGroups.Values.SelectMany(d => d.Tools).Concat(ToolFactories.AllNames()).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             string? g = ToolRegistry.GroupOverride(name) ?? BaseGroupOf(name);

@@ -63,7 +63,8 @@ internal static class AgentWorktrees
     private static async Task<(int, string)> Git(string cwd, params string[] args)
     {
         ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("git"), cwd);
-        foreach (string a in args) psi.ArgumentList.Add(a);
+        foreach (string a in args)
+            psi.ArgumentList.Add(a);
         ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(120), CancellationToken.None);
         return (r.ExitCode, r.Output);
     }

@@ -219,7 +219,8 @@ internal static class ShellSessions
             Session s = new() { Process = p, Cwd = cwd };
             p.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (s.Buffer) s.Buffer.AppendLine(e.Data); };
             p.ErrorDataReceived  += (_, e) => { if (e.Data is not null) lock (s.Buffer) s.Buffer.AppendLine(e.Data); };
-            p.BeginOutputReadLine(); p.BeginErrorReadLine();
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
             return s;
         });
     }
@@ -244,7 +245,8 @@ internal static class ShellSessions
                 return "[Error: persistent shell sessions need a bash shell; they aren't available on Windows yet.]";
             s.LastUsed = DateTime.UtcNow;
             string id = Guid.NewGuid().ToString("N")[..10];
-            lock (s.Buffer) s.Buffer.Clear();
+            lock (s.Buffer)
+                s.Buffer.Clear();
             // The marker tells where the output ends.
             await s.Process.StandardInput.WriteLineAsync($"{command}\nprintf '\\n__ARI_END_{id}_%s_%s\\n' \"$?\" \"$PWD\"");
             await s.Process.StandardInput.FlushAsync();
@@ -256,7 +258,9 @@ internal static class ShellSessions
             {
                 while (true)
                 {
-                    string text; lock (s.Buffer) text = s.Buffer.ToString();
+                    string text;
+                    lock (s.Buffer)
+                        text = s.Buffer.ToString();
                     int at = text.IndexOf(marker, StringComparison.Ordinal);
                     if (at >= 0)
                     {
@@ -280,7 +284,9 @@ internal static class ShellSessions
             {
                 if (ct.IsCancellationRequested)
                     throw;
-                string partial; lock (s.Buffer) partial = s.Buffer.ToString();
+                string partial;
+                lock (s.Buffer)
+                    partial = s.Buffer.ToString();
                 return Format(partial.TrimEnd(), "?", s.Cwd, timedOut: true);
             }
         }
@@ -299,7 +305,9 @@ internal static class ShellSessions
     {
         if (!sessions.TryGetValue(key, out Session? s))
             return "There is no shell session open.";
-        string text; lock (s.Buffer) text = s.Buffer.ToString();
+        string text;
+        lock (s.Buffer)
+            text = s.Buffer.ToString();
         // The end markers are ours.
         text = string.Join('\n', text.Split('\n').Where(l => !l.StartsWith("__ARI_END_", StringComparison.Ordinal))).Trim();
         if (text.Length > MAX_CHARS)

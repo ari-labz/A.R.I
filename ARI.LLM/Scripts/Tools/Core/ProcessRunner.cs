@@ -60,7 +60,9 @@ internal static class ProcessRunner
             timedOut  = !cancelled;
             try { p.Kill(entireProcessTree: true); } catch { }
         }
-        string output; lock (gate) output = sb.ToString();
+        string output;
+        lock (gate)
+            output = sb.ToString();
         return new Result(Trim(output), p.HasExited ? p.ExitCode : -1, timedOut, cancelled);
     }
 
@@ -131,7 +133,11 @@ internal static class ShellGate
 
     internal static List<string> AllowList
     {
-        get { MigrateOldAllowList(); return CommandAllowlistStore.Get(); }
+        get
+        {
+            MigrateOldAllowList();
+            return CommandAllowlistStore.Get();
+        }
     }
 
     internal static void Save(bool autoApprove, IEnumerable<string> allow)
@@ -216,8 +222,11 @@ internal static class ShellJobs
 {
     internal sealed class Job
     {
-        internal required int Id; internal required string Command; internal required DateTime Started;
-        internal required Process Process; internal readonly StringBuilder Output = new();
+        internal required int Id;
+        internal required string Command;
+        internal required DateTime Started;
+        internal required Process Process;
+        internal readonly StringBuilder Output = new();
         internal bool Running => !Process.HasExited;
         internal string? ThreadKey;
         internal string? NotifyWhen;
@@ -237,7 +246,12 @@ internal static class ShellJobs
         {
             if (data is null)
                 return;
-            lock (job.Output) { job.Output.AppendLine(data); if (job.Output.Length > 200_000) job.Output.Remove(0, 50_000); }
+            lock (job.Output)
+            {
+                job.Output.AppendLine(data);
+                if (job.Output.Length > 200_000)
+                    job.Output.Remove(0, 50_000);
+            }
             // Fires once, on the first line that contains the text.
             if (job.ThreadKey is not null && job.NotifyWhen is not null && !job.Watched && data.Contains(job.NotifyWhen, StringComparison.OrdinalIgnoreCase))
             {
@@ -256,7 +270,8 @@ internal static class ShellJobs
             System.Threading.Thread.Sleep(300);
             ParentReports.Send(job.ThreadKey, $"shell #{job.Id}", $"[Background job {job.Id} finished (exit {job.Process.ExitCode}): {(job.Command.Length > 80 ? job.Command[..80] + "…" : job.Command)}]\n{Tail(job, 3000)}");
         };
-        p.BeginOutputReadLine(); p.BeginErrorReadLine();
+        p.BeginOutputReadLine();
+        p.BeginErrorReadLine();
         try { p.StandardInput.Close(); } catch { }
         jobs[job.Id] = job;
         return job;
@@ -270,7 +285,9 @@ internal static class ShellJobs
 
     internal static string Tail(Job j, int chars = 8000)
     {
-        string text; lock (j.Output) text = j.Output.ToString().TrimEnd();
+        string text;
+        lock (j.Output)
+            text = j.Output.ToString().TrimEnd();
         return text.Length <= chars ? (text.Length == 0 ? "(no output yet)" : text) : "…" + text[^chars..];
     }
 }

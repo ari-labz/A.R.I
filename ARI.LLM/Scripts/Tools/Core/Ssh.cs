@@ -118,7 +118,8 @@ public class Ssh : Tool
                     return "[Error: give the command to run.]";
                 if (await ShellGate.Approve(CallThread, $"Run on {h.Name} ({h.User}@{h.Address})", Command, allowListed: false) is { } refusal) return refusal;
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("ssh"), WorkingFolder);
-                foreach (string o in SshHosts.Options(h, scp: false)) psi.ArgumentList.Add(o);
+                foreach (string o in SshHosts.Options(h, scp: false))
+                    psi.ArgumentList.Add(o);
                 psi.ArgumentList.Add($"{h.User}@{h.Address}"); psi.ArgumentList.Add(Command);
                 return await Exec(psi, timeout, h);
             }
@@ -130,7 +131,8 @@ public class Ssh : Tool
                 if (!File.Exists(local)) return $"[Error: {local} doesn't exist.]";
                 if (await ShellGate.Approve(CallThread, $"Copy a file to {h.Name}", $"{local} -> {h.User}@{h.Address}:{Dest}", allowListed: false) is { } refusal) return refusal;
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
-                foreach (string o in SshHosts.Options(h, scp: true)) psi.ArgumentList.Add(o);
+                foreach (string o in SshHosts.Options(h, scp: true))
+                    psi.ArgumentList.Add(o);
                 psi.ArgumentList.Add(local); psi.ArgumentList.Add($"{h.User}@{h.Address}:{Dest}");
                 string r = await Exec(psi, timeout, h);
                 return r.StartsWith("[") ? r : $"Copied {Path.GetFileName(local)} to {h.Name}:{Dest}.";
@@ -146,7 +148,8 @@ public class Ssh : Tool
                 if (await ShellGate.Approve(CallThread, $"Copy a file from {h.Name}", $"{h.User}@{h.Address}:{Source} -> {full}", allowListed: false) is { } refusal) return refusal;
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
-                foreach (string o in SshHosts.Options(h, scp: true)) psi.ArgumentList.Add(o);
+                foreach (string o in SshHosts.Options(h, scp: true))
+                    psi.ArgumentList.Add(o);
                 psi.ArgumentList.Add($"{h.User}@{h.Address}:{Source}"); psi.ArgumentList.Add(full);
                 string r = await Exec(psi, timeout, h);
                 if (r.StartsWith("["))

@@ -17,7 +17,9 @@ internal static class Xlsx
 
     internal static List<string> SplitCsv(string line)
     {
-        List<string> cells = new(); StringBuilder cur = new(); bool quoted = false;
+        List<string> cells = new();
+        StringBuilder cur = new();
+        bool quoted = false;
         for (int i = 0; i < line.Length; i++)
         {
             char c = line[i];
@@ -28,7 +30,8 @@ internal static class Xlsx
                 cells.Add(cur.ToString());
                 cur.Clear();
             }
-            else cur.Append(c);
+            else
+                cur.Append(c);
         }
         cells.Add(cur.ToString());
         return cells;
@@ -53,7 +56,8 @@ internal static class Xlsx
             cell.Value = dt;
             cell.Style.DateFormat.Format = v.Length == 10 ? "yyyy-mm-dd" : "yyyy-mm-dd hh:mm";
         }
-        else cell.Value = raw;
+        else
+            cell.Value = raw;
     }
 }
 
@@ -78,7 +82,8 @@ public class WriteXlsx : Tool
             return Task.FromResult(refusal);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         using XLWorkbook wb = new();
-        IXLWorksheet? ws = null; int row = 0, sheets = 0, cells = 0;
+        IXLWorksheet? ws = null;
+        int row = 0, sheets = 0, cells = 0;
         foreach (string line in Content.Replace("\r", "").Split('\n'))
         {
             if (line.StartsWith("##")) { ws = wb.AddWorksheet(line.TrimStart('#').Trim() is { Length: > 0 } n ? n[..Math.Min(n.Length, 31)] : $"Sheet{sheets + 1}"); row = 0; sheets++; continue; }
@@ -139,11 +144,13 @@ public class EditXlsx : Tool
             string copy = SaveRules.Resolve(WorkingFolder, name, ".xlsx", CallThread, out string? refusal);
             if (refusal is not null)
                 return Task.FromResult(refusal);
-            File.Copy(full, copy, overwrite: true); full = copy;
+            File.Copy(full, copy, overwrite: true);
+            full = copy;
         }
         SaveRules.Created(CallThread, full);
         using XLWorkbook wb = new(full);
-        int done = 0; List<string> problems = new();
+        int done = 0;
+        List<string> problems = new();
         foreach (string raw in Edits.Replace("\r", "").Split('\n'))
         {
             string line = raw.Trim();
@@ -165,13 +172,18 @@ public class EditXlsx : Tool
                     int next = (ws.LastRowUsed()?.RowNumber() ?? 0) + 1;
                     List<string> values = Xlsx.SplitCsv(line[(colon + 1)..].TrimStart());
                     for (int c = 0; c < values.Count; c++) Xlsx.SetValue(ws.Cell(next, c + 1), values[c]);
-                    done++; continue;
+                    done++;
+                    continue;
                 }
                 int eq = line.IndexOf('=');
                 if (eq <= 0) { problems.Add($"\"{line}\": expected  CELL = value"); continue; }
                 string target = line[..eq].Trim(), value = line[(eq + 1)..].Trim();
                 string sheetName = wb.Worksheets.First().Name, cell = target;
-                if (target.Contains('!')) { sheetName = target[..target.LastIndexOf('!')].Trim('\'', ' '); cell = target[(target.LastIndexOf('!') + 1)..].Trim(); }
+                if (target.Contains('!'))
+                {
+                    sheetName = target[..target.LastIndexOf('!')].Trim('\'', ' ');
+                    cell = target[(target.LastIndexOf('!') + 1)..].Trim();
+                }
                 if (!wb.TryGetWorksheet(sheetName, out IXLWorksheet? sheet)) { problems.Add($"\"{line}\": no sheet called {sheetName}"); continue; }
                 Xlsx.SetValue(sheet.Cell(cell), value);
                 done++;

@@ -106,7 +106,8 @@ public static class BrainShape
             if (Usable(title))
                 names.Add((title, title));
         }
-        foreach ((string title, string alias) in Database.AliasPairs()) if (Usable(alias)) names.Add((alias, title));
+        foreach ((string title, string alias) in Database.AliasPairs())
+            if (Usable(alias)) names.Add((alias, title));
         // Longest first, so "Mac Studio" wins over "Mac".
         names = names.OrderByDescending(n => n.Needle.Length).ToList();
 
@@ -148,7 +149,9 @@ public static class BrainShape
         foreach (Match match in word.Matches(body))
         {
             // Never inside a web address, a file path or inline code.
-            int tokenStart = match.Index; while (tokenStart > 0 && !char.IsWhiteSpace(body[tokenStart - 1])) tokenStart--;
+            int tokenStart = match.Index;
+            while (tokenStart > 0 && !char.IsWhiteSpace(body[tokenStart - 1]))
+                tokenStart--;
             string token = body[tokenStart..match.Index];
             if (token.Contains("://") || token.StartsWith("www.") || token.Contains('/') || body[..match.Index].Count(c => c == '`') % 2 == 1)
                 continue;
@@ -256,7 +259,8 @@ public static class BrainShape
             string rest = membersLine.Replace(note.Content + "\n", "").Trim();
             if (note.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) && GroupsOf(rest).Count == 0 && Regex.Replace(rest, @"\*\*Groups:\*\*.*", "").Trim().Length == 0)
                 note.Delete();
-            else Note.Write(note.Path, rest, note.Aliases, null);
+            else
+                Note.Write(note.Path, rest, note.Aliases, null);
         }
         Brain.Index();
         return written;

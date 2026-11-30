@@ -67,7 +67,8 @@ public static class ScriptPlugins
                 continue;
             await LoadAsync(id, onlyIfChanged: true);
         }
-        foreach (string gone in byId.Keys.Where(k => !present.Contains(k)).ToList()) await RemoveAsync(gone);
+        foreach (string gone in byId.Keys.Where(k => !present.Contains(k)).ToList())
+            await RemoveAsync(gone);
         await CompiledPlugins.ReloadAsync();
     }
     /// ##########################
@@ -160,11 +161,16 @@ public static class ScriptPlugins
         using MemoryStream ms = new();
         using (ZipArchive zip = new(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
-            void Add(string name, byte[] data) { using Stream s = zip.CreateEntry(name, CompressionLevel.Optimal).Open(); s.Write(data); }
+            void Add(string name, byte[] data)
+            {
+                using Stream s = zip.CreateEntry(name, CompressionLevel.Optimal).Open();
+                s.Write(data);
+            }
             Add(MANIFEST_FILE, JsonSerializer.SerializeToUtf8Bytes(manifest, new JsonSerializerOptions { WriteIndented = true }));
             if (File.Exists(Path.Combine(dir, ICON_FILE)))
                 Add(ICON_FILE, File.ReadAllBytes(Path.Combine(dir, ICON_FILE)));
-            foreach (string f in Directory.GetFiles(dir, "*.cs").OrderBy(f => f)) Add(Path.GetFileName(f), File.ReadAllBytes(f));
+            foreach (string f in Directory.GetFiles(dir, "*.cs").OrderBy(f => f))
+                Add(Path.GetFileName(f), File.ReadAllBytes(f));
         }
         return ms.ToArray();
     }
@@ -177,7 +183,9 @@ public static class ScriptPlugins
         {
             await using (FileStream fs = File.Create(temp))
             {
-                byte[] buf = new byte[81920]; long total = 0; int n;
+                byte[] buf = new byte[81920];
+                long total = 0;
+                int n;
                 while ((n = await package.ReadAsync(buf)) > 0)
                 {
                     if ((total += n) > CompiledPlugins.MAX_COMPILED_BYTES)
@@ -249,12 +257,15 @@ public static class ScriptPlugins
         if (had)
         {
             Directory.CreateDirectory(backup);
-            foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase))) File.Copy(f, Path.Combine(backup, Path.GetFileName(f)));
+            foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase)))
+                File.Copy(f, Path.Combine(backup, Path.GetFileName(f)));
         }
         try
         {
-            foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase))) File.Delete(f);
-            foreach ((string name, byte[] data) in files) await File.WriteAllBytesAsync(Path.Combine(dir, name), data);
+            foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase)))
+                File.Delete(f);
+            foreach ((string name, byte[] data) in files)
+                await File.WriteAllBytesAsync(Path.Combine(dir, name), data);
             await LoadAsync(id, onlyIfChanged: false);
             if (byId.ContainsKey(id) && !failed.ContainsKey(id))
                 return (id, null);
@@ -262,8 +273,10 @@ public static class ScriptPlugins
             string why = failed.TryGetValue(id, out List<ToolDiagnostic>? d) ? d.FirstOrDefault(x => x.Severity == "Error")?.Message ?? "it didn't compile" : "it didn't load";
             if (had)
             {
-                foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase))) File.Delete(f);
-                foreach (string f in Directory.GetFiles(backup)) File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
+                foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase)))
+                    File.Delete(f);
+                foreach (string f in Directory.GetFiles(backup))
+                    File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
                 await LoadAsync(id, onlyIfChanged: false);
             }
             else
@@ -313,7 +326,8 @@ public static class ScriptPlugins
         {
             string dir = Path.Combine(Folder, id);
             SortedDictionary<string, string> sources = new(StringComparer.OrdinalIgnoreCase);
-            foreach (string f in Directory.GetFiles(dir, "*.cs")) sources[Path.GetFileName(f)] = File.ReadAllText(f);
+            foreach (string f in Directory.GetFiles(dir, "*.cs"))
+                sources[Path.GetFileName(f)] = File.ReadAllText(f);
             string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", sources.Select(s => s.Key + "\n" + s.Value)))));
             if (onlyIfChanged && byId.TryGetValue(id, out Loaded? same) && same.Hash == hash)
                 return;
@@ -423,7 +437,8 @@ public static class ScriptPlugins
             List<ToolParams.Param> ps = ToolParams.Describe(t);
             object fixedSchema = ToolParams.Schema(attr.Name, attr.Description, ps);
             // A tool may add live text to its description, so the schema is built per use.
-            string? lastExtra = null; object lastSchema = fixedSchema;
+            string? lastExtra = null;
+            object lastSchema = fixedSchema;
             Func<object> schema = () =>
             {
                 string? extra = null;

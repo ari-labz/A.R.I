@@ -20,7 +20,8 @@ public sealed class SpeechSteeringContext
     internal string? ConsumeAll()
     {
         List<string> parts = new();
-        while (pendingPartials.TryDequeue(out string? p)) parts.Add(p);
+        while (pendingPartials.TryDequeue(out string? p))
+            parts.Add(p);
         return parts.Count > 0 ? string.Join(" ", parts) : null;
     }
 }

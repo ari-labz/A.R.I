@@ -13,7 +13,10 @@ internal sealed class UnreadNotifier
 
     internal UnreadNotifier(TimeSpan delay, Func<string, bool> hasWatchers, Func<string, (string? OwnerId, string? Text)?> latest, Func<string, string, string?, Task> send)
     {
-        this.delay = delay; this.hasWatchers = hasWatchers; this.latest = latest; this.send = send;
+        this.delay = delay;
+        this.hasWatchers = hasWatchers;
+        this.latest = latest;
+        this.send = send;
     }
 
     internal void ReplyFinished(string threadKey, string? ownerId)

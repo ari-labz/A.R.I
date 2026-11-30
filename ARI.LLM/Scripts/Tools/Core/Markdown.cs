@@ -25,7 +25,8 @@ internal static class MarkdownDoc
 
     internal static List<Run> Runs(string text)
     {
-        List<Run> runs = new(); int at = 0;
+        List<Run> runs = new();
+        int at = 0;
         foreach (Match m in inline.Matches(text))
         {
             if (m.Index > at)
@@ -36,7 +37,8 @@ internal static class MarkdownDoc
                 runs.Add(new Run(m.Groups[2].Value, Italic: true));
             else if (m.Groups[3].Success)
                 runs.Add(new Run(m.Groups[3].Value, Code: true));
-            else runs.Add(new Run(m.Groups[4].Value, Link: m.Groups[5].Value));
+            else
+                runs.Add(new Run(m.Groups[4].Value, Link: m.Groups[5].Value));
             at = m.Index + m.Length;
         }
         if (at < text.Length)
@@ -79,12 +81,15 @@ internal static class MarkdownDoc
                     string row = lines[i].Trim().Trim('|');
                     table.Rows.Add(row.Split('|').Select(c => Runs(c.Trim())).ToList());
                 }
-                i--; blocks.Add(table); continue;
+                i--;
+                blocks.Add(table);
+                continue;
             }
             Match b = bulletLine.Match(line), n = Numbered.Match(line);
             if (b.Success || n.Success)
             {
-                Flush(); Match m = b.Success ? b : n;
+                Flush();
+                Match m = b.Success ? b : n;
                 blocks.Add(new Block { Kind = b.Success ? BlockKind.Bullet : BlockKind.Number, Level = Math.Min(2, m.Groups[1].Length / 2), Runs = Runs(m.Groups[2].Value) });
                 continue;
             }
@@ -158,13 +163,17 @@ internal static class MarkdownDoc
                     sb.Append("<table>");
                     for (int r = 0; r < b.Rows.Count; r++)
                         sb.Append("<tr>").Append(string.Concat(b.Rows[r].Select(c => r == 0 ? $"<th>{R(c)}</th>" : $"<td>{R(c)}</td>"))).Append("</tr>");
-                    sb.Append("</table>"); break;
+                    sb.Append("</table>");
+                    break;
                 case BlockKind.Image:
                     if (LoadImage(folder, b.Runs[0].Link!) is { } pic) sb.Append($"<figure style=\"margin:8pt 0;text-align:center\"><img style=\"max-width:100%\" src=\"data:{pic.Mime};base64,{Convert.ToBase64String(pic.Bytes)}\">{(b.Runs[0].Text.Length > 0 ? $"<figcaption style=\"font-size:9pt;color:#555\">{Esc(b.Runs[0].Text)}</figcaption>" : "")}</figure>");
-                    else sb.Append($"<p><em>[picture {Esc(b.Runs[0].Link!)} not found]</em></p>");
+                    else
+                        sb.Append($"<p><em>[picture {Esc(b.Runs[0].Link!)} not found]</em></p>");
                     break;
-                case BlockKind.Rule: sb.Append("<hr>"); break;
-                case BlockKind.PageBreak: sb.Append("<div class=\"pb\"></div>"); break;
+                case BlockKind.Rule: sb.Append("<hr>");
+                break;
+                case BlockKind.PageBreak: sb.Append("<div class=\"pb\"></div>");
+                break;
             }
         }
         Close();

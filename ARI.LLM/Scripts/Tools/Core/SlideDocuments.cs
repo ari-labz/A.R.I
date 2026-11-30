@@ -50,12 +50,15 @@ internal static class DocumentVenv
     internal static async Task<(int Code, string Out, string Err)> RunScript(string script, string stdin, string workingFolder, string scriptName = "pptx_build.py")
     {
         string py = await Ensure();
-        string file = Path.Combine(Folder, "scripts"); Directory.CreateDirectory(file); file = Path.Combine(file, scriptName);
+        string file = Path.Combine(Folder, "scripts");
+        Directory.CreateDirectory(file);
+        file = Path.Combine(file, scriptName);
         File.WriteAllText(file, script);
         ProcessStartInfo psi = new(py) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = workingFolder };
         psi.ArgumentList.Add(file);
         using Process p = Process.Start(psi)!;
-        await p.StandardInput.WriteAsync(stdin); p.StandardInput.Close();
+        await p.StandardInput.WriteAsync(stdin);
+        p.StandardInput.Close();
         Task<string> o = p.StandardOutput.ReadToEndAsync(), e = p.StandardError.ReadToEndAsync();
         if (!p.WaitForExit(120_000)) { try { p.Kill(true); } catch { } return (-1, "", "Timed out after 2 minutes."); }
         return (p.ExitCode, await o, await e);
@@ -65,7 +68,8 @@ internal static class DocumentVenv
     {
         using Process p = Process.Start(new ProcessStartInfo(exe, args) { RedirectStandardOutput = true, RedirectStandardError = true })
             ?? throw new InvalidOperationException($"Couldn't start {exe} while setting up ARI's document tools.");
-        Task<string> err = p.StandardError.ReadToEndAsync(); await p.StandardOutput.ReadToEndAsync();
+        Task<string> err = p.StandardError.ReadToEndAsync();
+        await p.StandardOutput.ReadToEndAsync();
         await p.WaitForExitAsync();
         if (p.ExitCode != 0) throw new InvalidOperationException($"Setting up the document tools failed: {(await err).Trim()}");
     }

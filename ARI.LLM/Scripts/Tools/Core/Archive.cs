@@ -35,7 +35,8 @@ public class Archive : Tool
                 if (!File.Exists(zip)) return Task.FromResult($"[Error: {zip} doesn't exist.]");
                 using ZipArchive z = ZipFile.OpenRead(zip);
                 StringBuilder sb = new(); sb.AppendLine($"{z.Entries.Count} entries:");
-                foreach (ZipArchiveEntry e in z.Entries.Take(200)) sb.AppendLine($"  {e.FullName}  ({e.Length:N0} bytes)");
+                foreach (ZipArchiveEntry e in z.Entries.Take(200))
+                    sb.AppendLine($"  {e.FullName}  ({e.Length:N0} bytes)");
                 if (z.Entries.Count > 200) sb.AppendLine($"  … and {z.Entries.Count - 200} more");
                 return Task.FromResult(sb.ToString());
             }
@@ -60,20 +61,24 @@ public class Archive : Tool
                     }
                     if (File.Exists(target) && CallThread is not null && !CallThread.CreatedFiles.Contains(target)) { skipped++; continue; }   // the user's own file
                     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
-                    e.ExtractToFile(target, overwrite: true); SaveRules.Created(CallThread, target); n++;
+                    e.ExtractToFile(target, overwrite: true);
+                    SaveRules.Created(CallThread, target);
+                    n++;
                 }
                 return Task.FromResult($"Unpacked {n} file{(n == 1 ? "" : "s")} into {dest}." + (skipped > 0 ? $" Skipped {skipped} (unsafe paths or files already there from before)." : ""));
             }
             case "create":
             {
-                string? refusal = null; zip = SaveRules.Resolve(WorkingFolder, Path, ".zip", CallThread, out refusal);
+                string? refusal = null;
+                zip = SaveRules.Resolve(WorkingFolder, Path, ".zip", CallThread, out refusal);
                 if (refusal is not null)
                     return Task.FromResult(refusal);
                 List<string> items = (Files ?? "").Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
                 if (items.Count == 0)
                     return Task.FromResult("[Error: say which files or folders to put in the zip, one per line.]");
                 string root = System.IO.Path.GetFullPath(WorkingFolder);
-                int count = 0; long bytes = 0;
+                int count = 0;
+                long bytes = 0;
                 if (File.Exists(zip))
                     File.Delete(zip);
                 using (ZipArchive z = ZipFile.Open(zip, ZipArchiveMode.Create))
@@ -90,7 +95,8 @@ public class Archive : Tool
                             bytes += new FileInfo(f).Length;
                             if (bytes > 500L * 1024 * 1024)
                                 return Task.FromResult("[Error: that's over 500 MB, which is more than I'll zip.]");
-                            z.CreateEntryFromFile(f, System.IO.Path.GetRelativePath(root, f).Replace('\\', '/')); count++;
+                            z.CreateEntryFromFile(f, System.IO.Path.GetRelativePath(root, f).Replace('\\', '/'));
+                            count++;
                         }
                     }
                 SaveRules.Created(CallThread, zip);

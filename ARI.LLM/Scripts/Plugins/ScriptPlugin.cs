@@ -28,7 +28,8 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
 
     internal void Init(string pluginId, string pluginFolder)
     {
-        id = pluginId; folder = pluginFolder;
+        id = pluginId;
+        folder = pluginFolder;
         try { values = File.Exists(SettingsFile) ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(SettingsFile)) ?? new() : new(); }
         catch { values = new(); }
     }
@@ -96,8 +97,18 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
         if (!Enabled || State == PluginState.Running)
             return null;
         error = null;
-        try { await OnStart(); State = PluginState.Running; return null; }
-        catch (Exception e) { error = e.Message; State = PluginState.Error; return e.Message; }
+        try
+        {
+            await OnStart();
+            State = PluginState.Running;
+            return null;
+        }
+        catch (Exception e)
+        {
+            error = e.Message;
+            State = PluginState.Error;
+            return e.Message;
+        }
     }
 
     public async Task StopAsync()

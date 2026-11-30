@@ -37,7 +37,12 @@ public sealed class CalendarModule : ICalendarModule, IDisposable
     {
         while (!ct.IsCancellationRequested)
         {
-            try { await CheckDueReminders(ct); await CheckEventReminders(ct); await lookAhead.Check(ListEventsInRange, ct); }
+            try
+            {
+                await CheckDueReminders(ct);
+                await CheckEventReminders(ct);
+                await lookAhead.Check(ListEventsInRange, ct);
+            }
             catch (OperationCanceledException) { break; }
             catch (Exception ex) { logger.LogError(ex, "[Calendar] Reminder loop error."); }
 

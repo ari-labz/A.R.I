@@ -55,7 +55,11 @@ internal static class ToolParams
         bool hasObject = false;
         if (!string.IsNullOrWhiteSpace(argsJson))
         {
-            try { root = JsonDocument.Parse(argsJson).RootElement; hasObject = root.ValueKind == JsonValueKind.Object; }
+            try
+            {
+                root = JsonDocument.Parse(argsJson).RootElement;
+                hasObject = root.ValueKind == JsonValueKind.Object;
+            }
             catch (JsonException) { throw new ToolArgException("the arguments weren't valid JSON."); }
         }
 
@@ -82,7 +86,9 @@ internal static class ToolParams
 
             object? value = Convert(p, text);
             if (p.Member is FieldInfo f)
-                f.SetValue(target, value); else ((PropertyInfo)p.Member).SetValue(target, value);
+                f.SetValue(target, value);
+            else
+                ((PropertyInfo)p.Member).SetValue(target, value);
         }
     }
 

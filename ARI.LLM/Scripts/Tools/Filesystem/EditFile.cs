@@ -59,7 +59,8 @@ internal sealed class EditFile : Tool
 
     internal override async Task<ToolResult> Execute(string argsJson)
     {
-        string? path = null; string? before = null;
+        string? path = null;
+        string? before = null;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -125,8 +126,10 @@ internal static class DiffCounts
                 removed += el - sl + 1;
         }
         if (root.TryGetProperty("edits", out JsonElement edits) && edits.ValueKind == JsonValueKind.Array)
-            foreach (JsonElement e in edits.EnumerateArray()) One(e);
-        else One(root);
+            foreach (JsonElement e in edits.EnumerateArray())
+                One(e);
+        else
+            One(root);
         return (added, removed);
     }
 
@@ -150,9 +153,11 @@ internal static class EditWindow
     {
         string[] a = before.Length == 0 ? Array.Empty<string>() : before.Replace("\r\n", "\n").Split('\n'), b = after.Replace("\r\n", "\n").Split('\n');
         int p = 0;
-        while (p < a.Length && p < b.Length && a[p] == b[p]) p++;
+        while (p < a.Length && p < b.Length && a[p] == b[p])
+            p++;
         int s = 0;
-        while (s < a.Length - p && s < b.Length - p && a[a.Length - 1 - s] == b[b.Length - 1 - s]) s++;
+        while (s < a.Length - p && s < b.Length - p && a[a.Length - 1 - s] == b[b.Length - 1 - s])
+            s++;
         if (p == a.Length && p == b.Length)
             return "";
 

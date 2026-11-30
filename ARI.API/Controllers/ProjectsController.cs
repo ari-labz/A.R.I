@@ -112,7 +112,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             return StatusCode(StatusCodes.Status403Forbidden);
         store.Delete(id);
         // So no thread points at a project that is gone.
-        foreach (string key in store.ThreadProjects.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList()) store.ThreadProjects.TryRemove(key, out _);
+        foreach (string key in store.ThreadProjects.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())
+            store.ThreadProjects.TryRemove(key, out _);
         return Ok();
     }
 
@@ -219,7 +220,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             Directory.Delete(abs, recursive: true);
         else if (System.IO.File.Exists(abs))
             System.IO.File.Delete(abs);
-        else return NotFound();
+        else
+            return NotFound();
 
         return Ok();
     }

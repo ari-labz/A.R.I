@@ -59,7 +59,11 @@ public class SystemInfo
                     if (e > s && long.TryParse(line[s..e], out long ps))
                         pageSize = ps;
                 }
-                static long Pages(string l) { string v = l[(l.LastIndexOf(':') + 1)..].Trim().TrimEnd('.'); return long.TryParse(v, out long n) ? n : 0; }
+                static long Pages(string l)
+                {
+                    string v = l[(l.LastIndexOf(':') + 1)..].Trim().TrimEnd('.');
+                    return long.TryParse(v, out long n) ? n : 0;
+                }
                 if (line.StartsWith("Pages free:"))        free        = Pages(line);
                 if (line.StartsWith("Pages speculative:"))
                     speculative = Pages(line);
@@ -107,7 +111,11 @@ public class SystemInfo
     {
         if (string.IsNullOrEmpty(relative))
             return 0;
-        try { string full = Path.Combine(modelsPath, relative); return File.Exists(full) ? new FileInfo(full).Length : 0; }
+        try
+        {
+            string full = Path.Combine(modelsPath, relative);
+            return File.Exists(full) ? new FileInfo(full).Length : 0;
+        }
         catch { return 0; }
     }
 

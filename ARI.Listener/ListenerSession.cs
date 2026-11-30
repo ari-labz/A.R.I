@@ -112,7 +112,11 @@ internal sealed class ListenerSession
         while (toWhisper is null && !ct.IsCancellationRequested && DateTime.UtcNow < deadline && browser.State == WebSocketState.Open)
         {
             ClientWebSocket attempt = new();
-            try { await attempt.ConnectAsync(new Uri(worker.WebSocketUrl), ct); toWhisper = attempt; }
+            try
+            {
+                await attempt.ConnectAsync(new Uri(worker.WebSocketUrl), ct);
+                toWhisper = attempt;
+            }
             catch { attempt.Dispose(); try { await Task.Delay(RECONNECT_DELAY_MS, ct); } catch { break; } }
         }
 
@@ -163,7 +167,8 @@ internal sealed class ListenerSession
             if (DateTime.UtcNow >= nextReport)
             {
                 logger?.LogInformation("[Listener] mic audio: {Kb} KB in {Secs:0}s, peak level {Peak}/32767.", bytes / 1024, (DateTime.UtcNow - started).TotalSeconds, peak);
-                peak = 0; nextReport = DateTime.UtcNow.AddSeconds(30);
+                peak = 0;
+                nextReport = DateTime.UtcNow.AddSeconds(30);
             }
             WebSocketMessageType type = received.MessageType == WebSocketMessageType.Binary ? WebSocketMessageType.Binary : WebSocketMessageType.Text;
             try { await toWhisper.SendAsync(new ArraySegment<byte>(buf, 0, received.Count), type, received.EndOfMessage, ct); } catch { break; }
@@ -185,7 +190,8 @@ internal sealed class ListenerSession
             sb.Append(Encoding.UTF8.GetString(buf, 0, received.Count));
             if (!received.EndOfMessage)
                 continue;
-            string msg = sb.ToString(); sb.Clear();
+            string msg = sb.ToString();
+            sb.Clear();
             await HandleWhisperMessage(msg, ct);
         }
     }
@@ -389,7 +395,12 @@ internal sealed class ListenerSession
         byte[] buf = new byte[4096];
         while (browser.State == WebSocketState.Open && !ct.IsCancellationRequested)
         {
-            try { WebSocketReceiveResult r = await browser.ReceiveAsync(buf, ct); if (r.MessageType == WebSocketMessageType.Close) break; }
+            try
+            {
+                WebSocketReceiveResult r = await browser.ReceiveAsync(buf, ct);
+                if (r.MessageType == WebSocketMessageType.Close)
+                    break;
+            }
             catch { break; }
         }
     }

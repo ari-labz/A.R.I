@@ -418,7 +418,8 @@ public class Thread
             while (charCount > target)
             {
                 int next = firstKept;
-                while (next < kept.Count && !kept[next].EndsTurn) next++;
+                while (next < kept.Count && !kept[next].EndsTurn)
+                    next++;
                 next++;
                 // Never evict the final, possibly open, turn.
                 if (next >= kept.Count)
@@ -444,7 +445,8 @@ public class Thread
             while (kept.Count - firstKept > target)
             {
                 int next = firstKept;
-                while (next < kept.Count && !kept[next].EndsTurn) next++;
+                while (next < kept.Count && !kept[next].EndsTurn)
+                    next++;
                 next++;
                 // Never evict the final, possibly open, turn.
                 if (next >= kept.Count)
@@ -461,7 +463,8 @@ public class Thread
         }
 
         List<ThreadMessage> result = new(kept.Count);
-        foreach ((ThreadMessage msg, _, _, _) in kept) result.Add(msg);
+        foreach ((ThreadMessage msg, _, _, _) in kept)
+            result.Add(msg);
         return result;
     }
     /// ##########################
@@ -476,8 +479,10 @@ public class Thread
 
     private void DisposeTimers()
     {
-        inactivityTimer?.Dispose(); inactivityTimer = null;
-        dormantTimer?.Dispose();    dormantTimer    = null;
+        inactivityTimer?.Dispose();
+        inactivityTimer = null;
+        dormantTimer?.Dispose();
+        dormantTimer    = null;
     }
 
     internal void OnUserSend()

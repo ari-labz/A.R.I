@@ -28,7 +28,8 @@ internal static class Runaway
         if (string.IsNullOrEmpty(s))
             return ('\0', 0);
         Dictionary<char, int> counts = new();
-        foreach (char c in s) counts[c] = counts.TryGetValue(c, out int n) ? n + 1 : 1;
+        foreach (char c in s)
+            counts[c] = counts.TryGetValue(c, out int n) ? n + 1 : 1;
         KeyValuePair<char, int> top = counts.MaxBy(kv => kv.Value);
         return (top.Key, (double)top.Value / s.Length);
     }

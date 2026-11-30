@@ -189,9 +189,11 @@ internal class Read : Tool
             foreach ((int a, int b) in ranges)
             {
                 if (merged.Count > 0 && a <= merged[^1].End + 1) merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, b));
-                else merged.Add((a, b));
+                else
+                    merged.Add((a, b));
             }
-            ranges.Clear(); ranges.AddRange(merged);
+            ranges.Clear();
+            ranges.AddRange(merged);
             read     = merged.Sum(r => r.End - r.Start + 1);
             firstGap = merged[0].Start > 1 ? 1 : merged[0].End + 1;
         }

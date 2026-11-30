@@ -102,29 +102,41 @@ public static class CommandPolicy
             if (quote is not null)
             {
                 cur.Append(c);
-                if (c == quote) quote = null;
+                if (c == quote)
+                    quote = null;
                 continue;
             }
             if (c is '\'' or '"') { quote = c; cur.Append(c); continue; }
             if (c == '<' && next == '<' && i + 2 < cmd.Length && cmd[i + 2] != '<' && prev != '<')
             {
                 // The lines up to WORD are input to the command, not commands.
-                int j = i + 2; bool dash = j < cmd.Length && cmd[j] == '-'; if (dash) j++;
-                while (j < cmd.Length && cmd[j] == ' ') j++;
-                int start = j; bool quoted = false;
+                int j = i + 2;
+                bool dash = j < cmd.Length && cmd[j] == '-';
+                if (dash)
+                    j++;
+                while (j < cmd.Length && cmd[j] == ' ')
+                    j++;
+                int start = j;
+                bool quoted = false;
                 while (j < cmd.Length && !char.IsWhiteSpace(cmd[j]) && cmd[j] is not (';' or '|' or '&' or ')' or '>' or '<'))
                 { if (cmd[j] is '\'' or '"' or '\\') quoted = true; j++; }
                 string word = cmd[start..j].Trim('\'', '"', '\\');
                 if (word.Length > 0)
                     heredoc = (word, dash, quoted);
-                cur.Append(cmd, i, j - i); i = j - 1; continue;
+                cur.Append(cmd, i, j - i);
+                i = j - 1;
+                continue;
             }
             if (c == '\n' && heredoc is { } h)
             {
-                int pos = i + 1; StringBuilder body = new(); bool closed = false;
+                int pos = i + 1;
+                StringBuilder body = new();
+                bool closed = false;
                 while (pos <= cmd.Length)
                 {
-                    int eol = cmd.IndexOf('\n', pos); if (eol < 0) eol = cmd.Length;
+                    int eol = cmd.IndexOf('\n', pos);
+                    if (eol < 0)
+                        eol = cmd.Length;
                     string line = cmd[pos..eol];
                     if ((h.Dash ? line.Trim('\t') : line).TrimEnd('\r') == h.Word)
                     {
@@ -132,14 +144,19 @@ public static class CommandPolicy
                         closed = true;
                         break;
                     }
-                    body.AppendLine(line); pos = eol + 1;
+                    body.AppendLine(line);
+                    pos = eol + 1;
                 }
                 if (!closed)
                     return null;
                 // An unquoted delimiter lets the body run substitutions.
                 if (!h.Quoted) foreach (string sub in SubstitutionsIn(body.ToString()))
                     inner.Add(sub);
-                heredoc = null; segments.Add(cur.ToString()); cur.Clear(); i = pos; continue;
+                heredoc = null;
+                segments.Add(cur.ToString());
+                cur.Clear();
+                i = pos;
+                continue;
             }
             if (c is ';' or '\n' or '(' or ')')
             {
@@ -149,7 +166,8 @@ public static class CommandPolicy
             }
             if (c == '|')
             {
-                if (next == '|') i++;
+                if (next == '|')
+                    i++;
                 segments.Add(cur.ToString());
                 cur.Clear();
                 continue;
@@ -165,7 +183,9 @@ public static class CommandPolicy
                 }
                 if (prev == '>' || next == '>') { cur.Append(c); continue; }   // part of a redirect (2>&1, &>)
                 // A bare & runs the next command too.
-                segments.Add(cur.ToString()); cur.Clear(); continue;
+                segments.Add(cur.ToString());
+                cur.Clear();
+                continue;
             }
             cur.Append(c);
         }
@@ -177,13 +197,15 @@ public static class CommandPolicy
 
     private static int MatchingParen(string s, int open)
     {
-        int depth = 0; char? q = null;
+        int depth = 0;
+        char? q = null;
         for (int i = open; i < s.Length; i++)
         {
             char c = s[i];
             if (q is not null)
             {
-                if (c == q) q = null;
+                if (c == q)
+                    q = null;
                 continue;
             }
             if (c is '\'' or '"') { q = c; continue; }
@@ -233,8 +255,10 @@ public static class CommandPolicy
         {
             if (quote is not null)
             {
-                if (c == quote) quote = null;
-                else cur.Append(c);
+                if (c == quote)
+                    quote = null;
+                else
+                    cur.Append(c);
                 continue;
             }
             if (c is '\'' or '"') { quote = c; continue; }
@@ -243,7 +267,8 @@ public static class CommandPolicy
         }
         if (cur.Length > 0)
             tokens.Add(cur.ToString());
-        while (tokens.Count > 0 && Regex.IsMatch(tokens[0], "^[A-Za-z_][A-Za-z0-9_]*=")) tokens.RemoveAt(0);
+        while (tokens.Count > 0 && Regex.IsMatch(tokens[0], "^[A-Za-z_][A-Za-z0-9_]*="))
+            tokens.RemoveAt(0);
         return tokens;
     }
 
@@ -334,7 +359,8 @@ public static class CommandPolicy
             char c = seg[i];
             if (quote is not null)
             {
-                if (c == quote) quote = null;
+                if (c == quote)
+                    quote = null;
                 continue;
             }
             if (c is '\'' or '"') { quote = c; continue; }
@@ -457,7 +483,8 @@ public static class CommandPolicy
         if (segs is null)
             return new() { new(command.Trim(), null, CommandTier.Opaque, "it can't be parsed safely (unbalanced quotes or brackets)") };
         List<CommandSegment> result = segs.Select(AnalyzeSegment).ToList();
-        foreach (string sub in inner) result.AddRange(Analyze(sub, depth + 1));
+        foreach (string sub in inner)
+            result.AddRange(Analyze(sub, depth + 1));
         return result;
     }
 

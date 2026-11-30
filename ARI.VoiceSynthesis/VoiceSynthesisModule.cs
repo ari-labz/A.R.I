@@ -59,7 +59,8 @@ public class TrainingJob
     {
         Progress<TrainingProgress> progress = new(p =>
         {
-            lock (events) events.Add(new TrainingProgressEvent(p.Step, p.Percent, p.Detail, DateTime.UtcNow));
+            lock (events)
+                events.Add(new TrainingProgressEvent(p.Step, p.Percent, p.Detail, DateTime.UtcNow));
         });
 
         _ = Task.Run(async () =>
@@ -88,7 +89,8 @@ public class TrainingJob
 
     private void AddEvent(string step, int pct, string? detail)
     {
-        lock (events) events.Add(new TrainingProgressEvent(step, pct, detail, DateTime.UtcNow));
+        lock (events)
+            events.Add(new TrainingProgressEvent(step, pct, detail, DateTime.UtcNow));
     }
 }
 

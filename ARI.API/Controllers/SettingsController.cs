@@ -53,7 +53,11 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
         bool restartRequired = false;
         if (patch.Logging is not null)
         {
-            try { WriteLogging(patch.Logging); restartRequired = true; }
+            try
+            {
+                WriteLogging(patch.Logging);
+                restartRequired = true;
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "[Settings] Failed to write {Path}.", Paths.AriConfig);

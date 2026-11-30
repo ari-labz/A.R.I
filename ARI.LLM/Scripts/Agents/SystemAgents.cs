@@ -63,7 +63,8 @@ internal static class SystemAgents
             if (!agents.OfType<JsonObject>().Any(a => NameOf(a).Equals(Walker, StringComparison.OrdinalIgnoreCase)))
             {
                 JsonObject entry = (JsonObject)memory.DeepClone();
-                foreach (string drop in new[] { "HopLimit", "PromptTemplates", "Name", "name" }.Where(d => Get(entry, d) is not null)) entry.Remove(KeyOf(entry, drop)!);
+                foreach (string drop in new[] { "HopLimit", "PromptTemplates", "Name", "name" }.Where(d => Get(entry, d) is not null))
+                    entry.Remove(KeyOf(entry, drop)!);
                 entry["Name"]           = Walker;
                 entry["Custom"]         = true;
                 entry["System"]         = true;

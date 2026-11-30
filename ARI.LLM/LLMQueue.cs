@@ -41,7 +41,8 @@ internal sealed class LLMQueue
 
         // Cancelled while waiting: the slot was never held.
         await tcs.Task;
-        lock (_lock) return new Slot(this, holderPreempt!.Token);
+        lock (_lock)
+            return new Slot(this, holderPreempt!.Token);
     }
 
     // Caller holds the lock.
@@ -81,7 +82,11 @@ internal sealed class LLMQueue
         private bool disposed;
         internal CancellationToken Preempted { get; }
 
-        internal Slot(LLMQueue queue, CancellationToken preempted) { this.queue = queue; Preempted = preempted; }
+        internal Slot(LLMQueue queue, CancellationToken preempted)
+        {
+            this.queue = queue;
+            Preempted = preempted;
+        }
 
         public void Dispose()
         {

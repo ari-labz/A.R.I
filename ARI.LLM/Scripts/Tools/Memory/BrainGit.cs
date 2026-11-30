@@ -10,7 +10,8 @@ internal static class BrainGit
         if (string.IsNullOrWhiteSpace(status))
             return "(No git changes detected.)";
 
-        foreach (string path in relativePaths) AriGit.Run(vaultRoot, ["add", "--", path]);
+        foreach (string path in relativePaths)
+            AriGit.Run(vaultRoot, ["add", "--", path]);
         (int code, string _, string err) = AriGit.Commit(vaultRoot, message);
         if (code != 0) return $"Commit failed: {err}";
 

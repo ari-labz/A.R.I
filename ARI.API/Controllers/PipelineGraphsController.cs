@@ -37,14 +37,17 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
       ]
     }
     """)!.AsObject();
-        foreach (JsonNode? n in seed["pipelines"]![0]!["nodes"]!.AsArray().Where(n => n!["onError"] is not null)) n!["onError"] = PipelineGraph.MEMORY_UNAVAILABLE_TEXT;
+        foreach (JsonNode? n in seed["pipelines"]![0]!["nodes"]!.AsArray().Where(n => n!["onError"] is not null))
+            n!["onError"] = PipelineGraph.MEMORY_UNAVAILABLE_TEXT;
         if (withMemory)
             return seed;
         // With no Memory agent, Dialogue answers straight from the conversation.
         JsonObject graph = seed["pipelines"]![0]!.AsObject();
         JsonArray nodes = graph["nodes"]!.AsArray(), edges = graph["edges"]!.AsArray();
-        foreach (JsonNode? n in nodes.Where(n => n!["id"]!.GetValue<string>() == "mem").ToList()) nodes.Remove(n);
-        foreach (JsonNode? e in edges.Where(e => e!["from"]!.GetValue<string>() == "mem" || e["to"]!.GetValue<string>() == "mem").ToList()) edges.Remove(e);
+        foreach (JsonNode? n in nodes.Where(n => n!["id"]!.GetValue<string>() == "mem").ToList())
+            nodes.Remove(n);
+        foreach (JsonNode? e in edges.Where(e => e!["from"]!.GetValue<string>() == "mem" || e["to"]!.GetValue<string>() == "mem").ToList())
+            edges.Remove(e);
         return seed;
     }
 

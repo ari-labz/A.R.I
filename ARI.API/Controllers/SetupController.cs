@@ -173,7 +173,13 @@ public static class SetupDownload
 
     public static void Start(string url, string dest, long expected, ILogger log, Action onDone)
     {
-        lock (gate) { phase = "downloading"; message = ""; done = 0; total = expected; }
+        lock (gate)
+        {
+            phase = "downloading";
+            message = "";
+            done = 0;
+            total = expected;
+        }
         _ = Task.Run(async () =>
         {
             string part = dest + ".part";
@@ -195,19 +201,25 @@ public static class SetupDownload
                         while ((n = await src.ReadAsync(buf)) > 0)
                         {
                             await dst.WriteAsync(buf.AsMemory(0, n));
-                            lock (gate) done += n;
+                            lock (gate)
+                                done += n;
                         }
                     }
                     File.Move(part, dest, overwrite: true);
                 }
                 onDone();
-                lock (gate) phase = "done";
+                lock (gate)
+                    phase = "done";
             }
             catch (Exception ex)
             {
                 log.LogError(ex, "[Setup] Model download failed.");
                 try { File.Delete(part); } catch { }
-                lock (gate) { phase = "error"; message = ex.Message; }
+                lock (gate)
+                {
+                    phase = "error";
+                    message = ex.Message;
+                }
             }
         });
     }

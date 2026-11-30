@@ -66,7 +66,8 @@ public class AudioTranscriber
             string wavDir = Path.Combine(workDir, "wavs");
             Directory.CreateDirectory(wavDir);
 
-            Step = "Chunking"; Percent = 5;
+            Step = "Chunking";
+            Percent = 5;
             string[] sourceFiles = Directory.GetFiles(stageDir)
                 .Where(f => new[] { ".wav", ".mp3", ".flac", ".ogg" }
                     .Contains(Path.GetExtension(f).ToLowerInvariant()))
@@ -92,7 +93,8 @@ public class AudioTranscriber
             string[] chunks = Directory.GetFiles(wavDir, "*.wav");
             logger.LogInformation("[Transcriber] Chunked into {Count} clips", chunks.Length);
 
-            Step = "Transcribing"; Percent = 20;
+            Step = "Transcribing";
+            Percent = 20;
             for (int i = 0; i < chunks.Length; i++)
             {
                 string wav = chunks[i];
@@ -107,7 +109,8 @@ public class AudioTranscriber
                 Percent = 20 + (int)(75.0 * (i + 1) / chunks.Length);
             }
 
-            Step = "Complete"; Percent = 100;
+            Step = "Complete";
+            Percent = 100;
             IsSuccess = true;
             logger.LogInformation("[Transcriber] Transcribed {Count} clips", transcribedClips.Count);
         }

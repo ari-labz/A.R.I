@@ -88,7 +88,8 @@ public static class CustomTools
         try
         {
             Directory.CreateDirectory(Folder);
-            foreach (string f in Directory.GetFiles(Folder, "*.cs")) Compile(Path.GetFileName(f), File.ReadAllText(f), save: false);
+            foreach (string f in Directory.GetFiles(Folder, "*.cs"))
+                Compile(Path.GetFileName(f), File.ReadAllText(f), save: false);
             ToolGroups.Rebuild();
 
             watcher = new FileSystemWatcher(Folder, "*.cs") { EnableRaisingEvents = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
@@ -108,13 +109,15 @@ public static class CustomTools
             return;
         pending[file] = new Timer(_ =>
         {
-            pending.TryRemove(file, out Timer? t); t?.Dispose();
+            pending.TryRemove(file, out Timer? t);
+            t?.Dispose();
             try
             {
                 string path = Path.Combine(Folder, file);
                 if (File.Exists(path))
                     Compile(file, File.ReadAllText(path), save: false);
-                else Remove(file);
+                else
+                    Remove(file);
                 ToolGroups.Rebuild();
             }
             catch (Exception e) { Shared.Logger.LogWarning(e, "[CustomTools] Couldn't reload {File}.", file); }

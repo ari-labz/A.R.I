@@ -87,7 +87,8 @@ internal sealed class CodePipeline : Pipeline
             if (approve)
                 thread.SafeMode = false;
         }
-        else thread.Phase = CodePhase.Planning;
+        else
+            thread.Phase = CodePhase.Planning;
 
         bool remote = thread.HasClientTools;
 

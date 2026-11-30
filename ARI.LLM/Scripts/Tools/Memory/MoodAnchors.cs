@@ -15,7 +15,8 @@ internal static class MoodAnchors
     internal static void Light(string threadKey, Note note)
     {
         ConcurrentDictionary<string, DateTime> moods = lit.GetOrAdd(Conversation(threadKey), _ => new());
-        foreach (string a in Of(note)) moods[a] = DateTime.UtcNow;
+        foreach (string a in Of(note))
+            moods[a] = DateTime.UtcNow;
     }
 
     internal static HashSet<string> Lit(string threadKey) =>

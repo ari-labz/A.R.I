@@ -259,7 +259,11 @@ public abstract class Agent
         private DateTime sent;
         private DateTime? lastDelta;
 
-        public void RequestSent() { sent = DateTime.UtcNow; lastDelta = null; }
+        public void RequestSent()
+        {
+            sent = DateTime.UtcNow;
+            lastDelta = null;
+        }
 
         // Timing only; the user-facing phase comes from semantic events.
         public void Mark(bool reasoning, bool isContent)
@@ -274,8 +278,10 @@ public abstract class Agent
                 double gap = (now - lastDelta.Value).TotalSeconds;
                 if (gap <= 2)
                 {
-                    if (reasoning) Thinking += gap;
-                    else if (isContent) Typing += gap;
+                    if (reasoning)
+                        Thinking += gap;
+                    else if (isContent)
+                        Typing += gap;
                 }
             }
             lastDelta = now;
@@ -321,7 +327,8 @@ public abstract class Agent
             return;
 
         Reflector.Record(thread.Key, work ? ReflectMode.Work : ReflectMode.Chat, edits);
-        foreach (ReplyEdit edit in edits) turn.PendingEdits.Enqueue(edit);
+        foreach (ReplyEdit edit in edits)
+            turn.PendingEdits.Enqueue(edit);
         await ApplyPendingEdits(turn, thread, waitForAnimation: true);
     }
 
@@ -362,7 +369,8 @@ public abstract class Agent
             : lastRun > lastChange
                 ? $"FACT: {changes} file change(s) were made, and a command (build, test or run) was run after the last one."
                 : $"FACT: {changes} file change(s) were made, and NO build, test or command was run after them. Nothing shows the changes compile, pass tests or work.");
-        foreach (string line in RunAndChangeFacts(turn)) facts.AppendLine(line);
+        foreach (string line in RunAndChangeFacts(turn))
+            facts.AppendLine(line);
         return facts.ToString().TrimEnd();
     }
 
@@ -826,7 +834,11 @@ public abstract class Agent
                 string payload = line["data: ".Length..];
                 if (payload == "[DONE]")
                     return false;
-                try   { CurrentDoc = JsonDocument.Parse(payload); return true; }
+                try
+                {
+                    CurrentDoc = JsonDocument.Parse(payload);
+                    return true;
+                }
                 catch { continue; }
             }
             return false;
@@ -949,7 +961,12 @@ public abstract class Agent
                 LLMQueue? stepQueue = pooled ? Server!.QueueForLane(lane!) : Queue;
                 LLMQueue.Slot? slot;
                 try { slot = stepQueue is not null ? await stepQueue.AcquireAsync((InferencePriority)Priority, turn.Ct) : null; }
-                catch { if (pooled) Server!.LaneBusy(lane!, -1); throw; }
+                catch
+                {
+                    if (pooled)
+                        Server!.LaneBusy(lane!, -1);
+                    throw;
+                }
                 using CancellationTokenSource stepCts = slot is null
                     ? CancellationTokenSource.CreateLinkedTokenSource(turn.Ct)
                     : CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, slot.Preempted);
@@ -1042,7 +1059,11 @@ public abstract class Agent
             {
                 reviewed = true;
                 const string ARI_PREFIX = "ARI: ";
-                string Visible() { string v = turn.ResponseBuilder.ToString(); return (v.StartsWith(ARI_PREFIX, StringComparison.OrdinalIgnoreCase) ? v[ARI_PREFIX.Length..] : v).Trim(); }
+                string Visible()
+                {
+                    string v = turn.ResponseBuilder.ToString();
+                    return (v.StartsWith(ARI_PREFIX, StringComparison.OrdinalIgnoreCase) ? v[ARI_PREFIX.Length..] : v).Trim();
+                }
                 try
                 {
                     SetPhase(turn, ThreadPhase.Thinking);
@@ -1102,7 +1123,11 @@ public abstract class Agent
     {
         if (thread.Interjections.IsEmpty)
             return null;
-        List<string> parts = new(); List<string> raw = new(); List<Attachment> attachments = new(); string user = ""; string? clientId = null;
+        List<string> parts = new();
+        List<string> raw = new();
+        List<Attachment> attachments = new();
+        string user = "";
+        string? clientId = null;
         while (thread.Interjections.TryDequeue(out (string User, string Text, List<Attachment> Attachments, string? ClientId) m))
         {
             parts.Add(string.IsNullOrWhiteSpace(m.User) ? m.Text : $"{m.User}: {m.Text}");
@@ -1173,7 +1198,9 @@ public abstract class Agent
             // Nothing rendered yet, so no empty bubble is left behind.
             int idx = thread.History.IndexOf(turn.AriResponse);
             if (idx >= 0)
-                thread.History.Insert(idx, interject); else thread.History.Add(interject);
+                thread.History.Insert(idx, interject);
+            else
+                thread.History.Add(interject);
             thread.PendingSplitNotice = $"before\u0001{username}\u0001{clientId}\u0001{safeText}";
             thread.RaiseUpdated();
             return;
@@ -1250,7 +1277,8 @@ public abstract class Agent
         if (thread.liveCallInfo is { } lci)
         {
             long totalChars = 0;
-            foreach (object m in turn.Messages) totalChars += ContentOf(m)?.Length ?? 0;
+            foreach (object m in turn.Messages)
+                totalChars += ContentOf(m)?.Length ?? 0;
             lci.EstimatedInputTokens = (int)(totalChars / CHARS_PER_TOKEN);
         }
 
@@ -1455,7 +1483,8 @@ public abstract class Agent
             if (!string.IsNullOrEmpty(thinkDelta) && !turn.WasThinking)
             {
                 if (!Think) Shared.Logger.LogWarning("[{Agent}] ({Thread}) thinking chain detected — <|think_off|> may not be working.", Name, thread.Key);
-                else        Shared.Logger.LogInformation("[{Agent}] ({Thread}) reasoning engaged (thinking on).", Name, thread.Key);
+                else
+                    Shared.Logger.LogInformation("[{Agent}] ({Thread}) reasoning engaged (thinking on).", Name, thread.Key);
                 turn.WasThinking = true;
             }
             if (!string.IsNullOrEmpty(thinkDelta))
@@ -2359,7 +2388,8 @@ public abstract class Agent
             }
 
             if (call.Name is "edit_file" or "edit_files" or "write_file" && !ToolCallParser.IsError(result) && !result.StartsWith("No change", StringComparison.Ordinal))
-                foreach (string p in EditedPaths(argsJson)) editedThisBatch.Add(p);
+                foreach (string p in EditedPaths(argsJson))
+                    editedThisBatch.Add(p);
 
             turn.Trace.Add(new TraceStep { Kind = TraceKind.ToolResult, Name = call.Name, Text = result });
             SessionRecorder.ToolResult(turn.Rec, turn.RecStep, call.Id, call.Name, result);
@@ -2410,7 +2440,8 @@ public abstract class Agent
         if (editedThisBatch.Count > 0 && thread.FilesystemRoot is { } editRoot && !thread.IsBrainVault
             && !editRoot.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase))
         {
-            foreach (string p in editedThisBatch) thread.TouchedFiles.Add(p);
+            foreach (string p in editedThisBatch)
+                thread.TouchedFiles.Add(p);
             List<string> abs = editedThisBatch.Select(p => Path.GetFullPath(Path.Combine(editRoot, p)))
                                               .Where(p => p.StartsWith(editRoot, StringComparison.OrdinalIgnoreCase)).ToList();
             try
@@ -2509,7 +2540,8 @@ public abstract class Agent
         if (turn.PendingPrefillFlips.Count == 0)
             return false;
         List<string> flipDones = new List<string>();
-        foreach ((string Active, string Done) flip in turn.PendingPrefillFlips) flipDones.Add(flip.Done);
+        foreach ((string Active, string Done) flip in turn.PendingPrefillFlips)
+            flipDones.Add(flip.Done);
         Shared.Logger.LogInformation("[{Agent}] ({Thread}) flush-prefill-flips @L{Line}: {Count} card(s) — {Cards}",
             Name, turn.Thread.Key, callerLine, turn.PendingPrefillFlips.Count, string.Join(", ", flipDones));
         foreach ((string active, string done) in turn.PendingPrefillFlips)
@@ -3009,7 +3041,8 @@ public abstract class Agent
             return;
 
         int keep = 0;
-        while (keep < turn.Messages.Count && RoleOf(turn.Messages[keep]) == MessageRole.System) keep++;
+        while (keep < turn.Messages.Count && RoleOf(turn.Messages[keep]) == MessageRole.System)
+            keep++;
         if (turn.Messages.Count - keep < 4)
             return;
 
@@ -3072,7 +3105,8 @@ public abstract class Agent
         long trigger = (long)(maxContextTokens * (long)CHARS_PER_TOKEN * (highPct / 100.0));
         long target  = (long)(maxContextTokens * (long)CHARS_PER_TOKEN * (lowPct  / 100.0));
         long total   = 0;
-        foreach (object m in messages) total += ContentOf(m)?.Length ?? 0;
+        foreach (object m in messages)
+            total += ContentOf(m)?.Length ?? 0;
 
         // Down to the low watermark, so it doesn't re-stub and re-prefill every turn.
         if (total <= trigger)

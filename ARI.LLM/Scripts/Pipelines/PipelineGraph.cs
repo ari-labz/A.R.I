@@ -87,7 +87,8 @@ internal sealed class PipelineGraph
         mem["agent"] = "Memory";
         mem["thread"] = "memory";
         mem["onError"] = MEMORY_UNAVAILABLE_TEXT;
-        foreach (JsonNode? e in edges.Where(e => e?["to"]?.GetValue<string>() == memId).ToList()) edges.Remove(e);
+        foreach (JsonNode? e in edges.Where(e => e?["to"]?.GetValue<string>() == memId).ToList())
+            edges.Remove(e);
         edges.Add(new JsonObject { ["from"] = START_ID, ["to"] = memId, ["port"] = "history", ["mode"] = "complete", ["fromPort"] = START_HISTORY });
         return true;
     }
@@ -129,8 +130,10 @@ internal sealed class PipelineGraph
                 .Select(n => n["id"]!.GetValue<string>()).ToHashSet();
             if (gone.Count == 0)
                 continue;
-            foreach (JsonNode? n in nodes.ToList()) if (gone.Contains(n!["id"]!.GetValue<string>())) nodes.Remove(n);
-            foreach (JsonNode? e in edges.ToList()) if (gone.Contains(e!["from"]!.GetValue<string>()) || gone.Contains(e["to"]!.GetValue<string>())) edges.Remove(e);
+            foreach (JsonNode? n in nodes.ToList())
+                if (gone.Contains(n!["id"]!.GetValue<string>())) nodes.Remove(n);
+            foreach (JsonNode? e in edges.ToList())
+                if (gone.Contains(e!["from"]!.GetValue<string>()) || gone.Contains(e["to"]!.GetValue<string>())) edges.Remove(e);
             changed = true;
         }
         return changed;
@@ -265,7 +268,8 @@ internal sealed class PipelineGraph
     internal List<List<Node>>? Order()
     {
         HashSet<string> done = new() { START_ID };
-        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Start)) done.Add(n.Id);
+        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Start))
+            done.Add(n.Id);
         List<Node> left = Nodes.Where(n => n.Type is NodeType.Agent or NodeType.Pipeline).ToList();
         List<List<Node>> waves = new();
         while (left.Count > 0)

@@ -83,7 +83,8 @@ public static partial class SentenceSplitter
     private static string WordBefore(string text, int dotIndex)
     {
         int end = dotIndex;
-        while (end > 0 && !char.IsWhiteSpace(text[end - 1]) && text[end - 1] != '.') end--;
+        while (end > 0 && !char.IsWhiteSpace(text[end - 1]) && text[end - 1] != '.')
+            end--;
         return text[end..dotIndex];
     }
 

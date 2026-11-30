@@ -47,7 +47,8 @@ public static class CompiledPlugins
                 continue;
             if (Load(id) is { } problem) Shared.Logger.LogWarning("[CompiledPlugins] {Id} didn't load: {Problem}", id, problem);
         }
-        foreach (Loaded l in byId.Values) if (l.Plugin.Enabled && l.Plugin.State != PluginState.Running) await l.Plugin.StartAsync();
+        foreach (Loaded l in byId.Values)
+            if (l.Plugin.Enabled && l.Plugin.State != PluginState.Running) await l.Plugin.StartAsync();
     }
 
     public static async Task<string?> InstallAsync(ZipArchive zip, PluginManifest manifest)

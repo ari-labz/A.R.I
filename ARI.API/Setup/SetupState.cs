@@ -61,7 +61,11 @@ public static class SetupState
 
     public static void SetMaster(int userId)
     {
-        lock (gate) { MasterUserId = userId; Save(); }
+        lock (gate)
+        {
+            MasterUserId = userId;
+            Save();
+        }
         Shared.MasterUserId = userId.ToString();
     }
 

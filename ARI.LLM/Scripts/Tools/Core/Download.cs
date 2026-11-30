@@ -38,7 +38,8 @@ public class DownloadFile : Tool
         await using (FileStream fs = File.Create(full))
         await using (Stream body = await res.Content.ReadAsStreamAsync(cts.Token))
         {
-            byte[] buf = new byte[81920]; int n;
+            byte[] buf = new byte[81920];
+            int n;
             while ((n = await body.ReadAsync(buf, cts.Token)) > 0)
             {
                 total += n;
