@@ -123,7 +123,7 @@ public class VoiceController(
         catch (Exception ex)
         {
             logger.LogError(ex, "[Voice] Upload failed for chunk {Chunk} of {Name}", chunk, name);
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message });
         }
     }
 
@@ -139,13 +139,13 @@ public class VoiceController(
             || !Path.GetFullPath(req.StagingPath).StartsWith(Path.GetFullPath(stagingRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             return BadRequest(new { error = "stagingPath does not exist." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis module is not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis module is not configured." });
 
         TrainingJob job;
         try
         {
             if (voiceTraining?.IsSetupComplete != true)
-                return StatusCode(503, new { error = "Voice module is still installing. Please wait." });
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is still installing. Please wait." });
 
             string engine = req.Engine ?? "StyleTTS2";
             int port = engine switch { "IndexTTS" => 8026, "KokoroRVC" => 8027, _ => 8021 };
@@ -296,7 +296,7 @@ public class VoiceController(
             return BadRequest(new { error = "text is too long (5000 characters at most)." });
         if (await EnsureVoiceModule() is { } notReady) return notReady;
         if (voiceService?.IsReady != true)
-            return StatusCode(503, new { error = "Voice module is not running." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is not running." });
 
         Dictionary<string, object> engineParams = new Dictionary<string, object>();
         // Open to everyone signed in, so every knob is held to a sensible range (a huge step count would tie up the GPU).
@@ -332,7 +332,7 @@ public class VoiceController(
             || string.IsNullOrWhiteSpace(engine) || engine.Contains('/') || engine.Contains('\\'))
             return BadRequest(new { error = "Invalid model name." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
 
         string modelDir = Path.Combine(vsConfig.VoicesPath, engine, modelName);
         if (!Directory.Exists(modelDir))
@@ -424,7 +424,7 @@ public class VoiceController(
             if (string.IsNullOrWhiteSpace(model) || model.Contains('/') || model.Contains('\\'))
                 return BadRequest(new { error = "Invalid model name." });
             if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-                return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
             string engine = req.Engine ?? "StyleTTS2";
             if (!Directory.Exists(Path.Combine(vsConfig.VoicesPath, engine, model)))
                 return NotFound(new { error = $"Model '{model}' not found." });
@@ -435,7 +435,7 @@ public class VoiceController(
         if (req.Speed is not null || req.PauseScale is not null)
         {
             if (voiceService is null)
-                return StatusCode(503, new { error = "Voice module is not running." });
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is not running." });
             (float speed, float pauseScale) = voiceService.GetVoiceSettings();
             float newSpeed = req.Speed ?? speed, newPause = req.PauseScale ?? pauseScale;
             voiceService.SetVoiceSettings(newSpeed, newPause);
@@ -449,7 +449,7 @@ public class VoiceController(
     public IActionResult GetEngineParams()
     {
         if (voiceService is null)
-            return StatusCode(503, new { error = "Voice module is not running." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is not running." });
         var parameters = voiceService.GetEngineParameters().Select(p => new
         {
             p.Id, p.Label, p.Min, p.Max, p.Default, p.Step
@@ -469,7 +469,7 @@ public class VoiceController(
         if (string.IsNullOrWhiteSpace(req.Engine) || string.IsNullOrWhiteSpace(req.ModelName))
             return BadRequest(new { error = "engine and modelName are required." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
 
         string modelDir = Path.Combine(vsConfig.VoicesPath, req.Engine, req.ModelName);
         if (!Directory.Exists(modelDir))
@@ -484,7 +484,7 @@ public class VoiceController(
         catch (Exception ex)
         {
             logger.LogError("[Voice] Engine switch failed: {Error}", ex.Message);
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message });
         }
     }
 
@@ -534,7 +534,7 @@ public class VoiceController(
         if (string.IsNullOrWhiteSpace(modelName) || modelName.Contains('/') || modelName.Contains('\\'))
             return BadRequest(new { error = "Invalid model name." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
 
         string dir = Path.Combine(vsConfig.VoicesPath, engine, modelName);
         if (!Directory.Exists(dir))
@@ -572,7 +572,7 @@ public class VoiceController(
         if (!SafeNames.IsSafe(newName))
             return BadRequest(new { error = "That name is not allowed." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
         if (newName == modelName)
             return Ok(new { ok = true, engine, name = newName });
         if (voiceTraining?.Current is { IsRunning: true } job && job.ModelName == modelName)
@@ -667,7 +667,7 @@ public class VoiceController(
     public async Task<IActionResult> SetAvatar(string engine, [FromRoute(Name = "id")] string modelName, IFormFile file)
     {
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
         string dir = Path.Combine(vsConfig.VoicesPath, engine, modelName);
         if (!Directory.Exists(dir))
             return NotFound(new { error = $"Model '{modelName}' not found." });
@@ -687,7 +687,7 @@ public class VoiceController(
     public IActionResult DeleteAvatar(string engine, [FromRoute(Name = "id")] string modelName)
     {
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
         string dir = Path.Combine(vsConfig.VoicesPath, engine, modelName);
         while (FindAvatar(dir) is { } old) System.IO.File.Delete(old);
         return Ok(new { ok = true });
@@ -699,7 +699,7 @@ public class VoiceController(
         if (string.IsNullOrWhiteSpace(modelName) || modelName.Contains('/') || modelName.Contains('\\'))
             return BadRequest(new { error = "Invalid model name." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis not configured." });
 
         string dir = Path.Combine(vsConfig.VoicesPath, engine, modelName);
         if (!Directory.Exists(dir))
@@ -731,10 +731,10 @@ public class VoiceController(
         if (voiceTraining?.Current is { IsRunning: true })
             return Conflict(new { error = "The voice module can't load while a voice is training (they share the speech engine). Pause the training first." });
         if (Modules.Lifecycle is not { } lifecycle)
-            return StatusCode(503, new { error = "Voice module is not running." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is not running." });
         logger.LogInformation("[Voice] Starting the voice module to load a voice.");
         string? error = await lifecycle.StartModule("Voice");
-        return error is null && voiceService is not null ? null : StatusCode(503, new { error = error ?? "The voice module could not start." });
+        return error is null && voiceService is not null ? null : StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = error ?? "The voice module could not start." });
     }
 
     private async Task EnsureEngineServer(string engine, int port, string voiceDir)
@@ -767,7 +767,7 @@ public class VoiceController(
         catch (Exception ex)
         {
             logger.LogError(ex, "[Voice] Failed to pause training for '{ModelName}'", modelName);
-            return StatusCode(500, new { error = ex.Message });
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message });
         }
     }
 
@@ -923,9 +923,9 @@ public class VoiceController(
         if (string.IsNullOrWhiteSpace(req.ModelName))
             return BadRequest(new { error = "modelName is required." });
         if (string.IsNullOrEmpty(vsConfig.VoicesPath))
-            return StatusCode(503, new { error = "VoiceSynthesis module is not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis module is not configured." });
         if (voiceTraining?.IsSetupComplete != true)
-            return StatusCode(503, new { error = "Voice module is still installing. Please wait." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is still installing. Please wait." });
 
         string engine = req.Engine ?? "StyleTTS2";
         string settingsFile = Path.Combine(vsConfig.VoicesPath, engine, req.ModelName, "training.json");
@@ -934,9 +934,9 @@ public class VoiceController(
 
         TrainingSettings? settings;
         try { settings = JsonSerializer.Deserialize<TrainingSettings>(System.IO.File.ReadAllText(settingsFile)); }
-        catch { return StatusCode(500, new { error = "Could not parse training settings." }); }
+        catch { return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Could not parse training settings." }); }
         if (settings is null)
-            return StatusCode(500, new { error = "Could not parse training settings." });
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = "Could not parse training settings." });
 
         int effectiveEpochs      = req.Epochs      ?? settings.Epochs;
         int effectiveSaveEveryN  = req.SaveEveryNEpochs ?? settings.SaveEveryNEpochs;
@@ -1034,7 +1034,7 @@ public class VoiceController(
         if (!Directory.Exists(stageDir))
             return BadRequest(new { error = "Unknown stageId. Make one with POST /admin/voice/uploads first." });
         if (voiceTraining?.IsSetupComplete != true)
-            return StatusCode(503, new { error = "StyleTTS2 must be set up first (Whisper is part of its environment)." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "StyleTTS2 must be set up first (Whisper is part of its environment)." });
 
         try
         {
@@ -1098,9 +1098,9 @@ public class VoiceController(
         if (!Directory.Exists(stageDir))
             return BadRequest(new { error = "Unknown stageId. Make one with POST /admin/voice/uploads first." });
         if (string.IsNullOrEmpty(vsConfig.StyleTtsPath))
-            return StatusCode(503, new { error = "VoiceSynthesis module is not configured." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "VoiceSynthesis module is not configured." });
         if (voiceTraining?.IsSetupComplete != true)
-            return StatusCode(503, new { error = "StyleTTS2 is still installing. Please wait." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "StyleTTS2 is still installing. Please wait." });
 
         DatasetBuilder builder;
         try { builder = DatasetBuilder.Start(vsConfig.StyleTtsPath, vsConfig.DataDir, stageDir, !req.Demucs, logger, lifetime.ApplicationStopping); }
@@ -1157,7 +1157,7 @@ public class VoiceController(
             List<DatasetPart> parts = builder.Split(req.Name);
             return Ok(new { parts });
         }
-        catch (Exception ex) { return StatusCode(500, new { error = ex.Message }); }
+        catch (Exception ex) { return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message }); }
     }
 
     [HttpPost("dataset/unsplit")]
@@ -1172,7 +1172,7 @@ public class VoiceController(
             DatasetPart? part = builder.Unsplit(req.Name);
             return Ok(new { part });
         }
-        catch (Exception ex) { return StatusCode(500, new { error = ex.Message }); }
+        catch (Exception ex) { return StatusCode(StatusCodes.Status500InternalServerError, new { error = ex.Message }); }
     }
 
     [HttpPost("dataset/build")]

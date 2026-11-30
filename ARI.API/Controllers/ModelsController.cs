@@ -165,12 +165,12 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
             // Hugging Face answers 401, not 404, for a repo that doesn't exist or is gated.
             if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
                 return NotFound(new { error = "Repo not found (or it's private)." });
-            if (!r.IsSuccessStatusCode) return StatusCode(502, new { error = $"Hugging Face answered HTTP {(int)r.StatusCode}." });
+            if (!r.IsSuccessStatusCode) return StatusCode(StatusCodes.Status502BadGateway, new { error = $"Hugging Face answered HTTP {(int)r.StatusCode}." });
             return Content(await r.Content.ReadAsStringAsync(ct), "application/json");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return StatusCode(502, new { error = $"The A·R·I server couldn't reach Hugging Face ({ex.Message})." });
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = $"The A·R·I server couldn't reach Hugging Face ({ex.Message})." });
         }
     }
 
@@ -227,7 +227,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return StatusCode(500, new { error = $"Couldn't delete the model's files: {ex.Message}. It was not removed from the list." });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { error = $"Couldn't delete the model's files: {ex.Message}. It was not removed from the list." });
             }
         }
 

@@ -45,7 +45,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
 
         Project? created = store.Get(summary.Id);
         if (created is null)
-            return StatusCode(500);
+            return StatusCode(StatusCodes.Status500InternalServerError);
 
         int ownerId = IsAdmin() ? 0 : CallerId();
         created = created with
@@ -68,7 +68,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (existing is null)
             return NotFound();
         if (!CanAccess(existing))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         if (req.Name is not null && string.IsNullOrWhiteSpace(req.Name))
             return BadRequest(new { error = "Name can't be empty." });
 
@@ -85,7 +85,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
             if (!ProjectStore.IsManagedFolder(oldRoot))
                 return BadRequest(new { error = "This project uses a folder on the server that you chose, so it can't stop keeping a server copy." });
             try { if (Directory.Exists(oldRoot)) Directory.Delete(oldRoot, recursive: true); }
-            catch (Exception e) { return StatusCode(500, new { error = $"Couldn't remove the server's copy: {e.Message}" }); }
+            catch (Exception e) { return StatusCode(StatusCodes.Status500InternalServerError, new { error = $"Couldn't remove the server's copy: {e.Message}" }); }
         }
 
         Project updated = current with
@@ -109,7 +109,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (project is null)
             return NotFound();
         if (!CanAccess(project))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         store.Delete(id);
         // So no thread points at a project that is gone.
         foreach (string key in store.ThreadProjects.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList()) store.ThreadProjects.TryRemove(key, out _);
@@ -158,7 +158,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (project is null)
             return NotFound();
         if (!CanAccess(project))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         if (project.Backend != StorageBackend.ServerFs || project.RootPath is null)
             return BadRequest(new { error = "This project has no server filesystem." });
 
@@ -206,7 +206,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (project is null)
             return NotFound();
         if (!CanAccess(project))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         if (project.Backend != StorageBackend.ServerFs || project.RootPath is null)
             return BadRequest(new { error = "This project has no server filesystem." });
         if (string.IsNullOrWhiteSpace(path))
@@ -230,7 +230,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (project is null)
             return (null, null, NotFound());
         if (!CanAccess(project))
-            return (null, null, StatusCode(403));
+            return (null, null, StatusCode(StatusCodes.Status403Forbidden));
         if (project.Backend != StorageBackend.ServerFs || project.RootPath is null)
             return (null, null, BadRequest(new { error = "This project has no server filesystem." }));
 

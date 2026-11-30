@@ -173,7 +173,7 @@ public class APIModule : IAsyncDisposable
                 if (ctx.Request.Headers.Origin.ToString() is { Length: > 0 } origin
                     && (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? originUri) || !originUri.Authority.Equals(ctx.Request.Host.Value, StringComparison.OrdinalIgnoreCase)))
                 {
-                    ctx.Response.StatusCode = 403;
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     await ctx.Response.WriteAsJsonAsync(new { error = "Cross-site connections are not allowed." });
                     return;
                 }
@@ -183,7 +183,7 @@ public class APIModule : IAsyncDisposable
                 System.Security.Claims.ClaimsPrincipal? principal = AuthMiddleware.Authenticate(ctx, store, auth);
                 if (principal is null)
                 {
-                    ctx.Response.StatusCode = 401;
+                    ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
                     await ctx.Response.WriteAsJsonAsync(new { error = "Sign in first." });
                     return;
                 }
@@ -194,21 +194,21 @@ public class APIModule : IAsyncDisposable
             {
                 if (!ctx.WebSockets.IsWebSocketRequest)
                 {
-                    ctx.Response.StatusCode = 400;
+                    ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
                     return;
                 }
 
                 LLMModule? llmSvc = (LLMModule?)Modules.Llm;
                 if (llmSvc is null)
                 {
-                    ctx.Response.StatusCode = 503;
+                    ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                     return;
                 }
 
                 // Binding tools to a thread is using it, so only its owner or an admin may.
                 if (ctx.Request.Query["threadKey"].ToString() is { Length: > 0 } wanted && !ThreadAccess.CanUse(ctx.User, llmSvc, wanted))
                 {
-                    ctx.Response.StatusCode = 403;
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
                 }
 
@@ -222,7 +222,7 @@ public class APIModule : IAsyncDisposable
             {
                 if (!ctx.WebSockets.IsWebSocketRequest)
                 {
-                    ctx.Response.StatusCode = 400;
+                    ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
                     return;
                 }
 
@@ -231,17 +231,17 @@ public class APIModule : IAsyncDisposable
                 LLMModule? llmForAudio = (LLMModule?)Modules.Llm;
                 if (string.IsNullOrWhiteSpace(threadKey))
                 {
-                    ctx.Response.StatusCode = 400;
+                    ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
                     return;
                 }
                 if (llmForAudio is not null && !ThreadAccess.CanUse(ctx.User, llmForAudio, threadKey))
                 {
-                    ctx.Response.StatusCode = 403;
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
                 }
                 if (Modules.Listener is not ListenerModule listener)
                 {
-                    ctx.Response.StatusCode = 503;
+                    ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                     return;
                 }
 

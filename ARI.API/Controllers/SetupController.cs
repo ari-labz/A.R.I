@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -42,7 +43,7 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         if (!SetupState.TokenMatches(req.Token))
         {
             int attempts = users.RecordFailedAttempt(ip);
-            if (attempts >= 3) return StatusCode(403, new { error = "Too many wrong tokens. This IP has been locked out." });
+            if (attempts >= 3) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Too many wrong tokens. This IP has been locked out." });
             return Unauthorized(new { error = "That Setup Token is not right. It is printed in the ARI log (docker logs)." });
         }
 

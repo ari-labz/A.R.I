@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using ARI.API.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -127,7 +128,7 @@ public class MeController(UserStore users) : ControllerBase
     {
         if (!TryGetUser(out User? user))
             return Unauthorized();
-        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(403, new { error = "Sign in to manage tokens; a token can't manage tokens." });
+        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         return Ok(users.ListTokens(user.Id).Select(Describe).ToList());
     }
 
@@ -136,7 +137,7 @@ public class MeController(UserStore users) : ControllerBase
     {
         if (!TryGetUser(out User? user))
             return Unauthorized();
-        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(403, new { error = "Sign in to manage tokens; a token can't manage tokens." });
+        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         string name = (req.Name ?? "").Trim();
         if (name.Length is 0 or > 60) return BadRequest(new { error = "Give the token a name of 1 to 60 characters, so you can tell it apart later." });
         if (users.CountTokens(user.Id) >= UserStore.MAX_TOKENS_PER_USER) return BadRequest(new { error = $"You can have at most {UserStore.MAX_TOKENS_PER_USER} tokens. Delete one you no longer use." });
@@ -152,7 +153,7 @@ public class MeController(UserStore users) : ControllerBase
     {
         if (!TryGetUser(out User? user))
             return Unauthorized();
-        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(403, new { error = "Sign in to manage tokens; a token can't manage tokens." });
+        if (AuthMiddleware.UsedPersonalToken(User)) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Sign in to manage tokens; a token can't manage tokens." });
         return users.RevokeToken(id, user.Id) ? Ok() : NotFound(new { error = "No such token." });
     }
 

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using ARI.API.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -23,7 +24,7 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
         if (project is null)
             return NotFound();
         if (!CanAccess(project))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
         if (!IsCommitId(clientSha)) return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
 
@@ -70,7 +71,7 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
         if (project is null)
             return NotFound();
         if (!CanAccess(project))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
         if (!IsCommitId(clientSha)) return BadRequest(new { error = "clientSha must be a commit id (7 to 40 hex digits)." });
         if (!Directory.Exists(Path.Combine(root, ".ariproject"))) return Conflict(new { error = "This project has no sync history yet." });
@@ -110,7 +111,7 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
         if (project is null)
             return NotFound();
         if (!CanAccess(project))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         if (project.RootPath is not { } root) return BadRequest(new { error = "Project has no server folder." });
 
         // So two uploads can't interleave their git steps.
@@ -151,7 +152,7 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
             ProjectStore.RunGit(root, "symbolic-ref HEAD refs/heads/main");
             (int resetCode, string? resetOut) = ProjectStore.RunGit(root, "reset --hard refs/heads/ari/incoming");
             if (resetCode != 0)
-                return StatusCode(500, new { error = $"Reset failed: {resetOut}" });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { error = $"Reset failed: {resetOut}" });
             ProjectStore.RunGit(root, "branch -D ari/incoming");
 
             (int _, string? newSha) = ProjectStore.RunGit(root, "rev-parse HEAD");

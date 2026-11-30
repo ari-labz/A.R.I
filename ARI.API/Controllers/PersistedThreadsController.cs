@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using ARI.Common;
 using ARI.LLM;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +22,7 @@ public class PersistedThreadsController : ControllerBase
     [HttpDelete]
     public IActionResult DeleteAll()
     {
-        if (Llm is null) return StatusCode(503, new { error = "ARI is not ready yet." });
+        if (Llm is null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "ARI is not ready yet." });
         return Ok(new { ok = true, deleted = Llm.DeleteAllPersisted() });
     }
 }

@@ -60,7 +60,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
     {
         JsonObject? modules = ReadModulesNode(out string? error);
         if (modules is null)
-            return StatusCode(500, new { error });
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error });
 
         List<ModuleInfo> result = catalogue.Select(m =>
         {
@@ -90,7 +90,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
         string path = Paths.AriConfig;
         JsonObject? modules = ReadModulesNode(out string? error, out JsonNode? root);
         if (modules is null || root is null)
-            return StatusCode(500, new { error });
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error });
 
         // A module newer than this file has no node yet, so the first toggle creates one rather than failing.
         if (modules[entry.Key] is not JsonObject moduleNode)
@@ -121,7 +121,7 @@ public class ModulesController(ILogger<ModulesController> logger) : ControllerBa
         catch (Exception ex)
         {
             logger.LogError(ex, "[Modules] Failed to write {Path}.", path);
-            return StatusCode(500, new { error = $"Could not save AriConfig.json: {ex.Message}" });
+            return StatusCode(StatusCodes.Status500InternalServerError, new { error = $"Could not save AriConfig.json: {ex.Message}" });
         }
 
         // Null means it happened live; any other text is "needs a restart" or a real failure.

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using ARI.API.Auth;
 using ARI.Common;
 using ARI.LLM;
@@ -27,8 +28,8 @@ public class FeedbackController : ControllerBase
     public IActionResult Rate([FromBody] RateRequest req)
     {
         if (Llm is null)
-            return StatusCode(503, "ARI is not ready yet.");
-        if (!UserSettings.Feedback.Enabled) return StatusCode(403, new { error = "Feedback is switched off in the control panel." });
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "ARI is not ready yet.");
+        if (!UserSettings.Feedback.Enabled) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Feedback is switched off in the control panel." });
 
         if (ParseVote(req.Vote) is not { } vote)
             return BadRequest("vote must be 'up' or 'down'.");
@@ -37,7 +38,7 @@ public class FeedbackController : ControllerBase
             !Llm.Threads.TryGetValue(req.ThreadKey, out LLM.Thread? thread))
             return NotFound("No such thread.");
         if (!CanAccess(thread))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
 
         // The same filter the messages endpoint applies, so the client's index lines up.
         List<ThreadItem> visible = thread.History
@@ -82,9 +83,9 @@ public class FeedbackController : ControllerBase
 
     [HttpGet("~/api/v1/threads/{id}/feedback")]
     public IActionResult ForThread([FromRoute(Name = "id")] string threadKey) =>
-        Llm is null ? StatusCode(503, "ARI is not ready yet.") :
+        Llm is null ? StatusCode(StatusCodes.Status503ServiceUnavailable, "ARI is not ready yet.") :
         !Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? t) ? (Llm.GetPersistedInfo(threadKey) is { } saved && (User.IsAdmin() || saved.OwnerId == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value) ? Ok(ForThreadList(threadKey)) : NotFound(new { error = "No such thread." })) :
-        !CanAccess(t) ? StatusCode(403) :
+        !CanAccess(t) ? StatusCode(StatusCodes.Status403Forbidden) :
         Ok(ForThreadList(threadKey));
 
     private static object ForThreadList(string threadKey) => FeedbackStore.ForThread(threadKey).Select(f => new
@@ -141,14 +142,14 @@ public class FeedbackController : ControllerBase
             return BadRequest("vote must be 'up' or 'down'.");
 
         if (!CanTouchRating(id))
-            return StatusCode(403);
+            return StatusCode(StatusCodes.Status403Forbidden);
         ResponseFeedback? updated = FeedbackStore.Update(id, vote, req.Note);
         return updated is null ? NotFound() : Ok(updated);
     }
 
     [HttpDelete("{id}")]
     public IActionResult Delete(string id) =>
-        !CanTouchRating(id) ? StatusCode(403) :
+        !CanTouchRating(id) ? StatusCode(StatusCodes.Status403Forbidden) :
         FeedbackStore.Remove(id) ? Ok(new { ok = true }) : NotFound();
 
     // Ready to be reshaped into training pairs.

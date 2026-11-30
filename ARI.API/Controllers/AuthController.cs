@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using ARI.API.Auth;
 using ARI.Common;
@@ -34,7 +35,7 @@ public class AuthController(UserStore users, AuthService auth) : ControllerBase
             if (attempts >= 3)
             {
                 NotifyLockout(ip, attempts);
-                return StatusCode(403, new { error = "Too many failed attempts. This IP has been locked out." });
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "Too many failed attempts. This IP has been locked out." });
             }
             return Unauthorized(new { error = "Invalid username or password.", attemptsRemaining = 3 - attempts });
         }

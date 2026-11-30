@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ARI.API.Data;
@@ -40,7 +41,7 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
         if (patch.EngramTurns is < 0) return BadRequest(new { error = "Engram turns can't be negative." });
         if (patch.ReasoningEffort is < 0 or > 2) return BadRequest(new { error = "Reasoning effort is 0 (low), 1 (medium) or 2 (xhigh)." });
         if (patch.Logging is { RetentionDays: < 0 }) return BadRequest(new { error = "Retention days can't be negative." });
-        if (patch.DreamingEnabled is not null && Modules.Llm is null) return StatusCode(503, new { error = "LLM is not available." });
+        if (patch.DreamingEnabled is not null && Modules.Llm is null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "LLM is not available." });
 
         AgentDefinition? engram = null;
         if (patch.EngramTurns is not null)
@@ -56,7 +57,7 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
             catch (Exception ex)
             {
                 logger.LogError(ex, "[Settings] Failed to write {Path}.", Paths.AriConfig);
-                return StatusCode(500, new { error = $"Could not save AriConfig.json: {ex.Message}" });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { error = $"Could not save AriConfig.json: {ex.Message}" });
             }
         }
 

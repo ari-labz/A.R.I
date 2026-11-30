@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using ARI.Common;
 using Microsoft.AspNetCore.Mvc;
 
@@ -20,7 +21,7 @@ public class CalendarController : ControllerBase
     [HttpGet]
     public IActionResult List([FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null, [FromQuery] int days = 42)
     {
-        if (Modules.Calendar is not { } calendar) return StatusCode(503, new { error = "Calendar is not available." });
+        if (Modules.Calendar is not { } calendar) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Calendar is not available." });
 
         if (from is DateTime start && to is DateTime end)
             return Ok(new
@@ -39,7 +40,7 @@ public class CalendarController : ControllerBase
     [HttpGet("entries/{id:long}")]
     public IActionResult Get(long id)
     {
-        if (Modules.Calendar is not { } calendar) return StatusCode(503, new { error = "Calendar is not available." });
+        if (Modules.Calendar is not { } calendar) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Calendar is not available." });
         if (calendar.GetEvent(id) is { } e) return Ok(ToJson(e));
         if (calendar.GetReminder(id) is { } r) return Ok(ToJson(r));
         return NotFound(new { error = "No such calendar entry." });
@@ -48,7 +49,7 @@ public class CalendarController : ControllerBase
     [HttpPost("entries")]
     public IActionResult Create([FromBody] EntryBody body)
     {
-        if (Modules.Calendar is not { } calendar) return StatusCode(503, new { error = "Calendar is not available." });
+        if (Modules.Calendar is not { } calendar) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Calendar is not available." });
         if (string.IsNullOrWhiteSpace(body.Title)) return BadRequest(new { error = "title is required." });
         if (CheckRecurrence(body.Recurrence) is { } repeatProblem) return BadRequest(new { error = repeatProblem });
 
@@ -69,7 +70,7 @@ public class CalendarController : ControllerBase
     [HttpPatch("entries/{id:long}")]
     public IActionResult Change(long id, [FromBody] EntryBody body)
     {
-        if (Modules.Calendar is not { } calendar) return StatusCode(503, new { error = "Calendar is not available." });
+        if (Modules.Calendar is not { } calendar) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Calendar is not available." });
         if (body.Title is { } t && string.IsNullOrWhiteSpace(t)) return BadRequest(new { error = "title can't be empty." });
         if (CheckRecurrence(body.Recurrence) is { } repeatProblem) return BadRequest(new { error = repeatProblem });
 
@@ -94,7 +95,7 @@ public class CalendarController : ControllerBase
     [HttpDelete("entries/{id:long}")]
     public IActionResult Delete(long id)
     {
-        if (Modules.Calendar is not { } calendar) return StatusCode(503, new { error = "Calendar is not available." });
+        if (Modules.Calendar is not { } calendar) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Calendar is not available." });
         return calendar.DeleteEntry(id) ? Ok(new { ok = true }) : NotFound(new { error = "No such calendar entry." });
     }
 

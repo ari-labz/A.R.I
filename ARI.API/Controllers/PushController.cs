@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using ARI.API.Auth;
 using System.Security.Claims;
 using ARI.Common;
@@ -19,7 +20,7 @@ public class PushController : ControllerBase
     public IActionResult GetVapidPublicKey()
     {
         if (Push is null)
-            return StatusCode(503, "Push is not ready yet.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Push is not ready yet.");
         return Ok(new { publicKey = Push.VapidPublicKey });
     }
 
@@ -32,7 +33,7 @@ public class PushController : ControllerBase
     public IActionResult Subscribe([FromBody] SubscribeRequest req)
     {
         if (Push is null)
-            return StatusCode(503, "Push is not ready yet.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Push is not ready yet.");
         if (string.IsNullOrWhiteSpace(req.Endpoint) || req.Keys is null
             || string.IsNullOrWhiteSpace(req.Keys.P256dh) || string.IsNullOrWhiteSpace(req.Keys.Auth))
             return BadRequest("Missing endpoint or keys.");
@@ -53,7 +54,7 @@ public class PushController : ControllerBase
         // Some proxies drop a body on DELETE, so ?endpoint= works too.
         UnsubscribeRequest req = new(body?.Endpoint ?? endpoint ?? "");
         if (Push is null)
-            return StatusCode(503, "Push is not ready yet.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Push is not ready yet.");
         if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int userId) && !string.IsNullOrWhiteSpace(req.Endpoint))
             Push.RemoveSubscription(req.Endpoint, userId);
         return Ok(new { ok = true });

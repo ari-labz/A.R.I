@@ -36,7 +36,7 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
             && ctx.Request.Headers.Origin.ToString() is { Length: > 0 } origin
             && (!Uri.TryCreate(origin, UriKind.Absolute, out Uri? originUri) || !originUri.Authority.Equals(ctx.Request.Host.Value, StringComparison.OrdinalIgnoreCase)))
         {
-            await Deny(ctx, 403, "Cross-site requests are not allowed.");
+            await Deny(ctx, StatusCodes.Status403Forbidden, "Cross-site requests are not allowed.");
             return;
         }
 
@@ -44,7 +44,7 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
         if (store.IsBlocked(ip))
         {
             log.LogWarning("Blocked request from {Ip}", ip);
-            await Deny(ctx, 403, "Too many failed sign-in attempts from this address. Try again later, or ask an admin to unblock it.");
+            await Deny(ctx, StatusCodes.Status403Forbidden, "Too many failed sign-in attempts from this address. Try again later, or ask an admin to unblock it.");
             return;
         }
 
@@ -85,7 +85,7 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
                 && !(path.Equals("/api/v1/me", StringComparison.OrdinalIgnoreCase) && (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsPatch(ctx.Request.Method)))
                 && !path.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase))
             {
-                await Deny(ctx, 403, "Change your temporary password first.");
+                await Deny(ctx, StatusCodes.Status403Forbidden, "Change your temporary password first.");
                 return;
             }
 
@@ -93,7 +93,7 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
             {
                 if (!principal.IsAdmin())
                 {
-                    await Deny(ctx, 403, "Only an admin can do this.");
+                    await Deny(ctx, StatusCodes.Status403Forbidden, "Only an admin can do this.");
                     return;
                 }
             }
@@ -140,7 +140,7 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
             await ctx.Response.WriteAsJsonAsync(new { ok = true });
             return;
         }
-        await Deny(ctx, 401, "Sign in first.");
+        await Deny(ctx, StatusCodes.Status401Unauthorized, "Sign in first.");
     }
 
     private static async Task Deny(HttpContext ctx, int status, string message)
