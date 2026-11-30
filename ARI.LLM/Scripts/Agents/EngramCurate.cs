@@ -7,39 +7,30 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Engram's curator: shapes the brain's groups so the Brain page tells the owner's story. Engram never sees the page, so code measures
-/// the brain the way the page will draw it (a note sits in its first group; a big group becomes a black hole, a mid-size one a spiral
-/// galaxy, a group in two groups a bridge between them) and gives Engram that report. Engram answers with a whole plan: which groups
-/// each note is in, which groups sit inside which, and which notes are the same thing under two names. Code applies it, measures again,
-/// and Engram gets another look, until the shape is right or it has nothing more to change. It can take notes out of groups as well as
-/// put them in, so the shape is corrected as new and contradicting information arrives, not only added to.
-/// </summary>
 internal partial class Engram
 {
     private const int CURATE_PASSES = 3;
-    private const int MAX_MERGES        = 8;     // per plan: a merge is the one change that is hard to undo, so a plan gets only a few
+    // A merge is hard to undo, so a plan gets only a few.
+    private const int MAX_MERGES        = 8;
     private const int CURATE_MAX_TOKENS = 15000;
-    private const int SNIPPET_MIN = 50, SNIPPET_MAX = 600;   // characters of each note shown, scaled to the server's context
+    // Characters of each note shown, scaled to the server's context.
+    private const int SNIPPET_MIN = 50, SNIPPET_MAX = 600;
 
-    /// <summary>How much of each note fits: the server's context, less the answer, the prompt and the report, shared between the notes
-    /// (about 3.5 characters a token). A 32k slot sees a line of each note; a big server sees several sentences.</summary>
     private int SnippetLength(int notes)
     {
         int context = BudgetContext > 0 ? BudgetContext : 32768;
         int room = context - CURATE_MAX_TOKENS - 6000;
-        int perNote = notes > 0 ? (int)(room * 3.5 / notes) - 60 : SNIPPET_MAX;   // 60: the title, type and groups shown before it
+        // The title, type and groups shown before it.
+        int perNote = notes > 0 ? (int)(room * 3.5 / notes) - 60 : SNIPPET_MAX;
         return Math.Clamp(perNote, SNIPPET_MIN, SNIPPET_MAX);
     }
 
     private sealed record Hood(string Name, int Size, string Kind, List<string> Parents);
 
-    /// <summary>Plans and applies the brain's groups, up to a few passes. Returns notes changed, or -1 when the model didn't answer.</summary>
     private async Task<int> Curate(string instructions)
     {
         int changedAll = 0;
-        // A group named after a real note IS that note. The index keeps one note per title, so a Groups/ hub with a real note's name
-        // hides that note completely: fold such hubs into the real file on disk (keeping any text they hold), then index again.
+        // The index keeps one note per title, so a group named after a real note is that note.
         for (int pass = 1; pass <= CURATE_PASSES; pass++)
         {
             changedAll += FoldShadowHubs();
@@ -51,7 +42,7 @@ internal partial class Engram
             (string report, bool good, int scoreBefore) = ShapeReport(notes);
             if (good && pass > 1)
                 break;
-            // a pass may only improve the brain: mark where it starts so a worse result can be undone
+            // A pass may only improve the brain, so a worse result can be undone.
             Commit($"Curate: before pass {pass}");
             (int _, string head, string _) = AriGit.Run(Brain.VaultRoot, ["rev-parse", "HEAD"]);
 
@@ -69,7 +60,6 @@ internal partial class Engram
                 return pass == 1 ? -1 : changedAll;
             if (!ParsesAsPlan(answer))
             {
-                // Thinking ran out before the answer: once more, straight to the plan.
                 Shared.Logger.LogInformation("[Engram] curate pass {Pass}: no plan in the answer; asking again without thinking.", pass);
                 answer = await CompleteThinking(ResolveTemplate("CurateSystem", CURATE_SYSTEM_DEFAULT),
                     ResolveTemplate("CurateTask", CURATE_TASK_DEFAULT, ("report", report), ("notes", listing), ("pass", pass.ToString()),
@@ -86,7 +76,8 @@ internal partial class Engram
                 AriGit.Run(Brain.VaultRoot, ["clean", "-fd"]);
                 Brain.Index();
                 Shared.Logger.LogInformation("[Engram] curate pass {Pass} made the brain worse; undone. Keeping the best shape so far.", pass);
-                continue;   // another look from the best shape: the model's next plan may be better
+                // The model's next plan may be better.
+                continue;
             }
             if (changed == 0)
                 break;
@@ -99,8 +90,6 @@ internal partial class Engram
         return changedAll;
     }
 
-    /// <summary>Groups written as plain titles, never folders, and always under the note's own name (an alias such as an old name of the
-    /// owner resolves to the owner), so one subject is one group.</summary>
     private static int NormaliseGroupNames()
     {
         int changed = 0;
@@ -123,8 +112,6 @@ internal partial class Engram
 
     private static readonly Regex relationshipTitle = new(@"^(?<a>.+?) and (?<b>.+?) (Relationship|Friendship)$", RegexOptions.IgnoreCase);
 
-    /// <summary>Every bond between two people becomes a bridge: a group "A and B" inside both A's and B's groups, holding the relationship
-    /// note first. Done by code, not left to the model, so no run of the curator can lose the story between two people.</summary>
     private static int EnsureBridges()
     {
         int changed = 0;
@@ -132,16 +119,16 @@ internal partial class Engram
         {
             Match m = relationshipTitle.Match(rel.Title);
             if (!m.Success || Brain.GetNote(m.Groups["a"].Value) is not { } a || Brain.GetNote(m.Groups["b"].Value) is not { } b) continue;
-            // only between two real notes: a name that is just a group hub (an old name already merged away) makes no bridge
+            // Only between two real notes.
             if (a.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) || b.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase))
                 continue;
-            // a "relationship" between a person and their own other name is that person's own notes
+            // A person and their own other name is that person's note.
             if (a.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase))
             {
                 if (MergeNotes(rel.Name, a.Name)) changed++;
                 continue;
             }
-            // one under an old name ("Al and Jo" when Al is the owner's old name) is the same bond as the one under the real names
+            // One under an old name is the same bond.
             string real = $"{a.Title} and {b.Title} {m.Groups[3].Value}";
             if (!rel.Title.Equals(real, StringComparison.OrdinalIgnoreCase) && Brain.GetNote(real) is { } same && !same.Name.Equals(rel.Name, StringComparison.OrdinalIgnoreCase))
             { if (MergeNotes(rel.Name, same.Name)) changed++; continue; }
@@ -166,7 +153,7 @@ internal partial class Engram
             string? real = Directory.EnumerateFiles(root, name, SearchOption.AllDirectories)
                 .FirstOrDefault(f => !f.Equals(hub, StringComparison.Ordinal) && !f.Contains("/.git/") && !f.Contains("/.ari/") && !f.Contains("/Groups/"));
             string title = Path.GetFileNameWithoutExtension(name);
-            // or a note that has this name as an alias (the owner under an old name)
+            // Or a note with this name as an alias.
             real ??= Brain.AllNotes().FirstOrDefault(n => !n.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) && n.Aliases.Contains(title, StringComparer.OrdinalIgnoreCase)) is { } aliased
                 ? Path.Combine(root, aliased.Path) : null;
             if (real is null)
@@ -193,7 +180,6 @@ internal partial class Engram
     /// ##########################
     ///     What the page will show
     /// ##########################
-    /// <summary>The brain measured the way the Brain page draws it, in words Engram can act on, and whether it already meets the rules.</summary>
     internal static (string Report, bool Good, int Score) ShapeReport(List<Note> notes)
     {
         int all = Brain.AllNotes().Count();
@@ -229,19 +215,20 @@ internal partial class Engram
         Hood? biggest = hoods.FirstOrDefault();
         double share = biggest is null ? 0 : (double)biggest.Size / Math.Max(1, notes.Count);
         HashSet<string> people = notes.Where(n => n.Type == "person").Select(n => n.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        List<Hood> tiny = hoods.Where(h => h.Kind == "too small to show" && h.Parents.Count < 2 && !people.Contains(h.Name)).ToList();   // a small bridge or a person is still meaningful
+        // A small bridge or a person is still meaningful.
+        List<Hood> tiny = hoods.Where(h => h.Kind == "too small to show" && h.Parents.Count < 2 && !people.Contains(h.Name)).ToList();
         List<Hood> bridges = hoods.Where(h => h.Parents.Count >= 2).ToList();
         List<string> peopleNotGroups = notes.Where(n => n.Type == "person" && !groupNames.Contains(n.Title))
             .Where(n => notes.Count(m => m.Content.Contains($"[[{n.Title}]]", StringComparison.OrdinalIgnoreCase)) >= 4).Select(n => n.Title).ToList();
 
         List<string> problems = new();
-        // one group that every other group sits inside pulls the whole picture into one ball
+        // One group everything sits inside pulls the picture into one ball.
         string? hub = hoods.Select(h => h.Parents.FirstOrDefault()).Where(p => p is not null).GroupBy(p => p!, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
         int under = hub is null ? 0 : hoods.Count(h => h.Parents.Count == 1 && h.Parents[0].Equals(hub, StringComparison.OrdinalIgnoreCase) && h.Size >= spiral);
         int bigTotal = hoods.Count(h => h.Size >= spiral && h.Parents.Count < 2);
         bool nested = bigTotal >= 4 && under > bigTotal / 2;
         if (nested) problems.Add($"{under} of the {bigTotal} big groups sit inside '{hub}', so everything is pulled into one ball. Keep only personal-life groups inside '{hub}'; make the big subjects (work, projects, games, investing, ARI) top-level groups with no parent.");
-        // the same theme under two names ("Music" and "Sam's Music", "Health" and "Sam's Health") splits it into scraps
+        // The same theme under two names is one group.
         string Core(string g) => Regex.Replace(GroupCanon(g.Contains("'s ") ? g[(g.IndexOf("'s ") + 3)..] : g), "s$", "");
         List<string> twins = groupNames.Where(g => !g.Contains(" and ")).GroupBy(Core).Where(x => x.Count() > 1).Select(x => string.Join(" / ", x)).ToList();
         if (twins.Count > 0) problems.Add($"These groups are the same theme under different names, so the theme is split: {string.Join("; ", twins)}. Keep one name for each and move all its notes there.");
@@ -265,7 +252,7 @@ internal partial class Engram
             sb.AppendLine($"- {h.Name}: {h.Size} ({h.Kind}){(h.Parents.Count > 0 ? " — inside " + string.Join(" and ", h.Parents) : "")}");
         if (hoods.Count > 60) sb.AppendLine($"- … and {hoods.Count - 60} more");
         sb.AppendLine(problems.Count == 0 ? "No problems found: change only what is clearly wrong." : "Problems to fix:\n" + string.Join("\n", problems.Select(p => "- " + p)));
-        // one number for "how far from the rules", so a pass that makes things worse can be undone
+        // So a pass that makes things worse can be undone.
         int score = loose.Count * 2 + tiny.Count * 2 + twins.Count * 5 + mixed.Count * 5 + peopleNotGroups.Count * 3
             + (share > .3 ? (int)(share * 200) : 0) + (holes == 0 && notes.Count >= 60 ? 30 : 0) + (holes > Math.Max(6, notes.Count / 150) ? 15 : 0)
             + (relationships > 0 && bridges.Count == 0 ? 30 : 0) + (nested ? 25 : 0);
@@ -277,8 +264,6 @@ internal partial class Engram
     /// ##########################
     ///     Applying Engram's plan
     /// ##########################
-    /// <summary>Applies a plan: merges first, then each listed note gets exactly the groups it is listed under (first listed = where it
-    /// sits), and each listed group gets its parents. Notes the plan doesn't mention keep their groups. Returns the number of changes.</summary>
     private static int ApplyPlan(string? json, int noteCount)
     {
         if (json is null)
@@ -299,7 +284,6 @@ internal partial class Engram
 
             if (!root.TryGetProperty("groups", out JsonElement groups) || groups.ValueKind != JsonValueKind.Array)
                 return changed;
-            // note → its groups in plan order; group → its parents
             Dictionary<string, List<string>> memberOf = new(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, List<string>> parentsOf = new(StringComparer.OrdinalIgnoreCase);
             foreach (JsonElement g in groups.EnumerateArray())
@@ -313,7 +297,8 @@ internal partial class Engram
                 if (!g.TryGetProperty("members", out JsonElement ms) || ms.ValueKind != JsonValueKind.Array)
                     continue;
                 if (ms.GetArrayLength() > Math.Max(40, noteCount / 4))
-                {   // a runaway list (most of the brain under one group) is a model slip, not a plan
+                // A runaway list is a model slip, not a plan.
+                {
                     Shared.Logger.LogInformation("[Engram] curate: ignored group '{Group}' — {N} members is most of the brain.", name, ms.GetArrayLength());
                     continue;
                 }
@@ -334,7 +319,8 @@ internal partial class Engram
                 {
                     if (ps.Count == 0)
                         continue;
-                    BrainShape.SyncGroups();   // a brand-new group gets its note first, then its parents
+                    // A brand-new group gets its note first, then its parents.
+                    BrainShape.SyncGroups();
                     gn = Brain.GetNote(group);
                     if (gn is null)
                         continue;
@@ -356,15 +342,12 @@ internal partial class Engram
         return 1;
     }
 
-    /// <summary>Folds one note into another that is the same thing under another name: its text is added, every link to it points at
-    /// the other note, and it goes. Never touches day logs, and never merges a note into itself.</summary>
     private static bool MergeNotes(string from, string into)
     {
         if (Brain.GetNote(from) is not { } a || Brain.GetNote(into) is not { } b || a.Name.Equals(b.Name, StringComparison.OrdinalIgnoreCase)) return false;
         if (IsLogNote(a) || IsLogNote(b))
             return false;
-        // Only the same thing under two names: never into or out of a group, and the same kind of note (person into person), except a
-        // relationship built on the owner's other name, which folds into the person it names.
+        // Never into or out of a group.
         static bool IsGroupNote(Note n) => n.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) || n.Type == "group" || n.Content.Contains("**Members:**") && n.Type is null;
         if (IsGroupNote(a) || IsGroupNote(b)) { Shared.Logger.LogInformation("[Engram] curate: refused to merge '{From}' into '{Into}' (a group is not a note to merge).", a.Name, b.Name); return false; }
         string fa = a.Name.Contains('/') ? a.Name[..a.Name.IndexOf('/')] : "", fb = b.Name.Contains('/') ? b.Name[..b.Name.IndexOf('/')] : "";
@@ -387,8 +370,6 @@ internal partial class Engram
         return true;
     }
 
-    /// <summary>After a conversation, a curate pass is queued once enough new notes are waiting for a place, so the shape keeps up
-    /// with what is added (and with what changes) instead of only being fixed by a full rework.</summary>
     private static void MaybeQueueCurate()
     {
         try

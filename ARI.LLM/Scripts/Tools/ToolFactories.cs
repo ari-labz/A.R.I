@@ -3,25 +3,13 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// The single global tool-construction registry. Every deferrable tool name maps to ONE factory, callable
-/// for any thread regardless of which agent is running on it — there is no per-agent allowlist. Whether a
-/// tool actually resolves depends only on what context the thread has bound (Thread.FilesystemRoot etc.), the
-/// same way a real assistant can't edit files with no project open, whoever's asking. Trust that an agent
-/// won't reach for a group it has no business touching is a prompting concern (each agent's system prompt),
-/// not something enforced here.
-/// </summary>
 internal static class ToolFactories
 {
     private static readonly Dictionary<string, Func<Thread, Tool?>> factories = new(StringComparer.OrdinalIgnoreCase)
     {
-        // The one git tool: auto-discovers the repos in the bound folder (project or Brain vault) so ARI
-        // never constructs paths. Every commit it makes is signed via AriGit.
         ["git"] = t => t.FilesystemRoot is { } r ? GitMulti.Discover(r, t) : null,
 
-        // Clones a repo from any host into the project — the one thing GitMulti can't do, since it only
-        // discovers repos that already exist on disk. Never in the Brain vault: the memory agents preload
-        // git_tools for commits, and nothing should ever clone into the Brain.
+        // The one thing GitMulti can't do, since it only discovers repos already there.
         ["git_clone"] = t => t.FilesystemRoot is { } r && !IsVault(t, r) ? new GitClone(r) : null,
 
         ["deliver_file"]      = t => new DeliverFile(t.Key),
@@ -61,30 +49,24 @@ internal static class ToolFactories
         ["build_project"] = t => t is { FilesystemRoot: { } r, IsRemoteProject: false } ? new BuildProjectTool(t, r) : null,
         ["code_rule"]     = _ => new CodeRuleTool(),
 
-        // No index, no database, nothing shared with ARI.Brain — see SearchVault.cs.
         ["search_vault"] = t => Fs(t) is { } fs ? new SearchVault(fs) : null,
 
-        // project_tools — reach project creation only through Modules.Projects (ARI.Common's
-        // IProjectService), never a direct ARI.API reference. Unavailable if nothing's registered it
-        // yet (shouldn't happen post-startup, but the null-check keeps this consistent with every
-        // other "not available in this context" factory here).
+        // Only through Modules.Projects, never the API directly.
         ["list_projects"]     = _ => Modules.Projects is not null ? new ListProjects()     : null,
         ["create_project"]    = _ => Modules.Projects is not null ? new CreateProject()    : null,
         ["rename_project"]    = _ => Modules.Projects is not null ? new RenameProject()    : null,
         ["bind_project"]      = t => Modules.Projects is not null ? new BindProject(t)     : null,
         ["set_project_path"]  = _ => Modules.Projects is not null ? new SetProjectPath()   : null,
 
-        // calendar_tools — reach the calendar only through ICalendarModule (ARI.Common), never a
-        // direct reference to ARI.Calendar's domain classes. Always available once the module is up.
+        // Only through ICalendarModule, never ARI.Calendar directly.
         ["create_event"]    = _ => Modules.Calendar is not null ? new CreateEvent()    : null,
         ["create_reminder"] = _ => Modules.Calendar is not null ? new CreateReminder() : null,
         ["list_events"]     = _ => Modules.Calendar is not null ? new ListEvents()     : null,
         ["delete_entry"]    = _ => Modules.Calendar is not null ? new DeleteEntry()    : null,
 
-        // Available on any thread — the persona is global, not project-bound.
+        // The persona is global, not project-bound.
         ["propose_persona_edit"] = t => new ProposePersonaEdit(t),
 
-        // Brain tools — always available; use the global brain index and vault, no project binding needed.
         ["search_brain"]   = t => new SearchBrain(t),
         ["memories_on"]    = _ => new MemoriesOn(),
         ["recall_memory"]  = t => new RecallMemory(t),
@@ -95,19 +77,16 @@ internal static class ToolFactories
         ["get_time"]       = _ => new GetTime(),
         ["recent_activity"] = _ => new RecentActivity(),
 
-        // Web tools — always available regardless of project/vault context.
         ["fetch_page"]  = _ => new FetchPage(),
 
 
-        // Image generation — only available when the ImageGen module is enabled and ComfyUI is ready.
-        // subagent_tools — conversations only: never on internal threads (no nesting) or Discord server channels.
         ["spawn_agent"]    = t => SubagentManager.AvailableFor(t) ? new SpawnAgent(t)   : null,
         ["wait_for_agent"] = t => SubagentManager.AvailableFor(t) ? new WaitForAgent(t) : null,
         ["cancel_agent"]   = t => SubagentManager.AvailableFor(t) ? new CancelAgent(t)  : null,
         ["merge_agent_work"]   = t => SubagentManager.AvailableFor(t) && t.FilesystemRoot is not null ? new AgentWorkTool(t, merge: true)  : null,
         ["discard_agent_work"] = t => SubagentManager.AvailableFor(t) && t.FilesystemRoot is not null ? new AgentWorkTool(t, merge: false) : null,
 
-        // Tools written in the [Tool]/[Param] style: the same shape a custom tool has, so each can be read and forked in the Tools tab.
+        // The same shape a custom tool has.
         ["shell"]          = t => With<Shell>(t),
         ["shell_job"]      = t => With<ShellJob>(t),
         ["jobs"]           = t => With<Jobs>(t),
@@ -143,7 +122,6 @@ internal static class ToolFactories
         ["present_image"]  = t => ImagesAvailable ? new PresentImage(t)  : null,
     };
 
-    /// <summary>Whether Ari can make pictures right now: the ImageGen module is ready, or a running plugin brings generate_image.</summary>
     internal static bool ImagesAvailable =>
         Modules.ImageGen?.IsReady == true || (PluginTools.Find("generate_image") is { } owned && PluginTools.IsAvailable(owned.Plugin));
 
@@ -155,13 +133,10 @@ internal static class ToolFactories
         "plugin_docs", "write_plugin", "test_plugin", "read_plugin", "list_my_plugins", "delete_plugin",
     };
 
-    /// <summary>True when this conversation is never given the tool at all (owner-only tools on a guest's or Discord thread), so there is nothing to tell her about it.</summary>
     internal static bool Withheld(string name, Thread t) => (t.IsGuarded && masterOnlyTools.Contains(name)) || (adminChatOnly.Contains(name) && !t.IsAdminChat);
 
     private static bool IsVault(Thread t, string root) => t.IsBrainVault || Directory.Exists(Path.Combine(root, ".obsidian"));
 
-    // With no project bound, a conversation's file tools work in a scratchpad made on first use (see ThreadFileSystem), so
-    // they can be loaded from the first message instead of waiting for create_scratchpad.
     private static FileSystem? Fs(Thread t)
     {
         if (t.FilesystemRoot is not { } r) return t.Internal ? null : new ThreadFileSystem(t);
@@ -169,15 +144,12 @@ internal static class ToolFactories
         return new ServerFileSystem(r, t.Ct, brainVault: isVault, snapshotSource: () => t.Snapshots);
     }
 
-    /// <summary>Loads the pinned tools onto a conversation (and takes back the owner-only ones from a guest's). Safe to call again:
-    /// it only adds what's missing, so it runs when the conversation is made and again on each message, when we know who is talking.</summary>
     internal static void SyncPinned(Thread t)
     {
         if (t.Internal)
             return;
         foreach (string name in ToolRegistry.PinnedNames())
         {
-            // Tools that act on this machine are only ever given to the owner chatting in the app, never a Discord or guest thread.
             bool withheld = (t.IsGuarded && masterOnlyTools.Contains(name)) || (adminChatOnly.Contains(name) && !t.IsAdminChat);
             if (t.tools.ContainsKey(name))
             {
@@ -191,17 +163,10 @@ internal static class ToolFactories
             if (PluginTools.Find(name) is { } owned && !PluginTools.IsAvailable(owned.Plugin)) t.UnregisterTool(name);
     }
 
-    // Filesystem tool names that unlock when a FilesystemRoot is set.
-    // Read-only subset registered for dream/read-only agents; full set for normal agents.
     private static readonly string[] filesystemReadToolNames  = ["preview_file", "read_file", "read_document", "read_docx", "read_xlsx", "read_pdf", "read_pptx", "list_directory", "search_files", "find_files", "search_vault"];
     private static readonly string[] filesystemWriteToolNames = ["edit_file", "edit_files", "write_file", "write_xlsx", "edit_xlsx", "write_docx", "edit_docx", "write_pptx", "write_pdf", "make_chart", "ocr", "edit_image", "convert_document", "archive", "pdf_merge", "pdf_extract_pages", "deliver_file", "create_scratchpad", "build_project"];
 
-    /// <summary>
-    /// Registers all filesystem tools that now resolve for the thread. Call this immediately after
-    /// setting thread.FilesystemRoot (i.e. in bind_project and create_scratchpad) so the tools are
-    /// available in the same tool-call step — no OnStepComplete round-trip needed.
-    /// Pass readOnly=true to register only the Read-access subset (used by the Dreamer).
-    /// </summary>
+    // Call immediately after binding a root so the tools work in the same turn.
     internal static void RegisterFilesystemTools(Thread thread, bool readOnly = false)
     {
         IEnumerable<string> names = readOnly
@@ -215,17 +180,14 @@ internal static class ToolFactories
 
     internal static IEnumerable<string> AllNames() => factories.Keys.Concat(CustomTools.Names).Concat(PluginTools.Names).Concat(McpTools.Names).Distinct(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>True for a tool ARI itself ships, not one a plugin brought.</summary>
     internal static bool IsCoreBuiltIn(string name) => factories.ContainsKey(name) && !pluginReplaceable.Contains(name);
 
-    /// <summary>Built-in tools a plugin may bring its own version of. While that plugin runs, its version is the one Ari gets
-    /// (TryBuild asks plugins first). generate_image: the ComfyUI plugin replaces the ImageGen module's.</summary>
+    // While that plugin runs, its version replaces the built-in.
     private static readonly HashSet<string> pluginReplaceable = new(StringComparer.OrdinalIgnoreCase) { "generate_image" };
 
     internal static bool IsBuiltIn(string name) => factories.ContainsKey(name) || PluginTools.IsProvided(name);
 
-    /// <summary>Why a known tool didn't resolve for this thread — the real reason, so ARI doesn't blame a
-    /// missing project binding for everything (e.g. git fails on a bound project with no repos in it).</summary>
+    // The real reason, so ARI doesn't guess.
     internal static string UnavailableReason(string toolName, Thread thread) => toolName.ToLowerInvariant() switch
     {
         _ when !ToolRegistry.IsEnabled(toolName) => "it has been switched off in the control panel",
@@ -251,7 +213,7 @@ internal static class ToolFactories
 
     private static readonly HashSet<string> filesystemToolNames = new(filesystemReadToolNames.Concat(filesystemWriteToolNames).Append("git").Append("git_clone").Append("build_project"), StringComparer.OrdinalIgnoreCase);
 
-    // Tools that reach the Master's own life, so anyone else she talks to never gets them.
+    // So anyone else she talks to never gets them.
     private static readonly HashSet<string> masterOnlyTools = new(StringComparer.OrdinalIgnoreCase)
     {
         "search_brain", "recall_memory", "ask_memory", "memories_on", "create_memory", "edit_memory", "delete_memory", "neighbours",
@@ -260,7 +222,6 @@ internal static class ToolFactories
         "git", "git_clone",
         "build_project",   // runs the project's own build scripts on this machine
         "code_rule",       // changes the rules every future code review holds the Coder to
-        // Run code, read other people's conversations, or change what Ari can do: the owner only.
         "shell", "shell_job", "run_code", "http_request", "download_file", "ssh", "list_chats", "read_chat", "search_chats",
         "browser", "list_skills", "read_skill", "write_skill", "delete_skill", "import_skill",
         "tool_docs", "write_tool", "test_tool", "read_tool", "list_my_tools", "delete_tool",
@@ -274,21 +235,20 @@ internal static class ToolFactories
             return false;
         if (thread.IsGuarded && masterOnlyTools.Contains(toolName))
             return false;
-        // A plugin's tools exist only while the plugin is switched on and running.
         if (PluginTools.Find(toolName) is { } owned)
         {
             if (!PluginTools.IsAvailable(owned.Plugin) || owned.Tool.Create(thread) is not { } made) return false;
             tool = made;
             return true;
         }
-        // An MCP server's tools can do anything that server can, so they are the owner's only.
+        // They can do anything their server can.
         if (McpTools.IsMcp(toolName))
         {
             if (thread.IsGuarded || McpTools.Create(toolName) is not { } mcp) return false;
             tool = mcp;
             return true;
         }
-        // Custom tools are available to everyone Ari talks to. Only the admin can add or change one, in the control panel.
+        // Only the admin can add or change them.
         if (CustomTools.IsCustom(toolName))
         {
             tool = CustomTools.Host(toolName, thread);
@@ -301,8 +261,6 @@ internal static class ToolFactories
         return true;
     }
 
-    /// <summary>Registers every tool in a group that resolves for this thread. The one code path behind
-    /// both request_tools and an agent's eager PreloadedTools — "make a group real" happens exactly once.</summary>
     internal static (List<Tool> Loaded, List<string> Unavailable) LoadGroup(string group, Thread thread)
     {
         List<Tool> loaded = new(); List<string> unavailable = new();
@@ -317,8 +275,7 @@ internal static class ToolFactories
         return (loaded, unavailable);
     }
 
-    /// <summary>build_project as a Tool, constructible from just a Thread + root — no owning agent needed
-    /// (Coder.BuildTouched/BuildRemote are static; they don't touch instance state).</summary>
+    // No owning agent needed.
     private sealed class BuildProjectTool : Tool
     {
         private readonly Thread thread; private readonly string root;

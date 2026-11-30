@@ -7,18 +7,13 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Engram's second input: instead of a conversation, a job to reshape the brain itself (all of it, or named notes), with optional
-/// instructions from the owner. It runs only while ARI is idle and has no time limit, so it reads every note in scope and asks the
-/// model, with thinking on, which sentences belong to another subject. Code then moves those sentences word for word: the model
-/// chooses where things go, but can never reword, drop or invent a fact. Afterwards it groups notes into theme hubs and links up
-/// names mentioned in passing. Every step is its own git commit, so any of it can be undone.
-/// </summary>
 internal partial class Engram
 {
     private const int REWORK_MAX_TOKENS = 16000;
-    private const int REWORK_MIN_WORDS    = 90;    // shorter notes are about one thing already
-    private const int REWORK_MAX_PASSES   = 3;     // a note split out of another can itself be split, but not forever
+    // Shorter notes are about one thing already.
+    private const int REWORK_MIN_WORDS    = 90;
+    // A note split out of another can be split again, but not forever.
+    private const int REWORK_MAX_PASSES   = 3;
     private const int ORGANISE_MAX_TOKENS = 16000;
 
     private static readonly string[] subjectFolders = ["People", "Places", "Projects", "Events", "Topics", "Relationships", "Organisations"];
@@ -30,14 +25,14 @@ internal partial class Engram
         public List<string>? Scope        { get; set; }   // null = the whole brain
         public string        Instructions { get; set; } = "";
         public DateTime Created { get; set; } = DateTime.UtcNow;
-        public List<string>  Done         { get; set; } = new();   // notes already reworked, so a job paused by activity picks up where it stopped
+        // So a job paused by activity picks up where it stopped.
+        public List<string>  Done         { get; set; } = new();
         public bool Organised { get; set; }
         public bool          OrganiseOnly { get; set; }   // just the groups (queued after conversations): no note is split
     }
 
     private static readonly JsonSerializerOptions jobJson = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
-    /// <summary>Queues a rework of the brain (or just the named notes) to run the next time ARI is idle. Returns the job's file name.</summary>
     internal static string QueueRework(IReadOnlyList<string>? scope, string? instructions, bool organiseOnly = false)
     {
         Directory.CreateDirectory(QueueDir);
@@ -47,12 +42,10 @@ internal partial class Engram
         return Path.GetFileName(file);
     }
 
-    /// <summary>Queued rework jobs, oldest first. Conversations always go first: these run only when no snapshot is waiting.</summary>
+    // Conversations always go first.
     internal static List<string> QueuedReworks() =>
         Directory.Exists(QueueDir) ? Directory.EnumerateFiles(QueueDir, "*.rework.json").Order(StringComparer.Ordinal).ToList() : new();
 
-    /// <summary>Works through one rework job. Stops between notes when <paramref name="stillIdle"/> says ARI is busy again, saving its
-    /// progress in the job file; returns true once the job is finished and removed.</summary>
     internal async Task<bool> RunRework(string file, Func<bool> stillIdle)
     {
         ReworkJob? job;
@@ -70,7 +63,7 @@ internal partial class Engram
             Brain.Index();
             if (job.Done.Count == 0)
             {
-                // The dev brain is a throwaway copy; backing it up would push the owner's real backups out of the rotation.
+                // The dev brain is a throwaway copy; backing it up would push out the owner's real backups.
                 if (!Shared.DevMode) Shared.Logger.LogInformation("[Engram] rework: {Backup}", BrainBackup.Backup());
                 Shape("Rework: link names that are mentioned and give shared names notes of their own");
             }
@@ -94,7 +87,6 @@ internal partial class Engram
                 if (grown is null) { Save(file, job); return false; }   // the model didn't answer: try this note again next time
                 job.Done.Add(name);
                 moved += grown.Count;
-                // Anything this made or added to that is still long gets its own turn, a bounded number of times.
                 if (pass < REWORK_MAX_PASSES)
                     foreach (string g in grown.Prepend(name).Distinct(StringComparer.OrdinalIgnoreCase))
                         if (Brain.GetNote(g) is { } gn && Words(gn.Content) > BrainShape.MAX_WORDS && !todo.Any(t => t.Name.Equals(g, StringComparison.OrdinalIgnoreCase)))
@@ -134,7 +126,7 @@ internal partial class Engram
 
     private static void Save(string file, object job) { try { File.WriteAllText(file, JsonSerializer.Serialize(job, jobJson)); } catch { } }
 
-    // Biggest first: they are the ones holding facts that belong elsewhere. Logs and hubs are records and indexes, not subjects.
+    // The biggest hold the facts that belong elsewhere.
     private static List<string> Candidates(ReworkJob job)
     {
         IEnumerable<Note> notes = job.Scope is { Count: > 0 } scope
@@ -171,7 +163,6 @@ internal partial class Engram
     /// ##########################
     ///     One note
     /// ##########################
-    // A block is one sentence of running text, one list item, one callout, or a heading (headings never move).
     private sealed record Block(int Id, int Paragraph, string Text, bool Heading);
 
     private static readonly Regex sentenceEnd = new(@"(?<=[.!?])\s+(?=[A-Z0-9\[\(""'])", RegexOptions.Compiled);
@@ -230,18 +221,16 @@ internal partial class Engram
             sb.Append(b.Text);
             lastPara = b.Paragraph; lastWasLine = line;
         }
-        // A heading left with nothing under it goes.
         return Regex.Replace(sb.ToString(), @"(?m)^#{1,6} .*\n+(?=#{1,6} |\z)", "").Trim();
     }
 
     private sealed record Move(string Name, string Type, List<int> Blocks, List<string> Groups);
-    private const int MAX_INTO_EXISTING = 6;   // more than this into one existing note is dumping, not filing: the rest stays put
+    // More than this into one existing note is dumping, not filing.
+    private const int MAX_INTO_EXISTING = 6;
 
-    /// <summary>Asks where each part of one note belongs and moves it there. Returns the notes made or added to (empty when the note
-    /// was already about one thing), or null when the model didn't answer.</summary>
     private async Task<List<string>?> ReworkNote(Note note, string instructions)
     {
-        // Margin thoughts come out first and go back beside their fact, wherever that fact ends up.
+        // Margin thoughts go back beside their fact wherever it ends up.
         (string body, List<ThoughtRecord> thoughts) = Brain.TakeThoughts(note.Content);
         List<Block> blocks = SplitBlocks(body);
         if (blocks.Count(b => !b.Heading) < 3)
@@ -261,7 +250,6 @@ internal partial class Engram
         if (answer is null)
             return null;
         List<Move> moves = ParseMoves(answer, blocks, note);
-        // "About one thing" is not an answer for a note several times the size limit: one subject that big still has sub-subjects.
         if (moves.Count == 0 && Words(note.Content) > 2 * BrainShape.MAX_WORDS)
         {
             string push = task + $"\n\nThis note is {Words(note.Content)} words, far over the {BrainShape.MAX_WORDS}-word limit. Even if it is about one " +
@@ -298,17 +286,17 @@ internal partial class Engram
             }
             else
             {
-                // A new note says which groups it belongs to; with none given, it belongs with the note it came from.
                 List<string> groups = m.Groups.Count > 0 ? m.Groups : new() { note.Title };
                 Brain.AddNote(m.Name, BrainShape.WithGroups(text, groups), Array.Empty<string>(), m.Type);
                 grown.Add(m.Name);
             }
         }
 
-        // The source keeps what it didn't give away. Its groups line stays; member lists are rebuilt by code afterwards.
+        // Its groups line stays.
         string kept = JoinBlocks(blocks.Where(b => !taken.Contains(b.Id) && !(b.Heading && (b.Text.StartsWith("**Members:**") || b.Text.StartsWith("**Related:**") || b.Text.StartsWith("**Facets:**") || b.Text.StartsWith("**Facet of:**")))));
         string sourceBody = WithThoughts(kept);
-        foreach (ThoughtRecord t in unplaced) sourceBody = Brain.PlaceThought(sourceBody, t);   // its fact is gone from everywhere: keep it, flagged for re-anchoring
+        // Its fact is gone from everywhere, so it is kept and flagged for re-anchoring.
+        foreach (ThoughtRecord t in unplaced) sourceBody = Brain.PlaceThought(sourceBody, t);
         Brain.ReplaceBody(note.Name, sourceBody);
         BrainShape.SyncGroups();
 
@@ -323,8 +311,6 @@ internal partial class Engram
         return m.Success ? Brain.GetWikilinks(m.Groups[1].Value) : new();
     }
 
-    // The model's plan, checked: real block numbers only, each block in one place, headings never, the note never into itself or a log,
-    // and only into the folders a subject belongs in. A note must keep at least one sentence unless it becomes a hub of facets.
     private static List<Move> ParseMoves(string answer, List<Block> blocks, Note source)
     {
         List<Move> moves = new();
@@ -368,7 +354,6 @@ internal partial class Engram
         return moves;
     }
 
-    // Where a new note goes: an existing note by its exact name or title, otherwise a subject folder (Topics when unsure). Never a log or hub.
     private static string Placed(string name, string type)
     {
         name = Regex.Replace(name.Replace("[[", "").Replace("]]", "").Replace(".md", ""), @"\s+", " ").Trim().Trim('/');
@@ -385,7 +370,6 @@ internal partial class Engram
         return $"{folder}/{title}";
     }
 
-    // A group is named by a note's title (an existing note, or a new hub): plain words, no folder, no brackets.
     private static readonly HashSet<string> folderNames = new(StringComparer.OrdinalIgnoreCase)
         { "People", "Places", "Events", "Relationships", "Topics", "Projects", "Organisations", "Groups", "Themes", "Notes" };
 
@@ -398,18 +382,18 @@ internal partial class Engram
             g = g[(g.LastIndexOf('/') + 1)..];
         if (g.Length < 2 || g.Length > 60 || g.StartsWith("Conversations", StringComparison.OrdinalIgnoreCase))
             return "";
-        // a folder says what kind of note it is; it is never a neighbourhood
+        // A folder says what kind of note it is, never a neighbourhood.
         if (folderNames.Contains(g))
             return "";
-        // a relationship note's title used as a group is that bond's bridge ("A and B Relationship" → "A and B")
+        // A relationship note used as a group is that bond's bridge.
         Match bond = Regex.Match(g, @"^(.+ and .+?) (Relationship|Friendship)$", RegexOptions.IgnoreCase);
         if (bond.Success)
             g = bond.Groups[1].Value;
         int amp = g.IndexOf(" & ", StringComparison.Ordinal);
-        // one theme per group: "Health & Body" is filed under its first theme
+        // One theme per group: a combined name is filed under its first theme.
         if (amp > 0)
             g = g[..amp].Trim();
-        // the same group under another spelling ("ARIs Persona" / "ARI's Persona") is that group
+        // The same group under another spelling is that group.
         string canon = GroupCanon(g);
         if (Brain.AllNotes().FirstOrDefault(n => GroupCanon(n.Title) == canon) is { } same) return same.Title;
         foreach (string known in BrainShape.KnownGroups()) if (GroupCanon(known) == canon) return known;
@@ -430,8 +414,6 @@ internal partial class Engram
     /// ##########################
     ///     Theme hubs
     /// ##########################
-    /// <summary>Gives every note the groups it belongs to: a note may sit in several, a group may sit in a group. Code writes the
-    /// "**Groups:**" lines and the member lists. Returns notes changed, or -1 when the model didn't answer.</summary>
     private async Task<int> Organise(string instructions)
     {
         BrainShape.SyncGroups();
@@ -492,7 +474,7 @@ internal partial class Engram
     /// ##########################
     ///     The model
     /// ##########################
-    // A direct completion with thinking on and a large budget: this runs while ARI is idle, so it may take its time to get it right.
+    // It runs while ARI is idle, so a large thinking budget costs nothing.
     private async Task<string?> CompleteThinking(string system, string user, int maxTokens, bool think = true)
     {
         object body = new
