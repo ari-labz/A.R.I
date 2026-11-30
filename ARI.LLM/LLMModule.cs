@@ -1157,7 +1157,7 @@ public class LLMModule : ILLMModule, IDisposable
     public int QueuedBrainReworks => Engram.QueuedReworks().Count;
 
     public string BackupBrain()                   => Brain.Ready ? BrainBackup.Backup()            : "Brain is not available.";
-    public List<BackupInfo> ListBrainBackups()    => Brain.Ready ? BrainBackup.ListBackups()       : new List<BackupInfo>();
+    public List<BackupSummary> ListBrainBackups()    => Brain.Ready ? BrainBackup.ListBackups()       : new List<BackupSummary>();
     public string RestoreBrainBackup(string file) => Brain.Ready ? BrainBackup.RestoreBackup(file) : "Brain is not available.";
 
     // ── Prompting ───────────────────────────────────────────────────────────────

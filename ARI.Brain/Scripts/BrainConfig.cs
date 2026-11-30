@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace ARI.BrainVault;
 
+// The names are pinned so a camelCase serializer elsewhere can't rename the keys in AriConfig.json.
 public class BrainConfig
 {
     public bool Enabled { get; init; }

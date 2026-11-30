@@ -1,34 +1,33 @@
 namespace ARI.BrainVault;
 
-// Structural upkeep for the graph itself — the operations Refactor calls to fix defects that
-// shouldn't accumulate if Engram's placement is working, not the routine per-conversation writes
-// (those are Brain.AddNote/EditNote). Split out from Brain because this is a genuinely separate
-// concept: "keep the graph's shape correct" versus "read and write a note."
+// Keeps the graph's shape correct, which is a separate job from reading and writing a note: Refactor calls these to fix
+// defects that slip past Engram's placement.
 public static class GraphMaintenance
 {
-    // A folder full of notes needs a hub note beside it (Pets/ → Pets.md) to index them. Engram places
-    // members correctly but doesn't always create the hub note; this makes it deterministic.
+    // Engram places a folder's notes correctly but doesn't always create the hub note beside it (Pets/ → Pets.md).
     public static int EnsureHubNotes()
     {
         int created = 0;
         foreach (string dir in Directory.EnumerateDirectories(Brain.VaultRoot, "*", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(Brain.VaultRoot, dir).Replace(Path.DirectorySeparatorChar, '/');
-            if (relative.Split('/').Any(segment => segment.StartsWith('.'))) continue;
-            if (!Directory.EnumerateFiles(dir, "*.md").Any()) continue;   // no direct child notes → not a hub
-            if (File.Exists(dir + ".md")) continue;                        // hub note already exists
+            bool hidden = relative.Split('/').Any(segment => segment.StartsWith('.'));
+            bool hasNotes = Directory.EnumerateFiles(dir, "*.md").Any();
+            bool hasHub = File.Exists($"{dir}.md");
+            if (hidden || !hasNotes || hasHub)
+                continue;
 
             string name = Path.GetFileName(dir);
-            Note.Write($"{relative}.md", $"# {name}\n\nHub for {name}.\n", Array.Empty<string>(), null, type: "hub");
+            Note.Write($"{relative}.md", $"# {name}\n\nHub for {name}.\n", Array.Empty<string>(), null, type: NoteTypes.HUB);
             created++;
         }
-        if (created > 0) Brain.Index();
+        if (created > 0)
+            Brain.Index();
         return created;
     }
 
-    // Merges a drifted title variant ("Person A — User", "Person C - partner") back into its base note when
-    // the base exists — the write phase sometimes appends a descriptor to a resolved note's title, which
-    // would otherwise leave a duplicate. The variant title becomes an alias on the base (via MergeNotes).
+    // The write phase sometimes appends a descriptor to a known title ("Person A — User"), which would leave a duplicate;
+    // the variant becomes an alias on the base note.
     public static int MergeTitleVariants()
     {
         int merged = 0;
@@ -37,11 +36,15 @@ public static class GraphMaintenance
         foreach (string title in titles)
         {
             int cut = title.IndexOf(" — ", StringComparison.Ordinal);
-            if (cut < 0) cut = title.IndexOf(" - ", StringComparison.Ordinal);
-            if (cut <= 0) continue;
-            string basePart = title[..cut].Trim();
-            if (basePart.Length > 0 && !basePart.Equals(title, StringComparison.OrdinalIgnoreCase) && titleSet.Contains(basePart))
-                if (Brain.MergeNotes(title, basePart)) merged++;
+            if (cut < 0)
+                cut = title.IndexOf(" - ", StringComparison.Ordinal);
+            if (cut <= 0)
+                continue;
+
+            string baseTitle = title[..cut].Trim();
+            bool isVariant = baseTitle.Length > 0 && !baseTitle.Equals(title, StringComparison.OrdinalIgnoreCase) && titleSet.Contains(baseTitle);
+            if (isVariant && Brain.MergeNotes(title, baseTitle))
+                merged++;
         }
         return merged;
     }
@@ -51,13 +54,16 @@ public static class GraphMaintenance
         int updated = 0;
         foreach (Note hub in Database.AllNotes())
         {
-            if (!hub.HasChildren()) continue;
+            if (!hub.HasChildren())
+                continue;
+
             string content = hub.Content;
             List<string> linked = Brain.GetWikilinks(content);
             List<Note> missing = hub.GetChildren()
                 .Where(child => !linked.Contains(child.Title, StringComparer.OrdinalIgnoreCase))
                 .ToList();
-            if (missing.Count == 0) continue;
+            if (missing.Count == 0)
+                continue;
 
             string additions = string.Join('\n', missing.Select(child => $"- [[{child.Title}]]"));
             content = content.Contains("## Members")
@@ -66,7 +72,8 @@ public static class GraphMaintenance
             Note.Write(hub.Path, content, hub.Aliases, null);
             updated++;
         }
-        if (updated > 0) Brain.Index();
+        if (updated > 0)
+            Brain.Index();
         return updated;
     }
 
@@ -76,7 +83,9 @@ public static class GraphMaintenance
         foreach (Note stub in Database.UnknownStubs())
         {
             Note? owner = Database.AliasOwner(stub.Title, stub.id);
-            if (owner is null) continue;
+            if (owner is null)
+                continue;
+
             stub.MergeInto(owner);
             cleaned++;
         }

@@ -3,16 +3,16 @@ using System.Text.Json;
 
 namespace ARI.BrainVault;
 
-public record BackupInfo(string FileName, DateTime Created, long SizeBytes, int NoteCount);
+public record BackupSummary(string FileName, DateTime Created, long SizeBytes, int NoteCount);
 
-// Snapshot/restore for the whole vault — a separate concern from reading and writing individual
-// notes, split out of Brain for the same reason GraphMaintenance is: it's a real, distinct job.
 public static class BrainBackup
 {
     private const string BACKUP_PREFIX = "ARI-Brain-";
 
-    internal static string Path_ = "./Backups";   // set by Brain.Initialize
-    internal static int MaxBackups = 5;
+    private static readonly JsonSerializerOptions writeOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    internal static string Folder { get; set; } = "./Backups";
+    internal static int MaxBackups { get; set; } = 5;
 
     private record BackupNote(string Title, string Folder, string Content, IReadOnlyList<string>? Aliases, IReadOnlyList<string>? Keywords);
 
@@ -20,36 +20,39 @@ public static class BrainBackup
 
     public static string Backup()
     {
-        Directory.CreateDirectory(Path_);
+        Directory.CreateDirectory(Folder);
         List<BackupNote> notes = Database.AllNotes()
             .Select(note => new BackupNote(note.Title, note.Folder, note.ToPrompt(), note.Aliases, note.Keywords.Count > 0 ? note.Keywords : null))
             .ToList();
 
         string json = JsonSerializer.Serialize(new { timestamp = DateTime.UtcNow, noteCount = notes.Count, notes },
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            writeOptions);
         string fileName = $"{BACKUP_PREFIX}{DateTime.UtcNow:yyyy-MM-ddTHH-mm-ss}.zip";
-        string zipPath = Path.Combine(Path_, fileName);
+        string zipPath = Path.Combine(Folder, fileName);
         using (FileStream stream = File.Create(zipPath))
         using (ZipArchive zip = new(stream, ZipArchiveMode.Create))
         using (StreamWriter writer = new(zip.CreateEntry("brain.json").Open()))
             writer.Write(json);
 
-        List<string> existing = Directory.EnumerateFiles(Path_, $"{BACKUP_PREFIX}*.zip").OrderByDescending(f => f).ToList();
-        foreach (string stale in existing.Skip(MaxBackups)) File.Delete(stale);
+        List<string> existing = Directory.EnumerateFiles(Folder, $"{BACKUP_PREFIX}*.zip").OrderByDescending(file => file).ToList();
+        foreach (string stale in existing.Skip(MaxBackups))
+            File.Delete(stale);
         return $"Backed up {notes.Count} notes to {fileName}.";
     }
 
-    public static List<BackupInfo> ListBackups()
+    public static List<BackupSummary> ListBackups()
     {
-        if (!Directory.Exists(Path_)) return new List<BackupInfo>();
-        List<BackupInfo> backups = new();
-        foreach (string file in Directory.EnumerateFiles(Path_, $"{BACKUP_PREFIX}*.zip").OrderByDescending(f => f))
+        if (!Directory.Exists(Folder))
+            return new List<BackupSummary>();
+
+        List<BackupSummary> backups = new();
+        foreach (string file in Directory.EnumerateFiles(Folder, $"{BACKUP_PREFIX}*.zip").OrderByDescending(file => file))
         {
             using FileStream stream = File.OpenRead(file);
             using ZipArchive zip = new(stream, ZipArchiveMode.Read);
             using StreamReader reader = new(zip.GetEntry("brain.json")!.Open());
             JsonDocument document = JsonDocument.Parse(reader.ReadToEnd());
-            backups.Add(new BackupInfo(Path.GetFileName(file), File.GetCreationTimeUtc(file),
+            backups.Add(new BackupSummary(Path.GetFileName(file), File.GetCreationTimeUtc(file),
                 new FileInfo(file).Length, document.RootElement.GetProperty("noteCount").GetInt32()));
         }
         return backups;
@@ -58,7 +61,7 @@ public static class BrainBackup
     // Additive: recreates missing notes, overwrites existing ones, never deletes.
     public static string RestoreBackup(string fileName)
     {
-        string zipPath = Path.Combine(Path_, fileName);
+        string zipPath = Path.Combine(Folder, fileName);
         using FileStream stream = File.OpenRead(zipPath);
         using ZipArchive zip = new(stream, ZipArchiveMode.Read);
         using StreamReader reader = new(zip.GetEntry("brain.json")!.Open());
@@ -71,10 +74,10 @@ public static class BrainBackup
             string folder = element.GetProperty("folder").GetString() ?? string.Empty;
             string content = element.GetProperty("content").GetString()!;
             List<string> aliases = element.TryGetProperty("aliases", out JsonElement aliasElement) && aliasElement.ValueKind == JsonValueKind.Array
-                ? aliasElement.EnumerateArray().Select(a => a.GetString()!).ToList()
+                ? aliasElement.EnumerateArray().Select(alias => alias.GetString()!).ToList()
                 : new List<string>();
-            List<string> keywords = element.TryGetProperty("keywords", out JsonElement kwElement) && kwElement.ValueKind == JsonValueKind.Array
-                ? kwElement.EnumerateArray().Select(k => k.GetString()!).ToList()
+            List<string> keywords = element.TryGetProperty("keywords", out JsonElement keywordElement) && keywordElement.ValueKind == JsonValueKind.Array
+                ? keywordElement.EnumerateArray().Select(keyword => keyword.GetString()!).ToList()
                 : new List<string>();
 
             int bodyStart = content.StartsWith("Path: ") ? content.IndexOf('\n') + 1 : 0;

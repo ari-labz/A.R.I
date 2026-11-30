@@ -88,7 +88,7 @@ internal partial class Engram
                 // Anything this made or added to that is still long gets its own turn, a bounded number of times.
                 if (pass < REWORK_MAX_PASSES)
                     foreach (string g in grown.Prepend(name).Distinct(StringComparer.OrdinalIgnoreCase))
-                        if (Brain.GetNote(g) is { } gn && Words(gn.Content) > BrainShape.MaxWords && !todo.Any(t => t.Name.Equals(g, StringComparison.OrdinalIgnoreCase)))
+                        if (Brain.GetNote(g) is { } gn && Words(gn.Content) > BrainShape.MAX_WORDS && !todo.Any(t => t.Name.Equals(g, StringComparison.OrdinalIgnoreCase)))
                             todo.Enqueue((g, pass + 1));
                 Save(file, job);
             }
@@ -239,9 +239,9 @@ internal partial class Engram
         if (answer is null) return null;
         List<Move> moves = ParseMoves(answer, blocks, note);
         // "About one thing" is not an answer for a note several times the size limit: one subject that big still has sub-subjects.
-        if (moves.Count == 0 && Words(note.Content) > 2 * BrainShape.MaxWords)
+        if (moves.Count == 0 && Words(note.Content) > 2 * BrainShape.MAX_WORDS)
         {
-            string push = task + $"\n\nThis note is {Words(note.Content)} words, far over the {BrainShape.MaxWords}-word limit. Even if it is about one " +
+            string push = task + $"\n\nThis note is {Words(note.Content)} words, far over the {BrainShape.MAX_WORDS}-word limit. Even if it is about one " +
                 "subject, split it by sub-subject into new notes of its own (each in this note's group), keeping only a short summary here. " +
                 "An empty answer is not allowed.";
             answer = await CompleteThinking(system, push, REWORK_MAX_TOKENS);

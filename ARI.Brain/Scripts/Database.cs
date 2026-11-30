@@ -3,10 +3,8 @@ using System.Text;
 
 namespace ARI.BrainVault;
 
-// Derived and disposable — the markdown files are the source of truth; delete this and rebuild anytime.
-// Every call opens a fresh connection: nothing stays resident, the OS page cache provides the speed.
-// Every SQL statement in the brain lives in this file. Brain and Note call named methods here;
-// they never write SQL themselves.
+// Disposable: the markdown files are the source of truth, and a fresh connection per call keeps nothing resident.
+// Every SQL statement in the brain lives here, so Brain and Note never write SQL themselves.
 internal static class Database
 {
     internal const string SCHEMA = """
@@ -54,9 +52,7 @@ internal static class Database
         CREATE VIRTUAL TABLE note_search USING fts5(title, content, content='notes', content_rowid='noteID');
         """;
 
-    // Tier weight per term match: title/alias hits dominate, a bare content mention barely
-    // registers alone but adds up across several terms. Keywords are curated semantic tags —
-    // an exact keyword match ranks just below alias, a partial match just above content FTS.
+    // Title and alias hits dominate; a bare content mention barely registers alone but adds up across several terms.
     private const double TIER_TITLE          = 100.0;
     private const double TIER_ALIAS          = 90.0;
     private const double TIER_KEYWORD        = 75.0;
@@ -69,8 +65,9 @@ internal static class Database
 
     internal static string Path { get; set; } = string.Empty;
 
-    // ── Rebuild ──────────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Rebuild
+    /// ##########################
     internal static IndexStats Rebuild(List<(string Path, Note.Parsed Parsed, DateTime Updated)> files)
     {
         List<string> dirtyBefore = File.Exists(Path) && new FileInfo(Path).Length > 0 ? DirtyTitles() : new List<string>();
@@ -86,10 +83,7 @@ internal static class Database
         foreach ((string path, Note.Parsed parsed, DateTime updated) in files)
         {
             string title = System.IO.Path.GetFileNameWithoutExtension(path);
-            // Title is UNIQUE (it's how [[wikilinks]] resolve), so two files sharing a basename collide.
-            // A bare INSERT would throw and abort the whole rebuild — and, at startup, all of Ari. Instead
-            // skip the later duplicate and record it: the vault stays indexable, the conflict is logged for
-            // reconciliation, and the first note wins (later aliases/links fall through to it via idsByName).
+            // Two files sharing a name would abort the whole rebuild, and at startup all of Ari, so the later one is skipped and logged.
             if (idsByName.ContainsKey(title))
             {
                 skippedNotes.Add($"'{title}' — duplicate title; kept '{pathByTitle[title]}', skipped '{path}'");
@@ -124,7 +118,8 @@ internal static class Database
         foreach ((string path, Note.Parsed parsed, DateTime _) in files)
         {
             string title = System.IO.Path.GetFileNameWithoutExtension(path);
-            if (!idsByName.TryGetValue(title, out long noteId)) continue;
+            if (!idsByName.TryGetValue(title, out long noteId))
+                continue;
             foreach (string keyword in parsed.KeywordList)
                 Run(db, "INSERT OR IGNORE INTO keywords(keyword, noteID) VALUES ($kw, $id)", ("$kw", keyword), ("$id", noteId));
         }
@@ -141,7 +136,8 @@ internal static class Database
                     unresolved.Add($"{System.IO.Path.GetFileNameWithoutExtension(path)} -> {target}");
                     continue;
                 }
-                if (destination == source) continue;
+                if (destination == source)
+                    continue;
                 Run(db, "INSERT OR IGNORE INTO connections(noteIDFrom, noteIDTo) VALUES ($from, $to)",
                     ("$from", source), ("$to", destination));
                 edgeCount++;
@@ -168,9 +164,12 @@ internal static class Database
 
         return new IndexStats(files.Count - skippedNotes.Count, edgeCount, aliasCount, thoughtCount, unresolved, skippedAliases, skippedNotes);
     }
+    /// ##########################
 
-    // ── Notes ────────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Notes
+    /// ##########################
     internal static Note? FindNote(string name) => QueryNotes("""
         SELECT noteID, title, path FROM notes WHERE title = $name
         UNION SELECT n.noteID, n.title, n.path FROM aliases a JOIN notes n USING(noteID) WHERE a.alias = $name
@@ -218,9 +217,12 @@ internal static class Database
     internal static Note? AliasOwner(string title, long excludeId) => QueryNotes(
         "SELECT n.noteID, n.title, n.path FROM aliases a JOIN notes n USING(noteID) WHERE a.alias = $title AND n.noteID != $id",
         ("$title", title), ("$id", excludeId)).FirstOrDefault();
+    /// ##########################
 
-    // ── Dirty set ────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Dirty set
+    /// ##########################
     internal static void MarkDirty(IEnumerable<string> titles)
     {
         using SqliteConnection db = Open();
@@ -237,9 +239,12 @@ internal static class Database
         foreach (string title in titles)
             Run(db, "UPDATE notes SET dirty = 0 WHERE title = $title", ("$title", title));
     }
+    /// ##########################
 
-    // ── Thoughts ─────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Thoughts
+    /// ##########################
     internal static List<ThoughtRecord> ThoughtsForNote(long noteId)
     {
         using SqliteConnection db = Open();
@@ -269,9 +274,12 @@ internal static class Database
             results.Add((reader.GetString(0), new ThoughtRecord(reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4), reader.GetString(5))));
         return results;
     }
+    /// ##########################
 
-    // ── Search ───────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Search
+    /// ##########################
     internal static List<SearchResult> Search(IReadOnlyList<string> terms, int resultLimit)
     {
         string matches = MatchesFor(terms, out (string Name, object Value)[] parameters);
@@ -320,10 +328,13 @@ internal static class Database
             result[reader.GetInt64(0)] = (reader.GetInt32(1), reader.IsDBNull(2) ? null : reader.GetInt64(2));
         return result;
     }
+    /// ##########################
 
-    // ── Graph walk (seed ranking + adjacency skeleton) ─────────────────────────────────
 
-    // Seeds for a walk: the highest total-degree (inbound + outbound) notes — where sprawl lives.
+    /// ##########################
+    ///     Graph walk (seed ranking + adjacency skeleton)
+    /// ##########################
+    // Sprawl lives in the most-connected notes.
     internal static List<Note> SeedsByDegree(int limit) => QueryNotes("""
         SELECT n.noteID, n.title, n.path,
                (SELECT COUNT(*) FROM connections c WHERE c.noteIDFrom = n.noteID OR c.noteIDTo = n.noteID) AS degree
@@ -332,10 +343,7 @@ internal static class Database
         LIMIT $limit
         """, ("$limit", limit));
 
-    // Adjacency skeleton for the neighbourhood BFS-reachable from a seed within maxJumps, capped at
-    // `cap` nodes (nearest first). One block per node: full path + [type], then its inbound (<) and
-    // outbound (>) connections by bare title. Keeps context minimal while showing every node's wiring
-    // so the agent can spot edges that don't belong.
+    // Shows every node's wiring in little context, so the agent can spot edges that don't belong.
     internal static string Skeleton(long seedId, int maxJumps, int cap)
     {
         List<long> ids = Reachability(seedId, maxJumps)
@@ -344,23 +352,23 @@ internal static class Database
             .Select(kv => kv.Key)
             .Take(cap)
             .ToList();
-        if (ids.Count == 0) return string.Empty;
+        if (ids.Count == 0)
+            return string.Empty;
 
         string idList = string.Join(",", ids);
         using SqliteConnection db = Open();
 
-        // node meta: id -> (path-without-.md, type)
         Dictionary<long, (string Path, string? Type)> meta = new();
         using (SqliteCommand cmd = db.CreateCommand())
         {
-            // Real on-disk path (WITH .md) so read_file/edit_file/find_files get valid filenames straight from the skeleton.
+            // The real path, with .md, so the file tools get valid filenames straight from it.
             cmd.CommandText = $"SELECT noteID, path, type FROM notes WHERE noteID IN ({idList})";
             using SqliteDataReader r = cmd.ExecuteReader();
             while (r.Read())
                 meta[r.GetInt64(0)] = (r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2));
         }
 
-        // every edge touching a neighbourhood node (targets may sit outside the neighbourhood — still shown)
+        // Targets may sit outside the neighbourhood and are still shown.
         Dictionary<long, List<string>> outbound = new(), inbound = new();
         using (SqliteCommand cmd = db.CreateCommand())
         {
@@ -386,16 +394,20 @@ internal static class Database
         {
             (string path, string? type) = meta[id];
             sb.Append(path);
-            if (!string.IsNullOrEmpty(type)) sb.Append(" [").Append(type).Append(']');
+            if (!string.IsNullOrEmpty(type))
+                sb.Append(" [").Append(type).Append(']');
             sb.Append('\n');
             bool hasIn = inbound.TryGetValue(id, out List<string>? ins);
             bool hasOut = outbound.TryGetValue(id, out List<string>? outs);
             if (hasIn || hasOut)
             {
                 sb.Append("  ");
-                if (hasIn) sb.Append("← ").Append(string.Join(", ", ins!.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)));
-                if (hasIn && hasOut) sb.Append(' ');
-                if (hasOut) sb.Append("→ ").Append(string.Join(", ", outs!.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)));
+                if (hasIn)
+                    sb.Append("← ").Append(string.Join(", ", ins!.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)));
+                if (hasIn && hasOut)
+                    sb.Append(' ');
+                if (hasOut)
+                    sb.Append("→ ").Append(string.Join(", ", outs!.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)));
                 sb.Append('\n');
             }
         }
@@ -441,8 +453,7 @@ internal static class Database
             """;
     }
 
-    // "WITH RECURSIVE" unconditionally — SQLite allows it even when nothing in the chain recurses,
-    // so one code path serves both Search and SearchNear.
+    // SQLite allows WITH RECURSIVE even when nothing recurses, so Search and SearchNear share one code path.
     private static List<SearchResult> Ranked(string query, string hitsTable, (string Name, object Value)[] parameters, int resultLimit)
     {
         string sql = $"""
@@ -463,9 +474,12 @@ internal static class Database
             """;
         return QueryScored(sql, parameters.Append(("$limit", resultLimit)).ToArray());
     }
+    /// ##########################
 
-    // ── Generic execution ────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Generic execution
+    /// ##########################
     private static SqliteConnection Open()
     {
         SqliteConnection db = new($"Data Source={Path}");
@@ -540,4 +554,5 @@ internal static class Database
         foreach ((string name, object value) in parameters) command.Parameters.AddWithValue(name, value);
         return command;
     }
+    /// ##########################
 }

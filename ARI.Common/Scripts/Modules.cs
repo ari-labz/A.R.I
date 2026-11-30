@@ -150,15 +150,25 @@ public static class Modules
         ICalendarModule?       calendar       = null,
         IModuleLifecycle?      lifecycle      = null)
     {
-        if (llm            is not null) Llm            = llm;
-        if (voice          is not null) Voice          = voice;
-        if (voiceSynthesis is not null) VoiceSynthesis = voiceSynthesis;
-        if (brain          is not null) Brain          = brain;
-        if (listener       is not null) Listener       = listener;
-        if (webPush        is not null) WebPush        = webPush;
-        if (projects       is not null) Projects       = projects;
-        if (imageGen       is not null) ImageGen       = imageGen;
-        if (calendar       is not null) Calendar       = calendar;
-        if (lifecycle      is not null) Lifecycle      = lifecycle;
+        if (llm is not null)
+            Llm = llm;
+        if (voice is not null)
+            Voice = voice;
+        if (voiceSynthesis is not null)
+            VoiceSynthesis = voiceSynthesis;
+        if (brain is not null)
+            Brain = brain;
+        if (listener is not null)
+            Listener = listener;
+        if (webPush is not null)
+            WebPush = webPush;
+        if (projects is not null)
+            Projects = projects;
+        if (imageGen is not null)
+            ImageGen = imageGen;
+        if (calendar is not null)
+            Calendar = calendar;
+        if (lifecycle is not null)
+            Lifecycle = lifecycle;
     }
 }

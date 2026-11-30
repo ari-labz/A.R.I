@@ -11,10 +11,7 @@ public record RecallPath(Note From, Note To, IReadOnlyList<Note> Notes);
 public record RecallResult(IReadOnlyList<SearchResult> Candidates, IReadOnlyList<RecallPath> Paths);
 public record ThoughtRecord(string Kind, string SpanText, string Comment, string Confidence, string Created);
 
-// The brain's own database: every read and write to a note goes through here, never through a raw
-// filesystem tool. A note is a structured thing (frontmatter fields, aliases, thoughts, links) —
-// Brain.AddNote/EditNote know that shape and touch only the fields they're given; a generic file
-// write does not, and will destroy whatever it wasn't told about.
+// A note is structured (frontmatter, aliases, thoughts, links), so it is only ever changed through here: a raw file write would destroy what it wasn't told about.
 public static class Brain
 {
     private const double PATH_BONUS = 60.0;
@@ -33,10 +30,8 @@ public static class Brain
             : Paths.Brain;
         VaultName = Path.GetFileName(VaultRoot);
         Database.Path = Path.Combine(VaultRoot, ".ari", "index.db");
-        // A relative path (the default "./Backups") is kept with the rest of the Master's data rather than wherever the
-        // process happened to start: that was "/" in Docker (not writable, so backups always failed) and a build folder
-        // that is wiped on rebuild on a dev machine.
-        BrainBackup.Path_ = Path.IsPathRooted(config.BackupPath)
+        // A relative path lives with the Master's data: the working directory was "/" in Docker and a wiped build folder in dev.
+        BrainBackup.Folder = Path.IsPathRooted(config.BackupPath)
             ? config.BackupPath
             : Path.GetFullPath(Path.Combine(Paths.AppData, "Server", config.BackupPath));
         BrainBackup.MaxBackups = config.MaxBackups;
@@ -51,8 +46,7 @@ public static class Brain
     private static (int Count, DateTime Newest) lastIndexed;
     public static DateTime LastIndexedUtc { get; private set; }
 
-    // Rebuilds the index from the vault files. Safe to run at any time — the index is disposable.
-    // A note that can't be read is skipped with a warning rather than failing the whole rebuild.
+    // Safe at any time, since the index is disposable; an unreadable note is skipped rather than failing the rebuild.
     public static IndexStats Index()
     {
         lock (indexLock)
@@ -63,13 +57,15 @@ public static class Brain
             foreach (string file in Directory.EnumerateFiles(VaultRoot, "*.md", SearchOption.AllDirectories))
             {
                 string relative = Path.GetRelativePath(VaultRoot, file).Replace(Path.DirectorySeparatorChar, '/');
-                if (relative.Split('/').Any(segment => segment.StartsWith('.'))) continue;
+                if (relative.Split('/').Any(segment => segment.StartsWith('.')))
+                    continue;
                 try
                 {
                     DateTime updated = File.GetLastWriteTimeUtc(file);
                     files.Add((relative, Note.Parse(File.ReadAllText(file)), updated));
                     count++;
-                    if (updated > newest) newest = updated;
+                    if (updated > newest)
+                        newest = updated;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
@@ -83,8 +79,7 @@ public static class Brain
         }
     }
 
-    // Cheap check for the periodic sweep: file times and count only, no parsing. A changed count catches
-    // additions and deletions (a delete leaves no newer file time behind). Returns null if nothing changed.
+    // File times and count only, no parsing: a changed count also catches deletions, which leave no newer file time behind.
     public static IndexStats? IndexIfChanged()
     {
         int count = 0;
@@ -92,24 +87,26 @@ public static class Brain
         foreach (string file in Directory.EnumerateFiles(VaultRoot, "*.md", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(VaultRoot, file).Replace(Path.DirectorySeparatorChar, '/');
-            if (relative.Split('/').Any(segment => segment.StartsWith('.'))) continue;
+            if (relative.Split('/').Any(segment => segment.StartsWith('.')))
+                continue;
             count++;
             DateTime updated = File.GetLastWriteTimeUtc(file);
-            if (updated > newest) newest = updated;
+            if (updated > newest)
+                newest = updated;
         }
         return (count, newest) == lastIndexed ? null : Index();
     }
 
-    // ── Reads ────────────────────────────────────────────────────────────────────────
-
-    // Strips a ".md" extension once, here, so callers never have to get that on-disk detail right.
+    /// ##########################
+    ///     Reads
+    /// ##########################
+    // Callers never have to get the on-disk .md detail right.
     public static Note? GetNote(string name) => Database.FindNote(StripMdExtension(name));
 
     internal static string StripMdExtension(string name) =>
         name.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? name[..^3] : name;
 
-    // Strips a model-authored frontmatter block or "# Title" heading from note content — both are
-    // built separately from type/keywords/aliases, so a duplicate here would corrupt the file.
+    // Frontmatter and the title are built from their own fields, so a model-written copy of either would corrupt the file.
     public static string StripAccidentalFrontmatter(string content, string name)
     {
         string bareTitle = name.Contains('/') ? name[(name.LastIndexOf('/') + 1)..] : name;
@@ -145,7 +142,8 @@ public static class Brain
         Dictionary<string, List<string>> result = new(StringComparer.OrdinalIgnoreCase);
         foreach ((string title, string alias) in Database.AliasPairs())
         {
-            if (!result.TryGetValue(title, out List<string>? list)) result[title] = list = new List<string>();
+            if (!result.TryGetValue(title, out List<string>? list))
+                result[title] = list = new List<string>();
             list.Add(alias);
         }
         return result;
@@ -157,28 +155,30 @@ public static class Brain
         foreach (Match match in wikiLink.Matches(markdown))
         {
             string target = match.Groups[1].Value.Trim();
-            if (target.Length > 0 && !links.Contains(target, StringComparer.OrdinalIgnoreCase)) links.Add(target);
+            if (target.Length > 0 && !links.Contains(target, StringComparer.OrdinalIgnoreCase))
+                links.Add(target);
         }
         return links;
     }
 
-    // Rewrites every [[fromTitle]] / [[fromTitle|display]] across the vault to point at toTitle,
-    // preserving any display alias. Called after a rename or merge so referrers never keep pointing
-    // at a name that is now only an alias. Returns the number of files changed. Does not reindex —
-    // the caller reindexes once after its structural changes.
+    // After a rename or merge, so links never keep pointing at a name that is now only an alias. The caller reindexes once.
     public static List<string> RepointReferences(string fromTitle, string toTitle)
     {
         List<string> changed = new();
-        if (string.IsNullOrWhiteSpace(fromTitle) || string.IsNullOrWhiteSpace(toTitle)) return changed;
-        if (string.Equals(fromTitle, toTitle, StringComparison.OrdinalIgnoreCase)) return changed;
+        if (string.IsNullOrWhiteSpace(fromTitle) || string.IsNullOrWhiteSpace(toTitle))
+            return changed;
+        if (string.Equals(fromTitle, toTitle, StringComparison.OrdinalIgnoreCase))
+            return changed;
         Regex pattern = new(@"\[\[" + Regex.Escape(fromTitle) + @"(\|[^\]]*)?\]\]", RegexOptions.IgnoreCase);
         foreach (string file in Directory.EnumerateFiles(VaultRoot, "*.md", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(VaultRoot, file).Replace(Path.DirectorySeparatorChar, '/');
-            if (relative.Split('/').Any(segment => segment.StartsWith('.'))) continue;
+            if (relative.Split('/').Any(segment => segment.StartsWith('.')))
+                continue;
             string text = File.ReadAllText(file);
             string updated = pattern.Replace(text, match => $"[[{toTitle}{match.Groups[1].Value}]]");
-            if (updated == text) continue;
+            if (updated == text)
+                continue;
             string temp = $"{file}.tmp";
             File.WriteAllText(temp, updated);
             File.Move(temp, file, overwrite: true);
@@ -187,9 +187,7 @@ public static class Brain
         return changed;
     }
 
-    // Terminal guardrail: after a sweep, any [[link]] that resolves to no title, alias, or path is
-    // genuinely dead (aliases already resolved, e.g. [[Nickname]] -> Person A, so those survive). De-link it
-    // to its plain display text rather than leave a broken reference. Returns files changed; reindexes.
+    // Aliases have already resolved by now, so a link that still finds nothing is dead and becomes plain text.
     public static int StripUnresolvedLinks()
     {
         HashSet<string> known = new(StringComparer.OrdinalIgnoreCase);
@@ -202,28 +200,34 @@ public static class Brain
         foreach (string file in Directory.EnumerateFiles(VaultRoot, "*.md", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(VaultRoot, file).Replace(Path.DirectorySeparatorChar, '/');
-            if (relative.Split('/').Any(segment => segment.StartsWith('.'))) continue;
+            if (relative.Split('/').Any(segment => segment.StartsWith('.')))
+                continue;
             string text = File.ReadAllText(file);
             string updated = link.Replace(text, match =>
             {
                 string target = match.Groups[1].Value.Trim();
-                if (known.Contains(target)) return match.Value;
-                return match.Groups[2].Success ? match.Groups[2].Value.TrimStart('|') : target; // keep the words, drop the brackets
+                if (known.Contains(target))
+                    return match.Value;
+                return match.Groups[2].Success ? match.Groups[2].Value.TrimStart('|') : target;
             });
-            if (updated == text) continue;
+            if (updated == text)
+                continue;
             string temp = $"{file}.tmp";
             File.WriteAllText(temp, updated);
             File.Move(temp, file, overwrite: true);
             changed++;
         }
-        if (changed > 0) Index();
+        if (changed > 0)
+            Index();
         return changed;
     }
+    /// ##########################
 
-    // ── Thoughts (margin annotations) ───────────────────────────────────────────────
 
-    /// <summary>A note body with every margin thought taken out (and the "needs re-anchoring" list they fall into), plus the thoughts,
-    /// each with the text it was anchored to. For moving text between notes: the caller puts each thought back beside its fact.</summary>
+    /// ##########################
+    ///     Thoughts (margin annotations)
+    /// ##########################
+    // For moving text between notes: the caller puts each thought back beside its fact.
     public static (string Body, List<ThoughtRecord> Thoughts) TakeThoughts(string body)
     {
         (string stripped, List<Note.ParsedThought> removed) = Note.StripThoughts(body);
@@ -234,11 +238,9 @@ public static class Brain
                 removed.Select(t => new ThoughtRecord(t.Kind, orphan.Match(t.SpanText) is { Success: true } m ? m.Groups[1].Value : t.SpanText, t.Comment, t.Confidence, t.Created)).ToList());
     }
 
-    /// <summary>Puts one margin thought back under the line holding its anchor text, or in the "needs re-anchoring" list when that text isn't there.</summary>
     public static string PlaceThought(string body, ThoughtRecord t) => Note.InsertThought(body, new Note.ParsedThought(t.Kind, t.SpanText, t.Comment, t.Confidence, t.Created));
 
-    /// <summary>Replaces a note's body exactly as given: its metadata stays, and thoughts are NOT carried over from the old body
-    /// (the caller has already placed them). Only for code that moved thoughts itself.</summary>
+    // Thoughts are not carried over: only for code that has already placed them itself.
     public static void ReplaceBody(string name, string body)
     {
         if (GetNote(name) is not { } n) return;
@@ -256,9 +258,12 @@ public static class Brain
     }
 
     public static List<(string NoteTitle, ThoughtRecord Thought)> GetRecentThoughts(int limit = 20) => Database.RecentThoughts(limit);
+    /// ##########################
 
-    // ── Search ───────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Search
+    /// ##########################
     public static List<SearchResult> Search(IReadOnlyList<string> terms, int resultLimit = 25) => Database.Search(terms, resultLimit);
 
     public static List<SearchResult> SearchNear(Note anchor, IReadOnlyList<string> terms, int maxJumps = 3, int resultLimit = 25) =>
@@ -267,7 +272,8 @@ public static class Brain
     // One recursive walk per seed, meet-in-the-middle on the intersection.
     public static List<RecallPath> FindConnectingPaths(IReadOnlyList<Note> seeds, int maxJumps = 3)
     {
-        if (seeds.Count < 2) return new List<RecallPath>();
+        if (seeds.Count < 2)
+            return new List<RecallPath>();
 
         Dictionary<Note, Dictionary<long, (int Depth, long? Predecessor)>> reach = new();
         foreach (Note seed in seeds) reach[seed] = Database.Reachability(seed.id, maxJumps);
@@ -280,7 +286,8 @@ public static class Brain
                 long? meetingPoint = reach[seeds[i]].Keys.Intersect(reach[seeds[j]].Keys)
                     .OrderBy(id => reach[seeds[i]][id].Depth + reach[seeds[j]][id].Depth)
                     .Cast<long?>().FirstOrDefault();
-                if (meetingPoint is null) continue;
+                if (meetingPoint is null)
+                    continue;
 
                 List<Note> notes = WalkBack(reach[seeds[i]], meetingPoint.Value);
                 notes.Reverse();
@@ -293,7 +300,8 @@ public static class Brain
 
     public static RecallResult Recall(IReadOnlyList<string> terms, int hopLimit = 3, int seedNearLimit = 25, int topLimit = 25)
     {
-        if (terms.Count == 0) return new RecallResult(new List<SearchResult>(), new List<RecallPath>());
+        if (terms.Count == 0)
+            return new RecallResult(new List<SearchResult>(), new List<RecallPath>());
 
         List<SearchResult> directResults = Search(terms, seedNearLimit);
 
@@ -312,8 +320,7 @@ public static class Brain
         return new RecallResult(ranked, paths);
     }
 
-    // Keeps the highest-scoring result per note across every batch — a note found by both the
-    // direct search and several SearchNear calls counts once, at its best score.
+    // A note found by several searches counts once, at its best score.
     private static List<SearchResult> Dedup(IEnumerable<SearchResult> results)
     {
         Dictionary<long, SearchResult> best = new();
@@ -323,9 +330,7 @@ public static class Brain
         return best.Values.ToList();
     }
 
-    // One anchor per distinct term, not per result — connects "the alex thing" to "the jordan thing"
-    // instead of cross-linking every matched note (which is mostly noise on a dense graph). Each note
-    // on a connecting path is boosted once, regardless of how many paths cross it.
+    // One anchor per term, not per result: cross-linking every match is mostly noise on a dense graph.
     private static (List<SearchResult> Boosted, List<RecallPath> Paths) Pathfind(IReadOnlyList<string> terms, int hopLimit, List<SearchResult> results)
     {
         List<Note> anchors = terms
@@ -356,12 +361,13 @@ public static class Brain
         }
         return ids.Select(Database.NoteById).ToList();
     }
+    /// ##########################
 
-    // ── Writes (file first, then reindex) ───────────────────────────────────────────
 
-    // Creates a note, or extends it if one already exists for this name — either way returns the
-    // resulting note. Fields left unset (type/keywords) stay whatever they already were; see
-    // Note.Write's "sticky" behaviour. This is the only way a new note should ever be created.
+    /// ##########################
+    ///     Writes (file first, then reindex)
+    /// ##########################
+    // The only way a new note should ever be created.
     public static Note AddNote(string name, string content, IReadOnlyList<string> aliases, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null)
     {
         name = StripMdExtension(name);
@@ -370,13 +376,12 @@ public static class Brain
         return GetNote(name)!;
     }
 
-    // Updates an existing note in place, or renames it when newName names a different, valid title.
-    // A malformed/empty newName is treated as an in-place edit, not a rename, guarding against bad
-    // model output. repointedPaths collects every OTHER note a rename repointed, for the caller to stage.
+    // A malformed newName is an in-place edit, not a rename, so bad model output can't rename a note.
     public static Note EditNote(string name, string content, IReadOnlyList<string> aliases, string? newName = null, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null, ICollection<string>? repointedPaths = null)
     {
         name = StripMdExtension(name);
-        if (newName is not null) newName = StripMdExtension(newName);
+        if (newName is not null)
+            newName = StripMdExtension(newName);
         string newBareTitle = newName is null ? string.Empty
             : (newName.Contains('/') ? newName[(newName.LastIndexOf('/') + 1)..] : newName).Trim();
         string oldBareTitle = name.Contains('/') ? name[(name.LastIndexOf('/') + 1)..] : name;
@@ -398,7 +403,8 @@ public static class Brain
         bool? mergedIsSensitive = isSensitive;
         if (old is not null)
         {
-            if (!mergedAliases.Contains(old.Title, StringComparer.OrdinalIgnoreCase)) mergedAliases.Add(old.Title);
+            if (!mergedAliases.Contains(old.Title, StringComparer.OrdinalIgnoreCase))
+                mergedAliases.Add(old.Title);
             newContent = Note.CarryThoughtsInto(old.Content, newContent);
             // Same fallback as WriteNamed — a rename shouldn't blank metadata the caller didn't restate.
             mergedType       ??= old.Type;
@@ -408,19 +414,18 @@ public static class Brain
             renamedFrom = old.Title;
         }
         Note.Write(PathFor(newName!), newContent, mergedAliases, null, mergedType, mergedKeywords, mergedIsSensitive);
-        // Rewrite every [[oldTitle]] in other notes to [[newBareTitle]] so a rename never leaves the
-        // referrers pointing at the old name (the alias still resolves them, but the text is repointed).
+        // The alias would still resolve them, but repointed links read correctly in Obsidian too.
         if (renamedFrom is not null)
         {
             List<string> repointed = RepointReferences(renamedFrom, newBareTitle);
-            if (repointedPaths is not null) foreach (string p in repointed) repointedPaths.Add(p);
+            if (repointedPaths is not null) foreach (string path in repointed)
+                repointedPaths.Add(path);
         }
         Index();
         return GetNote(newName!)!;
     }
 
-    // Replaces one exact, unique occurrence of oldString with newString rather than requiring the whole
-    // note back — avoids the retype cost and the accidental-drop risk of full-content replacement.
+    // Avoids retyping the whole note, and the risk of dropping part of it.
     public static Note PatchNote(string name, string oldString, string newString, IReadOnlyList<string>? aliases = null, string? newName = null, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null, ICollection<string>? repointedPaths = null)
     {
         name = StripMdExtension(name);
@@ -444,7 +449,8 @@ public static class Brain
     {
         Note? from = GetNote(fromName);
         Note? into = GetNote(intoName);
-        if (from is null || into is null || from.id == into.id) return false;
+        if (from is null || into is null || from.id == into.id)
+            return false;
         from.MergeInto(into);
         return true;
     }
@@ -456,46 +462,50 @@ public static class Brain
         int count = 0;
         foreach (string file in Directory.EnumerateFiles(VaultRoot, "*.md", SearchOption.AllDirectories))
         {
-            if (Path.GetRelativePath(VaultRoot, file).Split(Path.DirectorySeparatorChar).Any(segment => segment.StartsWith('.'))) continue;
+            if (Path.GetRelativePath(VaultRoot, file).Split(Path.DirectorySeparatorChar).Any(segment => segment.StartsWith('.')))
+                continue;
             File.Delete(file);
             count++;
         }
         Index();
         return count;
     }
+    /// ##########################
 
-    // ── Dirty set (Refactor's work queue; lives in the index only) ─────────────────
 
+    /// ##########################
+    ///     Dirty set (Refactor's work queue; lives in the index only)
+    /// ##########################
     public static void MarkDirty(IEnumerable<string> titles) => Database.MarkDirty(titles);
 
     public static List<string> GetDirtyNotes() => Database.DirtyTitles();
 
     public static void ClearDirty(IEnumerable<string> titles) => Database.ClearDirty(titles);
+    /// ##########################
 
-    // ── Graph walk ────────────────────────────────────────────────────────────────────
 
-    // Highest total-degree notes — the starting points for a walk, where sprawl concentrates.
+    /// ##########################
+    ///     Graph walk
+    /// ##########################
+    // Sprawl concentrates in the most-connected notes, so a walk starts there.
     public static List<Note> TopDegreeSeeds(int limit) => Database.SeedsByDegree(limit);
 
-    // Every note, ordered by degree DESC. Refactor re-sorts these by "least-recently refactored" but
-    // keeps this degree order as its tiebreak, so the whole vault rotates through instead of the walk
-    // re-picking the same high-degree hubs each run.
+    // Refactor re-sorts by least recently refactored and keeps this as the tiebreak, so the whole vault rotates through.
     public static List<Note> AllSeedsByDegree() => Database.SeedsByDegree(int.MaxValue);
 
-    // Adjacency skeleton (path + [type] + inbound '<' / outbound '>' connections) for the neighbourhood
-    // BFS-reachable from the seed within `depth` hops, capped at `cap` nodes. Null if the seed is unknown.
+    // Null if the seed is unknown.
     public static string? Skeleton(string seedTitle, int depth = 6, int cap = 1000)
     {
         Note? seed = GetNote(seedTitle);
         return seed is null ? null : Database.Skeleton(seed.id, depth, cap);
     }
+    /// ##########################
 
-    // ── Internal ────────────────────────────────────────────────────────────────────
 
-    // Resolves by the FULL given name, not bare title — two notes in different folders sharing a
-    // filename are not the same entity just because their titles collide.
-    /// <summary>A note never links to itself: its subject is understood from its title. A link to the note's own name or path in its own text
-    /// is turned back into plain words.</summary>
+    /// ##########################
+    ///     Internal
+    /// ##########################
+    // A note never links to itself: its subject is understood from its title.
     public static string StripSelfLinks(string content, string name)
     {
         string path = StripMdExtension(name).Trim();
@@ -503,19 +513,20 @@ public static class Brain
         return Regex.Replace(content, @"\[\[([^\]|]+?)(?:\|([^\]]*))?\]\]", m =>
         {
             string target = m.Groups[1].Value.Trim();
-            if (!target.Equals(path, StringComparison.OrdinalIgnoreCase) && !target.Equals(title, StringComparison.OrdinalIgnoreCase)) return m.Value;
+            if (!target.Equals(path, StringComparison.OrdinalIgnoreCase) && !target.Equals(title, StringComparison.OrdinalIgnoreCase))
+                return m.Value;
             return m.Groups[2].Success && m.Groups[2].Value.Length > 0 ? m.Groups[2].Value : target;
         });
     }
 
     private static readonly Regex markdownLink = new(@"\[([^\]]+)\]\((?!https?:|mailto:|#)([^)]+)\)", RegexOptions.Compiled);
 
-    /// <summary>Notes link with [[wikilinks]] only. A markdown-style link to another note ([Leeds](Places/Leeds)) becomes [[Places/Leeds|Leeds]],
-    /// with %20 decoded and any .md dropped, so a model that mixes the two styles can't leave links the graph can't follow.</summary>
+    // A model that mixes link styles can't leave links the graph can't follow.
     public static string NormaliseLinks(string content) => markdownLink.Replace(content, m =>
     {
         string target = Uri.UnescapeDataString(m.Groups[2].Value).Trim();
-        if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) target = target[..^3];
+        if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            target = target[..^3];
         string text = m.Groups[1].Value.Trim();
         return text.Equals(target, StringComparison.OrdinalIgnoreCase) ? $"[[{target}]]" : $"[[{target}|{text}]]";
     });
@@ -526,8 +537,7 @@ public static class Brain
         Note? existing = GetNote(name);
         if (existing is not null)
         {
-            // Omitted type/keywords/isSensitive fall back to the note's current values, not blank —
-            // a content-only edit must never wipe metadata it wasn't told to change.
+            // A content-only edit must never wipe metadata it wasn't told to change.
             string?                 mergedType       = type ?? existing.Type;
             IReadOnlyList<string>   mergedKeywords    = keywords is { Count: > 0 } ? keywords : existing.Keywords;
             bool?                   mergedIsSensitive = isSensitive ?? existing.IsSensitive;
@@ -556,14 +566,13 @@ public static class Brain
         return merged;
     }
 
-    // Daily logs live at Conversations/<year>/<MM - Month>/<ordinal day> <Month> <year>, e.g.
-    // Conversations/2026/10 - October/8th October 2026 — the year and month hubs above it are their parents.
+    // e.g. Conversations/2026/10 - October/8th October 2026; the year and month hubs above it are its parents.
     public static string DailyNoteName(DateTime day)
     {
-        int d = day.Day;
-        string suffix = d is >= 11 and <= 13 ? "th" : (d % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+        int dayOfMonth = day.Day;
+        string suffix = dayOfMonth is >= 11 and <= 13 ? "th" : (dayOfMonth % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
         string month = day.ToString("MMMM", CultureInfo.InvariantCulture);
-        return $"Conversations/{day.Year}/{day:MM} - {month}/{d}{suffix} {month} {day.Year}";
+        return $"Conversations/{day.Year}/{day:MM} - {month}/{dayOfMonth}{suffix} {month} {day.Year}";
     }
 
     private static readonly Regex bareDate = new(@"^\d{4}-\d{2}-\d{2}$", RegexOptions.Compiled);
@@ -571,8 +580,7 @@ public static class Brain
     public static string PathFor(string noteName)
     {
         const int MAX_SEGMENT_LENGTH = 120;
-        // A bare date is always a daily conversation log — file it under Conversations/ deterministically,
-        // regardless of whether the model prefixed the folder.
+        // A bare date is always a daily log, whether or not the model added the folder.
         if (bareDate.IsMatch(noteName.Trim()) && DateTime.TryParseExact(noteName.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime day))
             noteName = DailyNoteName(day);
         IEnumerable<string> segments = noteName.Split('/')
@@ -581,4 +589,5 @@ public static class Brain
             .Select(segment => segment.Length > MAX_SEGMENT_LENGTH ? segment[..MAX_SEGMENT_LENGTH] : segment);
         return string.Join('/', segments) + ".md";
     }
+    /// ##########################
 }

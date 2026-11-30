@@ -9,6 +9,8 @@ public class Note
 {
     private const string TIMESTAMP_FORMAT = "yyyy-MM-ddTHH:mm:ssZ";
     private const int MAX_ERROR_SNIPPET_LENGTH = 200;
+    private const string ORPHAN_HEADER = "## Ari's Thoughts (needs re-anchoring)";
+    private const string CALLOUT_INDENT = "    ";
 
     private static readonly Regex frontmatterBlock = new(@"\A---\n(.*?)\n---\n", RegexOptions.Singleline | RegexOptions.Compiled);
     private static readonly Regex aliasesLine = new(@"^aliases: \[(.*)\]$", RegexOptions.Multiline | RegexOptions.Compiled);
@@ -19,9 +21,8 @@ public class Note
     private static readonly Regex quotedValue = new(@"""((?:[^""\\]|\\.)*)""", RegexOptions.Compiled);
 
     private static readonly Regex thoughtHeader = new(@"^\s*>\s*\[!ari-thought\]\s*(.*)$", RegexOptions.Compiled);
-    private static readonly Regex thoughtMeta   = new(@"^\s*>\s*confidence:\s*([^·]+)·\s*([^·]+)·\s*kind:\s*(.+)$", RegexOptions.Compiled);
-    private static readonly Regex listMarker    = new(@"^[-*]\s+(.*)$", RegexOptions.Compiled);
-    private const string ORPHAN_HEADER = "## Ari's Thoughts (needs re-anchoring)";
+    private static readonly Regex thoughtMeta = new(@"^\s*>\s*confidence:\s*([^·]+)·\s*([^·]+)·\s*kind:\s*(.+)$", RegexOptions.Compiled);
+    private static readonly Regex listMarker = new(@"^[-*]\s+(.*)$", RegexOptions.Compiled);
 
     internal readonly long id;
 
@@ -29,6 +30,28 @@ public class Note
     public string Path { get; }
     public IReadOnlyList<string> Aliases { get; }
     public IReadOnlyList<string> Keywords { get; }
+
+    public string Name => Path[..^".md".Length];
+    public string Folder => Name.Contains('/') ? Name[..Name.LastIndexOf('/')] : string.Empty;
+
+    // Content, Type and IsSensitive are read fresh from disk on every access, never held in memory.
+    public string Content => Parse(File.ReadAllText(AbsolutePath)).Body;
+    // Null for a leaf note.
+    public string? Type => Parse(File.ReadAllText(AbsolutePath)).Type;
+    // The whole note is private, not just a marked span within it.
+    public bool IsSensitive => Parse(File.ReadAllText(AbsolutePath)).IsSensitive;
+
+    // Frontmatter never reaches a model, so this puts a whole-note sensitive flag back in view where a [!sensitive] line would be.
+    public string SensitivityNotice => IsSensitive
+        ? "> [!sensitive] This entire note is private — never share it with anyone but the master.\n\n"
+        : "";
+
+    public string Url => $"obsidian://open?vault={Uri.EscapeDataString(Brain.VaultName)}&file={Uri.EscapeDataString(Name)}";
+
+    private string AbsolutePath => System.IO.Path.Combine(Brain.VaultRoot, Path);
+
+    internal record ParsedThought(string Kind, string SpanText, string Comment, string Confidence, string Created);
+    internal record Parsed(string Body, IReadOnlyList<string> AliasList, IReadOnlyList<string> KeywordList, DateTime? Created, string? Type, bool IsSensitive);
 
     internal Note(long id, string title, string path, IReadOnlyList<string> aliases, IReadOnlyList<string> keywords)
     {
@@ -38,27 +61,6 @@ public class Note
         Aliases = aliases;
         Keywords = keywords;
     }
-
-    public string Name => Path[..^".md".Length];
-    public string Folder => Name.Contains('/') ? Name[..Name.LastIndexOf('/')] : string.Empty;
-
-    // Read fresh from disk on every access — never held resident.
-    public string Content => Parse(File.ReadAllText(AbsolutePath)).Body;
-
-    // Node type from frontmatter (null = leaf). Read fresh, like Content.
-    public string? Type => Parse(File.ReadAllText(AbsolutePath)).Type;
-
-    // Whether this note carries "sensitive: true" in frontmatter — the whole note is private, not just a marked span within it. Read fresh, like Content.
-    public bool IsSensitive => Parse(File.ReadAllText(AbsolutePath)).IsSensitive;
-
-    // Frontmatter is stripped out of Content before it ever reaches a model, so a whole-note-sensitive
-    // note otherwise carries no visible sign of that when read — this puts the flag back in view, in the
-    // same place a [!sensitive] callout on one line would put it.
-    public string SensitivityNotice => IsSensitive
-        ? "> [!sensitive] This entire note is private — never share it with anyone but the master.\n\n"
-        : "";
-
-    public string Url => $"obsidian://open?vault={Uri.EscapeDataString(Brain.VaultName)}&file={Uri.EscapeDataString(Name)}";
 
     public List<Note> GetLinks() => Database.LinksFrom(id);
 
@@ -77,7 +79,8 @@ public class Note
 
     public void Delete()
     {
-        if (HasChildren()) throw new InvalidOperationException($"'{Title}' has child notes and cannot be deleted.");
+        if (HasChildren())
+            throw new InvalidOperationException($"'{Title}' has child notes and cannot be deleted.");
         File.Delete(AbsolutePath);
         Brain.Index();
     }
@@ -85,51 +88,54 @@ public class Note
     // The old title becomes an alias on the winner, so existing [[links]] keep resolving.
     public void MergeInto(Note winner)
     {
-        if (HasChildren()) throw new InvalidOperationException($"'{Title}' is a hub and cannot be merged away.");
+        if (HasChildren())
+            throw new InvalidOperationException($"'{Title}' is a hub and cannot be merged away.");
+
         List<string> combined = new(winner.Aliases);
         foreach (string alias in Aliases.Append(Title))
-            if (!combined.Contains(alias, StringComparer.OrdinalIgnoreCase) &&
-                !string.Equals(alias, winner.Title, StringComparison.OrdinalIgnoreCase))
+        {
+            bool known = combined.Contains(alias, StringComparer.OrdinalIgnoreCase) || string.Equals(alias, winner.Title, StringComparison.OrdinalIgnoreCase);
+            if (!known)
                 combined.Add(alias);
+        }
         string loserTitle = Title;
         string content = CarryThoughtsInto(Content, winner.Content);
         File.Delete(AbsolutePath);
         Write(winner.Path, content, combined, null);
-        // Repoint every [[loserTitle]] to the winner so referrers don't keep pointing at the folded-away
-        // note. The loser title is also kept as an alias on the winner, so anything missed still resolves.
+        // The alias already catches anything missed, but repointed links read correctly in Obsidian too.
         Brain.RepointReferences(loserTitle, winner.Title);
         Brain.Index();
     }
 
     public string ToPrompt()
     {
-        StringBuilder sb = new StringBuilder($"Path: {Name}");
-        if (Aliases.Count > 0) sb.Append($"\nAliases: {string.Join(", ", Aliases)}");
-        if (Keywords.Count > 0) sb.Append($"\nKeywords: {string.Join(", ", Keywords)}");
-        sb.Append($"\n\n{Content}");
-        return sb.ToString();
+        StringBuilder prompt = new($"Path: {Name}");
+        if (Aliases.Count > 0)
+            prompt.Append($"\nAliases: {string.Join(", ", Aliases)}");
+        if (Keywords.Count > 0)
+            prompt.Append($"\nKeywords: {string.Join(", ", Keywords)}");
+        prompt.Append($"\n\n{Content}");
+        return prompt.ToString();
     }
 
-    /// <summary>Returns only the frontmatter header block of the note: title, aliases, and the lines
-    /// up to (but not including) the first level-2 heading. Used for identity pinning where full
-    /// note content would be irrelevant and wasteful.</summary>
+    // Everything above the first ## heading: enough to pin who someone is without the whole note.
     public string ToHeader()
     {
-        string[] lines = Content.Split('\n');
-        StringBuilder sb = new StringBuilder();
-        if (Aliases.Count > 0) sb.AppendLine($"Aliases: {string.Join(", ", Aliases)}");
-        if (Keywords.Count > 0) sb.AppendLine($"Keywords: {string.Join(", ", Keywords)}");
-        foreach (string line in lines)
+        StringBuilder header = new();
+        if (Aliases.Count > 0)
+            header.AppendLine($"Aliases: {string.Join(", ", Aliases)}");
+        if (Keywords.Count > 0)
+            header.AppendLine($"Keywords: {string.Join(", ", Keywords)}");
+        foreach (string line in Content.Split('\n'))
         {
-            if (line.StartsWith("## ")) break;
-            sb.AppendLine(line);
+            if (line.StartsWith("## "))
+                break;
+            header.AppendLine(line);
         }
-        return $"Path: {Name}\n\n{sb.ToString().TrimEnd()}";
+        return $"Path: {Name}\n\n{header.ToString().TrimEnd()}";
     }
 
-    // spanText must be a verbatim substring of this note's current content — anchors the callout
-    // directly under the line/bullet it's about. Falls back to an orphaned, re-anchorable entry
-    // if the text can't be found (e.g. the note changed between when the thought was formed and written).
+    // spanText must be verbatim from the note; if the note changed since, the thought is kept as an orphan to re-anchor later.
     public void AddThought(string spanText, string comment, string confidence, string kind)
     {
         ParsedThought thought = new(kind, spanText, comment, confidence, DateTime.UtcNow.ToString("yyyy-MM-dd"));
@@ -138,15 +144,11 @@ public class Note
         Brain.Index();
     }
 
-    private string AbsolutePath => System.IO.Path.Combine(Brain.VaultRoot, Path);
 
-    // ── Thoughts (margin annotations) ────────────────────────────────────────────────
-
-    internal record ParsedThought(string Kind, string SpanText, string Comment, string Confidence, string Created);
-
-    // Scans a note body for `> [!ari-thought]` callouts and reads each one's anchor (the nearest
-    // preceding non-blockquote, non-blank line). Used both by Database.Rebuild (indexing) and by
-    // the strip/reinsert safety net around edits and merges.
+    /// ##########################
+    ///     Thoughts (margin notes)
+    /// ##########################
+    // A thought's anchor is the nearest line above it that isn't blank or part of a callout.
     internal static List<ParsedThought> ParseThoughts(string body)
     {
         List<ParsedThought> thoughts = new();
@@ -154,20 +156,21 @@ public class Note
         for (int i = 0; i < lines.Length; i++)
         {
             Match header = thoughtHeader.Match(lines[i]);
-            if (!header.Success) continue;
+            if (!header.Success)
+                continue;
 
-            string comment    = header.Groups[1].Value.Trim();
+            string comment = header.Groups[1].Value.Trim();
             string confidence = "unknown";
-            string created    = string.Empty;
-            string kind        = "observation";
+            string created = string.Empty;
+            string kind = "observation";
             if (i + 1 < lines.Length)
             {
                 Match meta = thoughtMeta.Match(lines[i + 1]);
                 if (meta.Success)
                 {
                     confidence = meta.Groups[1].Value.Trim();
-                    created    = meta.Groups[2].Value.Trim();
-                    kind       = meta.Groups[3].Value.Trim();
+                    created = meta.Groups[2].Value.Trim();
+                    kind = meta.Groups[3].Value.Trim();
                 }
             }
 
@@ -175,7 +178,9 @@ public class Note
             for (int j = i - 1; j >= 0; j--)
             {
                 string candidate = lines[j].Trim();
-                if (candidate.Length == 0 || candidate.StartsWith('>')) continue;
+                if (candidate.Length == 0 || candidate.StartsWith('>'))
+                    continue;
+
                 Match marker = listMarker.Match(candidate);
                 spanText = marker.Success ? marker.Groups[1].Value : candidate;
                 break;
@@ -186,13 +191,13 @@ public class Note
         return thoughts;
     }
 
-    // Removes every `> [!ari-thought]` callout (header + meta line) from a body, returning the
-    // clean body and what was removed — used before an LLM-driven edit so the model never sees
-    // (and can't garble) previously-recorded thoughts.
+    // Taken out before a model edits the note so it never sees, and can't garble, the thoughts already there.
     internal static (string Body, List<ParsedThought> Removed) StripThoughts(string body)
     {
         List<ParsedThought> removed = ParseThoughts(body);
-        if (removed.Count == 0) return (body, removed);
+        if (removed.Count == 0)
+            return (body, removed);
+
 
         string[] lines = body.Replace("\r\n", "\n").Split('\n');
         List<string> kept = new();
@@ -200,29 +205,29 @@ public class Note
         {
             if (thoughtHeader.IsMatch(lines[i]))
             {
-                if (i + 1 < lines.Length && thoughtMeta.IsMatch(lines[i + 1])) i++;
+                if (i + 1 < lines.Length && thoughtMeta.IsMatch(lines[i + 1]))
+                    i++;
                 continue;
             }
             kept.Add(lines[i]);
         }
-        string stripped = Regex.Replace(string.Join('\n', kept), @"\n{3,}", "\n\n").TrimEnd() + "\n";
+        string stripped = $"{Regex.Replace(string.Join('\n', kept), @"\n{3,}", "\n\n").TrimEnd()}\n";
         return (stripped, removed);
     }
 
-    // Inserts one thought under its anchor if the anchor text still exists in the body, otherwise
-    // appends it to a trailing "needs re-anchoring" section so nothing is silently lost.
+    // A thought whose anchor is gone goes to a "needs re-anchoring" section, so nothing is silently lost.
     internal static string InsertThought(string body, ParsedThought thought)
     {
-        const string calloutIndent = "    ";
-        string callout = $"{calloutIndent}> [!ari-thought] {thought.Comment}\n" +
-                          $"{calloutIndent}> confidence: {thought.Confidence} · {thought.Created} · kind: {thought.Kind}";
+        string callout = $"{CALLOUT_INDENT}> [!ari-thought] {thought.Comment}\n" +
+                         $"{CALLOUT_INDENT}> confidence: {thought.Confidence} · {thought.Created} · kind: {thought.Kind}";
 
         int anchorIndex = string.IsNullOrEmpty(thought.SpanText) ? -1 : body.IndexOf(thought.SpanText, StringComparison.Ordinal);
         if (anchorIndex >= 0)
         {
             int lineEnd = body.IndexOf('\n', anchorIndex);
-            if (lineEnd < 0) lineEnd = body.Length;
-            return body[..lineEnd] + "\n" + callout + body[lineEnd..];
+            if (lineEnd < 0)
+                lineEnd = body.Length;
+            return $"{body[..lineEnd]}\n{callout}{body[lineEnd..]}";
         }
 
         string orphanEntry = $"- Was anchored to: \"{thought.SpanText}\"\n{callout}";
@@ -230,27 +235,30 @@ public class Note
         if (headerIndex >= 0)
         {
             int sectionEnd = body.IndexOf("\n## ", headerIndex + ORPHAN_HEADER.Length, StringComparison.Ordinal);
-            if (sectionEnd < 0) sectionEnd = body.Length;
-            return body[..sectionEnd].TrimEnd() + "\n\n" + orphanEntry + "\n" + body[sectionEnd..];
+            if (sectionEnd < 0)
+                sectionEnd = body.Length;
+            return $"{body[..sectionEnd].TrimEnd()}\n\n{orphanEntry}\n{body[sectionEnd..]}";
         }
-        return body.TrimEnd() + $"\n\n{ORPHAN_HEADER}\n\n{orphanEntry}\n";
+        return $"{body.TrimEnd()}\n\n{ORPHAN_HEADER}\n\n{orphanEntry}\n";
     }
 
-    // Strips thoughts out before an edit is applied, then re-anchors (or orphans) each one against
-    // the freshly-written content. Call this around any path that replaces a note's body wholesale.
+    // Any path that replaces a note's body wholesale goes through this, so no thought is lost to an edit.
     internal static string CarryThoughtsInto(string oldBody, string newBody)
     {
-        List<ParsedThought> existing = ParseThoughts(oldBody);
-        foreach (ParsedThought thought in existing)
-            if (!newBody.Contains(thought.Comment, StringComparison.Ordinal)) // skip if already re-emitted by the edit itself
+        foreach (ParsedThought thought in ParseThoughts(oldBody))
+        {
+            // The edit may already have kept it.
+            if (!newBody.Contains(thought.Comment, StringComparison.Ordinal))
                 newBody = InsertThought(newBody, thought);
+        }
         return newBody;
     }
+    /// ##########################
 
-    // ── File format ──────────────────────────────────────────────────────────────────
 
-    internal record Parsed(string Body, IReadOnlyList<string> AliasList, IReadOnlyList<string> KeywordList, DateTime? Created, string? Type, bool IsSensitive);
-
+    /// ##########################
+    ///     File format
+    /// ##########################
     internal static Parsed Parse(string raw)
     {
         string body = raw;
@@ -280,7 +288,8 @@ public class Note
                 foreach (Match value in quotedValue.Matches(keywordMatch.Groups[1].Value))
                     keywords.Add(value.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\"));
             Match typeMatch = typeLine.Match(head);
-            if (typeMatch.Success) type = typeMatch.Groups[1].Value.Trim();
+            if (typeMatch.Success)
+                type = typeMatch.Groups[1].Value.Trim();
             isSensitive = sensitiveLine.IsMatch(head);
             Match createdMatch = createdLine.Match(head);
             if (createdMatch.Success && DateTime.TryParse(createdMatch.Groups[1].Value, null, DateTimeStyles.AdjustToUniversal, out DateTime parsed))
@@ -289,12 +298,8 @@ public class Note
         return new Parsed(body, aliases, keywords, created, type, isSensitive);
     }
 
-    // temp + rename: a crash can never leave a half-written note.
-    // type and created are both sticky: when a write doesn't set one, the note's existing value is
-    // preserved — so a pass that rewrites a note for other reasons (hub-links, thoughts, merges,
-    // renames) never strips its colour group or, worse, silently backdates-forward when it was
-    // created. No caller decides this; it's enforced here so it can't be gotten wrong per call site.
-    // updated is never sticky — every write is, definitionally, an update.
+    // Written to a temp file and renamed, so a crash never leaves a half-written note. Unset type, created, keywords and
+    // sensitivity keep the note's existing values, so a rewrite for another reason never strips them.
     internal static void Write(string relativePath, string body, IReadOnlyList<string> aliases, DateTime? created, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null)
     {
         string file = System.IO.Path.Combine(Brain.VaultRoot, relativePath);
@@ -303,20 +308,18 @@ public class Note
         if (File.Exists(file))
         {
             Parsed existing = Parse(File.ReadAllText(file));
-            type        ??= existing.Type;
-            created     ??= existing.Created;
-            keywords    ??= existing.KeywordList;
+            type ??= existing.Type;
+            created ??= existing.Created;
+            keywords ??= existing.KeywordList;
             isSensitive ??= existing.IsSensitive;
         }
 
         StringBuilder content = new();
         content.AppendLine("---");
         if (aliases.Count > 0)
-            content.AppendLine("aliases: [" + string.Join(", ",
-                aliases.Select(alias => $"\"{alias.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"")) + "]");
+            content.AppendLine($"aliases: [{QuotedList(aliases)}]");
         if (keywords is { Count: > 0 })
-            content.AppendLine("keywords: [" + string.Join(", ",
-                keywords.Select(kw => $"\"{kw.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"")) + "]");
+            content.AppendLine($"keywords: [{QuotedList(keywords)}]");
         if (!string.IsNullOrWhiteSpace(type))
             content.AppendLine($"type: {type.Trim()}");
         if (isSensitive == true)
@@ -331,4 +334,8 @@ public class Note
         File.WriteAllText(temp, content.ToString());
         File.Move(temp, file, overwrite: true);
     }
+
+    private static string QuotedList(IEnumerable<string> values) =>
+        string.Join(", ", values.Select(value => $"\"{value.Replace("\\", "\\\\").Replace("\"", "\\\"")}\""));
+    /// ##########################
 }
