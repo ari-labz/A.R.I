@@ -1,9 +1,9 @@
-// A single line-range edit, or a MultiEdit-style batch applied against one buffer in order.
 export interface EditOptions {
   startLine?: number
   endLine?: number
   edits?: { new_string?: string; start_line?: number; end_line?: number }[]
-  allowOutside?: boolean   // the owner allowed this change to a file outside the project (desktop app)
+  // The owner allowed this change to a file outside the project.
+  allowOutside?: boolean
 }
 
 export interface AriEnvironment {
@@ -58,7 +58,7 @@ declare global {
       getLocalPath(projectId: string): Promise<string | null>
       setLocalPath(projectId: string, path: string | null): Promise<void>
       getVersion(): Promise<string>
-      // Auth token persistence — Desktop stores a long-lived JWT across restarts.
+      // Desktop keeps a long-lived JWT across restarts.
       getToken?(): string | null
       setToken?(token: string): void
       clearToken?(): void

@@ -1,5 +1,4 @@
-/// The state icons from issue 200: eye = reading, brain = thinking, speech bubble = typing. They are the exact artwork from
-/// the issue, used as masks so they take their colour from the text (sidebar, effort button, memory card).
+// Issue 200: eye reading, brain thinking, bubble typing.
 type IconProps = { size?: number; className?: string }
 
 function MaskIcon({ name, size, className }: IconProps & { name: string }) {

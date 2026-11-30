@@ -14,7 +14,6 @@ interface Props {
     onProjectCreated: () => void
 }
 
-// What a new chat in the project runs on. Auto keeps the old rule (code, unless the project is a notes vault).
 function ChatPipelineField({ value, onChange, style }: { value: string; onChange: (v: string) => void; style?: React.CSSProperties }) {
     const pipelines = usePipelines().filter(p => p.id !== "speech")
     const known = value === "auto" || pipelines.some(p => p.id === value)
@@ -57,7 +56,7 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
     const [autoSync,         setAutoSync]         = useState(false)
 
     const isElectron = !!window.electronBridge
-    // A desktop app from before sync (older than 0.4) has no sync calls at all.
+    // A desktop app older than 0.4 has no sync calls.
     const canSyncHere = !!window.electronBridge?.syncStatus && !!window.electronBridge?.syncRun
 
     useEffect(() => {
@@ -67,15 +66,13 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
                 const map: Record<string, string | null> = {}
                 results.forEach(r => { map[r.id] = r.path })
                 setLocalPaths(map)
-                // Projects with automatic sync on are handed to the desktop app, which keeps them in sync with this page closed
-                // (it ignores a project it is already watching).
                 for (const r of results)
                     if (r.path && localStorage.getItem(`ari-autosync-${r.id}`) === "1")
                         void window.electronBridge?.syncWatch?.({ projectId: r.id, localPath: r.path, on: true })
             })
     }, [projects, isElectron])
 
-    // The desktop app reports each automatic sync, so the badge stays current.
+    // So the badge stays current.
     useEffect(() => window.electronBridge?.onSyncChanged?.(d => {
         const { projectId, ...status } = d as SyncStatus & { projectId: string }
         setSyncStatuses(prev => ({ ...prev, [projectId]: status }))
@@ -91,7 +88,6 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
             const res = await apiFetch("/api/v1/projects", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                // Made in the desktop app, a project's files start out on this machine only; made on the web, Ari keeps them.
                 body: JSON.stringify({ name: name.trim(), description: description.trim(), instructions: instructions.trim(), category: category.trim(), chatPipeline, serverCopy: !isElectron }),
             })
             if (!res.ok) { setError((await res.json().catch(() => null))?.error ?? "Failed to create project."); return }
@@ -195,8 +191,7 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
     const [copyBusy, setCopyBusy] = useState(false)
     const [copyError, setCopyError] = useState<string | null>(null)
 
-    // Whether Ari keeps a copy of the files on her server. Switching it off deletes that copy, so on the desktop the project is synced
-    // first (nothing Ari changed there is lost); with no files on this machine to fall back on, it asks first.
+    // Switching it off deletes that copy.
     async function setServerCopy(on: boolean) {
         if (!selected || copyBusy) return
         const localPath = localPaths[selected.id] ?? null
@@ -223,7 +218,7 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
             if (!res.ok) { setCopyError((await res.json().catch(() => null))?.error ?? "Couldn't change it."); return }
             setSelected(await res.json())
             onProjectCreated()
-            // A new server copy starts empty: send this machine's files up.
+            // A new server copy starts empty.
             if (on && localPath && canSyncHere) void handleSync()
         } catch { setCopyError("Could not reach ARI.") }
         finally { setCopyBusy(false) }
@@ -375,7 +370,7 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
                                 "conflict":   "sync-badge-conflict",
                                 "error":      "sync-badge-error",
                             }
-                            // Syncing is the way out of a clash or an error too, once the files are fixed.
+                            // Syncing is the way out of a clash or an error too.
                             const canSync = canSyncHere && !["checking", "syncing", "no-local-path"].includes(ss.state)
                             const busy    = ss.state === "checking" || ss.state === "syncing" || syncing
                             return (<>

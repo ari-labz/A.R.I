@@ -22,8 +22,7 @@ interface Props {
     onPipelineChange: (id: string | null) => void
     onBeginSpeech:    () => void
     threadLocked:     boolean
-    // False when no model server is online — the composer is disabled and says why, rather than
-    // accepting a message nothing can answer. Null while we have not checked yet (assume fine).
+    // The composer says why rather than failing on send.
     serverReady:      boolean
     onSend:           (text: string) => void
     onUploadFiles:    (files: File[]) => void
@@ -61,10 +60,8 @@ export default function InputArea({
     const wrapRef      = useRef<HTMLDivElement>(null)
     const submitting   = useRef(false)
 
-    // Leaving plan-approval mode (approved or streaming a replan) closes the amend field.
     useEffect(() => { if (!planProposed) setAmending(false) }, [planProposed])
 
-    // Auto-resize textarea
     useEffect(() => {
         const ta = textareaRef.current
         if (!ta) return
@@ -119,9 +116,7 @@ export default function InputArea({
         if (imageItems.length) {
             e.preventDefault()
             const files = imageItems.map(i => i.getAsFile()).filter(Boolean) as File[]
-            // Browsers hand every clipboard-pasted image the same generic name (e.g. "image.png"),
-            // so give each paste a unique name — collisions overwrite the scratchpad copy on disk
-            // and make same-named attachments impossible to tell apart later.
+            // Browsers name every pasted image the same, so each gets a unique name.
             const renamed = files.map((f, i) => {
                 const ext = f.name.includes(".") ? f.name.slice(f.name.lastIndexOf(".")) : ".png"
                 return new File([f], `paste-${Date.now()}-${i}${ext}`, { type: f.type })
@@ -138,12 +133,8 @@ export default function InputArea({
         }
     }
 
-    // Talk selected on the new-thread screen: the composer becomes a single "Begin" button.
     const speechCompose = !threadLocked && selectedPipeline === "speech"
 
-    // A plan is on the table and the user hasn't chosen to amend it yet: the composer becomes the
-    // decision bar — [Accept & Build] fires the deterministic approve signal, [Amend] reveals the
-    // textarea so any typed feedback routes back to Planning as a revision.
     const planDecision = planProposed && !amending && !isStreaming
 
     return (

@@ -3,7 +3,6 @@ import { createHudFace, type HudFace, type HudStateName } from "ari-hud"
 
 export type HudState = HudStateName
 
-/** Something Ari put on screen during the call: one of her visuals (show_visual) or an image. */
 export interface HudWindow {
     id:    string
     title: string
@@ -21,8 +20,10 @@ interface Props {
     onMute:    () => void
     onHangUp:  () => void
     onCall:    () => void
-    levels?:   { current: number[] }   // her voice, per band (see useListener)
-    mic?:      { current: number }     // the user's mic loudness
+    // Her voice, per band (see useListener).
+    levels?:   { current: number[] }
+    // The user's mic loudness.
+    mic?:      { current: number }
 }
 
 const LABELS: Record<HudState, string> = {
@@ -35,8 +36,6 @@ const LABELS: Record<HudState, string> = {
 const GAP = 12
 const METER_BARS = 12
 
-// Ari's voice-mode screen: her layered face fills it; windows she opens tile the space without overlapping and
-// her face eases into the bottom-right corner; call controls (mute, hang up) sit along the bottom.
 export default function Hud({ state, caption, windows, onCloseWindow, inCall, muted, onMute, onHangUp, onCall, levels, mic }: Props) {
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const faceRef = useRef<HudFace | null>(null)
@@ -51,10 +50,9 @@ export default function Hud({ state, caption, windows, onCloseWindow, inCall, mu
         if (!canvasRef.current) return
         const face = createHudFace(canvasRef.current, { draggable: true })
         faceRef.current = face
-        // The face resizes as it docks and undocks, so watch the canvas itself.
+        // The face resizes as it docks, so the canvas itself is watched.
         const ro = new ResizeObserver(() => face.resize())
         ro.observe(canvasRef.current)
-        // Feed her voice loudness and the mic meter once per frame.
         let raf = 0
         const tick = () => {
             const bands = levels?.current
@@ -76,7 +74,6 @@ export default function Hud({ state, caption, windows, onCloseWindow, inCall, mu
 
     useEffect(() => { faceRef.current?.setState(state) }, [state])
 
-    // New windows start small at the face's corner, then grow into their tile.
     useLayoutEffect(() => {
         const fresh = windows.filter(w => !seen.current.has(w.id)).map(w => w.id)
         if (!fresh.length) return
@@ -87,7 +84,6 @@ export default function Hud({ state, caption, windows, onCloseWindow, inCall, mu
         return () => cancelAnimationFrame(raf)
     }, [windows])
 
-    // Tile the open windows: one row of up to two, then two or three columns, the last row stretching to fill.
     const [, setTick] = useState(0)
     useEffect(() => {
         const el = winsRef.current; if (!el) return

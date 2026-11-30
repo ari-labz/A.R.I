@@ -37,13 +37,11 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
 
     const [sessions,          setSessions]           = useState<Session[]>([])
     const [sessionsLoading,   setSessionsLoading]    = useState(true)
-    // Personal access tokens: keys for scripts and other apps, with this person's permissions.
     const [tokens,            setTokens]             = useState<{ id: string; name: string; prefix: string; createdAt: string; lastUsedAt: string | null }[]>([])
     const [tokenName,         setTokenName]          = useState("")
     const [newToken,          setNewToken]           = useState<string | null>(null)
     const [tokenError,        setTokenError]         = useState<string | null>(null)
 
-    // Commands ARI may run without asking ("allow every time"), global across projects. Admin only.
     const isAdmin = user.role === "Admin"
     const [allowed,           setAllowed]            = useState<string[]>([])
     const [allowedLoading,    setAllowedLoading]     = useState(isAdmin)
@@ -158,7 +156,7 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
             })
             const d = await res.json().catch(() => ({}))
             if (!res.ok) { setUnError((d as { error?: string }).error ?? "Failed"); return }
-            // Server revoked all sessions — force re-login with the new username visible.
+            // The server revoked all sessions, so sign in again with the new username.
             onLogout()
         } finally {
             setUnLoading(false)

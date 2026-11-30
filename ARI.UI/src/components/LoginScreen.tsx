@@ -16,7 +16,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
     const [confirmPassword, setConfirmPassword]  = useState("")
     const [error,           setError]            = useState<string | null>(null)
     const [loading,         setLoading]          = useState(false)
-    // Keep the token from the initial login so we can call change-password with it
+    // So change-password can be called with it.
     const pendingResult = useRef<LoginResult | null>(null)
 
     const usernameRef = useRef<HTMLInputElement>(null)
@@ -30,7 +30,7 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
         try {
             const result = await login(username.trim(), password, env.isDesktop)
             if (result.mustChangePassword) {
-                // Store the token temporarily so the change-password call is authed
+                // So the change-password call is authed.
                 setToken(result.token)
                 pendingResult.current = result
                 setScreen("changePassword")

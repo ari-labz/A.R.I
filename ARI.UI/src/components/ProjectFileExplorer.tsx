@@ -39,7 +39,8 @@ function FileIcon({ isDir, name }: { isDir: boolean; name: string }) {
 }
 
 export default function ProjectFileExplorer({ projectId }: Props) {
-    const [path,     setPath]     = useState("")   // relative path, "" = root
+    // Relative path; empty is the root.
+    const [path,     setPath]     = useState("")
     const [entries,  setEntries]  = useState<FileEntry[]>([])
     const [loading,  setLoading]  = useState(true)
     const [error,    setError]    = useState<string | null>(null)

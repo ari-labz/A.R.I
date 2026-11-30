@@ -15,11 +15,10 @@ export interface ThreadEntry {
     projectName?: string | null
     projectId?:   string | null
     title?:       string | null
-    /** Set only for admins, on threads that belong to another user. */
+    // Only for admins, on threads that belong to another user.
     ownerName?:   string | null
-    /** A desktop app has joined this conversation; its commands run on that machine. */
+    // Its commands run on that machine.
     desktopBound?:     boolean
-    /** That desktop app is connected right now. */
     desktopConnected?: boolean
 }
 
@@ -33,8 +32,10 @@ export interface Project {
     category:     string
     backend:      StorageBackend
     rootPath:     string | null
-    chatPipeline?: string   // "auto", "dialogue", "code" or a pipeline id: what a new chat in the project runs on
-    serverCopy?:   boolean  // Ari keeps a copy of the files on her server, so chats outside the desktop app can use them
+    // What a new chat in the project runs on.
+    chatPipeline?: string
+    // So chats outside the desktop app can use them.
+    serverCopy?:   boolean
 }
 
 export function useThreads() {
@@ -52,9 +53,7 @@ export function useThreads() {
     return { threads, load }
 }
 
-// One typed block of a Response, serialized polymorphically by the server (`type` discriminator).
-// `state` is the numeric State enum (0=streaming, 1=complete, 2=error, 3=cancelled). Card subtypes carry
-// their own fields (fileName / path / pattern / command / task / project / added / removed / patch / …).
+// Serialised polymorphically by the server; type is the discriminator.
 export interface ContentBlock {
     type:       string
     state:      number
@@ -69,21 +68,18 @@ export interface ContentBlock {
     added?:     number
     removed?:   number
     patch?:     string
-    // web cards: search_web carries its query and what the relevance gate kept; fetch_page its page
     query?:           string
     results?:         number
     enginesDown?:     number
     nothingRelevant?: boolean
     url?:             string
     title?:           string
-    // held cards: wait_for_agent (titles in task) and discord_dm_user
     count?:     number
     partial?:   boolean
     report?:    string
     name?:      string
     wait?:      boolean
     replied?:   boolean
-    // subthread anchor: a labelled, inline child thread whose blocks render nested here
     label?:     string
     blocks?:    ContentBlock[]
 }
@@ -93,7 +89,7 @@ export interface ThreadItem {
     content:         string
     blocks?:         ContentBlock[]
     username?:       string
-    /** Made up by the sender, so its own optimistic copy of a message can be told from the stored one. */
+    // So the sender can tell its own optimistic copy from the stored one.
     clientId?:       string
     timestamp:       string
     thinkingSeconds?: number
@@ -130,19 +126,20 @@ export interface MemoryChange {
 }
 
 export interface Attachment {
-    id?:      string   // absent for promoted (non-image) scratchpad text files, which never fall back to msg-attachment
+    // Absent for promoted (non-image) scratchpad text files.
+    id?:      string
     name:     string
     isImage:  boolean
     mimeType: string | null
     content:  string | null
-    url?:     string   // for thread scratchpad / project file attachments served by the API
+    // Thread scratchpad and project file attachments served by the API.
+    url?:     string
 }
 
 export async function createThread(projectId?: string | null, pipeline?: string | null): Promise<string> {
     return (await createThreadWithMode(projectId, pipeline)).key
 }
 
-// The same, plus whether the server made it a Code chat (the picked pipeline, the project's choice, or its auto rule).
 export async function createThreadWithMode(projectId?: string | null, pipeline?: string | null): Promise<{ key: string; isCodeMode: boolean }> {
     const res = await apiFetch("/api/v1/threads", {
         method: "POST",
@@ -153,19 +150,19 @@ export async function createThreadWithMode(projectId?: string | null, pipeline?:
     return { key, isCodeMode: isCodeMode === true }
 }
 
-// Close a thread: the server runs Engram (saving it to memory) then deletes it, broadcasting threadDeleted.
+// The server runs Engram before deleting it.
 export async function closeThread(key: string): Promise<boolean> {
     const res = await apiFetch(`/api/v1/threads/${key}`, { method: "DELETE" })
     return res.ok
 }
 
-// Hide (or unhide) a thread in the caller's sidebar. It stays saved; only this user's view changes.
+// Only this user's view changes; it stays saved.
 export async function hideThread(key: string, hide = true): Promise<boolean> {
     const res = await apiFetch(`/api/v1/threads/${key}/hide?hide=${hide}`, { method: "POST" })
     return res.ok
 }
 
-// Rename a thread the user named it themselves. Sets CustomTitle, which also stops auto-renaming.
+// Also stops auto-renaming.
 export async function renameThread(key: string, title: string): Promise<boolean> {
     const res = await apiFetch(`/api/v1/threads/${key}/title`, {
         method: "PUT",
@@ -191,7 +188,6 @@ export interface ThreadDetail {
     history:       ThreadItem[]
 }
 
-/** The thread's details and its messages, which the server keeps at two addresses. */
 export async function fetchThread(key: string): Promise<ThreadDetail | null> {
     try {
         const [info, messages] = await Promise.all([apiFetch(`/api/v1/threads/${key}`), apiFetch(`/api/v1/threads/${key}/messages`)])
@@ -200,8 +196,6 @@ export async function fetchThread(key: string): Promise<ThreadDetail | null> {
     } catch { return null }
 }
 
-/** Polls GET /threads/{key} every 150ms until state is no longer "streaming", calling onUpdate each tick.
- *  Returns a stop function. Safe to call stop() multiple times. */
 export function pollThreadWhileStreaming(
     key: string,
     onUpdate: (detail: ThreadDetail) => void,
@@ -245,10 +239,10 @@ export type ThreadStatus = "idle" | "prefilling" | "thinking" | "typing" | "reme
 export interface WatchEvent {
     deleted?:    boolean
     status?:     ThreadStatus
-    // Engram is saving something for this thread right now (separate from status, so a reply can be reading while she remembers).
+    // Separate from status, so a reply can stream while it saves.
     remembering?: boolean
     isCodeMode?: boolean
-    // A server-side tool waiting on the user's OK (a destructive git/gh command); null once answered or expired.
+    // Null once answered.
     approval?:   { id: string; title: string; command: string; segment?: import("../commandApproval").SegmentInfo | null } | null
 }
 

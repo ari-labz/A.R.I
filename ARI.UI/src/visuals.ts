@@ -1,16 +1,11 @@
 import { apiFetch } from "./auth"
 
-// Visuals Ari draws with show_visual: the message holds an empty <div class="ari-visual" data-visual-src>, and this fills it with a
-// sandboxed iframe. The frame has no access to the app (sandbox without allow-same-origin, so it has a null origin), may only load scripts
-// and styles from two CDNs, and cannot make network requests, so a page she writes can show things and respond to clicks but cannot read
-// your chats or send anything anywhere.
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
             "style-src 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
             "img-src data: blob:; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'none'; form-action 'none'"
 
-// The frame follows the text colour where it sits (not the machine's theme): light text in a dark chat or a HUD
-// window, dark text in a light chat.
+// It follows the text colour where it sits, not the machine's theme.
 function baseStyle(host: HTMLElement): string {
     const m = getComputedStyle(host).color.match(/\d+/g)?.map(Number) ?? [16, 22, 24]
     const light = (m[0] * 299 + m[1] * 587 + m[2] * 114) / 1000 > 140
@@ -22,7 +17,7 @@ let nextId = 1
 const frames = new Map<string, HTMLIFrameElement>()
 
 function wrap(html: string, id: string, host: HTMLElement): string {
-    // Report the page's height to the parent so the frame grows to fit it.
+    // So the frame grows to fit.
     const report = `<script>(function(){function s(){parent.postMessage({ariVisual:"${id}",height:Math.ceil(document.documentElement.scrollHeight)},"*")}` +
                    `addEventListener("load",s);new ResizeObserver(s).observe(document.documentElement);setTimeout(s,300)})()</script>`
     const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">${baseStyle(host)}`

@@ -4,7 +4,6 @@ interface Step { who: string; what: string; s: number; kind?: string }
 
 const MARK = /<!--ari-review:([A-Za-z0-9+/=]+)-->/
 
-/** The review loop's run, if this reply went through one: who did what, in order, and how long each took. */
 export function reviewStepsOf(parts: ThreadItem[]): Step[] | null {
     for (const p of parts) {
         const text = [p.content, ...(p.blocks ?? []).map(b => b.text ?? "")].join("\n")
@@ -15,7 +14,6 @@ export function reviewStepsOf(parts: ThreadItem[]): Step[] | null {
     return null
 }
 
-// Under the reply: a one-line summary ("checked twice") that unfolds into the timeline of the run.
 export default function ReviewTimeline({ steps }: { steps: Step[] }) {
     const checks = steps.filter(s => s.kind === "fail" || s.kind === "pass" || s.kind === "settle")
     const fails = steps.filter(s => s.kind === "fail")

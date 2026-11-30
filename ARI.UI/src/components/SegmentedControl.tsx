@@ -9,9 +9,7 @@ interface Props<T extends string> {
     disabled?: boolean
 }
 
-// Generic two-or-more-way iOS-style segmented control — same sliding-pill mechanics as
-// PipelineSelector, but for plain string options (project type, storage backend, etc.)
-// instead of pipeline ids specifically.
+// The same sliding-pill mechanics as PipelineSelector.
 export default function SegmentedControl<T extends string>({ options, value, onChange, disabled = false }: Props<T>) {
     const activeIndex = Math.max(0, options.findIndex(o => o.value === value))
     const btnRefs = useRef<Array<HTMLButtonElement | null>>([])

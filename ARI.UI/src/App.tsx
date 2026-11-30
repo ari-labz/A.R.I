@@ -12,7 +12,8 @@ import { startListening, type ListenerHandle } from "./hooks/useListener"
 import { HUD_BANDS } from "ari-hud"
 
 type SpeechState = "idle" | "listening" | "thinking" | "speaking"
-const SPEECH_IDLE_AFTER_MS = 3000   // quiet this long while listening and she goes back to idle
+// Quiet this long while listening and she goes back to idle.
+const SPEECH_IDLE_AFTER_MS = 3000
 import { env } from "./env"
 import { playResponseChime } from "./notify"
 import LoginScreen from "./components/LoginScreen"
@@ -26,9 +27,7 @@ import "./styles/app.css"
 
 export type AppMode = "idle" | "active"
 
-// Phone or tablet in portrait — matches the CSS breakpoints that give the sidebar overlay-drawer
-// behavior instead of a persistent column (app.css: max-width:640px, and the 641–1024px tablet-portrait
-// block). Narrow-and-tall is what makes a permanently open sidebar cost too much width to justify.
+// Matches the CSS breakpoints that give the sidebar its overlay-drawer behaviour.
 function isNarrowPortrait(): boolean {
     if (typeof window === "undefined" || !window.matchMedia) return false
     return window.matchMedia("(max-width: 1024px) and (orientation: portrait)").matches
@@ -43,7 +42,8 @@ function buildSafetyDiff(newStr: string, startLine?: number, endLine?: number): 
 }
 
 export interface PendingAttachment {
-    id?:       string   // absent while uploading; also absent for promoted (non-image) text files
+    // Absent while uploading, and for promoted (non-image) text files.
+    id?:       string
     name:      string
     isImage:   boolean
     mimeType:  string | null
@@ -99,8 +99,7 @@ async function saveCommandAllowlist(list: string[]): Promise<boolean> {
     return ok
 }
 
-// Formats a finished command for the model: exit code first, then output, tail-biased on
-// truncation since compiler/test errors tend to land at the end.
+// Exit code first, then output tail-biased on truncation, since errors are usually at the end.
 function formatCommandResult(command: string, res: { code: number; stdout: string; stderr: string; timedOut: boolean }): string {
     const MAX = 6000
     const clip = (s: string) => s.length > MAX ? "…(earlier output truncated)…\n" + s.slice(s.length - MAX) : s
@@ -119,9 +118,7 @@ const cmdCodeStyle:    CSSProperties = { background: "var(--col-app-line-111-bac
 const cmdActionsStyle: CSSProperties = { display: "flex", gap: 8, justifyContent: "flex-end" }
 const cmdBtnBase:      CSSProperties = { padding: "7px 14px", borderRadius: 6, fontSize: 13, fontWeight: 500, cursor: "pointer", border: "1px solid transparent" }
 
-// Safety net for the interject split: within the recent tail, drop a userMessage whose content already
-// appeared (the optimistic copy + the server-placed copy can both survive a reconcile if timing is odd).
-// Older history is untouched, so a genuine repeated message elsewhere in the thread is preserved.
+// Safety net for the interject split: a message already shown in the tail isn't added twice.
 function dedupeRecentUserMessages(items: ThreadItem[]): ThreadItem[] {
     const cut = Math.max(0, items.length - 10)
     const seen = new Set<string>()
@@ -147,10 +144,9 @@ export default function App() {
         }).catch(() => {})
     }, [])
 
-    // Ari is changing part of her reply while it is on screen (the reflect stage): the old words are struck through, deleted, and the new
-    // ones typed in their place, like an author going back over a line. The server waits about as long as this takes before sending the
-    // reply as it now reads, so the two never fight over the text.
-    const rewritingRef = useRef(false)   // while true, reply text arriving from the stream waits, so it doesn't overwrite the animation
+    // The old words are struck through and the new ones typed in while it is on screen.
+    // While true, streamed reply text waits so it doesn't overwrite the animation.
+    const rewritingRef = useRef(false)
     async function animateRewrite(oldText: string, newText: string, style: string) {
         rewritingRef.current = true
         try { await animateRewriteSteps(oldText, newText, style) } finally { rewritingRef.current = false }
@@ -200,7 +196,6 @@ export default function App() {
         show(esc(newText))
     }
 
-    // The persona applies from the next reply. With no conversation yet, it is kept until one is made.
     function choosePersona(id: string) {
         if (!activeThread) { setPendingPersona(id); return }
         apiFetch(`/api/v1/threads/${activeThread}/persona`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personaId: id }) })
@@ -219,7 +214,8 @@ export default function App() {
     const [unreadThreads,    setUnreadThreads]      = useState<Set<string>>(new Set())
     const [personas,         setPersonas]           = useState<{ id: string; name: string; description: string }[]>([])
     const [defaultPersona,   setDefaultPersona]     = useState("ari")
-    const [pendingPersona,   setPendingPersona]     = useState<string | null>(null)   // chosen before the conversation exists
+    // Chosen before the conversation exists.
+    const [pendingPersona,   setPendingPersona]     = useState<string | null>(null)
     const watchStreamRef = useRef<EventSource | null>(null)
     const [sidebarCollapsed, setSidebarCollapsed]  = useState(isNarrowPortrait)
     const [pendingAttach,    setPendingAttach]      = useState<PendingAttachment[]>([])
@@ -268,14 +264,12 @@ export default function App() {
             else if (user && setup && !setup.setupComplete && user.role === "Admin") { setAuthUser(user); setSetupStart("model"); setAuthState("needsSetup") }
             else if (user) { setAuthUser(user); setAuthState("authed"); if (setup && !setup.tutorialComplete && user.role === "Admin") startTour() }
             else       setAuthState("needsLogin")
-            // Signal Desktop that the renderer has something to display — dismiss the splash
-            // regardless of whether auth succeeded. Without this, the 15-second fallback fires
-            // whenever the token is absent/expired and connectAndInit never runs.
+            // Dismisses the splash whether or not a thread loads.
             window.electronBridge?.markReady()
         })
     }, [])
 
-    // Ask about notifications only once someone is signed in, so the server knows whose device it is.
+    // So the server knows whose device it is.
     useEffect(() => { if (authState === "authed") void initPush() }, [authState])
 
     function handleLoginSuccess(user: AuthUser, token: string) {
@@ -303,22 +297,17 @@ export default function App() {
     const [safetyMode,     setSafetyMode]     = useState(false)
     const safetyModeRef = useRef(false)
 
-    // run_command confirmation: pending prompt awaiting a deny/allow/whitelist decision, plus the
-    // in-memory allowlist (loaded from the persisted store, extended live by "Whitelist").
-    // title is set for a server-side tool's approval request (git/github) — one-off, so no "Always allow".
     const [pendingCommand, setPendingCommand] = useState<{ command: string; title?: string; heading?: string; segment?: SegmentInfo; resolve: (d: CommandDecision) => void } | null>(null)
     const shownApprovalRef = useRef<string | null>(null)
     const commandAllowlistRef = useRef<string[]>([])
-    // Generic yes/no confirmation (used for destructive file deletes).
     const [pendingConfirm, setPendingConfirm] = useState<{ title: string; body: string; resolve: (ok: boolean) => void } | null>(null)
-    // Mirror of `projects` so stable callbacks (the tool socket) can read the latest list — used to
-    // send the selected project's instructions to the backend as the project-rules context block.
+    // So stable callbacks (the tool socket) read the latest list.
     const projectsRef = useRef<Project[]>([])
 
     const [serverVersion,  setServerVersion]  = useState<string | null>(null)
     const [outdated,       setOutdated]       = useState(false)
     const [protocolMismatch, setProtocolMismatch] = useState<number | null>(null)
-    // Assume ready until told otherwise, so a slow/failed check never blocks the composer.
+    // So a slow or failed check never blocks the composer.
     const [serverReady,    setServerReady]    = useState(true)
     const [devMode,        setDevMode]        = useState(false)
 
@@ -331,10 +320,11 @@ export default function App() {
     const activeProjectRef  = useRef<string | null>(null)
     const treeInjectedRef   = useRef<Set<string>>(new Set())
     const toolSocketRef     = useRef<WebSocket | null>(null)
-    const toolSocketKeyRef  = useRef<string | null>(null)   // threadKey the socket is bound to
-    const stopPollRef       = useRef<(() => void) | null>(null)  // stops the active fast-poll loop
+    // The thread key the socket is bound to.
+    const toolSocketKeyRef  = useRef<string | null>(null)
+    // Stops the active fast-poll loop.
+    const stopPollRef       = useRef<(() => void) | null>(null)
 
-    // Keep refs in sync
     useEffect(() => { activeThreadRef.current = activeThread }, [activeThread])
     useEffect(() => { streamingRef.current = isStreaming }, [isStreaming])
     useEffect(() => { safetyModeRef.current = safetyMode }, [safetyMode])
@@ -345,12 +335,7 @@ export default function App() {
 
     useEffect(() => { projectsRef.current = projects }, [projects])
 
-    // Pin #shell's height to the REAL visible viewport instead of trusting 100dvh alone — some
-    // Android WebViews and in-app browsers resize `dvh` unreliably (or late) when the on-screen
-    // keyboard opens, which is what left a large dead blank region above the composer instead of
-    // the layout shrinking to fit around the keyboard (#168). visualViewport reports the actual
-    // visible area directly and fires promptly on keyboard open/close, so mirror it into a CSS
-    // custom property #shell reads, with 100dvh as the fallback where visualViewport is unavailable.
+    // Some Android WebViews report 100dvh wrongly, so the height follows the real visible viewport.
     useEffect(() => {
         const vv = window.visualViewport
         if (!vv) return
@@ -382,9 +367,7 @@ export default function App() {
                         loadProjects()
                         break
                     case "threadBound":
-                        // A thread got bound to a project server-side (e.g. Ari called bind_project
-                        // mid-conversation) — converge this client onto the same state a manual
-                        // project-select would have produced, without the user reopening the thread.
+                        // Bound server-side, for example by bind_project mid-conversation.
                         void (async () => {
                             await loadProjects()
                             loadThreads()
@@ -402,7 +385,6 @@ export default function App() {
                         break
                     case "threadUpdated":
                         loadThreads()
-                        // Refresh active thread content when it changes (new message, etc.)
                         if (data.threadKey === activeThreadRef.current && !streamingRef.current)
                             loadHistory(data.threadKey).then(hist => setItems(dedupeRecentUserMessages(hist))).catch(() => {})
                         break
@@ -421,16 +403,15 @@ export default function App() {
                         }
                         break
                     case "imageReady":
-                        // The image itself reaches the transcript inline, embedded in the response's own
-                        // content via the ari-image marker (like every other tool card) — this event only
-                        // needs to refresh the thread's attachment list.
+                        // It arrives embedded in the response's own content via the ari-image marker.
                         if (data.threadKey === activeThreadRef.current) refreshThreadAttach(data.threadKey)
                         break
                     case "streamingFinished":
                         loadThreads()
                         if (data.threadKey !== activeThreadRef.current)
                             setUnreadThreads(prev => new Set(prev).add(data.threadKey))
-                        playResponseChime()   // issue #63: chime when an Ari response completes
+                        // #63: chime when a response completes.
+                        playResponseChime()
                         if (data.threadKey === activeThreadRef.current) {
                             refreshThreadAttach(data.threadKey)
                             if (!streamingRef.current)
@@ -438,7 +419,7 @@ export default function App() {
                         }
                         break
                     case "threadExpired":
-                        // Persistent Threads kept it: the sidebar shows it greyed, and a thread being viewed stays on screen.
+                        // Persistent Threads kept it, so the sidebar shows it greyed.
                         loadThreads()
                         break
                     case "threadDeleted":
@@ -466,24 +447,26 @@ export default function App() {
         let failures = 0
         while (true) {
             const res = await apiFetch("/api/v1/threads").catch(() => null)
-            if (res?.status === 401) { setAuthState("needsLogin"); return }  // token expired/invalid
-            if (res && res.status !== 503) break                              // server ready
+            // Token expired or invalid.
+            if (res?.status === 401) { setAuthState("needsLogin"); return }
+            // Server ready.
+            if (res && res.status !== 503) break
             if (res === null && ++failures >= 5) { setConnState("failed"); return }
-            if (res !== null) failures = 0                                    // 503: booting — keep waiting
+            // 503 means booting, so keep waiting.
+            if (res !== null) failures = 0
             await new Promise(r => setTimeout(r, 2000))
         }
         await Promise.all([loadThreads(), loadProjects()])
         openGlobalStream()
         setConnState("connected")
         window.electronBridge?.markReady()
-        // Check protocol compatibility — only relevant in the Desktop app where the
-        // client has a fixed protocol baked in and the server may be a different build.
+        // Only the Desktop app has a fixed protocol to check.
         if (window.electronBridge) {
             const CLIENT_PROTOCOL = 4
             const infoRes = await apiFetch("/api/v1/info/ready").catch(() => null)
             if (infoRes?.ok) {
                 const { protocol: serverProtocol } = await infoRes.json()
-                // Servers older than protocol 2 don't return this field — treat as v1.
+                // Servers before protocol 2 don't send this field.
                 const effective = typeof serverProtocol === "number" ? serverProtocol : 1
                 if (effective !== CLIENT_PROTOCOL)
                     setProtocolMismatch(effective)
@@ -494,23 +477,19 @@ export default function App() {
     useEffect(() => {
         if (authState !== "authed") return
         connectAndInit()
-        // Events drive most updates; this poll also keeps the sidebar's reading / thinking / typing icons current.
+        // Events drive most updates; this poll keeps the sidebar's activity icons current.
         const pollId = setInterval(loadThreads, 3_000)
 
-        // Shows the outdated banner when a newer stable server release exists on GitHub.
-        // The server does the GitHub comparison and caches it; we just read the flag.
+        // The server asks GitHub, so the client never does.
         async function checkVersion() {
             const res = await apiFetch("/api/v1/info/version").catch(() => null)
             if (!res?.ok) return
             const { serverOutdated, serverVersion: ver } = await res.json()
             setOutdated(!!serverOutdated)
-            // Beside the logo goes the version of the server she runs on, on the website and the desktop app alike.
             if (typeof ver === "string" && ver) setServerVersion(ver.replace(/^v/i, ""))
         }
 
-        // Is any model server online? A fresh install has none running by design, so the composer
-        // says so rather than accepting a message nothing can answer. Polled often enough that the
-        // warning clears shortly after the user starts a server.
+        // A fresh install has none running by design, so the composer says so.
         async function checkReady() {
             const res = await apiFetch("/api/v1/info/ready").catch(() => null)
             if (!res?.ok) return
@@ -524,12 +503,10 @@ export default function App() {
         const readyPollId   = setInterval(checkReady, 5 * 1000)
         const versionPollId = setInterval(checkVersion, 60 * 1000)
 
-        // When the app comes back to the foreground (minimised → restored, tab switch, etc.),
-        // re-sync thread state and reconnect the global SSE if it dropped while backgrounded.
+        // Re-syncs after the app comes back to the foreground.
         function handleVisibilityChange() {
             if (document.visibilityState !== "visible") {
-                // A tab nobody is looking at gives its streams back. A browser allows six connections to one host, and these
-                // would otherwise sit on them and leave the page you open next stuck loading while ARI is typing.
+                // A browser allows six connections to one host, so a hidden tab gives its streams back.
                 globalEsRef.current?.close(); globalEsRef.current = null
                 watchStreamRef.current?.close(); watchStreamRef.current = null
                 return
@@ -562,7 +539,8 @@ export default function App() {
     // ── activate / reset ──────────────────────────────────
     function activate(instant = false) {
         setMode("active")
-        void instant // instant handled via CSS class in Main
+        // Instant is handled by a CSS class in Main.
+        void instant
     }
 
     function resetToIdle() {
@@ -586,8 +564,7 @@ export default function App() {
     // ── open thread ───────────────────────────────────────
     // ── File system bridge (Electron + Code mode + project localPath) ─────────────
 
-    // The project dropdown: before a conversation starts it only picks the project for the new one; in an open
-    // conversation it rebinds that conversation, and the server tells every client (threadBound) to follow.
+    // Before a conversation starts it only picks the project for the new one.
     const changeProject = useCallback(async (projectId: string | null) => {
         const key = activeThreadRef.current
         if (!key) { setSelectedProject(projectId); return }
@@ -612,9 +589,7 @@ export default function App() {
             const dirs: string[] = await window.electronBridge.getShallowTree(localPath, 2)
             const header = `Project root: ${localPath}\nDirectory structure (folders only — use list_directory to explore):\n`
             const content = header + dirs.join("\n")
-            // Inject as _fs_skeleton — a systemContext hint, NOT a user-turn attachment.
-            // The server reads this name specially and places it in the system prompt rather
-            // than prepending it to every user message.
+            // A systemContext hint, not a user-turn attachment: the server reads it by this name.
             const res = await apiFetch(`/api/v1/threads/${threadKey}/systemContext`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -624,18 +599,15 @@ export default function App() {
         } catch (e) { console.error("[FileTree] Error:", e) }
     }, [])
 
-    // Open a WebSocket to /api/v1/client?threadKey=... so the server registers file tools
-    // on the active thread. Handles all incoming tool-call messages from the server.
+    // So the server registers file tools on the active thread.
     const openToolSocket = useCallback(async (threadKey: string, projectId: string) => {
         console.warn(`[ToolSocket] openToolSocket called  threadKey=${threadKey}  projectId=${projectId}  currentBound=${toolSocketKeyRef.current ?? "none"}`)
 
-        // Already bound to this thread
         if (toolSocketKeyRef.current === threadKey) {
             console.warn(`[ToolSocket] Already bound to ${threadKey} — skipping`)
             return
         }
 
-        // Close any previous socket
         toolSocketRef.current?.close()
         toolSocketRef.current  = null
         toolSocketKeyRef.current = null
@@ -651,7 +623,6 @@ export default function App() {
         toolSocketRef.current    = ws
         toolSocketKeyRef.current = threadKey
 
-        // Resolves when the server acknowledges the tree (tools are bound and ready)
         let resolveReady: () => void
         const ready = new Promise<void>(r => { resolveReady = r })
 
@@ -660,7 +631,7 @@ export default function App() {
             try {
                 const tree = await window.electronBridge!.getFileTree(localPath)
                 console.warn(`[ToolSocket] Sending tree  files=${tree.length}  threadKey=${threadKey}`)
-                // Include threadKey so the server rebinds tools to the active web-* thread
+                // So the server rebinds tools to the active web thread.
                 const projectRules = projectsRef.current.find(p => p.id === projectId)?.instructions ?? ""
                 ws.send(JSON.stringify({ type: "tree", root: localPath, tree, threadKey, projectRules }))
             } catch (e) {
@@ -684,8 +655,7 @@ export default function App() {
 
             console.warn(`[ToolSocket] ← Tool request  type=${type}  callId=${callId}`)
 
-            // A change to a file outside the project is refused by the desktop app (OUTSIDE_PROJECT) until the owner
-            // allows it here — every time, never remembered. Returns "denied" when they say no.
+            // The desktop app refuses changes outside the project until the owner allows them.
             const outsideAsk = async <T,>(verb: string, target: string, run: (allowOutside: boolean) => Promise<T>): Promise<T | "denied"> => {
                 try { return await run(false) }
                 catch (e) {
@@ -701,9 +671,7 @@ export default function App() {
             }
             const outsideDenied = (target: string) => JSON.stringify({ type: "file_error", callId, error: `The user didn't allow changing ${target}, which is outside the project folder. Don't try again; ask how they'd like to proceed.` })
 
-            // Parse args JSON (all tools send their params as a JSON string in "args").
-            // On malformed JSON we MUST still reply — a silent return leaves the backend waiting the
-            // full tool timeout (~90s) and the model stuck. Send an error so it can retry cleanly.
+            // On malformed JSON a reply must still be sent, or the server waits for its timeout.
             let params: Record<string, string> = {}
             try { if (args) params = JSON.parse(args) }
             catch {
@@ -712,7 +680,7 @@ export default function App() {
                 return
             }
 
-            // Strip surrounding quotes the model sometimes wraps around path values
+            // Models sometimes wrap path values in quotes.
             if (params.path) params.path = params.path.replace(/^["']+|["']+$/g, "").trim()
 
             try {
@@ -723,9 +691,7 @@ export default function App() {
                     const all     = content.split("\n")
                     const total   = all.length
 
-                    // Honour start_line/end_line (1-indexed, inclusive). When neither is given, cap
-                    // whole-file reads of large files so a single read can't blow the context window
-                    // (a 93 KB file is ~30k tokens). The model is told to read a range or search instead.
+                    // 1-indexed and inclusive.
                     const rawStart = Number((params as unknown as { start_line?: unknown }).start_line)
                     const rawEnd   = Number((params as unknown as { end_line?: unknown }).end_line)
                     const explicit = Number.isFinite(rawStart) || Number.isFinite(rawEnd)
@@ -745,7 +711,7 @@ export default function App() {
                         if (lim < total) { end = lim; capped = true }
                     }
 
-                    // Number lines from their real position so edit_file line ranges and snippets line up.
+                    // So edit_file line ranges and snippets line up.
                     const slice    = all.slice(start - 1, end)
                     const numbered = slice.map((l, i) => `${String(start + i).padStart(6)}: ${l}`).join("\n")
                     const header   = (start === 1 && end === total)
@@ -759,8 +725,7 @@ export default function App() {
                     ws.send(JSON.stringify({ type: "file_content", callId, content: result }))
 
                 } else if (type === "read_bytes") {
-                    // Binary read (protocol v3): return the file's raw bytes base64-encoded. The server
-                    // decodes them and hands them to the Read tool's decoder (image, notebook, …).
+                    // Protocol v3: the server decodes the bytes and hands them to the read tool.
                     const base64 = await window.electronBridge!.readBytes(localPath, params.path ?? "")
                     console.warn(`[ToolSocket] → file_content (read_bytes)  callId=${callId}  b64len=${base64.length}`)
                     ws.send(JSON.stringify({ type: "file_content", callId, content: base64 }))
@@ -786,8 +751,6 @@ export default function App() {
                     ws.send(JSON.stringify({ type: "file_content", callId, content: result }))
 
                 } else if (type === "edit_file") {
-                    // edit_file edits BY LINE NUMBER — a single start_line/end_line/new_string, or a
-                    // MultiEdit-style batch via `edits` (each {start_line, end_line, new_string}).
                     const rawEdits = (params as unknown as { edits?: { new_string?: string; start_line?: number; end_line?: number }[] }).edits
                     const editsArr = Array.isArray(rawEdits) && rawEdits.length > 0 ? rawEdits : null
                     if (safetyModeRef.current) {
@@ -811,8 +774,7 @@ export default function App() {
                         if (res === "denied") {
                             ws.send(outsideDenied(params.path ?? ""))
                         } else if (res.ok) {
-                            // fs.editFile returns a full message with a numbered snippet around the
-                            // edit, so the model sees the new state without re-reading the file.
+                            // So the model sees the new state without re-reading.
                             console.warn(`[ToolSocket] → file_content (edit_file)  callId=${callId}  path=${params.path}`)
                             ws.send(JSON.stringify({ type: "file_content", callId, content: res.message ?? `Successfully edited ${params.path}.` }))
                         } else {
@@ -840,10 +802,7 @@ export default function App() {
                     if (!command) {
                         ws.send(JSON.stringify({ type: "file_error", callId, error: "No command provided." }))
                     } else {
-                        // Each NEW command is decided on its own: allowlisted / read-only segments just run; every other
-                        // segment gets its own prompt (deny / allow this time / allow every time). One denial stops the
-                        // whole command. Dangerous forms (git reset --hard, push --force, rm -rf, …) always prompt and
-                        // can only be allowed this once — they are never stored. See commandApproval.ts.
+                        // Allowlisted and read-only segments just run; every other segment is asked about.
                         const decision = await decideCommand(command, commandAllowlistRef.current, {
                             check: async (line) => {
                                 try {
@@ -883,7 +842,6 @@ export default function App() {
                     ws.send(JSON.stringify({ type: "file_content", callId, content: result }))
 
                 } else if (type === "delete_file") {
-                    // Destructive — always ask the user before deleting.
                     const ok = await new Promise<boolean>(resolve => setPendingConfirm({
                         title: "Delete this file?",
                         body:  params.path ?? "",
@@ -905,9 +863,7 @@ export default function App() {
                     else if (res.ok) ws.send(JSON.stringify({ type: "file_content", callId, content: `Moved ${params.source} → ${params.destination}.` }))
                     else        ws.send(JSON.stringify({ type: "file_error", callId, error: res.error ?? "Move failed." }))
                 } else if (type === "preview_file") {
-                    // The client no longer builds the outline. It returns RAW file content tagged
-                    // "[rawpreview] <bytes>"; the server builds the class-diagram outline with the single
-                    // shared C# extractor (PreviewFormatter) so there is no JS/C# divergence (#138).
+                    // The server builds the outline, so there is one extractor.
                     const content = await window.electronBridge!.readFile(localPath, params.path ?? "")
                     const bytes   = new TextEncoder().encode(content).length
                     result = `[rawpreview] ${bytes}\n${content}`
@@ -934,10 +890,7 @@ export default function App() {
         return ready
     }, [])
 
-    // Live phase updates (Reading / Thinking / Researching / Typing) arrive on this stream. It must be
-    // opened for EVERY thread we start watching, including one created by sending the first message —
-    // without it threadStatus never leaves "idle" and the indicator falls back to guessing from content,
-    // which cannot tell thinking apart from an empty reply.
+    // It must be open before the message is sent, or the first phases are missed.
     const isSyncingRef = useRef(false)
     const attachWatchRef = useRef<((key: string) => void) | null>(null)
 
@@ -946,16 +899,13 @@ export default function App() {
         watchStreamRef.current = openWatchStream(key, (e: WatchEvent) => {
             if (e.deleted) { watchStreamRef.current = null; return }
             if (e.status) {
-                // Don't let server status events overwrite the syncing indicator.
                 if (!isSyncingRef.current) setThreadStatus(e.status)
             }
             if (e.remembering !== undefined || e.status) setIsRemembering(e.remembering ?? e.status === "remembering")
             if (e.isCodeMode !== undefined) setCodeMode(e.isCodeMode)
-            // A server tool is waiting on approval — reuse the run_command prompt. When the request goes away
-            // (answered on another device, or timed out) close the prompt if it's still showing.
+            // Reuses the run_command prompt.
             if (e.approval && e.approval.id !== shownApprovalRef.current) {
-                // A shell command carries the one command being asked about: the prompt then explains it and can offer
-                // "Allow … every time" (stored on the server, which shares the list with run_command).
+                // So the prompt can explain it and offer always-allow.
                 const { id, title, command, segment } = e.approval
                 shownApprovalRef.current = id
                 setPendingCommand({
@@ -997,24 +947,22 @@ export default function App() {
 
         attachWatch(key)
 
-        // Fetch the thread (state + history) via the new polling endpoint
         const detail = await fetchThread(key).catch(() => null)
         setSpeechMode(detail?.pipeline === "speech")
-        // The server knows whether it's a Code conversation, even when the caller didn't (restoring the last chat, a notification) or the
-        // conversation was handed to the Coder after the sidebar list was loaded.
+        // Even when the caller didn't know it, such as restoring the last chat.
         if (detail && typeof (detail as { isCodeMode?: boolean }).isCodeMode === "boolean" && activeThreadRef.current === key)
             setCodeMode((detail as { isCodeMode?: boolean }).isCodeMode!)
         const hist = detail?.history ?? await loadHistory(key, internal).catch(() => [])
         setItems(hist)
         activate(hist.length > 0)
 
-        // If the thread is already streaming (e.g. user switches to it mid-generation),
-        // start fast-poll so the view stays live without waiting for the next SSE event.
+        // So a thread opened mid-generation shows live.
         if (detail?.state === "streaming") {
             setIsStreaming(true)
             stopPollRef.current = pollThreadWhileStreaming(key, d => {
                 if (activeThreadRef.current !== key) return
-                setItems(d.history)  // server already excludes cancelled items
+                // The server already excludes cancelled items.
+                setItems(d.history)
                 if (d.state !== "streaming") {
                     setIsStreaming(false)
                     loadThreads()
@@ -1034,7 +982,6 @@ export default function App() {
         }
     }, [refreshThreadAttach, injectFileTree, openToolSocket, loadThreads, attachWatch])
 
-    // Deep-link from a push notification: /?thread=KEY opens that thread once the app is connected.
     const deepLinkedRef = useRef(false)
     useEffect(() => {
         if (connState !== "connected" || deepLinkedRef.current) return
@@ -1042,11 +989,10 @@ export default function App() {
         if (!key) return
         deepLinkedRef.current = true
         openThread(key).catch(() => {})
-        // Strip the param so a later refresh doesn't re-open it.
+        // So a later refresh doesn't re-open it.
         window.history.replaceState({}, "", window.location.pathname)
     }, [connState, openThread])
 
-    // A notification clicked while the app is already open: the service worker says which chat, and it opens once connected.
     const [pushThread, setPushThread] = useState<string | null>(null)
     useEffect(() => {
         if (!("serviceWorker" in navigator)) return
@@ -1065,11 +1011,11 @@ export default function App() {
         openThread(key).catch(() => {})
     }, [pushThread, connState, openThread])
 
-    // Talk in the conversation that's open (so she knows what you were just discussing), or a new Speech thread if
-    // none is; open it into the HUD and start streaming the mic to ARI.Listener.
+    // So she knows what you were just discussing.
     const beginSpeech = useCallback(async () => {
         const key = activeThread ?? await createThread(selectedProject, "speech")
-        await openThread(key, false, null, false, null) // clears any previous listener
+        // Clears any previous listener.
+        await openThread(key, false, null, false, null)
         loadThreads()
         try {
             setSpeechCallStart(Date.now())
@@ -1077,17 +1023,22 @@ export default function App() {
             listenerRef.current = await startListening(key, e => {
                 const heard = () => { lastHeardRef.current = Date.now(); if (speechStateRef.current === "idle") setSpeech("listening") }
                 switch (e.type) {
-                    case "attending": heard(); break   // her name was heard, or a reply right after she spoke
+                    // Her name was heard, or a reply came right after she spoke.
+                    case "attending": heard(); break
                     case "partial":   if (speechStateRef.current === "listening") lastHeardRef.current = Date.now(); break
                     case "transcript":
                         if (e.addressed && e.text) { setSpeechCaption(e.text); heard() }
-                        else if (speechStateRef.current === "listening") setSpeech("idle")   // not for her
+                        // Not for her.
+                        else if (speechStateRef.current === "listening") setSpeech("idle")
                         break
                     case "thinking":  setSpeech("thinking"); break
                     case "speaking":  setSpeech("speaking"); break
-                    case "say":       if (e.text) setSpeechCaption(e.text); break  // Ari's reply
-                    case "done":      if (e.spoke === false) setSpeech("idle"); break   // she chose not to answer
-                    case "played":    if (speechStateRef.current === "speaking") { lastHeardRef.current = Date.now(); setSpeech("listening") } break   // follow-up: she listens briefly
+                    // Ari's reply.
+                    case "say":       if (e.text) setSpeechCaption(e.text); break
+                    // She chose not to answer.
+                    case "done":      if (e.spoke === false) setSpeech("idle"); break
+                    // A follow-up: she listens briefly.
+                    case "played":    if (speechStateRef.current === "speaking") { lastHeardRef.current = Date.now(); setSpeech("listening") } break
                 }
             }, speechLevels, speechMic)
             setSpeechInCall(true)
@@ -1107,8 +1058,7 @@ export default function App() {
         setCodeMode(false); setSpeechMode(false); setIsStreaming(false); setIsRemembering(false); setThreadStatus("idle")
         stopListening()
         setPendingAttach([]); setThreadAttach([])
-        // Preserve selectedProject so repeated new chats on the same project
-        // don't require re-selecting it each time.
+        // So repeated new chats on one project don't need it picked again.
         setSelectedProject(activeProjectRef.current)
         activeProjectRef.current = null
         setActiveView("chat")
@@ -1119,28 +1069,22 @@ export default function App() {
     const send = useCallback(async (prompt: string) => {
         if (!prompt && pendingAttach.length === 0) return
 
-        // Approving a plan lifts safe mode (the server clears it too) — so the toggle doesn't silently
-        // re-arm the edit-block on the very next message, and this approval send carries safeMode off.
+        // So the toggle doesn't silently re-arm.
         const isApprove = prompt.trim() === "[approve-plan]"
         if (isApprove && safetyModeRef.current) setSafetyMode(false)
 
         const STOP_WORDS = ["stop", "wait", "escape"]
         if (isStreaming && STOP_WORDS.includes(prompt.toLowerCase().trim())) {
-            // "stop" = Esc: cancel but preserve the partial work (not the throwaway cancel).
+            // Stop is Esc: cancel but keep the partial work.
             if (activeThreadRef.current) await apiFetch(`/api/v1/threads/${activeThreadRef.current}/interrupt`, { method: "POST" }).catch(() => {})
             return
         }
-        // A real message sent while she's still working = "stop and read this, then continue". Fold it into
-        // the running turn instead of aborting — she keeps her chain of thought and incorporates the new info.
+        // Stop and read this, then continue.
         if (isStreaming && activeThreadRef.current && prompt && !prompt.startsWith("/")) {
             const key = activeThreadRef.current
             const interjectAttach = pendingAttach.length ? [...pendingAttach] : undefined
             setPendingAttach([])
-            // Show the interjection immediately, appended AFTER the streaming bubble (which keeps streaming
-            // above it). When the server folds it in, a [SPLIT] event finalizes that bubble and opens the
-            // continuation below this message; the [SPLIT]/[DONE] handlers dedupe against this optimistic copy.
-            // Her reply hasn't got any text yet, so the new message goes ABOVE her pending bubble straight away: it is the last thing said, and
-            // what she writes will answer it. Once she has written something it goes after that bubble, as before.
+            // Appended after the streaming bubble, which keeps streaming above it.
             const interjectStamp = new Date().toISOString()
             const clientId = crypto.randomUUID()
             setItems(prev => {
@@ -1154,17 +1098,13 @@ export default function App() {
                 body: JSON.stringify({ text: prompt, clientId }),
             }).catch(() => null)
             let res = await interject()
-            // Refused while the server still has the turn running (a hand-off between agents, or a step that hasn't
-            // started yet): keep the message and try again for a little while rather than dropping it.
             for (let tries = 0; res?.status === 409 && tries < 13; tries++) {
                 const busy = await apiFetch(`/api/v1/threads/${key}`).then(r => r.ok ? r.json() : null).catch(() => null)
                 if (!busy?.isProcessing) break
                 await new Promise(r => setTimeout(r, 1500))
                 res = await interject()
             }
-            // 409 = the turn finished between keypress and send, or she hasn't started it yet (she is waiting on memory); fall through to a normal
-            // new message. That send adds the message and a fresh reply bubble itself, so take back the copy shown above and the old pending
-            // bubble, or the message would appear twice with a stale "Reading" left behind.
+            // 409: the turn finished between keypress and send, or she hasn't started it yet.
             if (res && res.ok) return
             setItems(prev => prev
                 .filter(it => !(it.type === "userMessage" && it.clientId === clientId))
@@ -1191,8 +1131,7 @@ export default function App() {
                 timestamp: new Date().toISOString(),
                 attachments: optimisticAttach as Attachment[] | undefined,
             }
-            // Show the user's message immediately. The ARI streaming bubble is added after
-            // sync completes so "Syncing project files" doesn't appear alongside it.
+            // The streaming bubble waits for sync so Syncing shows first.
             setItems(prev => [...prev, optimisticUserItem!])
         }
 
@@ -1200,14 +1139,12 @@ export default function App() {
         let newIsCode = false
         if (needsNew) {
             let made: { key: string; isCodeMode: boolean }
-            // Code picked in the input bar: go dark now, while the conversation is being made, not when the first reply arrives (#257).
-            // A project that runs as Code is only known once the server answers; setCodeMode(newIsCode) below covers that.
+            // Dark mode starts now, not when the first reply arrives.
             if (selectedPipeline?.toLowerCase() === "code") setCodeMode(true)
             try {
                 made = await createThreadWithMode(selectedProject, selectedPipeline)
                 if (!made.key) throw new Error("no thread")
             } catch {
-                // She isn't there to start the chat: say so under the message instead of leaving it unanswered.
                 pendingMsgRef.current = null
                 setItems(prev => [...prev, { type: "ariResponse", content: "couldn't reach A·R·I. she isn't running right now, so this message wasn't sent.", timestamp: new Date().toISOString() }])
                 return
@@ -1217,9 +1154,10 @@ export default function App() {
                 void apiFetch(`/api/v1/threads/${key}/persona`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personaId: pendingPersona }) })
             setPendingPersona(null)
             setActiveThread(key)
-            attachWatch(key)   // a thread created by sending is watched too, not only one opened from the list
+            // A thread created by sending is watched too.
+            attachWatch(key)
             activeProjectRef.current = selectedProject
-            // Files picked before the conversation existed go up now, before the message, so it carries them.
+            // So the first message carries them.
             const heldMsg = heldMessageFilesRef.current, heldThread = heldThreadFilesRef.current
             heldMessageFilesRef.current = []; heldThreadFilesRef.current = []
             for (const file of heldMsg) {
@@ -1233,14 +1171,12 @@ export default function App() {
                 if (!res?.ok) showToast(`Could not attach ${file.name}.`)
             }
             if (heldThread.length) void refreshThreadAttach(key)
-            // Follow what the server made it (a picked Code pipeline or a code project), so dark mode shows from the start.
+            // So dark mode shows from the first reply.
             setCodeMode(newIsCode)
             loadThreads()
             if (selectedProject) {
-                // Flip code mode on now if the server made it a code thread, so the dark-mode overlay animates
-                // in (false → true while #main is mounted) instead of only appearing when the thread is reopened.
+                // So the dark-mode overlay animates in.
                 setCodeMode(newIsCode)
-                // Auto-sync: if the user has opted in and Desktop has a local path, sync before injecting the tree.
                 if (window.electronBridge?.syncRun && localStorage.getItem(`ari-autosync-${selectedProject}`) === "1") {
                     const lp = await env.getLocalPath(selectedProject)
                     if (lp) {
@@ -1254,7 +1190,6 @@ export default function App() {
                 }
                 await injectFileTree(key, selectedProject)
             }
-            // Now that sync is done, add the ARI streaming bubble.
             if (optimisticUserItem) {
                 setItems(prev => [...prev, {
                     type: "ariResponse", content: "",
@@ -1267,8 +1202,7 @@ export default function App() {
             activate()
         }
 
-        // Always ensure tools are bound before sending — covers both new threads and
-        // existing threads opened after a server restart (openToolSocket no-ops if already bound)
+        // Covers new threads and existing ones opened before the socket.
         const project = selectedProject ?? activeProjectRef.current
         let localPath: string | null = null
         if (project) {
@@ -1323,8 +1257,6 @@ export default function App() {
         abortRef.current = ctrl
         const keyForStream = key!
 
-        // The send never reached her, or she refused it: say so in her reply bubble instead of leaving it empty.
-        // The message stays in the chat so it can be copied and sent again.
         function showSendError(text: string) {
             abortRef.current = null; setIsStreaming(false)
             setItems(prev => {
@@ -1370,7 +1302,6 @@ export default function App() {
                         abortRef.current = null
                         setIsStreaming(false)
                         loadThreads()
-                        // Replace the optimistic streaming item with the finalized server history
                         fetchThread(keyForStream).then(detail => {
                             if (!detail) return loadHistory(keyForStream).then(hist => { if (activeThreadRef.current === keyForStream) setItems(dedupeRecentUserMessages(hist)) }).catch(() => {})
                             if (activeThreadRef.current === keyForStream) setItems(dedupeRecentUserMessages(detail.history))
@@ -1378,8 +1309,7 @@ export default function App() {
                         return
                     }
                     if (data === "[CANCELLED]") {
-                        // Esc = stop: the server preserved the partial work, so keep it on screen (don't
-                        // truncate) — just finalize the streaming bubble. The next message is a fresh turn.
+                        // The server kept the partial work, so it stays on screen.
                         abortRef.current = null
                         setIsStreaming(false)
                         setItems(prev => {
@@ -1406,12 +1336,6 @@ export default function App() {
                         return
                     }
                     if (data.startsWith("[SPLIT]")) {
-                        // Mid-turn interjection. Notice = mode + sep + username + sep + text.
-                        //   split  -> the response so far HAS content: cap it off (no footer) and open a new
-                        //             bubble below the interjection for the continuation.
-                        //   before -> the response has NO content yet: slot the interjection ABOVE the still-
-                        //             streaming bubble instead of leaving an empty one; it keeps streaming below.
-                        // Newer servers send mode, username, the sender's client id, then the text; older ones have no id.
                         const fields   = data.slice(7).split("\u0001")
                         const mode     = fields.length >= 3 ? fields[0] : "split"
                         const hasId    = fields.length >= 4
@@ -1424,14 +1348,11 @@ export default function App() {
                             let respIdx = -1
                             for (let i = arr.length - 1; i >= 0; i--) if (arr[i].type === "ariResponse" && arr[i].isStreaming) { respIdx = i; break }
                             if (mode === "before") {
-                                // Drop the optimistic copy (appended after the bubble), then insert ABOVE the bubble.
                                 const dupIdx = arr.findIndex(isSame)
                                 if (dupIdx >= 0 && dupIdx !== respIdx) { arr.splice(dupIdx, 1); if (dupIdx < respIdx) respIdx-- }
                                 arr.splice(respIdx >= 0 ? respIdx : arr.length, 0, mkMsg())
                             } else {
                                 if (respIdx >= 0) arr[respIdx] = { ...arr[respIdx], isStreaming: false, continued: true }
-                                // The optimistic copy may sit above the bubble (it was placed there while she had written nothing); she has since
-                                // written some, so the message belongs after it.
                                 const early = arr.findIndex(isSame)
                                 if (early >= 0 && early < respIdx) arr.splice(early, 1)
                                 if (!arr.some(isSame)) arr.push(mkMsg())
@@ -1444,8 +1365,7 @@ export default function App() {
 
                     const text = data.replace(/\\n/g, "\n")
 
-                    // Update the last STREAMING ariResponse in place. Not necessarily the last item: an
-                    // optimistic interjection may sit after the still-streaming bubble until the split lands.
+                    // Not necessarily the last item: an optimistic interjection may follow it.
                     setItems(prev => {
                         if (rewritingRef.current) return prev
                         for (let i = prev.length - 1; i >= 0; i--) {
@@ -1468,8 +1388,7 @@ export default function App() {
                 if (buf) handleLine(buf.trimEnd())
             } catch (err: unknown) {
                 if (err instanceof Error && err.name === "AbortError") return
-                // Stream dropped (e.g. app backgrounded/minimised). Finalise the streaming bubble
-                // and reload history — ARI may have finished while we were disconnected.
+                // Reloading history recovers what the dropped stream missed.
                 abortRef.current = null; setIsStreaming(false)
                 setItems(prev => {
                     const last = prev[prev.length - 1]
@@ -1489,14 +1408,11 @@ export default function App() {
         runStream()
     }, [isStreaming, pendingAttach, items.length, mode, loadThreads, selectedProject, selectedPipeline, injectFileTree, openToolSocket, pendingPersona, defaultPersona])
 
-    // The plan-proposed card's "Accept & Build" button calls this global — it sends the deterministic
-    // "[approve-plan]" signal, which the coding pipeline reads as approval (→ Development with the payload).
     useEffect(() => {
         (window as unknown as { __ariApprovePlan?: () => void }).__ariApprovePlan = () => send("[approve-plan]")
     }, [send])
 
-    // Files picked before the conversation exists are held here, not uploaded: which pipeline and server the conversation runs on
-    // isn't known until the first message is sent. send() creates the conversation, then uploads these, then sends.
+    // Which pipeline and server they go to isn't known until the conversation exists.
     const heldMessageFilesRef = useRef<File[]>([])
     const heldThreadFilesRef  = useRef<File[]>([])
 
@@ -1504,7 +1420,6 @@ export default function App() {
     const uploadThreadFiles = useCallback(async (files: File[]) => {
         let key = activeThreadRef.current
         if (!key) {
-            // No conversation yet: hold the files until the first message creates it.
             heldThreadFilesRef.current = [...heldThreadFilesRef.current.filter(h => !files.some(f => f.name === h.name)), ...files]
             showToast(`${files.length === 1 ? files[0].name : `${files.length} files`} will be added when you send your first message.`)
             return files.map(f => f.name)
@@ -1531,7 +1446,6 @@ export default function App() {
     const uploadMessageFiles = useCallback(async (files: File[]) => {
         let key = activeThreadRef.current
         if (!key) {
-            // No conversation yet: show them as attached and upload them when the first message creates the conversation.
             heldMessageFilesRef.current = [...heldMessageFilesRef.current.filter(h => !files.some(f => f.name === h.name)), ...files]
             const held = await Promise.all(files.map(async f => {
                 const isImage = f.type.startsWith("image/")
@@ -1567,8 +1481,7 @@ export default function App() {
         }
     }, [showToast])
 
-    // idOrName: attachments carry a server Id once uploaded; a still-promoted (non-image) text file
-    // never gets one and is never staged server-side either, so falling back to name-match is safe.
+    // A promoted text file never gets a server Id, so it goes by name.
     const removeMessageAttachment = useCallback(async (idOrName: string) => {
         if (!activeThreadRef.current) {
             heldMessageFilesRef.current = heldMessageFilesRef.current.filter(f => f.name !== idOrName)
@@ -1638,7 +1551,7 @@ export default function App() {
                 onOpenProjects={() => setActiveView("projects")}
                 onSelectThread={(t: ThreadEntry) => { setActiveView("chat"); setUnreadThreads(prev => { if (!prev.has(t.key)) return prev; const n = new Set(prev); n.delete(t.key); return n }); openThread(t.key, t.isInternal, t.agentName, t.isCodeMode, t.projectId ?? null) }}
                 onCloseThread={(t: ThreadEntry) => {
-                    // On an expired (saved) thread the button deletes it for good, so ask first.
+                    // Deleting a saved thread is permanent.
                     if (t.state === "expired" && !window.confirm("Delete this saved conversation forever? This cannot be undone.")) return
                     void closeThread(t.key)
                 }}

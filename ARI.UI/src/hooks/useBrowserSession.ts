@@ -4,18 +4,15 @@ import { apiFetch } from "../auth"
 export interface BrowserStatus { open: boolean; waiting?: boolean; prompt?: string | null; tabs?: string[]; active?: number }
 
 export interface BrowserSession {
-    /** The thread's browser endpoint, or null with no thread open. */
     base: string | null
     status: BrowserStatus
-    /** Tucked away by the person; the button in the header and the cards in the chat bring it back. */
     hidden: boolean
     setHidden: (hidden: boolean) => void
     show: () => void
     toggle: () => void
 }
 
-// The state of one conversation's browser, shared by the header button, the docked pane and the "needs you" line. Is there a page?
-// Checked every couple of seconds. It comes to the front by itself when Ari asks for the person, and a card in the chat brings it back too.
+// Shared by the header button, the docked pane and the cards.
 export function useBrowserSession(activeThread: string | null): BrowserSession {
     const [status, setStatus] = useState<BrowserStatus>({ open: false })
     const [hidden, setHidden] = useState(false)
@@ -45,7 +42,6 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
         wasWaiting.current = !!status.waiting
     }, [status.waiting])
 
-    // A browser card in a message (it carries data-open-browser) brings the pane back.
     useEffect(() => {
         const onClick = (e: MouseEvent) => { if ((e.target as Element | null)?.closest?.("[data-open-browser]")) setHidden(false) }
         const onKey = (e: KeyboardEvent) => {

@@ -2,10 +2,7 @@ import { BrainIcon } from "./ThreadIcons"
 import { useRef, useEffect, useState } from "react"
 import { apiFetch } from "../auth"
 
-// The one global reasoning-effort dial, surfaced on the composer's hint row. Only renders when the
-// active model supports the reasoning_effort field. Three honest stops (Low / Medium / High) matching
-// what the model exposes; the chosen step is universal across every agent and persists server-side.
-// See Documentation/Server/ARI.LLM/Reasoning-Effort.
+// Only renders when the model in use supports reasoning effort.
 
 const STOP_LABELS = ["Low", "Medium", "High"]
 const STOP_BLURBS = [
@@ -16,7 +13,6 @@ const STOP_BLURBS = [
 
 interface Props {
     serverReady: boolean
-    // True in Code mode: gate on the Coder agent's model instead of Dialogue's.
     codeMode:    boolean
 }
 
@@ -26,9 +22,7 @@ export default function ThinkingEffort({ serverReady, codeMode }: Props) {
     const [open, setOpen]           = useState(false)
     const wrapRef = useRef<HTMLDivElement>(null)
 
-    // The step is a global setting; support is per-pipeline — the dial shows only when the model that will
-    // actually answer supports reasoning_effort (Dialogue's model in Default mode, Coder's in Code mode).
-    // Re-checked when the server comes up / swaps model (serverReady) or the mode changes (codeMode).
+    // The step is global, but support is per pipeline.
     useEffect(() => {
         let cancelled = false
         async function load() {
@@ -46,7 +40,6 @@ export default function ThinkingEffort({ serverReady, codeMode }: Props) {
         return () => { cancelled = true }
     }, [serverReady, codeMode])
 
-    // Close the popover on any outside click.
     useEffect(() => {
         if (!open) return
         function onDown(e: MouseEvent) {

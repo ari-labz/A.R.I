@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import type { ThreadItem } from "../hooks/useThreads"
 
-/** One file Ari edited this turn: the changed lines with a little context either side, before and after. */
 export interface EditWin {
-    id:     string      // the file's path: editing the same file again updates its window
-    version: string     // changes with each edit, so the window replays
+    // Editing the same file again updates its window.
+    id:     string
+    // Changes with each edit, so the window replays.
+    version: string
     file:   string
-    line:   number      // first changed line (1-based)
+    // 1-based.
+    line:   number
     before: string[]
     old:    string[]
     neu:    string[]
     after:  string[]
-    visual?: string     // a page Ari showed (show_visual): the address it loads from, shown live instead of a diff
+    // Shown live instead of a diff.
+    visual?: string
 }
 
 const EDIT_MARK = /<!--ari-edit:([A-Za-z0-9+/=]+)-->/g
@@ -21,7 +24,6 @@ function visualWin(threadKey: string, file: string): EditWin {
     return pageWindow(`/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(file)}`, file)
 }
 
-/** The window for a page Ari showed, from the address it loads from. */
 export function pageWindow(src: string, file: string): EditWin {
     return { id: "visual:" + src, version: src, file, line: 0, before: [], old: [], neu: [], after: [], visual: src }
 }
@@ -33,7 +35,7 @@ function decode(b64: string): EditWin | null {
     } catch { return null }
 }
 
-/** The files Ari has edited, and the pages she has shown, since the user's last message. A new message clears them. */
+// A new message clears them.
 export function editWindowsFrom(items: ThreadItem[]): EditWin[] {
     const found = new Map<string, EditWin>()
     for (const item of items) {
@@ -51,7 +53,6 @@ export function editWindowsFrom(items: ThreadItem[]): EditWin[] {
     return [...found.values()]
 }
 
-// For a one-line change, strike only the words that differ; otherwise strike the whole old lines.
 function splitLine(o: string, n: string): { pre: string; oldMid: string; newMid: string; post: string } {
     let p = 0
     while (p < o.length && p < n.length && o[p] === n[p]) p++
@@ -60,7 +61,8 @@ function splitLine(o: string, n: string): { pre: string; oldMid: string; newMid:
     return { pre: o.slice(0, p), oldMid: o.slice(p, o.length - s), newMid: n.slice(p, n.length - s), post: o.slice(o.length - s) }
 }
 
-type Phase = 0 | 1 | 2   // 0 the section as it was, 1 the old part struck through, 2 the new text (typed)
+// 0 the section as it was, 1 the old part struck through, 2 the new text.
+type Phase = 0 | 1 | 2
 
 function usePlay(w: EditWin, live: boolean, total: number) {
     const [phase, setPhase] = useState<Phase>(live ? 0 : 2)
@@ -114,8 +116,6 @@ function Body({ w, live }: { w: EditWin; live: boolean }) {
 
 interface Props { windows: EditWin[]; leaving: boolean; onClose?: (id: string) => void }
 
-// Beside the chat: one window per edited file, in the space the chat leaves. The newest is open and the earlier
-// ones fold to a title strip in a staircase; click a strip to reopen it (the others fold).
 export default function EditWindows({ windows, leaving, onClose }: Props) {
     const [open, setOpen] = useState<string | null>(null)
     const [entered, setEntered] = useState<Set<string>>(new Set())
@@ -123,8 +123,7 @@ export default function EditWindows({ windows, leaving, onClose }: Props) {
     const [live, setLive] = useState<Set<string>>(new Set())
     const newest = windows[windows.length - 1]?.id ?? null
 
-    // Windows that exist when this first renders (a thread loaded from history) show their finished diff; ones
-    // that arrive afterwards are played.
+    // Windows from history show their finished state, without replaying.
     useEffect(() => {
         if (seen.current === null) { seen.current = new Set(windows.map(w => w.id + w.version)); return }
         const fresh = windows.filter(w => !seen.current!.has(w.id + w.version))

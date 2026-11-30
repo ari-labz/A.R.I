@@ -11,7 +11,7 @@ import { useAssistantName } from "../hooks/useAssistantName"
 
 // ── Speak response ────────────────────────────────────────────────────────────
 let globalSpeakAbort: AbortController | null = null
-// One shared AudioContext for the entire speak session — avoids cold-start per sentence
+// One context for the whole session avoids a cold start per sentence.
 let sharedCtx: AudioContext | null = null
 
 function getAudioCtx(): AudioContext {
@@ -26,8 +26,7 @@ function getVolume(): number {
     return Math.max(0, parseFloat(localStorage.getItem("ari-voice-volume") ?? "100")) / 100
 }
 
-// Fetches audio for a sentence and immediately decodes it into an AudioBuffer.
-// Decoding happens in parallel with synthesis of other sentences.
+// Decoding happens while the previous sentence plays, so there is no gap.
 async function synthesise(sentence: string, signal: AbortSignal): Promise<AudioBuffer | null> {
     try {
         const resp = await apiFetch("/api/v1/speech/speak", {
@@ -45,9 +44,6 @@ async function synthesise(sentence: string, signal: AbortSignal): Promise<AudioB
     }
 }
 
-// Schedules an AudioBuffer to play at `startAt` (AudioContext time).
-// Returns a Promise that resolves with the exact scheduled end time,
-// enabling gapless back-to-back scheduling of the next sentence.
 function scheduleBuffer(buf: AudioBuffer, startAt: number, signal: AbortSignal): Promise<number> {
     const ctx  = getAudioCtx()
     const gain = ctx.createGain()
@@ -57,7 +53,7 @@ function scheduleBuffer(buf: AudioBuffer, startAt: number, signal: AbortSignal):
     src.connect(gain)
     gain.connect(ctx.destination)
 
-    // If we're behind (synthesis took longer than previous playback), play immediately
+    // Behind schedule, so it plays at once.
     const playAt = Math.max(startAt, ctx.currentTime)
     const endAt  = playAt + buf.duration
     src.start(playAt)
@@ -65,7 +61,7 @@ function scheduleBuffer(buf: AudioBuffer, startAt: number, signal: AbortSignal):
     return new Promise((resolve, reject) => {
         const onAbort = () => { src.stop(); reject(new DOMException("aborted")) }
         signal.addEventListener("abort", onAbort, { once: true })
-        // onended fires when playback finishes — resolve with the precise end time
+        // Resolves with the precise end time.
         src.onended = () => { signal.removeEventListener("abort", onAbort); resolve(endAt) }
     })
 }
@@ -91,12 +87,9 @@ async function speakResponse(content: string, setSpeaking: (v: boolean) => void)
         const { sentences } = await splitRes.json() as { sentences: string[] }
         if (sentences.length === 0) return
 
-        // Start decoding sentence[0] immediately.
-        // As soon as sentence[i] is ready and scheduled, we start synthesising sentence[i+1]
-        // so it decodes in parallel while sentence[i] is playing.
+        // Each sentence decodes while the one before it plays.
         let nextBuffer = synthesise(sentences[0], abort.signal)
-        // scheduleAt tracks the precise AudioContext time at which the next sentence should start,
-        // enabling gapless chaining when audio is ready in time.
+        // So sentences play back to back without gaps.
         let scheduleAt = getAudioCtx().currentTime
 
         for (let i = 0; i < sentences.length; i++) {
@@ -105,15 +98,12 @@ async function speakResponse(content: string, setSpeaking: (v: boolean) => void)
             const buf = await nextBuffer
             if (abort.signal.aborted) break
 
-            // Kick off synthesis of the next sentence immediately — it decodes in parallel
-            // with playback of the current one
+            // It decodes in parallel with playback of this one.
             if (i + 1 < sentences.length)
                 nextBuffer = synthesise(sentences[i + 1], abort.signal)
 
             if (!buf) continue
 
-            // Schedule this sentence to start exactly when the previous one ends.
-            // scheduleBuffer returns the end time so we can chain the next sentence.
             scheduleAt = await scheduleBuffer(buf, scheduleAt, abort.signal)
         }
     } catch (err: unknown) {
@@ -131,11 +121,9 @@ function SpeakButton({ content }: { content: string }) {
     const voiceAvailable = useVoiceAvailable()
 
     const handleClick = useCallback(() => {
-        // Create/unpause the audio context inside the click itself: Safari only lets a context start from a user
-        // gesture, and by the time the first sentence arrives (two requests later) that gesture has expired.
+        // Safari only lets a context start from a click.
         getAudioCtx()
         if (speaking) {
-            // Stop
             globalSpeakAbort?.abort()
             globalSpeakAbort = null
             setSpeaking(false)
@@ -144,7 +132,7 @@ function SpeakButton({ content }: { content: string }) {
         }
     }, [speaking, content])
 
-    // No voice module, nothing to speak with: hide the button rather than offer one that fails.
+    // Hidden rather than offered and failing.
     if (!voiceAvailable) return null
     return (
         <button
@@ -175,8 +163,6 @@ interface Feedback {
 
 interface PartFeedback { id: string; vote: Vote; excerpt: string }
 
-/** Ratings for the open thread: whole-reply ratings keyed by the response's timestamp, part ratings (selected text) listed per
- *  timestamp, and whether rating is switched on at all. */
 function useFeedback(threadKey: string | null) {
     const [byTimestamp, setByTimestamp] = useState<Record<string, Feedback>>({})
     const [parts, setParts]             = useState<Record<string, PartFeedback[]>>({})
@@ -230,7 +216,7 @@ function useFeedback(threadKey: string | null) {
 
 const norm = (t: string) => t.replace(/\s+/g, " ").trim()
 
-/** Ranges in el covering text, matched with whitespace collapsed, so it survives line breaks and list items. */
+// Matched with whitespace collapsed, so it survives line breaks.
 function findRanges(el: HTMLElement, text: string): Range[] {
     const nodes: Text[] = []
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
@@ -263,7 +249,7 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
     const [pick, setPick] = useState<{ text: string; top: number; left: number } | null>(null)
     const [busy, setBusy] = useState(false)
 
-    // Tint the rated parts. One highlight per vote, shared by every reply on screen, so each reply adds its own ranges by key.
+    // One highlight per vote, shared by every reply on screen.
     useEffect(() => {
         const host = hostRef.current
         const reg = (globalThis as unknown as { CSS?: { highlights?: Map<string, { add(r: Range): void; delete(r: Range): boolean }> } }).CSS?.highlights
@@ -279,7 +265,6 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
         return () => { for (const [name, r] of added) reg.get(name)?.delete(r) }
     }, [hostRef, parts, item.content])
 
-    // Show the thumbs when a selection inside this reply settles.
     useEffect(() => {
         let t: ReturnType<typeof setTimeout>
         const onSel = () => {
@@ -290,13 +275,12 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
                 const r = sel.getRangeAt(0), bubble = host.querySelector(".bubble")
                 const text = norm(sel.toString())
                 if (!bubble || !bubble.contains(r.commonAncestorContainer) || text.length < 2) { setPick(null); return }
-                // Drawn fixed on the page (a portal), so no scrolling or clipped container can hide it: in the margin right of the
-                // reply, or at the window's edge when there's no room there.
+                // A portal, so no scrolling or clipped container can hide it.
                 const rect = r.getBoundingClientRect(), br = bubble.getBoundingClientRect()
                 setPick({ text: text.slice(0, 2000), top: rect.top + rect.height / 2, left: Math.min(br.right + 12, window.innerWidth - 52) })
             }, 200)
         }
-        // Its position is fixed to the window, so scrolling the chat would leave it behind: hide it until the next selection.
+        // Fixed to the window, so scrolling would leave it behind.
         const onScroll = () => setPick(null)
         document.addEventListener("selectionchange", onSel)
         window.addEventListener("scroll", onScroll, true)
@@ -362,7 +346,6 @@ function FeedbackButtons({ threadKey, item, msgIndex, feedback, onChange }: {
         if (!threadKey || saving) return
         setSaving(true)
         try {
-            // Clicking the lit thumb clears the rating.
             if (vote === next && feedback) {
                 await apiFetch(`/api/v1/feedback/${feedback.id}`, { method: "DELETE" })
                 onChange(item.timestamp, null)
@@ -474,16 +457,13 @@ function MdBubble({ content, baseClass = "bubble", msgIndex = 0, blocks }: { con
     useEffect(() => {
         ensureImageLightbox()
         if (!ref.current) return
-        // The render functions own el.className: "bubble" for plain text, "blocks-container" when
-        // tool cards are present so each card is its own separate row in the thread.
         if (blocks && blocks.length) setBubbleBlocks(ref.current, blocks, baseClass)
         else setBubbleMd(ref.current, content, msgIndex, baseClass)
     }, [content, msgIndex, blocksKey, blocks, baseClass])
     return <div ref={ref} />
 }
 
-// A woken turn answers reports from sub-threads (subagents, DM conversations). They're for ARI, so they show as a
-// chip naming who reported, opening to the full text, rather than as something the user said.
+// They are for ARI, so the app draws them as report chips.
 const REPORT_AUTHOR = "Report"
 function reportLabel(text: string): string {
     const parts: string[] = []
@@ -613,8 +593,7 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
         }
     }
 
-    // Phase: the server reports what she is doing right now; the content heuristic only covers the moment before
-    // its first status arrives.
+    // The content heuristic only covers the moments before the server says.
     const PHASE_WORDS: Record<string, string> = {
         prefilling: "Reading", thinking: "Thinking", typing: "Typing", researching: "Researching",
         generating: "Generating", waiting: "Waiting", working: "Working",
@@ -623,8 +602,7 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
     if (streaming) {
         if (threadStatus && PHASE_WORDS[threadStatus]) phaseWord = PHASE_WORDS[threadStatus]
         else {
-            // Tool markers are NOT prose: a turn that has only called tools has written nothing to the user, and
-            // counting markers as text is what used to show "Typing" through an entire run of searches.
+            // A turn that only called tools has written nothing to the user.
             const bare = (item.content ?? "").replace(/<!--ari-[^>]*?-->/g, "").trim()
             const cards = item.blocks ?? []
             const searching = cards.some(b => (b.type === "webSearching" || b.type === "browsing"))
@@ -676,7 +654,6 @@ function AriResponse({ item, isInternal, agentName, msgIndex, threadStatus, acti
     )
 }
 
-// Puts back the files Ari changed in her last reply that changed files (POST /threads/{id}/edits/revert), and says what it did.
 function UndoEditsButton({ threadKey }: { threadKey: string }) {
     const [state, setState] = useState<"idle" | "asking" | "working" | string>("idle")
     if (state === "idle")
@@ -741,8 +718,7 @@ function faviconUrl(url: string): string {
 }
 
 function WebSources({ sources }: { sources: { url: string; content?: string }[] }) {
-    // Sources are the pages she actually read. The queries she ran are already on the search cards in
-    // the reply itself, so listing them here again would pad the section with things that aren't links.
+    // The queries are already on the search cards.
     const pages = sources.filter(s => !s.url.startsWith("search: "))
     if (pages.length === 0) return null
     return (
@@ -819,20 +795,15 @@ function MemoryEvent({ item }: { item: ThreadItem }) {
     )
 }
 
-// Guards done-card badges from re-animating across React re-renders.
 const animatedDoneBadges = new Set<string>()
-// Tracks the last CUMULATIVE value each active badge was animated TO.
-// e.g. if edit 1 removed 44 lines and edit 2 is streaming, this holds 44+streaming_count.
-const activeBadgeValues = new Map<string, number>()   // badgeId → last displayed cumulative value
-// The cumulative total BEFORE the current streaming edit started (= runningTotals at that moment).
-// Needed to convert each streaming delta (0→N) into cumulative (prevTotal→prevTotal+N).
-const activeBadgeBases  = new Map<string, number>()   // badgeId → base total at edit start
-// Running totals per file+direction so sequential done cards chain correctly.
-// "edit_file:File.cs:add" → cumulative count after all COMPLETED edits
+// So a badge chains from where the active card left off.
+// Badge id to last displayed cumulative value.
+const activeBadgeValues = new Map<string, number>()
+// Badge id to base total at edit start.
+const activeBadgeBases  = new Map<string, number>()
+// So sequential done cards chain correctly.
 const runningTotals = new Map<string, number>()
 
-// Strip message index + occurrence to get the stable per-file key.
-// "edit_file:File.cs:5:0:add" → "edit_file:File.cs:add"
 function fileKeyFromBadgeId(badgeId: string): string {
     return badgeId.replace(/:\d+:\d+:(add|del)$/, ":$1")
 }
@@ -843,8 +814,7 @@ function animateBadge(badge: HTMLElement, d: HTMLElement, from: number, to: numb
     badge.style.height   = `${lineH}px`
     badge.style.overflow = "hidden"
     d.style.minWidth     = `${Math.max(String(from).length, String(to).length)}ch`
-    // Mark the element with the value it will display so that animateDiffBadges can detect
-    // when a freshly-created DOM node (which always starts at "0") needs to be initialised.
+    // So animateDiffBadges can tell a fresh element from an animated one.
     d.dataset.current = String(to)
 
     if (from === to) {
@@ -890,18 +860,14 @@ function animateDiffBadges(root: HTMLElement) {
         if (!d) return
 
         if (isDone) {
-            // Done card: animate once from wherever the active card left off → actual cumulative.
             const doneKey = `done:${badgeId}`
             const fileKey = fileKeyFromBadgeId(badgeId)
             const base = activeBadgeBases.get(badgeId) ?? (runningTotals.get(fileKey) ?? 0)
-            const to   = base + target   // base (before this edit) + actual count = correct cumulative
+            // Base before this edit plus the actual count is the cumulative total.
+            const to   = base + target
 
             if (animatedDoneBadges.has(doneKey)) {
-                // Already animated once — but innerHTML replacement creates a fresh element
-                // that shows "0".  Re-set it directly without re-animating.
-                // Use runningTotals (the value stored when the badge was first animated)
-                // rather than re-computing base+target, because activeBadgeBases has already
-                // been deleted and runningTotals already includes this edit's contribution.
+                // Replacing innerHTML makes a fresh element that shows 0.
                 const storedTo = runningTotals.get(fileKey) ?? to
                 if (d.dataset.current !== String(storedTo)) animateBadge(badge, d, storedTo, storedTo, dir)
                 return
@@ -914,20 +880,14 @@ function animateDiffBadges(root: HTMLElement) {
             activeBadgeBases.delete(badgeId)
             animateBadge(badge, d, from, to, dir)
         } else {
-            // Active card: each streaming update grows target (delta for THIS edit, not cumulative).
-            // Convert to cumulative using the base total captured when this edit started.
             const fileKey = fileKeyFromBadgeId(badgeId)
 
-            // Capture base total once per edit (first time this badgeId is seen).
             if (!activeBadgeBases.has(badgeId))
                 activeBadgeBases.set(badgeId, runningTotals.get(fileKey) ?? 0)
 
             const base       = activeBadgeBases.get(badgeId)!
-            const cumulative = base + target   // what we should display now
-            // Guard: skip if the DOM element already shows the correct value.
-            // We use d.dataset.current (set by animateBadge) rather than activeBadgeValues alone,
-            // because innerHTML replacement creates fresh elements that start at "0" regardless
-            // of what activeBadgeValues says — we must not skip those.
+            // What should display now.
+            const cumulative = base + target
             if (d.dataset.current === String(cumulative)) return
 
             const from = activeBadgeValues.get(badgeId) ?? base
@@ -937,8 +897,7 @@ function animateDiffBadges(root: HTMLElement) {
     })
 }
 
-/// The "A·R·I will remember that" card. It is put in the chat at the point where she started remembering, so whatever happens after
-/// (new messages) stacks underneath it. It says "Adding to memory" with moving dots while she works, "Added to memory" after.
+// Put where she started remembering, not where she finished.
 function MemoryMarker({ done }: { done: boolean }) {
     const aiName = useAssistantName()
     return (
@@ -960,17 +919,13 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
     const aiName = useAssistantName()
     const bottomRef  = useRef<HTMLDivElement>(null)
     const messagesEl = useRef<HTMLDivElement>(null)
-    // Whether to keep following the tail. True while the user is parked near the bottom; flips off the
-    // moment they scroll up, so streaming updates never yank them back down.
+    // Flips off when the user scrolls up, so reading isn't interrupted.
     const stick = useRef(true)
 
-    // Reset to bottom-follow when switching threads.
     useEffect(() => { stick.current = true }, [activeThread])
 
     const { byTimestamp: feedback, set: setFeedback, parts: partFeedback, setPart, enabled: feedbackOn } = useFeedback(activeThread)
 
-    // One card per stretch of remembering, anchored at the number of items there were when it began. Saves that follow each other with
-    // nothing in between reuse the same card, so a burst of "remember" calls doesn't stack up several.
     const [markers, setMarkers] = useState<{ at: number; done: boolean }[]>([])
     const itemCount = useRef(0); itemCount.current = items.length
     const wasRemembering = useRef(false)
@@ -988,7 +943,7 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
         wasRemembering.current = isRemembering
     }, [isRemembering])
 
-    // Track the user's scroll position: "near bottom" (within 80px) means keep auto-scrolling.
+    // Within 80px of the bottom keeps auto-scrolling.
     useEffect(() => {
         const el = messagesEl.current
         if (!el) return
@@ -997,9 +952,7 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
         return () => el.removeEventListener("scroll", onScroll)
     }, [])
 
-    // Scroll only the message list. scrollIntoView also scrolls every container above it, including #messages-wrap, which is
-    // overflow: hidden but still scrollable by code: each streaming update nudged it ~10px and layout pulled it back, so the
-    // whole chat shook while Ari was reading or writing.
+    // scrollIntoView would also scroll every container above it.
     useEffect(() => {
         const el = messagesEl.current
         if (!stick.current || !el) return
@@ -1009,9 +962,7 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
         if (wrap && wrap.scrollTop !== 0) wrap.scrollTop = 0
     }, [items, processing])
 
-    // Persona-edit cards are rendered as plain HTML inside the bubble, so their buttons are picked up by
-    // delegation rather than React. Approving posts and stops there: the server raises threadUpdated, which
-    // reloads history and repaints the card as decided.
+    // They are plain HTML in the bubble, so their buttons are picked up here.
     useEffect(() => {
         const el = messagesEl.current
         if (!el) return
@@ -1040,23 +991,15 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
     useEffect(() => {
         const el = messagesEl.current
         if (!el) return
-        // Animate any badges already present
         animateDiffBadges(el)
-        // Watch for new ones as streaming adds tool cards
         const observer = new MutationObserver(() => animateDiffBadges(el))
         observer.observe(el, { childList: true, subtree: true })
         return () => observer.disconnect()
     }, [])
 
-    // Group consecutive ARI responses into ONE message. The architect's plan, each task's work, and the
-    // final summary are separate backend turns, but to the user they are a single reply — so they share one
-    // bubble and one footer (timestamp / "thought for Xs" / playback), which only appears once the whole
-    // thread has stopped processing (not after each internal turn).
     type Unit =
         | { kind: "item"; item: ThreadItem; key: number }
         | { kind: "ari";  parts: ThreadItem[]; key: number }
-    // Each AI response is its own bubble — the architect's plan, each Coder's result, and the final summary are
-    // separate messages (they used to be merged into one; the code pipeline now emits them as distinct responses).
     const units: Unit[] = []
     items.forEach((item, i) => {
         if (item.type === "ariResponse") {
@@ -1080,8 +1023,7 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
                         default:                return null
                     }
                 }
-                // Merge the group: concatenated content, summed thinking time, and kept "open" (no footer)
-                // while any part is still streaming OR the whole thread is still processing the reply.
+                // Kept open, with no footer, while any part still streams.
                 const last = u.parts[u.parts.length - 1] as ThreadItem & Record<string, unknown>
                 const anyStreaming = u.parts.some(p => (p as { isStreaming?: boolean }).isStreaming)
                 const sum = (field: keyof ThreadItem) =>

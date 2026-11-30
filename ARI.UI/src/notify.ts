@@ -1,15 +1,10 @@
-// Plays a short chime when an Ari response completes (issue #63). Swap src/assets/notification.mp3
-// to change the sound.
 import notifySrc from "./assets/notification.mp3"
 
 const audio = new Audio(notifySrc)
 audio.preload = "auto"
 audio.volume = 0.5
 
-// Browsers only allow audio after a user gesture, and that permission is "transient" — it expires a
-// few seconds after the click. Because an Ari response usually takes longer than that to finish, a
-// naive play() at completion is blocked. So we "unlock" the element once, inside the first real
-// gesture (muted play→pause blesses it), after which programmatic play() is permitted indefinitely.
+// Browsers only allow audio after a gesture, and that permission expires.
 let unlocked = false
 function unlock(): void {
     if (unlocked) return
@@ -33,7 +28,7 @@ export function playResponseChime(): void {
     try {
         audio.currentTime = 0
         void audio.play().catch(err => {
-            // Should be rare now that the element is unlocked; log so it's not a silent failure.
+            // So it isn't a silent failure.
             console.warn("[notify] chime blocked:", err?.name ?? err)
         })
     } catch (err) {

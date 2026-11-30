@@ -17,20 +17,16 @@ const IMAGE_RE      = /<!--ari-image:([^:]+):([^>]+?)-->/g
 const VISUAL_RE     = /<!--ari-visual:([^:]+):([^>]+?)-->/g
 const BROWSER_RE    = /<!--ari-browser:([^>]+?)-->/g
 
-// Turns deliver_file markers into a hover-to-download card. Shared by the streaming render
-// (preprocessToolCards) and the finished-blocks render (renderBlockHtml text blocks), so the card
-// doesn't vanish when a reply finishes and switches from raw content to typed blocks.
+// Shared by the streaming render and the typed-block render, so both match.
 function renderFileMarkers(s: string): string {
     return s.replace(FILE_RE, (_, threadKey, rawPath) => {
         const path = decodeMarkerLabel(rawPath)
         const name = path.split("/").pop() || path
         const ext  = (name.includes(".") ? name.split(".").pop()! : "file").toUpperCase().slice(0, 4)
         const href = `/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(path)}`
-        // A delivered video plays in the reply, with a link to save it.
         if (/\.(mp4|webm|mov)$/i.test(name))
             return `\n\n<div class="tool-card tool-card--video"><video class="tool-card-video" src="${escHtml(href)}" controls playsinline loop preload="metadata"></video>`
                  + `<a class="tool-card-video-dl" href="${escHtml(href)}" download="${escHtml(name)}">${escHtml(name)}</a></div>\n\n`
-        // A delivered picture is shown as one (same card as present_image), still downloadable from the lightbox (#258).
         if (/\.(png|jpe?g|gif|webp)$/i.test(name))
             return `\n\n<div class="tool-card tool-card--image" data-image-src="${escHtml(href)}" data-image-name="${escHtml(name)}">`
                  + `<img class="tool-card-image-thumb" src="${escHtml(href)}" alt="${escHtml(name)}" />`
@@ -46,9 +42,7 @@ function escHtml(s: string): string {
     return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
 }
 
-// A browser step: a one-line card that opens the pane beside the chat (useBrowserSession listens for data-open-browser).
 const GLOBE_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>'
-// Steps that follow one another become one card ("opened shop.html · read the page · looked at the page"), not a stack of them.
 const BROWSER_RUN_RE = /(?:<!--ari-browser:[^>]+?-->\s*)+/g
 function renderBrowserMarkers(s: string): string {
     return s.replace(BROWSER_RUN_RE, run => {
@@ -59,8 +53,6 @@ function renderBrowserMarkers(s: string): string {
     })
 }
 
-// A visual Ari drew (show_visual): a card in the message; the page itself opens in a window beside the chat (see EditWindows).
-// An edit window's data rides in the text as a marker; the window is drawn beside the chat, so the text shows nothing.
 const EDIT_WINDOW_RE = /<!--ari-(?:edit|review):[^>]*?-->/g
 function hideEditMarkers(s: string): string { return s.replace(EDIT_WINDOW_RE, "") }
 
@@ -83,8 +75,7 @@ function renderImageMarkers(s: string): string {
     })
 }
 
-// Global lightbox — one shared overlay, opened by clicking any .tool-card--image.
-// Attached once on first use.
+// Attached once and shared by every image card.
 let _lightboxSetup = false
 export function ensureImageLightbox() {
     if (_lightboxSetup) return
@@ -108,9 +99,6 @@ export function ensureImageLightbox() {
     })
 }
 
-// Reverses the marker-grammar escaping applied server-side (RunCommandMarker & friends), which neutralise
-// the delimiter chars ':' '>' '|' '--' so they don't break the <!--ari-tool-…--> grammar. Without this a
-// reloaded command chip shows "git diff &#45;&#45;stat" / "grep ¦ sed" instead of "git diff --stat".
 function decodeMarkerLabel(s: string): string {
     return s
         .replace(/&#45;&#45;/g, "--")
@@ -119,8 +107,7 @@ function decodeMarkerLabel(s: string): string {
         .replace(/&gt;/g, ">")
 }
 
-// Decodes a base64 diff patch (server encodes it so it survives the marker/JSON transport). Returns "" on
-// bad input so callers fall back to the "too large" placeholder rather than rendering garbage.
+// Encoded so it survives the marker and JSON transport.
 function decodePatch(encoded: string): string {
     if (!encoded) return ""
     try { return atob(encoded) } catch { return "" }
@@ -165,21 +152,15 @@ function parseDiffLabel(rawLabel: string): { fileLabel: string; added: number; r
     return { fileLabel, added, removed, patch }
 }
 
-// Strips leftover <tool_call>/<function=...>/<parameter=...> XML that the fallback
-// parser leaves behind when it can only partially consume a text-format tool call.
 const TOOL_CALL_XML_RE = /<tool_call>[\s\S]*?<\/tool_call>|<tool_call>[\s\S]*$|<\/function[^>]*>|<function=[^>]*>[\s\S]*?<\/function[^>]*>|<function=[^>]*>[\s\S]*$|<parameter=[^>]*>[\s\S]*?<\/parameter>|<\/parameter>/g
 
 function preprocessToolCards(content: string, msgIndex = 0): string {
     content = content.replace(TOOL_CALL_XML_RE, "")
 
-    // Isolate raw tool-use div cards as their own block (blank line before/after). Otherwise a card sitting
-    // directly against prose (e.g. "...`File.cs`.<div class=\"tool-use\">…") makes `marked` treat the whole
-    // prose line as a raw HTML block and skip inline markdown — so `code` shows literal backticks (issue #69).
+    // Otherwise a card would merge into the paragraph around it.
     content = content.replace(/[ \t]*\n?[ \t]*(<div class="tool-use">[\s\S]*?<\/div>)[ \t]*\n?[ \t]*/g, "\n\n$1\n\n")
 
-    // Step 1: collect diff data from enriched end markers as an ordered queue.
-    // Using a queue (not a map) so multiple edits to the same file each get their own data,
-    // matched in order with start markers.
+    // A queue, so edits to the same file keep their order.
     const diffQueue: Array<{ key: string; added: number; removed: number; patch: string }> = []
     let normalized = content.replace(TOOL_END_RE, (full, name, rawLabel) => {
         const parsed = parseDiffLabel(rawLabel)
@@ -188,7 +169,7 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
         return `<!--ari-tool-end:${name}:${parsed.fileLabel}-->`
     })
 
-    // Step 2: count done/error signals per key (multiset) so multiple calls to the same file each match.
+    // A multiset, so several calls to the same file each match.
     const doneCount  = new Map<string, number>()
     const errorCount = new Map<string, number>()
     const BATCH_END = "<!--ari-batch-end-->"
@@ -197,10 +178,6 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
         const k = `${m[1]}:${m[2]}`
         errorCount.set(k, (errorCount.get(k) ?? 0) + 1)
     }
-    // A tool card finalizes (→ "done") as soon as its batch completes — i.e. its end marker is followed
-    // by a batch-end marker. We deliberately do NOT also require content after the batch-end: that made a
-    // card linger on "Editing…" until the model resumed talking (very visible with long edits) and left the
-    // last card stuck forever when a turn ended right after an edit.
     const END_RE_G = new RegExp(TOOL_END_RE.source, "g")
     for (const m of normalized.matchAll(END_RE_G)) {
         const after = m.index! + m[0].length
@@ -209,12 +186,11 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
         doneCount.set(k, (doneCount.get(k) ?? 0) + 1)
     }
 
-    // Occurrence counter so multiple edits to the same file get unique badge IDs.
+    // So several edits to the same file get unique badge ids.
     const occurrence = new Map<string, number>()
 
     let out = normalized.split(BATCH_END).join("")
     out = out.replace(TOOL_END_RE, "")
-    // Self-contained done markers (one marker = one finished card; no start/end pairing needed).
     out = out.replace(TOOL_DONE_RE, (_, name, rawLabel) => {
         const web = webCardFromMarker(name, rawLabel, true)
         if (web) return web
@@ -224,22 +200,18 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
         const label = decodeMarkerLabel(rawLabel)
         return `\n\n<div class="tool-card tool-card--done"><span>${verbs.done} ${escHtml(label)}</span></div>\n\n`
     })
-    // Plan proposed: a subtle chip in the transcript; the Accept/Amend actions live in the composer.
+    // The Accept and Amend actions live in the composer.
     out = out.split("<!--ari-plan-proposed-->").join(
         `\n\n<div class="tool-card tool-card--plan"><span>Ari proposed a plan</span></div>\n\n`)
 
-    // Persona edit: only the typed-block path can render the diff and its buttons (the marker carries just
-    // an id). In the raw-string path — history export, any client rendering content rather than blocks —
-    // leave a plain chip rather than a stray HTML comment.
+    // Only the typed-block path can render the diff and its buttons.
     out = out.replace(/<!--ari-persona-edit:[^>]*?-->/g,
         `\n\n<div class="tool-card tool-card--plan"><span>Ari proposed a persona change</span></div>\n\n`)
 
-    // Delivered file: a download card ARI emitted with deliver_file. Also applied in the finished-blocks
-    // path (renderBlockHtml) so the card survives after streaming — the marker rides in a text block there.
     out = renderFileMarkers(out)
     out = renderBrowserMarkers(renderVisualMarkers(renderImageMarkers(hideEditMarkers(out))))
 
-    // Mode switch (replan): a light-blue info card, NOT an error.
+    // An info card, not an error.
     out = out.replace(TOOL_MODE_RE, (_, _name, rawLabel) => {
         const label = decodeMarkerLabel(rawLabel)
         return `\n\n<div class="tool-card tool-card--mode"><span>${escHtml(label)}</span></div>\n\n`
@@ -257,8 +229,7 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
     out = out.replace(TOOL_START_RE, (_, name, label) => {
         const file      = decodeMarkerLabel(label)
         const cleanFile = file.replace(/\|\+\d+(?:\|-\d+)?$/, "")
-        // Web cards need no start/done reconciliation: the server replaces the start marker with the done
-        // marker in place, so only one of the two is ever present. A start marker means still running.
+        // The server replaces the start marker with the done one.
         if (name === "search_web" || name === "fetch_page")
             return webCardFromMarker(name, label, false)!
         const verbs = TOOL_VERBS[name] ?? { active: name, done: name }
@@ -266,7 +237,7 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
         const occ   = occurrence.get(key) ?? 0
         occurrence.set(key, occ + 1)
         const badgeKey = `${key}:${msgIndex}:${occ}`
-        // If there's a matching error, suppress the start card — the error card renders at the error position.
+        // The error card renders at the error point instead.
         const errRemaining = errorCount.get(key) ?? 0
         if (errRemaining > 0) {
             errorCount.set(key, errRemaining - 1)
@@ -277,7 +248,7 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
         const remaining = doneCount.get(key) ?? 0
         if (remaining > 0) {
             doneCount.set(key, remaining - 1)
-            // Dequeue the first diff entry matching this key (preserves order for same-file edits).
+            // Keeps order for edits to the same file.
             const idx = diffQueue.findIndex(item => item.key === key)
             const diff = idx >= 0 ? diffQueue.splice(idx, 1)[0] : null
             if (diff) {
@@ -292,12 +263,11 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
                     }).join("")
                     return `\n\n<details class="tool-card tool-card--done tool-card--diff"><summary><span>${verbs.done} ${escHtml(cleanFile)}</span>${badges}</summary><div class="tool-card-diff">${lines}</div></details>\n\n`
                 }
-                // Has diff stats but no patch — too large to encode. Still expandable.
+                // Too large to encode, but still expandable.
                 return `\n\n<details class="tool-card tool-card--done tool-card--diff"><summary><span>${verbs.done} ${escHtml(cleanFile)}</span>${badges}</summary><div class="tool-card-diff tool-card-diff--too-large">Diff is too large to display</div></details>\n\n`
             }
             return `\n\n<div class="tool-card tool-card--done"><span>${verbs.done} ${escHtml(cleanFile)}</span></div>\n\n`
         }
-        // Parse optional counts from start marker label (e.g. "File.cs|+12|-5")
         const countMatch = label.match(/\|\+(\d+)(?:\|-(\d+))?$/)
         const addCount = countMatch ? parseInt(countMatch[1]) : 0
         const delCount = countMatch ? parseInt(countMatch[2] ?? "0") : 0
@@ -309,7 +279,6 @@ function preprocessToolCards(content: string, msgIndex = 0): string {
     return out
 }
 
-// Present/past verb pairs for the non-diff cards (extends TOOL_VERBS with the orchestration cards).
 const CARD_VERBS: Record<string, { active: string; done: string }> = {
     reading:    { active: "Reading",    done: "Read" },
     previewing: { active: "Previewing", done: "Previewed" },
@@ -329,7 +298,7 @@ const CARD_VERBS: Record<string, { active: string; done: string }> = {
     writing:    { active: "Writing",    done: "Written" },
 }
 
-// State enum: 0=streaming, 1=complete, 2=error, 3=cancelled.
+// 0 streaming, 1 complete, 2 error, 3 cancelled.
 type BlockLike = {
     type: string; state?: number
     text?: string; fileName?: string; path?: string; pattern?: string; command?: string
@@ -345,15 +314,11 @@ function hostOf(url: string): string {
     try { return new URL(url).hostname.replace(/^www\./, "") } catch { return "" }
 }
 
-// Both render paths build these: the typed-block path once a response is parsed into blocks, and the
-// raw-marker path used while a reply is still streaming. Keeping one builder per card means a streaming
-// card and a finished card cannot drift apart.
 const SEARCH_ICON =
     `<svg class="tool-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ` +
     `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/>` +
     `<path d="m21 21-4.35-4.35"/></svg>`
 
-// The link as you would read it aloud: no scheme, no www, no trailing slash, cut to fit one line.
 function trimLink(url: string, max = 46): string {
     const s = url.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "")
     return s.length > max ? `${s.slice(0, max - 1)}…` : s
@@ -364,8 +329,6 @@ export function webSearchCardHtml(query: string, done: boolean, down: number, no
     const dots = `<div class="typing-dots"><b></b><b></b><b></b></div>`
     if (err)   return `\n\n<div class="tool-card tool-card--error tool-card--web">${SEARCH_ICON}<span>Search failed ${q}</span></div>\n\n`
     if (!done) return `\n\n<div class="tool-card tool-card--active tool-card--web">${SEARCH_ICON}<span>Searching ${q}</span>${dots}</div>\n\n`
-    // The two exceptional outcomes still say so — a search that found nothing and a rate limited one are
-    // the whole reason the gate exists, and silently showing "Searched X" would hide both.
     if (none)  return `\n\n<div class="tool-card tool-card--done tool-card--web tool-card--empty">${SEARCH_ICON}<span>Searched ${q} · nothing relevant</span></div>\n\n`
     const cls  = down > 0 ? "tool-card--done tool-card--web tool-card--degraded" : "tool-card--done tool-card--web"
     const tail = down > 0 ? ` · ${down} engine${down === 1 ? "" : "s"} rate limited` : ""
@@ -374,10 +337,9 @@ export function webSearchCardHtml(query: string, done: boolean, down: number, no
 
 export function browsingCardHtml(url: string, _title: string, done: boolean, err = false): string {
     const host = hostOf(url)
-    // The site's own favicon, matching the Sources block — no third-party favicon service is called.
+    // No third-party favicon service is called.
     const icon = host.length > 0
-        // Removed rather than hidden on failure: a hidden image still occupies its box, leaving a hole
-        // where the icon would be and knocking the label out of line with the cards around it.
+        // A hidden image still takes up its box.
         ? `<img class="tool-card-favicon" src="https://${escHtml(host)}/favicon.ico" alt="" onerror="this.remove()" />`
         : ""
     const link = escHtml(trimLink(url))
@@ -387,7 +349,6 @@ export function browsingCardHtml(url: string, _title: string, done: boolean, err
     return `\n\n<div class="tool-card tool-card--done tool-card--web"><span>Read</span>${icon}<span>${link}</span></div>\n\n`
 }
 
-// Labels carry their extras pipe-encoded: "query|n=7|down=3|none" and "url|t=Title".
 export function parseWebLabel(raw: string): { head: string; results: number; down: number; none: boolean; title: string } {
     const parts = raw.replace(/&#45;&#45;/g, "--").replace(/&gt;/g, ">").split("|")
     const out = { head: parts[0] ?? "", results: 0, down: 0, none: false, title: "" }
@@ -409,9 +370,6 @@ function webCardFromMarker(name: string, rawLabel: string, done: boolean, err = 
 }
 
 
-// The cards for tools that hold a reply open (wait_for_agent, discord_dm_user with a wait) read as sentences
-// rather than "verb label", so both render paths build them here. A finished agent card opens to show the
-// agents' reports.
 type CardState = "active" | "done" | "error"
 const DOTS = `<div class="typing-dots"><b></b><b></b><b></b></div>`
 
@@ -455,23 +413,19 @@ function diffBadges(added = 0, removed = 0): string {
     return (a || d) ? `<span class="diff-badges">${a}${d}</span>` : ""
 }
 
-// A proposed persona change: the reason, the before/after, and — while it is still pending — the two
-// buttons that are the only thing standing between the proposal and her actual persona file.
-// Word-level LCS diff — returns spans with only the changed tokens highlighted.
 function wordDiffHtml(oldLine: string, newLine: string): { del: string; add: string } {
-    // Tokenise by word boundaries so punctuation and spaces are their own tokens.
+    // So punctuation and spaces are their own tokens.
     const tokenise = (s: string) => s.match(/\S+|\s+/g) ?? []
     const a = tokenise(oldLine)
     const b = tokenise(newLine)
 
-    // Classic LCS via DP — O(mn) but persona lines are short.
+    // O(mn), but persona lines are short.
     const m = a.length, n = b.length
     const dp: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0))
     for (let i = m - 1; i >= 0; i--)
         for (let j = n - 1; j >= 0; j--)
             dp[i][j] = a[i] === b[j] ? 1 + dp[i+1][j+1] : Math.max(dp[i+1][j], dp[i][j+1])
 
-    // Walk the LCS table to build diff ops.
     type Op = { kind: "same" | "del" | "add"; tok: string }
     const ops: Op[] = []
     let i = 0, j = 0
@@ -498,7 +452,6 @@ function personaEditHtml(block: BlockLike): string {
     const oldLines = (block.oldText ?? "").split("\n")
     const newLines = (block.newText ?? "").split("\n")
 
-    // Pair up lines where both sides have content for word-level diff; fall back to full-line otherwise.
     let diffHtml = ""
     const maxLen = Math.max(oldLines.length, newLines.length)
     for (let i = 0; i < maxLen; i++) {
@@ -536,36 +489,29 @@ function personaEditHtml(block: BlockLike): string {
     </div>\n\n`
 }
 
-// Renders ONE typed ContentBlock to HTML. Text blocks become markdown; cards become their tool-card markup
-// straight from typed fields (no marker pairing) so each block is a self-contained DOM segment.
 export function renderBlockHtml(block: BlockLike): string {
     const done = (block.state ?? 0) === 1
     const err  = (block.state ?? 0) === 2
 
     if (block.type === "text")     return marked.parse(renderBrowserMarkers(renderVisualMarkers(renderImageMarkers(renderFileMarkers(hideEditMarkers(block.text ?? ""))))), { async: false }) as string
-    if (block.type === "thinking") return ""   // reasoning is shown via the thought-block, not inline
+    // Reasoning shows in the thought block, not inline.
+    if (block.type === "thinking") return ""
 
-    // Plan proposed: a subtle non-interactive chip in the transcript — the Accept/Amend actions live in the
-    // composer, so there is only ever ONE action surface.
     if (block.type === "plan")
         return `\n\n<div class="tool-card tool-card--plan"><span>Ari proposed a plan</span></div>\n\n`
     if (block.type === "mode")
         return `\n\n<div class="tool-card tool-card--mode"><span>${escHtml(block.text ?? "")}</span></div>\n\n`
 
-    // Persona edit: the one card that carries its own decision, because it is a decision about this reply
-    // and belongs beside it — not in the composer, where it would read as a reply to the next message.
+    // It is a decision about this conversation, so it carries its own buttons.
     if (block.type === "personaEdit") return personaEditHtml(block)
 
-    // Subthread anchor: a child thread rendered inline. Default-expanded and, when open, styled to look like
-    // the blocks simply belong to the parent (no bubble chrome) — collapsing hides them behind the label.
     if (block.type === "subthread") {
         const inner = (block.blocks ?? []).map(renderBlockHtml).filter(h => h.trim().length > 0)
             .map(h => `<div class="block-seg">${h}</div>`).join("")
         return `<details class="subthread" open><summary class="subthread-head">${escHtml(block.label ?? "")}</summary><div class="subthread-body">${inner}</div></details>`
     }
 
-    // Web cards: same builders as the streaming marker path above, so a card cannot change shape the
-    // moment a reply finishes and its blocks arrive.
+    // So a card cannot change shape when the response finishes.
     if (block.type === "webSearching")
         return webSearchCardHtml(block.query ?? "", done, block.enginesDown ?? 0,
                                  block.nothingRelevant ?? false, err)
@@ -603,9 +549,7 @@ export function renderBlockHtml(block: BlockLike): string {
     return `<div class="tool-card ${cls}"><span>${verb} ${escHtml(label)}</span></div>`
 }
 
-// Wraps every bare <pre> in a .code-block div so the code-block background/header CSS applies. Shared by
-// the streaming render and the finished-blocks render — without it a code block loses its background the
-// moment streaming ends and the typed-blocks path takes over.
+// So the code-block background and header CSS apply.
 function wrapCodeBlocks(root: HTMLElement) {
     root.querySelectorAll("pre").forEach(pre => {
         if (pre.parentElement?.classList.contains("code-block")) return
@@ -662,9 +606,6 @@ export function attachCopyButtons(el: HTMLElement) {
     })
 }
 
-// Splits already-rendered HTML into alternating text/card segments by examining top-level DOM children.
-// Tool-card elements (div or details with class "tool-card") become card segments; everything else is
-// accumulated into text segments. Used to give each card its own separate row outside the text bubble.
 function splitHtmlSegments(html: string): Array<{ isCard: boolean; html: string }> {
     const tmp = document.createElement("div")
     tmp.innerHTML = html
@@ -710,8 +651,6 @@ export function setBubbleMd(el: HTMLElement, content: string, msgIndex = 0, base
     attachCopyButtons(el)
 }
 
-// Renders a Response's typed block list — tool cards get their own row outside the text bubble so the
-// thread reads like a timeline: card → card → text, not one blob with everything inside one bubble.
 export function setBubbleBlocks(el: HTMLElement, blocks: BlockLike[], baseClass = "bubble") {
     const visible = blocks.filter(b => (b as { isVisible?: boolean }).isVisible !== false)
     const hasCards = visible.some(b => b.type !== "text" && b.type !== "thinking")

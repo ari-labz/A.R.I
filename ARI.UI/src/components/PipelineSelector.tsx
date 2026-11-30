@@ -3,8 +3,7 @@ import type { PipelineOption } from "../hooks/usePipelines"
 
 interface Props {
     pipelines:   PipelineOption[]
-    // null = Default (Dialogue unless a bound Repository project forces Code — no explicit pin).
-    // A pipeline id pins the thread outright, same idea as switching from Claude to Claude Code.
+    // Null is Default: Dialogue, unless a bound Repository project forces Code.
     value:       string | null
     onChange:    (id: string | null) => void
     orientation?: "horizontal" | "vertical"
@@ -14,7 +13,7 @@ interface Props {
 export default function PipelineSelector({ pipelines, value, onChange, orientation = "horizontal", disabled = false }: Props) {
     const options: Array<{ id: string | null; label: string }> = [
         { id: null, label: "Default" },
-        // "dialogue" is what Default resolves to, not a separate explicit pin (you are in it unless you switch).
+        // dialogue is what Default resolves to, not a separate pin.
         ...pipelines.filter(p => p.id !== "dialogue" && p.id !== "dream"),
     ]
 
@@ -22,17 +21,18 @@ export default function PipelineSelector({ pipelines, value, onChange, orientati
     const btnRefs = useRef<Array<HTMLButtonElement | null>>([])
     const mounted = useRef(false)
     const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null)
-    const [instant, setInstant] = useState(true)  // skip the transition on the very first paint
+    // Skips the transition on the very first paint.
+    const [instant, setInstant] = useState(true)
     const [animating, setAnimating] = useState(false)
 
-    // Position the sliding pill under the active segment (measured — labels vary in width).
+    // Measured, since labels vary in width.
     useLayoutEffect(() => {
         const btn = btnRefs.current[activeIndex]
         if (!btn) return
         setThumb({ left: btn.offsetLeft, width: btn.offsetWidth })
     }, [activeIndex, pipelines.length, orientation])
 
-    // Hide the separators while the pill is gliding so no divider shows through it.
+    // So no divider shows through the gliding pill.
     useEffect(() => {
         if (!mounted.current) return
         setAnimating(true)
@@ -40,8 +40,6 @@ export default function PipelineSelector({ pipelines, value, onChange, orientati
         return () => clearTimeout(t)
     }, [activeIndex])
 
-    // After the first paint the pill is already under the active segment; enable transitions
-    // so subsequent selections glide instead of the initial placement animating in.
     useEffect(() => { mounted.current = true; setInstant(false) }, [])
 
     const isH = orientation === "horizontal"

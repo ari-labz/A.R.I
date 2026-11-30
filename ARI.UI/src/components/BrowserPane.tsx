@@ -2,9 +2,6 @@ import { useEffect, useRef, useState } from "react"
 import { apiFetch } from "../auth"
 import type { BrowserSession } from "../hooks/useBrowserSession"
 
-// Ari's browser for this conversation. It has three parts: a button in the header (BrowserButton) that shows or hides it, the pane itself
-// beside the chat (BrowserPane), and a line above the input when she is waiting for the person (BrowserNeedsYou). A picture of the page
-// refreshes about once a second; clicking, typing and scrolling over it drive the real page, so the person can log in for her and press Done.
 
 const RESIZE_DELAY_MS = 250
 
@@ -42,7 +39,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
 
     useEffect(() => { setShot(null) }, [base])
 
-    // The picture, only while the pane is on screen.
+    // Only while the pane is on screen.
     useEffect(() => {
         if (!base || !status.open || hidden) return
         let stop = false
@@ -59,7 +56,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         return () => { stop = true; clearInterval(t) }
     }, [base, status.open, status.waiting, hidden])
 
-    // The page is drawn at the size of the pane, so the picture fills it with no empty strip under it.
+    // So the picture fills it with no empty strip.
     useEffect(() => {
         const view = viewRef.current
         if (!view || !base || !status.open || hidden) return
@@ -84,7 +81,8 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
 
     function point(e: { clientX: number; clientY: number }) {
         const img = imgRef.current!, r = img.getBoundingClientRect()
-        const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight)   // the picture is drawn top left, as large as fits
+        // Drawn top left, as large as fits.
+        const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight)
         return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }
     }
 

@@ -8,8 +8,7 @@ interface Props {
     onChoose: (id: string) => void
 }
 
-/// Which persona this conversation speaks in. Shown on the composer's hint row only when there is more than one to pick from;
-/// the choice applies from the next reply, and earlier replies stay as they were.
+// Only shown when there is more than one persona.
 export default function PersonaPicker({ personas, current, onChoose }: Props) {
     const [open, setOpen] = useState(false)
     const wrapRef = useRef<HTMLDivElement>(null)

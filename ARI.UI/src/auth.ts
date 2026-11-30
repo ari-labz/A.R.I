@@ -86,7 +86,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
     }
 }
 
-/** Resolves the signed-in user from the token, or — on a fresh tab — from the session cookie. */
+// On a fresh tab the session cookie stands in for the token.
 export async function fetchMe(): Promise<AuthUser | null> {
     try {
         const res = await apiFetch("/api/v1/me")
@@ -98,7 +98,8 @@ export async function fetchMe(): Promise<AuthUser | null> {
 }
 
 export async function logout(): Promise<void> {
-    await unregisterPush()   // while the session is still valid
+    // While the session is still valid.
+    await unregisterPush()
     await apiFetch("/api/v1/auth/logout", { method: "POST" }).catch(() => {})
     clearToken()
 }

@@ -3,7 +3,6 @@ import { useAssistantName } from "../hooks/useAssistantName"
 import { apiFetch, setToken, type AuthUser } from "../auth"
 
 interface Props {
-    /** "account" on a fresh install, "model" when an admin exists but the wizard never finished. */
     startStep: "account" | "model"
     existingUser: AuthUser | null
     onFinished: (user: AuthUser, token: string | null) => void

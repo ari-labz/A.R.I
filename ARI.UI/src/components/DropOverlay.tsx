@@ -4,8 +4,6 @@ interface Props {
     onDropMessage: (files: File[]) => void
 }
 
-// Dropped files attach to the next message (and land in the thread's workspace with it). A dropped .ari plugin is
-// picked out by the handler and installed instead.
 export default function DropOverlay({ visible, hovering, onDropMessage }: Props) {
     if (!visible) return null
 

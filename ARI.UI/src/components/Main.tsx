@@ -54,7 +54,8 @@ interface Props {
     speechState:      "idle" | "listening" | "thinking" | "speaking"
     speechInCall:     boolean
     speechMuted:      boolean
-    speechCallStart:  number             // when the current call began (ms); windows come from replies after it
+    // When the current call began (ms); windows come from replies after it.
+    speechCallStart:  number
     onSpeechMute:     () => void
     onHangUp:         () => void
     speechLevels:     { current: number[] }
@@ -86,10 +87,6 @@ export default function Main({
     const hudWindows = useMemo(
         () => speechInCall ? hudWindowsFrom(items, speechCallStart).filter(w => !closedWindows.has(w.id)) : [],
         [items, speechInCall, speechCallStart, closedWindows])
-    // Files Ari edits open as windows beside the chat: the chat slides left and the sidebar folds away, then both
-    // come back when the next message clears them.
-    // A page Ari showed opens here rather than in the chat; its card in the message reopens it, and a page window can be closed.
-    // Both are forgotten at the next message, when the windows clear.
     const [reopened,    setReopened]    = useState<EditWin | null>(null)
     const [closedPages, setClosedPages] = useState<Set<string>>(new Set())
     const userTurns = useMemo(() => items.filter(i => i.type === "userMessage").length, [items])
@@ -121,7 +118,6 @@ export default function Main({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [liveEdits])
     const editsOpen = shownEdits.length > 0 && !leaving
-    // The chat column narrows to its content width as windows open; the header logo is shifted by half the difference so it stays put.
     const mainRef = useRef<HTMLDivElement>(null)
     useEffect(() => {
         const el = mainRef.current
@@ -147,10 +143,8 @@ export default function Main({
     const dragCounterRef = useRef(0)
     const threadFileRef  = useRef<HTMLInputElement>(null)
 
-    // Close thread panel when thread changes
     useEffect(() => { setThreadPanelOpen(false) }, [activeThread])
 
-    // Drag-drop on document
     const handleDragEnter = useCallback((e: DragEvent) => {
         if (!e.dataTransfer?.types?.includes("Files")) return
         e.preventDefault()
@@ -186,8 +180,7 @@ export default function Main({
         }
     }, [handleDragEnter, handleDragLeave, handleDragOver, handleDrop])
 
-    // Escape = stop. Cancels the in-flight turn but preserves the partial work (thinking + partial reply);
-    // it is not thrown away, so the transcript keeps what she had so far and the next message is a fresh turn.
+    // Escape stops the turn but keeps the partial work.
     useEffect(() => {
         function onKey(e: KeyboardEvent) {
             if (e.key !== "Escape" || !isStreaming || !activeThread) return
@@ -197,7 +190,7 @@ export default function Main({
         return () => document.removeEventListener("keydown", onKey)
     }, [isStreaming, activeThread])
 
-    // An .ari file dropped anywhere is a plugin to install, not an attachment. The server only lets the owner install; anyone else gets its refusal.
+    // An .ari file is a plugin to install, not an attachment.
     function takePluginFiles(files: File[]): boolean {
         const pkg = files.find(f => /\.ari$/i.test(f.name))
         if (!pkg) return false
@@ -360,7 +353,6 @@ export default function Main({
     )
 }
 
-// The visuals (show_visual) and images Ari put in her replies since the call began, each one a HUD window.
 const VISUAL_MARK = /<!--ari-visual:([^:]+):([^>]+?)-->/g
 const IMAGE_MARK  = /<!--ari-image:([^:]+):([^>]+?)-->/g
 function hudWindowsFrom(items: ThreadItem[], since: number): HudWindow[] {
@@ -371,7 +363,7 @@ function hudWindowsFrom(items: ThreadItem[], since: number): HudWindow[] {
         for (const [re, kind] of [[VISUAL_MARK, "visual"], [IMAGE_MARK, "image"]] as const) {
             for (const [, threadKey, file] of text.matchAll(re)) {
                 const src = `/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(file)}`
-                // Showing the same visual again (same title) updates it in place rather than opening another window.
+                // The same title updates in place.
                 found.delete(src)
                 found.set(src, { id: src, kind, src, title: file.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ") })
             }

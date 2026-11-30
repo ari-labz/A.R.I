@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react"
 import { apiFetch } from "../auth"
 
-// What the AI is called (Customisation → Branding in the control panel), from the public GET /branding. Asked once per
-// page and shared; "A.R.I" until it arrives, or if it can't be read.
+// Public, so the login screen can show it.
 export const DEFAULT_ASSISTANT_NAME = "A.R.I"
 let loading: Promise<string> | null = null
 
