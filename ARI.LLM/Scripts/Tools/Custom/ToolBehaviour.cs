@@ -101,8 +101,6 @@ public abstract partial class Tool
         }
     }
 
-    /// <summary>Runs a fresh instance of this tool for one call. A tool set to run in the background isn't tied to the
-    /// reply that started it or to a time limit; any other is stopped when the reply is, or when it runs out of time.</summary>
     internal async Task<ToolResult> RunGuarded(string argsJson, int timeoutSeconds, string toolName)
     {
         Tool instance;
@@ -112,7 +110,7 @@ public abstract partial class Tool
 
         if (ToolRegistry.IsAsync(toolName) && CallThread is { Internal: false })
         {
-            // A background job: its own timeout applies, and stopping the job (or the job's limit) stops the tool too.
+            // Stopping the job stops the tool too.
             using CancellationTokenSource job = CancellationTokenSource.CreateLinkedTokenSource(AsyncToolJobs.CurrentJob.Value);
             job.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 1, 4 * 3600)));
             return await instance.RunLifecycle(argsJson, job.Token);

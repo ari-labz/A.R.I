@@ -3,16 +3,13 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Watches thread activity and runs the dream pipeline whenever ARI is idle.
-/// The dream thread is lowest-priority inference — it yields the moment any user thread activates.
-/// Each boot starts a fresh dream; no dream state persists across restarts.
-/// </summary>
 internal sealed class DreamOrchestrator : IDisposable
 {
-    private const int IDLE_GRACE_SECONDS  = 120;  // wait this long after last activity before dreaming
+    // Wait this long after the last activity before dreaming.
+    private const int IDLE_GRACE_SECONDS  = 120;
     private const int POLL_INTERVAL_MS = 10_000;
-    private const int MAX_BACKOFF_SECONDS = 300;   // cap the retry delay after repeated failures (e.g. LLM servers down)
+    // Cap on the retry delay after repeated failures, such as servers being down.
+    private const int MAX_BACKOFF_SECONDS = 300;
 
     private readonly DreamPipeline pipeline;
     private readonly Dreamer dreamer;
@@ -28,12 +25,10 @@ internal sealed class DreamOrchestrator : IDisposable
     private DateTime lastUserActivity = DateTime.MinValue;
     private int consecutiveFailures = 0;
     private DateTime nextRetryAt = DateTime.MinValue;
-    // Set when a dream ends with nothing left to look at: the next waits until someone has talked to her again. After a wake, another
-    // dream can follow straight on, and it is told which subjects this quiet stretch has already covered.
+    // The next dream waits until someone talks to her.
     private bool dreamedSinceActivity;
     private DateTime restUntil;
     private static readonly TimeSpan restAfterQuietDream = TimeSpan.FromHours(3);
-    // She asked to sleep: no dream until then, and the next one starts with her note.
     private DateTime? sleepUntil;
     private string                    sleepNote = "";
     private readonly CancellationTokenSource shutdownCts = new();
@@ -64,7 +59,7 @@ internal sealed class DreamOrchestrator : IDisposable
         sleepNote            = "";
         dreamer.ForgetSubjects();
         InterruptDream();
-        // They're back: a message she was holding for the morning is said now.
+        // A message she was holding for the morning is said now.
         try { pipeline.SendHeldWake(now: true); } catch (Exception ex) { Shared.Logger.LogWarning("[Dream] Couldn't send the held wake message: {Err}", ex.Message); }
     }
 
@@ -76,8 +71,7 @@ internal sealed class DreamOrchestrator : IDisposable
         {
             await Task.Delay(POLL_INTERVAL_MS, shutdownCts.Token).ConfigureAwait(false);
 
-            // A message she decided on and is holding until a set time: nothing else happens until it's sent. Waiting to say it isn't
-            // idle time, so no new dream starts; once it's sent, the quiet stretch counts from then.
+            // Nothing else happens until then.
             if (HeldWake.Current is not null)
             {
                 try { if (pipeline.SendHeldWake(now: false)) lastUserActivity = DateTime.Now; }
@@ -88,8 +82,6 @@ internal sealed class DreamOrchestrator : IDisposable
             if (!isDreamingEnabled())
                 continue;
 
-            // If the last turn ended because Wake was called, close the session and reset
-            // so the next idle period starts a fresh dream rather than continuing the same thread.
             if (dreamTask is { IsCompleted: true } && dreamer.WakeRequest is not null)
             {
                 CloseDream();
@@ -97,7 +89,7 @@ internal sealed class DreamOrchestrator : IDisposable
             }
 
             if (dreamTask is { IsCompleted: false }) continue;
-            // resting after a quiet dream, but only for a while
+            // Resting after a quiet dream, but only for a while.
             if (dreamedSinceActivity && DateTime.Now < restUntil)
                 continue;
             if (dreamedSinceActivity)
@@ -109,11 +101,11 @@ internal sealed class DreamOrchestrator : IDisposable
             {
                 if (DateTime.Now < until)
                     continue;
-                sleepUntil = null;   // time to carry on: the note goes into this dream's opening, then is cleared
+                // The note goes into this dream's opening, then is cleared.
+                sleepUntil = null;
             }
 
-            // Back off after repeated failures (e.g. the LLM servers are stopped) instead of
-            // retrying every poll tick forever, spamming the log with the same connection error.
+            // Instead of hammering servers that are stopped.
             if (DateTime.Now < nextRetryAt)
                 continue;
 
@@ -142,9 +134,7 @@ internal sealed class DreamOrchestrator : IDisposable
 
     private async Task ExecuteDreamTurn(CancellationTokenSource cts)
     {
-        // No outer acquire here — pipeline.ExecuteAsync -> dreamer.Prompt already acquires this queue
-        // itself, per step. Holding it here too would deadlock: this call could never release it until
-        // the nested prompt finishes, and the nested prompt can never start without it back.
+        // No outer acquire: dreamer.Prompt acquires its own queue per step.
         try
         {
             await pipeline.ExecuteAsync(
@@ -157,12 +147,11 @@ internal sealed class DreamOrchestrator : IDisposable
                 cts:             cts);
             consecutiveFailures = 0;
             nextRetryAt         = DateTime.MinValue;
-            // She woke someone (another dream may follow), or finished her last subject (rest until someone talks to her).
             bool woke = dreamer.WakeRequest is not null;
             if (dreamer.WakeRequest is { } wake) log.RecordWake(wake.SendAt is { } at ? $"(held until {at:HH:mm}) {wake.Text}" : wake.Text);
             if (!woke && Sleep.Requested is { } sleep)
             {
-                // She chose to sleep: not done for the night, just waiting. Carry on at that time with her note.
+                // Not done for the night, just waiting.
                 sleepUntil = sleep.Until;
                 sleepNote  = sleep.Note;
                 Shared.Logger.LogInformation("[Dream] Sleeping until {At:HH:mm}.", sleep.Until);
@@ -177,7 +166,7 @@ internal sealed class DreamOrchestrator : IDisposable
         }
         catch (Exception ex) when (ex.Message.Contains("exceed_context_size", StringComparison.Ordinal))
         {
-            // Out of room: starting over would only repeat the same reading from scratch, so the dream ends here.
+            // Starting over would only repeat the same reading.
             Shared.Logger.LogWarning("[Dream] Ran out of context; ending the dream until the next quiet stretch.");
             FinishDream(rest: true);
         }
@@ -186,8 +175,7 @@ internal sealed class DreamOrchestrator : IDisposable
             consecutiveFailures++;
             int backoffSeconds = Math.Min(POLL_INTERVAL_MS / 1000 * consecutiveFailures, MAX_BACKOFF_SECONDS);
             nextRetryAt = DateTime.Now.AddSeconds(backoffSeconds);
-            // Full stack trace on the first failure of a streak only — after that it's almost
-            // certainly the same cause (e.g. the LLM servers are stopped), so log a terse line.
+            // After the first failure of a streak it's almost always the same trace.
             if (consecutiveFailures == 1)
                 Shared.Logger.LogWarning(ex, "[Dream] Turn failed. Backing off for {Seconds}s.", backoffSeconds);
             else
@@ -196,14 +184,12 @@ internal sealed class DreamOrchestrator : IDisposable
         }
         finally
         {
-            // Pipeline.ExecuteAsync disposes the CTS in its own finally block. Null it here so
-            // InterruptDream/NotifyUserActivity never calls Cancel() on an already-disposed CTS.
+            // ExecuteAsync disposes the CTS in its own finally block.
             if (ReferenceEquals(dreamCts, cts))
                 dreamCts = null;
         }
     }
 
-    /// <summary>The dream's opening context: the time, what recent dreams woke about, a starting point, and the subjects already covered.</summary>
     private string Anchor()
     {
         string anchor = DreamAnchor.PullWithGrounding();
@@ -216,19 +202,18 @@ internal sealed class DreamOrchestrator : IDisposable
             : anchor + "\n\nEarlier dreams since your master was last here already covered: " + string.Join("; ", dreamer.CoveredSubjects) + ". Pick something else.";
     }
 
-    /// <summary>Closes a finished dream. With rest, no new one starts until someone talks to her again.</summary>
     private void FinishDream(bool rest)
     {
         if (rest)
         {
-            // A dream that found nothing worth a message rests for a few hours, not until someone speaks: one quiet dream must not end
-            // the whole night, or she never gets the chance to wake anyone.
+            // Not until someone talks, only a few hours.
             dreamedSinceActivity = true;
             restUntil            = DateTime.Now.Add(restAfterQuietDream);
             Shared.Logger.LogInformation("[Dream] Ended without waking anyone; resting until {At:HH:mm}.", restUntil);
         }
         dreamTask            = null;
-        dreamCts             = null;   // the pipeline has already disposed it: cancelling it now would throw
+        // The pipeline has already disposed it, so cancelling now would throw.
+        dreamCts             = null;
         CloseDream();
         dreamer.ResetWake();
     }

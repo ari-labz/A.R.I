@@ -11,7 +11,6 @@ namespace ARI.LLM;
 
 internal class Memory : Agent
 {
-    /// <summary>The loaded memory agent, for the ask_memory tool. Null when there is no brain or no Memory agent.</summary>
     internal static Memory? Current { get; set; }
 
     [JsonPropertyName("hopLimit")] public int HopLimit { get; init; }
@@ -51,8 +50,7 @@ internal class Memory : Agent
         "time", "day", "days", "way", "use", "used", "using", "put", "set", "try"
     };
 
-    // The Context agent's summary is structured (TODAY/ENTITIES/PRONOUN MAP/...); its labels and
-    // date words are scaffolding, not searchable entities.
+    // The Context agent's summary is structured, so its sections are seeds of their own.
     private static readonly HashSet<string> summaryLabels = new(StringComparer.OrdinalIgnoreCase)
     {
         "TODAY", "ENTITIES", "PRONOUN", "MAP", "PRIMARY", "TOPIC", "TOPICS", "SECONDARY",
@@ -62,7 +60,7 @@ internal class Memory : Agent
         "September", "October", "November", "December"
     };
 
-    // Whole-word self-reference — the speaker is talking about themselves, so seed their own note.
+    // The speaker is talking about themselves.
     private static readonly Regex selfReference = new(@"\b(i|me|my|myself|mine|i'?m)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static List<string> Tokenize(string text) => Regex.Split(text, @"[^a-zA-Z0-9']+")
@@ -70,21 +68,15 @@ internal class Memory : Agent
         .Where(t => t.Length >= 3 && !stopwords.Contains(t))
         .ToList();
 
-    /// <summary>Everything Memory works out before it asks a model anything: the pinned note about the speaker, the search, the
-    /// candidates in the form the model is shown them, and the prompt that asks it to pick. <see cref="Done"/> means there is nothing
-    /// for a model to pick from, and <see cref="Early"/> is the answer.</summary>
     internal sealed record MemoryPrep(
         bool Done, string Early, string Pinned, string Transcript, string PickPrompt, IReadOnlyList<string> Offered,
         string? SpeakerNoteName, IReadOnlyList<string> Terms, int Candidates, int Paths, string ThreadKey, string IncomingPrompt, string? ContextSummary,
         string CandidateText = "", bool Disabled = false);
 
-    /// <summary>The first half of recall: pure code, no model. See <see cref="MemoryPrep"/>.</summary>
     internal MemoryPrep Prepare(List<ThreadMessage> chatHistory, string incomingPrompt, string? contextSummary = null, PrivacyMode privacyMode = PrivacyMode.Unrestricted)
     {
         string threadKey = $"memory:{Guid.NewGuid()}";
 
-        // If a brain note exists whose title or alias matches the user's name, pin its header — always
-        // surface identity/pronoun facts without model selection, but only the top block, not the full note.
         string? speakerName = chatHistory.LastOrDefault(m => m.Username != "ARI")?.Username;
         Note? userNote = string.IsNullOrWhiteSpace(speakerName) ? null : Brain.GetNote(speakerName);
         string pinnedBlock = string.Empty;
@@ -102,12 +94,9 @@ internal class Memory : Agent
         MemoryPrep Finished(string early, IReadOnlyList<string> terms, int candidates = 0, int paths = 0) =>
             new(true, early, pinnedBlock, "", "", [], userNote?.Name, terms, candidates, paths, threadKey, incomingPrompt, contextSummary);
 
-        // Recall always runs — it's fast enough that a keyword gate only ever costs a real hit.
-        // If nothing matches, the SQL seed returns no candidates and we bail below at near-zero cost.
+        // Fast enough that a keyword gate only ever costs a recall.
 
-        // A self-referential prompt ("what do you remember about my circumstance?") carries no name
-        // token, so on turn 1 — before any context summary exists — the speaker's own note never seeds.
-        // When the message talks about the speaker, seed their username so recall can find that note.
+        // A self-referential prompt carries no names to seed from.
         List<string> selfSeed = new();
         if (selfReference.IsMatch(incomingPrompt))
         {
@@ -115,9 +104,7 @@ internal class Memory : Agent
                 selfSeed.Add(speakerName);
         }
 
-        // Not the full transcript — avoids noisy seeds from ARI's own words. Self-seed and prompt terms
-        // come first so the cap trims summary terms, never the user's own words. The summary's structural
-        // labels and date words are excluded — tokenising them once turned 51 terms into a 12.6s recall.
+        // Not the full transcript, to avoid noisy seeds from ARI's own words.
         List<string> terms = selfSeed
             .Concat(Tokenize(incomingPrompt))
             .Concat(Tokenize(contextSummary ?? string.Empty).Where(t => !summaryLabels.Contains(t)))
@@ -136,13 +123,9 @@ internal class Memory : Agent
             return Finished(pinnedOnly(), terms);
         }
 
-        // Pure SQL, no LLM yet — see Brain.Recall.
         RecallResult recall = Brain.Recall(terms, HopLimit, SEED_NEAR_LIMIT, TOP_CANDIDATES);
 
-        // Guarded mode (talking to someone other than the Master): Private/ notes are never even offered
-        // to the selection model, not just filtered afterward. This is deliberately a hard path check
-        // rather than another judgment call — "never discuss the Master's private life with a third
-        // party" should not depend on an LLM getting a borderline case right every single time.
+        // Private notes never reach anyone but the Master.
         List<SearchResult> candidates = privacyMode == PrivacyMode.Guarded
             ? recall.Candidates.Where(c => !c.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase)).ToList()
             : recall.Candidates.ToList();
@@ -163,7 +146,7 @@ internal class Memory : Agent
             return Finished(pinnedOnly(), terms);
         }
 
-        // Snippets only, highest-scored first — a well-separated top score is a fast decision even though the model always runs.
+        // A well-separated top score is a fast decision.
         StringBuilder transcriptBuilder = new();
         foreach (ThreadMessage msg in chatHistory.TakeLast(TRANSCRIPT_LIMIT))
             transcriptBuilder.AppendLine($"{msg.Username}: {msg.Content}");
@@ -199,9 +182,7 @@ internal class Memory : Agent
                 $"- {p.From.Title} connects to {p.To.Title} via {string.Join(" -> ", p.Notes.Select(n => n.Title))}"))
             : string.Empty;
 
-        // The model is asked for exact titles but often echoes the whole decorated candidate line
-        // ("Person A: (aka [Nickname]) - **Formal Name:** [Full Name]"). Constrain the fuzzy fallback to the notes
-        // actually offered, so a mangled pick can never resolve to a note that wasn't in the list.
+        // The model often echoes the whole decorated candidate line.
         string prompt = ResolveTemplate("HopPrompt", "",
             ("transcript", transcript),
             ("candidates", candidateBlock + pathBlock));
@@ -210,12 +191,9 @@ internal class Memory : Agent
             userNote?.Name, terms, candidates.Count, recall.Paths.Count, threadKey, incomingPrompt, contextSummary, candidateBlock + pathBlock);
     }
 
-    /// <summary>How a model step is run, so the same second half of recall can use the Memory agent itself (the default) or the
-    /// agents a pipeline wires in.</summary>
+    // So the same second half can run on the Memory agent or another.
     internal sealed record MemoryModelSteps(Func<string, string, string, Task<string>> Extract, Func<string, string, Task<string>> FilterPrivacy);
 
-    /// <summary>The second half of recall: reads the model's picks, pulls the relevant lines out of each chosen note (one model
-    /// call per note, in parallel), puts the block together and, in guarded mode, has it checked for privacy.</summary>
     internal async Task<string> Finish(string pickRaw, MemoryPrep prep, PrivacyMode privacyMode, MemoryModelSteps? steps, CancellationToken ct,
         Stopwatch? timer = null, int completionTokens = 0, double tokPerSec = 0)
     {
@@ -248,7 +226,7 @@ internal class Memory : Agent
         List<string> fetched = new();
         List<string> fuzzy = new();
         List<string> unresolved = new();
-        // Pre-seed seen with the pinned user note so the model-selected pass never emits it again.
+        // So the model-selected pass never repeats the pinned note.
         HashSet<string> seen = prep.SpeakerNoteName is not null ? new() { prep.SpeakerNoteName } : new();
         List<(Note Note, bool ViaFuzzy)> resolved = new();
         foreach (string title in selected)
@@ -274,7 +252,6 @@ internal class Memory : Agent
             resolved.Add((note, viaFuzzy));
         }
 
-        // Extract only the relevant lines from each selected note in parallel.
         Task<string>[] extractionTasks = resolved.Select(r => ExtractRelevant(r.Note, incomingPrompt, transcript, ct, steps?.Extract)).ToArray();
         string[] extractions = await Task.WhenAll(extractionTasks);
 
@@ -284,9 +261,7 @@ internal class Memory : Agent
             Note note = resolved[i].Note;
             string extracted = extractions[i];
             result.AppendLine($"[{note.Title}|{note.Url}]");
-            // The extraction sub-call may not carry a whole-note sensitivity flag through into its summary
-            // (it never saw one — that flag lives in frontmatter, stripped out of what it was shown), so
-            // it's re-applied here rather than trusted to survive the extraction step.
+            // The extraction call may lose a whole-note sensitivity flag.
             result.Append(note.SensitivityNotice);
             result.AppendLine(string.IsNullOrWhiteSpace(extracted) ? note.ToPrompt() : $"Path: {note.Name}\n\n{extracted}");
             result.AppendLine();
@@ -387,9 +362,6 @@ internal class Memory : Agent
         "are strong signals that the memory is private. Keywords like gaming, technology, work (in shared project contexts) are usually safe.\n\n" +
         "MEMORIES:\n{memories}\n\nCONVERSATION:\n{transcript}\n\nOutput ONLY the filtered memory block.";
 
-    // Resolve a model's selection to a note. Fast path: exact title/alias/path via GetNote. Fallback:
-    // tokenise the (often decorated) pick and run it through the scored search, keeping the top result
-    // that was actually offered — title/alias tiers outweigh stray snippet words, so the intended note wins.
     private static Note? Resolve(string pick, HashSet<string> offered, out bool viaFuzzy)
     {
         viaFuzzy = false;
@@ -410,7 +382,7 @@ internal class Memory : Agent
         return best.Note;
     }
 
-    // Full content is fetched only after selection, never during the deciding step.
+    // Never during the deciding step, to keep it cheap.
     private static string Snippet(string content)
     {
         string line = content.Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -443,7 +415,7 @@ internal class Memory : Agent
 
     private static int reindexing;
 
-    // Runs once at a time in the background so the recall carries on without waiting for the rebuild.
+    // So recall carries on without waiting.
     private static void ReindexAfterMissing()
     {
         if (Interlocked.Exchange(ref reindexing, 1) == 1)

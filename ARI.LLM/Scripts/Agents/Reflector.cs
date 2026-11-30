@@ -9,15 +9,13 @@ namespace ARI.LLM;
 /// <summary>How the reflector reads a reply: as a chat message (is it padded, echoing, inventing?) or as a report on work (is every claim shown by the evidence?).</summary>
 internal enum ReflectMode { Chat, Work }
 
-/// <summary>One change the reflector wants made to a reply: replace this exact text with that (empty = delete it).</summary>
 internal sealed record ReplyEdit(string Old, string New);
 
-/// <summary>Switches and limits for the reflect stage, read from Reflect.json in the data folder so they can be changed without a rebuild.</summary>
 internal static class ReflectSettings
 {
     private static string FilePath => Path.Combine(Paths.PersistentData, "Reflect.json");
 
-    // Phrases her persona says never to use. Finding one is reason enough to look at a reply even if it is short.
+    // Finding one is reason enough to look at a reply of any length.
     private static readonly string[] defaultBanned =
     {
         "isn't going anywhere", "i'll be here", "heavy lifting", "the part where", "that's not nothing", "that tracks", "makes sense",
@@ -27,7 +25,6 @@ internal static class ReflectSettings
     internal sealed class Values
     {
         public bool Enabled { get; set; } = true;
-        /// <summary>How an edit looks in the app: cursor (a named second author), retype, select or suggest.</summary>
         public string EditStyle { get; set; } = "cursor";
         /// <summary>Replies shorter than this are left alone unless they trip a banned phrase.</summary>
         public int MinChars { get; set; } = 240;
@@ -54,11 +51,6 @@ internal static class ReflectSettings
     }
 }
 
-/// <summary>
-/// Reads a finished reply before it is final and says what, if anything, should change. The same loop serves two jobs: tidying a chat
-/// reply (draft, reflect, send) and checking a report on work against the evidence (verify before done). It never rewrites a reply
-/// whole: it returns exact edits, which the app shows being made.
-/// </summary>
 internal class Reflector : Agent
 {
     public Reflector() { }
@@ -66,11 +58,11 @@ internal class Reflector : Agent
     internal override bool SuppressLog => true;
 
     private const int MAX_EDITS = 3;
-    // Checking a work report against the evidence is real work: room to think it through, not a quick proofread.
+    // Checking a work report against the evidence is real work, so it gets room to think.
     private const int WORK_REVIEW_TOKENS = 6000;
     private static readonly Regex editBlock = new(@"EDIT\s*\r?\nold:(?<old>.*?)\r?\nnew:(?<new>.*?)\r?\nEND", RegexOptions.Singleline | RegexOptions.Compiled);
 
-    /// <summary>Edits to make, or none when the reply is fine (or the reflector couldn't be reached: a reply is never held up by it failing).</summary>
+    // None when the reply is fine or the reflector couldn't be reached.
     internal async Task<List<ReplyEdit>> Review(ReflectMode mode, string aiName, string userMessage, string reply, string evidence, IEnumerable<string> bannedHits, CancellationToken ct, string earlier = "")
     {
         StringBuilder prompt = new();
@@ -121,7 +113,7 @@ internal class Reflector : Agent
         catch (Exception ex) { Shared.Logger.LogWarning("[Reflector] couldn't review a reply: {Err}", ex.Message); return new(); }
     }
 
-    /// <summary>The edits in an answer, kept only when the text to replace really is in the reply, and only once each.</summary>
+    // Kept only when the text to replace really is in the reply.
     internal static List<ReplyEdit> Parse(string answer, string reply, string userMessage = "")
     {
         List<ReplyEdit> edits = new();
@@ -132,18 +124,17 @@ internal class Reflector : Agent
             string old = m.Groups["old"].Value.Trim(), repl = m.Groups["new"].Value.Trim();
             if (old.Length == 0 || old == repl)
                 continue;
-            // only tacks something on, like "(not verified)": never a fix
+            // Only tacks something on, like (not verified): never a fix.
             if (repl.StartsWith(old, StringComparison.Ordinal))
                 continue;
             int first = reply.IndexOf(old, StringComparison.Ordinal);
-            // missing, or ambiguous
+            // Missing or ambiguous.
             if (first < 0 || reply.IndexOf(old, first + 1, StringComparison.Ordinal) >= 0)
                 continue;
-            // overlapping edits would fight
+            // Overlapping edits would fight.
             if (edits.Any(e => e.Old.Contains(old) || old.Contains(e.Old)))
                 continue;
-            // A fix never pastes the user's own words over hers (a message that says "repeat this back" once turned whole paragraphs into
-            // "i'm tired."), and never gives several different passages the same replacement.
+            // A fix never pastes the user's own words over hers.
             if (repl.Length > 5 && userMessage.Contains(repl, StringComparison.OrdinalIgnoreCase) && !old.Contains(repl, StringComparison.OrdinalIgnoreCase))
                 continue;
             if (repl.Length > 0 && edits.Any(e => e.New == repl))
@@ -155,8 +146,7 @@ internal class Reflector : Agent
         return edits;
     }
 
-    /// <summary>Reads the corrections logged lately and suggests, at most three times over, what to change so she stops needing them: a phrase
-    /// to never use, or a note for the owner. Returns nothing if the reflector can't be reached.</summary>
+    // At most three times over, so the owner isn't nagged.
     internal async Task<List<ReflectionProposal>> Propose(IEnumerable<string> logLines, CancellationToken ct)
     {
         StringBuilder prompt = new();
@@ -187,7 +177,6 @@ internal class Reflector : Agent
         catch (Exception ex) { Shared.Logger.LogWarning("[Reflector] couldn't draw proposals: {Err}", ex.Message); return new(); }
     }
 
-    /// <summary>Notes each correction in Reflections.jsonl (when, which thread, chat or work, what was changed), so patterns in what she gets wrong can be found later.</summary>
     internal static void Record(string thread, ReflectMode mode, IEnumerable<ReplyEdit> edits)
     {
         try
@@ -201,8 +190,6 @@ internal class Reflector : Agent
     private static string Clip(string s, int max) => s.Length <= max ? s : s[^max..];
 }
 
-/// <summary>A suggestion the Reflector has drawn from her own corrections, waiting for the owner to approve or dismiss it.
-/// Nothing in here changes anything until it is approved, and only the "banned_phrase" kind can be applied by itself.</summary>
 internal sealed class ReflectionProposal
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
@@ -211,7 +198,6 @@ internal sealed class ReflectionProposal
     public string Kind { get; set; } = "note";
     public string Text { get; set; } = "";
     public string Why { get; set; } = "";
-    /// <summary>pending, approved or dismissed.</summary>
     public string Status { get; set; } = "pending";
 }
 
@@ -233,7 +219,6 @@ internal static class ReflectionProposals
 
     private static void Save(List<ReflectionProposal> all) { lock (gate) File.WriteAllText(ProposalsPath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true })); }
 
-    /// <summary>Approves or dismisses a proposal. Approving a banned phrase adds it to the reflector's never-say list.</summary>
     internal static bool Decide(string id, bool approve)
     {
         List<ReflectionProposal> all = List();
@@ -252,7 +237,7 @@ internal static class ReflectionProposals
         return true;
     }
 
-    /// <summary>The corrections logged since the last analysis, or none if there are fewer than <paramref name="min"/> of them.</summary>
+    // Too few corrections say nothing.
     internal static List<string> Unanalysed(int min, out int total)
     {
         total = 0;
