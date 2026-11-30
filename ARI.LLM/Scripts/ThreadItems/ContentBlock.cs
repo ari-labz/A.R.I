@@ -4,13 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// One ordered piece of a <see cref="Response"/> — prose, reasoning, or a tool-use card.
-/// Each block carries its own lifecycle <see cref="State"/> and visibility:
-/// <see cref="IsVisible"/> controls whether the user sees it, while <see cref="AdditionalContext"/>
-/// holds text that is hidden from the user but still fed to the model (e.g. a card's tool result).
-/// Serialised polymorphically (a <c>type</c> discriminator) so the client renders typed blocks directly.
-/// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(TextBlock), "text")]
 [JsonDerivedType(typeof(Thinking),  "thinking")]
@@ -45,15 +38,11 @@ public abstract class ContentBlock
     /// ##########################
     protected const int MAX_TITLE_DISPLAY_LENGTH = 90;
 
-    /// <summary>Lifecycle of this block. Streaming until finished/flipped; Error on failure.</summary>
     public State State { get; set; } = State.Streaming;
 
-    /// <summary>Whether the user sees this block in the chat UI.</summary>
     public bool IsVisible { get; set; } = true;
 
-    /// <summary>Optional text hidden from the user but included in the model's context on later turns
-    /// (e.g. a tool result behind a card). Null when the block contributes nothing extra to context.
-    /// Server-only — never serialised to the client.</summary>
+    // Included in the model's context on later turns but hidden from the user.
     [JsonIgnore]
     public string? AdditionalContext { get; set; }
 
@@ -64,7 +53,6 @@ public abstract class ContentBlock
     /// ##########################
     ///     Legacy marker parsing (removed in the streaming-into-blocks rework).
     /// ##########################
-    // Recognises the tool markers the streaming loop emits. Everything else is prose.
     private static readonly Regex markerRe = new(
         @"(?<div><div class=""tool-use"">(?<dinner>.*?)</div>)" +
         @"|(?<start><!--ari-tool-start:(?<sname>[^:]+):(?<slabel>[^>]*?)-->)" +
@@ -78,8 +66,7 @@ public abstract class ContentBlock
         @"|(?<batch><!--ari-batch-end-->)",
         RegexOptions.Singleline | RegexOptions.Compiled);
 
-    /// <summary>The words of a rendered response with every web-only marker and card taken out: what a plain-text place like Discord
-    /// should show. Tool use belongs in the app's chat, not in someone's DMs.</summary>
+    // What a plain-text channel shows.
     public static string PlainText(string content)
     {
         System.Text.StringBuilder sb = new();
@@ -89,16 +76,12 @@ public abstract class ContentBlock
         return Regex.Replace(sb.ToString(), @"<!--ari-[^>]*?-->", "", RegexOptions.Singleline).Trim();
     }
 
-    /// <summary>Splits a rendered response string into ordered text and card blocks. Prose runs become
-    /// <see cref="TextBlock"/>s; tool markers become finalized <see cref="Card"/>s. A diff edit's start and
-    /// end markers are paired into ONE card (Complete once its batch closes, Error on failure); the
-    /// <c>&lt;!--ari-batch-end--&gt;</c> separator is absorbed so it never pollutes the surrounding prose.</summary>
     public static List<ContentBlock> Parse(string content)
     {
         List<ContentBlock> blocks = new();
         int pos = 0;
 
-        // Pending diff cards (edit_file / write_file) keyed by "name:file", awaiting their end/batch markers.
+        // Keyed by name:file until their end or batch marker.
         Dictionary<string, DiffCard> pendingDiff = new();
 
         void FlushText(int upto)
@@ -112,18 +95,18 @@ public abstract class ContentBlock
 
         foreach (Match m in markerRe.Matches(content))
         {
-            // A diff END marker finalizes its already-pushed start card in place — no new block, and the
-            // marker itself is dropped from the text so the "Done…" prose that follows is a clean TextBlock.
+            // Finalises the already-pushed start card in place, so no new block.
             if (m.Groups["end"].Success)
             {
                 FlushText(m.Index);
                 string name = m.Groups["ename"].Value;
                 if (FromTool(name) is DiffCard && pendingDiff.TryGetValue($"{name}:{DiffFile(m.Groups["elabel"].Value)}", out DiffCard? open))
-                    open.Fill(m.Groups["elabel"].Value);   // enrich with counts + patch from the richer end label
+                    // The richer end label carries counts and the patch.
+                    open.Fill(m.Groups["elabel"].Value);
                 pos = m.Index + m.Length;
                 continue;
             }
-            // The batch separator flips every open diff card to Complete and is absorbed (produces no block).
+            // Absorbed: it produces no block.
             if (m.Groups["batch"].Success)
             {
                 FlushText(m.Index);
@@ -133,8 +116,7 @@ public abstract class ContentBlock
                 continue;
             }
 
-            // A subthread anchor: "render child thread <key> here". The child's blocks are spliced in by the
-            // owning Response at serialization time (it holds the key→Thread map) — never flattened into context.
+            // The owning Response splices the child's blocks in.
             if (m.Groups["sub"].Success)
             {
                 FlushText(m.Index);
@@ -148,7 +130,7 @@ public abstract class ContentBlock
             if (card is not null)
             {
                 blocks.Add(card);
-                // Remember a diff START so its END/batch can finalize this same card instance.
+                // So its end or batch marker finalises this same card.
                 if (card is DiffCard d && m.Groups["start"].Success)
                     pendingDiff[$"{m.Groups["sname"].Value}:{DiffFile(m.Groups["slabel"].Value)}"] = d;
             }
@@ -171,7 +153,8 @@ public abstract class ContentBlock
         {
             string inner = m.Groups["dinner"].Value;
             int    space = inner.IndexOf(' ');
-            string verb  = (space < 0 ? inner : inner[..space]).TrimEnd(':');   // "Delegating:" → "Delegating"
+            // Delegating: becomes Delegating.
+            string verb  = (space < 0 ? inner : inner[..space]).TrimEnd(':');
             string label = space < 0 ? ""    : inner[(space + 1)..];
             return Build(FromVerb(verb), State.Streaming, m.Value, label);
         }
@@ -230,7 +213,7 @@ public abstract class ContentBlock
         "messaging"          => new MessagingUser { Tool = name },
         "closing"            => new ClosingDm { Tool = name },
         WebRoles.SEARCH_CARD  => new WebSearching { Tool = name },
-        // search_web was built in before web search became a plugin: saved threads still show its card when the plugin isn't installed.
+        // Saved threads still show search_web's card from before web search became a plugin.
         _                    => name == "search_web" ? new WebSearching { Tool = name } : null
     };
 
@@ -259,74 +242,51 @@ public abstract class ContentBlock
     /// ##########################
 }
 
-/// <summary>A run of prose between (or around) tool cards — visible and re-entered into model context.</summary>
 public sealed class TextBlock : ContentBlock
 {
     public string Text { get; set; } = "";
     public override string ToString() => Text;
 }
 
-/// <summary>The model's reasoning / chain-of-thought, streamed as a block. Shown only when
-/// <see cref="ContentBlock.IsVisible"/> is set; never re-enters context unless captured via
-/// <see cref="ContentBlock.AdditionalContext"/>.</summary>
 public sealed class Thinking : ContentBlock
 {
     public string Text { get; set; } = "";
     public override string ToString() => Text;
 }
 
-/// <summary>A tool-use card. Renders as an <c>&lt;!--ari-tool-start:name:label--&gt;</c> marker while streaming
-/// and a self-contained <c>&lt;!--ari-tool-done:name:label--&gt;</c> marker once <see cref="Flip"/>ped — ONE
-/// marker = one card = one state, so every client renders every tool identically (the old
-/// <c>&lt;div class="tool-use"&gt;</c> form is still PARSED for legacy history but never emitted). <see cref="Flip"/>
-/// is the single mechanism that flips a card to its done form; each card overrides it (and/or
-/// <see cref="Render"/>) to add its own custom done behaviour (e.g. a diff card keeps its +/- badges).</summary>
 public abstract class Card : ContentBlock
 {
-    /// <summary>The exact marker string this card was parsed from, if any (round-trip fidelity). When empty,
-    /// <see cref="ToString"/> falls back to <see cref="Render"/>.</summary>
+    // Round-trip fidelity.
     [JsonIgnore]
     public string Marker { get; set; } = "";
 
-    /// <summary>Wire tool name used in this card's markers (read_file, spawn_coder, …).</summary>
     [JsonIgnore]
     protected abstract string ToolName { get; }
 
-    /// <summary>Present- and past-tense verbs, e.g. ("Reading","Read"). Each card supplies its own.</summary>
     [JsonIgnore]
     protected abstract (string Present, string Past) Verbs { get; }
 
-    /// <summary>The label shown after the verb (file, path, pattern, …). Empty for a bare card.</summary>
     [JsonIgnore]
     protected virtual string Label => "";
 
-    /// <summary>The display marker for this card in its CURRENT state — a start marker while Streaming, a done
-    /// marker once flipped. This is what the streaming loop appends and, on completion, replaces.</summary>
     public virtual string Render() =>
         $"<!--ari-tool-{(State == State.Complete ? "done" : "start")}:{ToolName}:{MarkerEsc(Label)}-->";
 
     public override string ToString() => Marker.Length > 0 ? Marker : Render();
 
-    /// <summary>Ends this card's streaming and flips it to its terminal (done) form — past tense at render, plus
-    /// any per-card finishing. One-way: an errored card stays Error. Override to add custom done behaviour,
-    /// calling base.Flip() first.</summary>
     public virtual void Flip() { if (State != State.Error) State = State.Complete; }
 
-    /// <summary>Flips using the tool's own output, for cards whose done form reports something only the
-    /// result knows — how many results a search kept, what a fetched page turned out to be called.
-    /// Defaults to the plain flip, so cards that need nothing from the result are unaffected.</summary>
+    // For cards whose done form reports something only the result knows.
     public virtual void Flip(string result) => Flip();
 
     protected static string Esc(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-    /// <summary>Escapes a label for embedding inside an HTML-comment marker ("--" would close the comment).</summary>
+    // -- would close the HTML comment.
     protected static string MarkerEsc(string s) => s.Replace("--", "&#45;&#45;").Replace(">", "&gt;");
 
-    /// <summary>Populates this card's typed fields from the marker's label.</summary>
     protected internal abstract void Fill(string label);
 }
 
-/// <summary>A card that operates on a single file; passes <see cref="FileName"/> down to its children.</summary>
 public abstract class FileCard : Card
 {
     public string FileName { get; set; } = "";
@@ -367,20 +327,18 @@ public sealed class Finding : Card
     protected internal override void Fill(string label) => Pattern = label;
 }
 
-/// <summary>A web search (search_web). Shows the query as typed so a bad query is visible in the thread,
-/// and on completion reports how many results survived the relevance gate — or that none did, or that
-/// engines were rate limited. Label encodes the extras as "query|n=7|down=3|none".</summary>
+// The query is shown as typed so a bad query is visible in the thread.
 public sealed class WebSearching : Card
 {
     public string Query           { get; set; } = "";
-    public int    Results         { get; set; } = -1;   // -1 = not known yet (still streaming)
+    // -1 is not known yet, while streaming.
+    public int    Results         { get; set; } = -1;
     public int EnginesDown { get; set; }
     public bool NothingRelevant { get; set; }
     public string Tool            { get; set; } = "search_web";
 
     protected override string ToolName => Tool;
 
-    /// <summary>The streaming marker for a search tool's call, from its arguments ({"query": …}).</summary>
     internal static string Starting(string tool, string argsJson)
     {
         string query = "";
@@ -415,7 +373,7 @@ public sealed class WebSearching : Card
     {
         NothingRelevant = result.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal);
 
-        // Results are numbered "[1] Title" — count the markers rather than re-parsing the whole payload.
+        // Counting markers is cheaper than re-parsing the payload.
         int count = 0;
         foreach (string line in result.Split('\n'))
             if (line.StartsWith('[') && line.Length > 2 && char.IsDigit(line[1]))
@@ -438,9 +396,7 @@ public sealed class WebSearching : Card
     }
 }
 
-/// <summary>A page read (fetch_page). Streams as the bare host, then flips to the page's actual title so
-/// the thread reads "Read Qwen/Qwen3.6-35B-A3B · huggingface.co" rather than a raw URL. Label encodes
-/// the title as "url|t=Title".</summary>
+// Flips to the page's real title once read.
 public sealed class Browsing : Card
 {
     public string Url   { get; set; } = "";
@@ -461,7 +417,7 @@ public sealed class Browsing : Card
 
     public override void Flip(string result)
     {
-        // Jina Reader leads with "Title: …"; the Reddit summariser leads with "**title**".
+        // Jina Reader leads with Title:, the Reddit summariser with **title**.
         foreach (string raw in result.Split('\n'))
         {
             string line = raw.Trim();
@@ -496,9 +452,6 @@ public sealed class Running : Card
     protected internal override void Fill(string label) => Command = label;
 }
 
-/// <summary>A git call (the git tool): "Running git push origin main" → "Ran git push origin main". A call that
-/// failed ("git push exited 128: …") becomes an error chip carrying the first line of git's message, so a push that
-/// didn't happen can't read as one that did.</summary>
 public sealed class RunningGit : Card
 {
     private const int MAX_FAILURE_CHARS = 120;
@@ -528,7 +481,6 @@ public sealed class RunningGit : Card
             : base.Render();
 }
 
-/// <summary>Delegation to a Coder sub-agent (spawn_coder). Flips Delegating → Delegated.</summary>
 public sealed class Delegating : Card
 {
     public string Task { get; set; } = "";
@@ -538,24 +490,22 @@ public sealed class Delegating : Card
     protected internal override void Fill(string label) => Task = label;
 }
 
-/// <summary>A subagent launch (spawn_agent), labelled with its title: "Spawning Agent: X" → "Spawned Agent: X".</summary>
 public sealed class StartingAgent : Card
 {
-    public string Task { get; set; } = "";   // the title; named Task so the UI reads it like Delegating's
+    // Named Task so the UI reads it like Delegating's.
+    public string Task { get; set; } = "";
     protected override string Label => Task;
     protected override string ToolName => "spawn_agent";
     protected override (string, string) Verbs => ("Spawning Agent:", "Spawned Agent:");
     protected internal override void Fill(string label) => Task = label;
 }
 
-/// <summary>The holding pattern (wait_for_agent): "Waiting For: X" → "Agent X complete". The done card carries
-/// the agents' reports so the user can open it and read them. Label: "titles|n=2|p|r=&lt;base64 report&gt;"
-/// (p = stopped before every agent finished).</summary>
 public sealed class WaitingOnAgent : Card
 {
     private const int MAX_REPORT_CHARS = 20_000;
 
-    public string  Task    { get; set; } = "";   // the agents' titles; named Task so the UI reads it like Delegating's
+    // Named Task so the UI reads it like Delegating's.
+    public string  Task    { get; set; } = "";
     public int Count { get; set; } = 1;
     public bool Partial { get; set; }
     public string? Report  { get; set; }         // base64 UTF-8, like a diff card's patch
@@ -598,8 +548,6 @@ public sealed class WaitingOnAgent : Card
     }
 }
 
-/// <summary>A Discord DM (discord_dm_user), labelled with the person's name: "Messaging X" → "Messaged X", or when
-/// it waits for a reply, "Waiting For: X's reply" → "X replied". Label: "name|wait|replied".</summary>
 public sealed class MessagingUser : Card
 {
     public string Tool    { get; set; } = "";
@@ -632,7 +580,6 @@ public sealed class MessagingUser : Card
     }
 }
 
-/// <summary>Closing a DM conversation (discord_close_dm): "Closing DM with X" → "Closed DM with X".</summary>
 public sealed class ClosingDm : Card
 {
     public string Tool { get; set; } = "";
@@ -643,7 +590,6 @@ public sealed class ClosingDm : Card
     protected internal override void Fill(string label) => Name = label;
 }
 
-/// <summary>A project build (build_project). Flips Building → Built.</summary>
 public sealed class Building : Card
 {
     public string Project { get; set; } = "";
@@ -653,7 +599,6 @@ public sealed class Building : Card
     protected internal override void Fill(string label) => Project = label;
 }
 
-/// <summary>The interactive "plan ready for approval" card (renders an Accept &amp; Build button client-side).</summary>
 public sealed class PlanProposed : Card
 {
     protected override string ToolName => "plan_proposed";
@@ -662,12 +607,6 @@ public sealed class PlanProposed : Card
     protected internal override void Fill(string label) { }
 }
 
-/// <summary>
-/// The interactive "Ari wants to change her persona" card — the diff plus Approve/Reject, rendered inline
-/// in the reply that proposed it. The card holds only the proposal id; everything shown is read live from
-/// <see cref="PersonaProposalStore"/>, so the moment the user decides, the card in the transcript reflects
-/// it without anyone having to mutate the stored response.
-/// </summary>
 public sealed class PersonaEdit : Card
 {
     public string ProposalId { get; set; } = "";
@@ -676,8 +615,7 @@ public sealed class PersonaEdit : Card
     public string OldText => Proposal?.OldText ?? "";
     public string NewText => Proposal?.NewText ?? "";
 
-    /// <summary>"pending", "approved", "rejected", or "stale". Missing proposal reads as rejected — a card
-    /// with nothing behind it must never render an live Approve button.</summary>
+    // A missing proposal reads as rejected.
     public string Status => Proposal?.Status ?? "rejected";
 
     private PersonaProposal? Proposal => PersonaProposalStore.Find(ProposalId);
@@ -688,7 +626,6 @@ public sealed class PersonaEdit : Card
     protected internal override void Fill(string label) => ProposalId = label;
 }
 
-/// <summary>A light-blue mode-switch info card (e.g. "Returning to planning").</summary>
 public sealed class ModeSwitch : Card
 {
     public string Text { get; set; } = "";
@@ -699,9 +636,6 @@ public sealed class ModeSwitch : Card
     protected internal override void Fill(string label) => Text = label;
 }
 
-/// <summary>A file card that also carries diff stats and an optional patch (edit/write). Renders as the enriched
-/// tool-start marker so the client shows the +/- diff badges — the trailing batch-end flips it to the done card,
-/// so the diff persists rather than collapsing to a plain label.</summary>
 public abstract class DiffCard : FileCard
 {
     public int Added { get; set; }
@@ -716,9 +650,7 @@ public abstract class DiffCard : FileCard
         return $"<!--ari-tool-start:{ToolName}:{FileName}{diff}-->";
     }
 
-    // Full round-trip: a Complete diff card re-serialises to the start + end + batch markers it was built
-    // from, so when its owner's rendered text is re-embedded and re-parsed (Coder work → architect response)
-    // the pairing re-forms and the card stays Complete instead of collapsing back to a live "Editing…".
+    // So a Complete diff card re-serialises to the markers it came from.
     public override string ToString()
     {
         if (State != State.Complete)
@@ -731,7 +663,6 @@ public abstract class DiffCard : FileCard
                $"<!--ari-tool-end:{ToolName}:{FileName}{diff}{patch}--><!--ari-batch-end-->";
     }
 
-    // Label form: "File|+12|-5|<base64 patch>" (counts and patch optional).
     protected internal override void Fill(string label)
     {
         string[] parts = label.Split('|');
@@ -749,20 +680,14 @@ public abstract class DiffCard : FileCard
 public sealed class Editing : DiffCard { protected override string ToolName => "edit_file";  protected override (string, string) Verbs => ("Editing", "Edited"); }
 public sealed class Writing : DiffCard { protected override string ToolName => "write_file"; protected override (string, string) Verbs => ("Writing", "Wrote");  }
 
-/// <summary>An anchor that says "render child thread <see cref="ChildKey"/> here" inside a parent Response.
-/// The child keeps its own <see cref="Thread"/> and history (so its context never contaminates the parent);
-/// for DISPLAY only, the owning Response splices the child's blocks into <see cref="Blocks"/> at serialization.
-/// Contributes nothing to the parent's LLM context — isolation is structural, not flag-based.</summary>
 public sealed class Subthread : ContentBlock
 {
     public string ChildKey { get; set; } = "";
     public string Label    { get; set; } = "";
 
-    /// <summary>The child thread's display blocks, spliced in by the owning Response (which holds the
-    /// key→Thread map). Empty until resolved — the child's real content lives on its own thread.</summary>
     [JsonPropertyName("blocks")]
     public List<ContentBlock> Blocks { get; set; } = new();
 
-    // Round-trips through the stream string as a bare anchor marker; the child is never inlined into the string.
+    // The child is never inlined into the parent's stream.
     public override string ToString() => $"<!--ari-subthread:{ChildKey}|{Label}-->";
 }

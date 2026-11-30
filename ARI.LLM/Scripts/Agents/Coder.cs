@@ -9,9 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>Per-CodePhase prompt + sampling override for the coding pipeline (deserialised from the
-/// Coder entry in Agents.json). A null sampling member falls back to the flat agent default,
-/// then the server baseline.</summary>
 public sealed class PhaseConfig
 {
     [JsonPropertyName("systemPrompt")]     public string  SystemPrompt     { get; init; } = "";
@@ -24,25 +21,16 @@ public sealed class PhaseConfig
     [JsonPropertyName("frequencyPenalty")] public double? FrequencyPenalty { get; init; }
 }
 
-/// <summary>
-/// The coding agent: runs ON the main thread with exploration tools (read/search) and its own edit tools
-/// (edit_file/write_file/…) plus build_project to verify. It infers whether a request needs a plan
-/// (refactor / cross-file → present a plain-English plan and wait for approval) or can just be done
-/// (a rename → execute directly), then drives its own tool loop: edit, build, fix its own compile errors,
-/// and summarise. The LLM side is its SystemPrompt + per-phase prompts; the C# side is <see cref="RunLoop"/>.
-/// </summary>
 internal sealed class Coder : Agent
 {
     public Coder() { }
 
-    // Coding prompts are verbose and already logged by the pipeline; don't double-log them.
+    // Coding prompts are verbose and already logged by the pipeline.
     internal override bool SuppressLog => true;
 
     /// ##########################
     ///     Per-thread code context
     /// ##########################
-    // The client sends the project map, the coding-conventions rulebook and any project rules when it
-    // connects a project; they are appended to this agent's system prompt for that thread.
 
     private sealed class CodeThreadState
     {
@@ -64,10 +52,7 @@ internal sealed class Coder : Agent
         s.ProjectRules      = rules;
     }
 
-    /// <summary>Makes sure this thread's system prompt carries the user's current coding conventions. They used to
-    /// arrive only with the desktop client's file-tree message, so a thread where that never came (or came without
-    /// them) coded with no conventions at all. Now the server's own copy is applied on every turn; the prompt only
-    /// changes — and re-prefills once — when the conventions file itself was edited.</summary>
+    // They used to be read once at thread start and went stale.
     internal void RefreshConventions(string threadKey, string? conventions)
     {
         string? text = string.IsNullOrWhiteSpace(conventions) ? null : conventions.Trim();
@@ -86,8 +71,7 @@ internal sealed class Coder : Agent
                 return;
             sb.Append("\n\n").Append(title).Append('\n').Append(body.Trim());
         }
-        // Coding conventions are NOT here: they ride in the mode block (ModePromptFor), the last thing the model
-        // reads before it writes code, instead of sitting buried under the persona in the system prompt.
+        // They ride in the mode block, the last thing the model reads.
         Block("## Project rules",      s.ProjectRules);
         Block("## Project map",        s.ProjectMap);
         return sb.ToString();
@@ -95,8 +79,7 @@ internal sealed class Coder : Agent
 
     internal override string PersistentContext(Thread thread) => BuildStaticContext(GetOrCreateState(thread.Key)) + ProjectInstructions(thread);
 
-    // A project's own instruction file, the way coding agents read CLAUDE.md or AGENTS.md: the first of these at the project's root is
-    // given to the Coder on every turn. Read again only when the file changes, so it costs nothing until it's edited.
+    // The way coding agents read CLAUDE.md or AGENTS.md.
     private static readonly string[] instructionFiles = ["ARI.md", "AGENTS.md", "CLAUDE.md"];
     private const int MAX_INSTRUCTION_CHARS = 8000;
     private readonly ConcurrentDictionary<string, (DateTime Written, string Block)> instructionCache = new();
@@ -118,9 +101,7 @@ internal sealed class Coder : Agent
         return block;
     }
 
-    // #112: during long exploration the agent goes minutes emitting only tool calls. Every ~90s of
-    // tool-only work, force a one-sentence check-in — better UX and it re-anchors purpose against the
-    // "search because my history is all searches" momentum that drives over-exploration.
+    // #112: a long tool-only exploration needs a heartbeat so the client doesn't think it stalled.
     private DateTime lastNarrationUtc = DateTime.UtcNow;
     private const int NARRATION_INTERVAL_SECONDS = 90;
     private const string NARRATION_NUDGE =
@@ -143,16 +124,12 @@ internal sealed class Coder : Agent
     /// ##########################
     ///     State machine: per-CodePhase prompt + sampling
     /// ##########################
-    // SystemPrompt (base field) holds the INVARIANT [Role] text; each phase supplies its own [Mode] prompt
-    // and sampling. Planning = warm/exploratory, Development = cold/precise. Configured in Agents.json.
     [JsonPropertyName("phases")] public Dictionary<string, PhaseConfig>? Phases { get; init; }
 
     private PhaseConfig? PhaseFor(Thread t)
         => Phases is not null && Phases.TryGetValue(t.Phase.ToString(), out PhaseConfig? p) ? p : null;
 
-    // The mode instructions go in the trailing system message (modeNudge) rather than the base system
-    // prompt so they arrive as a clearly-labelled second [SYSTEM] block the LLM can distinguish from the
-    // stable role/persona context. Returns null when there is no phase config (flat mode).
+    // A trailing system message keeps the base prompt cached across phases.
     internal string? ModePromptFor(Thread thread)
     {
         PhaseConfig? phase = PhaseFor(thread);
@@ -186,12 +163,11 @@ internal sealed class Coder : Agent
     }
 
 
-    // Phase enforcement. Runs before EVERY tool call on this thread (local ServerFileSystem tools AND the
-    // client's forwarded edit/write tools), so "no building in Planning" holds on both paths uniformly.
+    // Runs before every tool call on this thread, local or forwarded.
     private sealed class CoderTurnState : ToolTurnState { public int Changes; }
     internal override ToolTurnState NewTurnState() => new CoderTurnState();
 
-    /// <summary>After this many file changes in one turn she must stop and check in with the user. 0 turns it off. Read from Code.json.</summary>
+    // 0 turns it off.
     private static int CheckInEdits()
     {
         try
@@ -206,14 +182,12 @@ internal sealed class Coder : Agent
 
     internal override string? OnToolCall(Thread thread, ToolTurnState state, string toolName, string callId, string argsJson)
     {
-        // A pair programmer doesn't disappear into a long run of changes: after a handful, stop and talk it over.
+        // A pair programmer doesn't disappear into a long run of changes.
         if (state is CoderTurnState cs && toolName is "edit_file" or "edit_files" or "write_file" or "delete_file" or "move_file"
             && CheckInEdits() is int limit and > 0 && cs.Changes >= limit)
             return $"[System: you have made {cs.Changes} file changes this turn. Stop making changes now. Tell the user in a few plain sentences what you have done so far, what is left, and anything you were unsure about, then ask whether to carry on. Do not call any more edit tools this turn.]";
 
-        // Safe mode: a pure edit-block overlay, independent of the plan/build phase. She may reason, explore,
-        // and even call start_build, but any file-mutating tool bounces until the user disables safe mode
-        // (which clears automatically when they approve a plan). This is NOT planning mode.
+        // Independent of the plan and build phase.
         if (thread.SafeMode
             && toolName is "edit_file" or "edit_files" or "write_file" or "delete_file" or "move_file" or "build_project")
             return "[System: you are in safemode, editing files is not permitted. if you think this is an error, " +
@@ -233,8 +207,7 @@ internal sealed class Coder : Agent
         return null;
     }
 
-    // Track files this agent edits, so build_project knows what to build. Runs after every tool on both
-    // the local and remote paths.
+    // So build_project knows what to build.
     internal override string OnToolResult(Thread thread, ToolTurnState state, string toolName, string argsJson, string result)
     {
         if (toolName is "edit_file" or "edit_files" or "write_file"
@@ -264,47 +237,20 @@ internal sealed class Coder : Agent
     private sealed record CodePlan(List<string> Decisions, List<CodeStep> Steps);
     private sealed record CodeStep(string File, string Range, string Change);
 
-    // Entry for every user turn on a Code thread (from CodePipeline). Registers the phase tools and runs the
-    // architect turn(s): a dev_mode / planning_mode hand-off auto-continues into the new mode within the same
-    // call. The plan prose lives in History — nothing is stashed; the phase (Thread.Phase) is the only state.
     internal async Task<string> RunLoop(
         Thread parent, string threadKey, string prompt, string username,
         string? root, FileSnapshots snapshots, CancellationTokenSource cts, Func<string, Task>? onDelta,
         bool remote = false, string? recallNotes = null, double? recallSeconds = null, string? contextSummary = null)
     {
-        // The architect is a conversational coding agent driving its OWN tool loop: exploration (read-only) plus
-        // two execution tools — spawn_coder (dispatch one edit) and build_project (verify). It infers whether a
-        // request needs a plan (refactor/cross-file → present + wait) or can just be done (rename → execute).
-        // Remote projects: the client's forwarded read/preview/list/search/find tools are ALREADY on `parent`
-        // (they run on the client's machine) — reuse them. Local projects: bind ServerFileSystem to this disk.
-        //
-        // Bind this turn's project context onto the thread. ToolFactories (global, agent-agnostic) reads
-        // this to construct filesystem_tools/coding_tools for request_tools — there is no per-agent
-        // allowlist; a group resolves for whichever thread actually has a project bound. Remote: the client's
-        // forwarded tools cover the files, but a server-side binding already on the thread (the project's
-        // server path, or bind_project) is kept when this server can reach that folder — wiping it every
-        // turn left git and other server-side tools permanently "unbound" on a desktop chat whose project
-        // lives on this machine. An unreachable folder (a genuinely remote machine) is still cleared.
         parent.FilesystemRoot     = remote
             ? (parent.FilesystemRoot is { } bound && Directory.Exists(bound) ? bound : null)
             : root;
-        // Always a real ledger, remote or not: server file tools can still be on a remote thread (a kept
-        // server-side binding, request_tools), and a null ledger makes edit_file refuse every file.
+        // Server file tools can still be on a remote thread.
         parent.Snapshots       = snapshots;
         parent.IsRemoteProject = remote;
         parent.Ct              = cts.Token;
 
-        // filesystem_tools and coding_tools (ToolGroups.json) are catalogued groups, but BOTH are hot for this
-        // agent — filesystem tools fire almost every turn, and build_project is called on nearly every
-        // Development turn ("edit, then build to verify" below) — so #126's deferral saving doesn't apply
-        // here (a request_tools round-trip on most turns costs more than the schema tokens it'd save).
-        // PreloadedTools in Agents.json defaults both groups to eager for exactly that reason; nothing stops
-        // this agent (or any other) from calling request_tools for them explicitly too — preloading just
-        // means it doesn't have to.
-        // root is null when no project is bound and the client sent no path — no ServerFileSystem,
-        // no filesystem_tools/coding_tools (ToolFactories resolves both off FilesystemRoot, which is
-        // null here). The architect still runs: a request that only needs what's already in the
-        // conversation (an attachment, pasted code) doesn't need a project at all.
+        // Both are hot for code, so they skip the request_tools round trip.
         if (!remote && root is not null)
         {
             if (PreloadedTools?.Contains("filesystem_tools", StringComparer.OrdinalIgnoreCase) == true)
@@ -312,23 +258,16 @@ internal sealed class Coder : Agent
             if (PreloadedTools?.Contains("coding_tools", StringComparer.OrdinalIgnoreCase) == true)
                 ToolFactories.LoadGroup("coding_tools", parent);
         }
-        // Project tools don't need a bound root (they are how one gets bound). Loading them up front keeps the tool list
-        // the same for the whole turn: a group fetched mid-turn changes the tool block at the top of the prompt, and the
-        // server then has to read the whole conversation in again (on the Studio's Deep server, ~100 s at 20k tokens).
+        // They are how a root gets bound, so they don't need one.
         if (PreloadedTools?.Contains("project_tools", StringComparer.OrdinalIgnoreCase) == true)
             ToolFactories.LoadGroup("project_tools", parent);
 
-        // Files edited this turn — the build-error owner tag + "did anything change". Populated by the edit
-        // tools via AfterTool (works for both the local wrappers and the client's forwarded edit tools).
         parent.TouchedFiles.Clear();
 
-        // Deterministic edit freeze: when the user forbids changes this turn ("planning only") — enforced at the
-        // tool layer by BeforeTool alongside the Planning-mode edit block.
+        // Enforced in code, not by asking the model.
         bool editsForbidden = UserForbadeEdits(prompt);
 
-        // Remote: build_project isn't behind the group system above (its factory skips remote projects even
-        // when a server-side root is kept — see comment above) — the client's forwarded tools already put its equivalents on
-        // `parent`, so this is registered directly the same way, outside ToolFactories.
+        // build_project's factory skips remote projects, so it's registered here.
         if (remote)
             parent.RegisterTool("build_project", BuildProjectSchema,
                 async _ => await BuildRemote(parent, parent.TouchedFiles, cts.Token),
@@ -341,10 +280,7 @@ internal sealed class Coder : Agent
         /// ##########################
         ///     State transitions (system-driven, not LLM-driven)
         /// ##########################
-        // plan_proposed(payload): the architect calls this the moment its plan is written — while its reads
-        // are STILL resident, so the payload is complete. It marks a plan-on-the-table and force-ends the turn.
-        // The user then approves (→ CodePipeline moves to Development next turn WITH the payload) or gives
-        // feedback (→ stays Planning to revise). In an automated run there's no user, so it self-approves.
+        // Called the moment the plan is written, while its context is fresh.
         parent.RegisterTool("plan_proposed", planProposedSchema, argsJson =>
         {
             parent.HandoffPayload = ToolCallParser.TryExtractJsonString(argsJson, "payload");
@@ -354,19 +290,16 @@ internal sealed class Coder : Agent
                 return Task.FromResult<ToolResult>("[System: plan captured — automated run, building now.]");
             }
             parent.PlanProposed = true;
-            parent.EndTurnNow   = true;   // clean boundary — nothing else runs this turn
+            // A clean boundary: nothing else runs this turn.
+            parent.EndTurnNow   = true;
             return Task.FromResult<ToolResult>("[System: plan proposed and captured. STOP now — the user will approve it (then you build) or ask for changes (then you revise). Do not build yet.]");
         });
-        // start_build(): the model judged the task simple enough to implement directly — flip to Development
-        // NOW, within this same turn, so its edit tools unlock and it just does it (no plan, no approval).
-        // Unlike plan_proposed it does NOT end the turn. Safe mode still blocks the actual edits (orthogonal).
         parent.RegisterTool("start_build", startBuildSchema, _ =>
         {
             parent.Phase = CodePhase.Development;
             return Task.FromResult<ToolResult>("[System: building now — implement the change directly, then build to verify. " +
                                    "If it turns out bigger than expected, call replan and propose a plan instead.]");
         });
-        // replan(reason): from Development, hand back to Planning when the plan turns out wrong/blocked.
         parent.RegisterTool("replan", replanSchema, argsJson =>
         {
             parent.Phase        = CodePhase.Planning;
@@ -376,21 +309,18 @@ internal sealed class Coder : Agent
             return Task.FromResult<ToolResult>($"[System: the plan needs revising — back in planning. Tell the user what you found: {reason}]");
         });
 
-        // Per-turn nudge. The [Mode] system prompt carries the behaviour; this is a short reminder of THIS turn.
+        // The [Mode] prompt carries the behaviour; this is a short reminder.
         string nudge = parent.Phase == CodePhase.Planning
             ? (bypass
                 ? "PLANNING (automated run). Explore leanly, then call plan_proposed with a complete payload — it auto-approves and builds."
                 : parent.RevisingPlan
-                    // Amend turn: the [Task] above is the user's requested change to a plan you already proposed.
-                    // The model's failure mode is writing the revised plan as a PROSE section and never calling
-                    // plan_proposed — so forbid prose outright and demand the tool call be the ONLY output.
                     ? "PLANNING — REVISION. The user did not approve your last plan; [Task] is the change they want. Proceed EXACTLY:\n1. Reuse what you already know (read a file ONLY if the change needs a detail you genuinely lack).\n2. Do NOT write the plan, or any part of it, as prose in your message.\n3. Emit ONE plan_proposed tool call whose payload is the FULL revised plan — and output NOTHING ELSE this turn. No lead-in sentence, no prose, no explanation: the tool call is your entire reply. Do NOT build."
                     : "PLANNING. If the request is genuinely vague, ask ONE clarifying question and stop. Otherwise You are the user's pair programmer, so JUDGE the task: call start_build and implement directly ONLY when the user told you exactly what to change and it touches one or two files; if you would be choosing the approach, the files or what to include, say in two or three sentences what you would do and ask, or explore with read tools then PROPOSE — and a proposal is ONE plan_proposed call and NOTHING ELSE (no prose, no lead-in sentence): the full plan is its payload. NEVER write the plan, or any step of it, as prose in your message — prose is not a proposal and leaves the user nothing to approve. At any moment you are doing exactly one of: exploring (read tools), building directly (start_build), or proposing (plan_proposed). Don't over-read.")
             : "DEVELOPMENT. Build the plan from the [Handoff] payload above — edit one file at a time, then build to verify. If the plan is genuinely wrong, call replan.";
         if (editsForbidden)
             nudge += " [The user has forbidden edits this turn — do not build; plan only.]";
 
-        // Development turns carry the architect's handoff payload (the working set — reads don't persist).
+        // Reads don't persist between turns, so the handoff carries the working set.
         string handoff = parent.Phase == CodePhase.Development && !string.IsNullOrWhiteSpace(parent.HandoffPayload)
             ? $"[Handoff — a plan summary, not the code. Build it now: create the NEW files with write_file; for each EXISTING file, preview_file it once then edit. Never preview a NEW file — it does not exist yet.]\n{parent.HandoffPayload}\n\n"
             : "";
@@ -409,12 +339,7 @@ internal sealed class Coder : Agent
             OnDelta             = onDelta,
         });
 
-        // Deterministic safety net for the amend path (NOT a content heuristic). A revision turn is ALWAYS a
-        // proposal: the user already stated the change, so the model never needs to ask a question here — its
-        // reply can only be the revised plan. Strong steering (the strict revision nudge) makes it call
-        // plan_proposed ~88% of the time; for the rest it writes the plan as prose. Since we KNOW this turn is a
-        // proposal (because RevisingPlan is set — no guessing about what the text is), promote that prose to a
-        // proposal so the user always gets the chip + Accept/Amend buttons.
+        // A safety net, not a content heuristic.
         if (parent.RevisingPlan && !parent.PlanProposed)
         {
             Shared.Logger.LogInformation("[Coder] ({Thread}) revision turn ended without plan_proposed — promoting reply to a proposal.", parent.Key);
@@ -499,9 +424,6 @@ internal sealed class Coder : Agent
 
     private static string Esc(string s) => s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-    /// <summary>True when the user's message explicitly forbids making changes this turn ("planning only",
-    /// "do not edit any files", "don't make changes without my permission"). Deliberately conservative:
-    /// only unambiguous no-edit phrasings trigger the freeze — a false positive just means a plan-only turn.</summary>
     internal static bool UserForbadeEdits(string prompt) => Regex.IsMatch(prompt, string.Join("|",
         @"\bplanning (phase|only|stage)\b",
         @"\b(just|only) (a )?plan\b",
@@ -537,15 +459,7 @@ internal sealed class Coder : Agent
         catch { return (null, null, null, "[System: spawn_coder arguments were not valid JSON — provide 'file' and 'change'.]"); }
     }
 
-    /// <summary>Runs ONE Coder on its OWN sub-thread for a single edit. The Coder streams into that child thread
-    /// (its edit cards + result live in the child's history); the architect's response only holds a
-    /// <see cref="Subthread"/> anchor pointing at the child, so the child renders inline for display yet never
-    /// enters the architect's context. Returns the lean result summary and whether the target file actually
-    /// changed (the success signal the architect gates on).</summary>
 
-    // Strips UI display artefacts out of a Coder's prose before it enters the architect's context: the child's
-    // stream text embeds tool-use cards (<div class="tool-use">…</div>) and marker comments (<!--ari-…-->)
-    // which are display-only noise to another model.
     private static string CleanCoderProse(string prose)
     {
         prose = Regex.Replace(prose, "<div class=\"tool-use\">.*?</div>", "", RegexOptions.Singleline);
@@ -553,9 +467,6 @@ internal sealed class Coder : Agent
         return prose.Trim();
     }
 
-    /// <summary>True when the child's trace shows its final mutating attempt (edit/write/revert) was blocked or
-    /// errored — i.e. an edit landed earlier but the Coder was subsequently refused mid-repair. That pattern means
-    /// the file's state is unverified and possibly broken, whatever the Coder's summary says.</summary>
     private static bool ChildEditTrouble(Thread child)
     {
         bool lastMutatingFailed = false;
@@ -570,12 +481,7 @@ internal sealed class Coder : Agent
         return lastMutatingFailed;
     }
 
-    // The forwarded client tools a remote Coder needs, run_command included so its commands run on the client.
-    // Preferred path: the client
-    // WebSocket layer's cloner, which registers a FRESH
-    // guardrail scope for the child (its own read-dedup/preview/dirty state — a sub-agent must never inherit the
-    // parent's "already read" ledger, since its context starts empty). Fallback: copy the parent's delegates
-    // (shared state — pre-cloner behaviour) so a Coder still works if the cloner isn't wired.
+    // run_command included so its commands run on the user's machine.
     private static void CopyForwardedCoderTools(Thread from, Thread to)
     {
         if (from.ClientToolCloner is not null && from.ClientToolCloner(to))
@@ -585,7 +491,6 @@ internal sealed class Coder : Agent
                 to.tools[name] = t;
     }
 
-    // True if the child issued a successful mutating tool call (its result isn't an error/refusal marker).
     private static bool ChildLandedEdit(Thread child)
     {
         foreach (Response r in child.History.OfType<Response>())
@@ -600,14 +505,10 @@ internal sealed class Coder : Agent
         return false;
     }
 
-    /// <summary>Builds the project(s) containing the touched files; groups CS errors by file and tags each file
-    /// as one the architect edited (fix it) or pre-existing (leave it, mention in the summary).</summary>
     internal static async Task<string> BuildTouched(HashSet<string> touched, string root, CancellationToken ct)
     {
         if (touched.Count == 0)
             return "[System: no files have been changed yet — make your edits first.]";
-        // TouchedFiles holds project-relative paths (from the edit tool args); resolve to absolute for the
-        // NearestProject lookup and the yours-vs-pre-existing tagging below.
         HashSet<string> touchedAbs = touched.Select(f => SafeAbs(root, f) ?? f).ToHashSet(StringComparer.OrdinalIgnoreCase);
         List<string> projects = touchedAbs.Select(f => NearestProject(f, root)).OfType<string>()
                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -651,9 +552,7 @@ internal sealed class Coder : Agent
         return sb.ToString();
     }
 
-    /// <summary>Remote build: there's no dotnet on this server for the client's project, so run `dotnet build` on
-    /// the CLIENT via its forwarded run_command and hand the raw output back to the architect. (The yours-vs-
-    /// pre-existing tagging that BuildTouched does needs local disk; on remote we return the client's output as-is.)</summary>
+    // There's no dotnet on this server for the client's project.
     internal static async Task<string> BuildRemote(Thread parent, HashSet<string> touched, CancellationToken ct)
     {
         if (touched.Count == 0)
@@ -671,8 +570,6 @@ internal sealed class Coder : Agent
     /// ##########################
     private static void RegisterCoderTools(Thread child, string root, FileSnapshots snapshots, CancellationToken ct)
     {
-        // The Coder's file tools are loaded up front (locate, preview, read, edit, recover); everything else is
-        // reachable through request_tools, like any thread. preview_file satisfies the preview-before-read gate.
         ServerFileSystem fs = new(root, ct, snapshots);
         new PreviewFile(fs).Register(child);
         new Read(fs).Register(child);
@@ -681,11 +578,12 @@ internal sealed class Coder : Agent
         new EditFile(fs).Register(child);
         new EditFiles(fs).Register(child);
         new WriteFile(fs).Register(child);
-        new RevertFile(root, ct, snapshots).Register(child);   // RevertFile is snapshot-tied — not via FileSystem yet
+        // RevertFile is snapshot-tied, so not via FileSystem yet.
+        new RevertFile(root, ct, snapshots).Register(child);
         new DeleteFile(fs).Register(child);
         new MoveFile(fs).Register(child);
         new ListDirectory(fs).Register(child);
-        // Every other tool is one request away, as on any thread: no pipeline gets a fixed list.
+        // No pipeline gets a fixed list.
         new ListTools(child).Register(child);
         new RequestTools(child).Register(child);
         new ToolSearch(child).Register(child);
@@ -705,21 +603,16 @@ internal sealed class Coder : Agent
         return (a, b);
     }
 
-    // Files at/under this many lines are seeded whole (gives the Coder every line number to edit from). Larger
-    // files are seeded as windows around the step ranges; if any step lacks a range, the seed is skipped and
-    // the Coder reads the file itself (so it never edits a large file blind).
+    // Seeding the whole file gives the Coder every line number to edit from.
     private const int WHOLE_FILE_SEED_LINES = 200;
     private const int SEED_PAD = 8;
 
-    /// <summary>Builds a line-numbered view of <paramref name="file"/> to seed a Coder with the located
-    /// content. Whole file when small; merged windows around the step ranges when large; empty string when a
-    /// large file has a step with no usable range (caller then lets the Coder read it).</summary>
     private static string ReadNumberedView(string root, string file, List<CodeStep> steps)
     {
         string abs;
         try { abs = Path.GetFullPath(Path.Combine(root, file)); }
         catch { return ""; }
-        // new file (write) — nothing to seed
+        // A new file has nothing to seed.
         if (!File.Exists(abs))
             return "";
         string[] lines;
@@ -740,7 +633,7 @@ internal sealed class Coder : Agent
             foreach (CodeStep s in steps)
             {
                 (int Start, int End)? r = ParseRange(s.Range, total);
-                // large file + unlocated step → let the Coder read it
+                // A large file with an unlocated step is left for the Coder to read.
                 if (r is null)
                     return "";
                 ranges.Add((Math.Max(1, r.Value.Start - SEED_PAD), Math.Min(total, r.Value.End + SEED_PAD)));
@@ -767,7 +660,6 @@ internal sealed class Coder : Agent
     }
 
 
-    /// <summary>Nearest .csproj walking up from a file, bounded by the project root.</summary>
     private static string? NearestProject(string absFile, string root)
     {
         string rootFull;
@@ -803,8 +695,7 @@ internal sealed class Coder : Agent
             psi.ArgumentList.Add("-c"); psi.ArgumentList.Add("Debug");
             psi.ArgumentList.Add("--nologo");
             psi.ArgumentList.Add("-clp:ErrorsOnly");
-            // Harmless for cross-platform projects; lets Windows-targeted ones get far enough to surface real
-            // C# errors on macOS/Linux instead of failing immediately on the framework reference.
+            // Lets Windows-targeted projects get far enough to surface real errors.
             psi.ArgumentList.Add("-p:EnableWindowsTargeting=true");
 
             using Process proc = new() { StartInfo = psi };
@@ -831,9 +722,6 @@ internal sealed class Coder : Agent
         catch (Exception ex) { return (false, $"build could not run: {ex.Message}"); }
     }
 
-    /// <summary>Pulls C# compile errors (CS####) out of dotnet build output, keyed by file path relative to
-    /// the project root. Ignores NETSDK/MSB/XAML/framework errors so an unbuildable-on-this-OS project (WPF)
-    /// doesn't masquerade as a code error.</summary>
     private static Dictionary<string, List<string>> CollectCsErrors(string output, string root)
     {
         Dictionary<string, List<string>> byFile = new(StringComparer.OrdinalIgnoreCase);
