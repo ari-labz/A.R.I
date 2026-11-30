@@ -29,9 +29,9 @@ public class PersonasController : ControllerBase
     {
         if (!PersonaStore.Exists(id)) return NotFound();
         if (body?.Text is not null) PersonaStore.Set(id, body.Text);
-        if (id != PersonaStore.MainId && (body?.Name is not null || body?.Description is not null))
+        if (id != PersonaStore.MAIN_ID && (body?.Name is not null || body?.Description is not null))
         {
-            PersonaStore.PersonaInfo current = PersonaStore.List().First(p => p.Id == id);
+            PersonaStore.Persona current = PersonaStore.List().First(p => p.Id == id);
             PersonaStore.Rename(id, body.Name ?? current.Name, body.Description ?? current.Description);
         }
         return Ok();

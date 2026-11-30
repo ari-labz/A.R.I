@@ -60,10 +60,10 @@ internal sealed class ProposePersonaEdit : Tool
             return Task.FromResult<ToolResult>("[Error: nothing to change — give old_text, new_text, or both.]");
 
         // Proposals edit the main persona only. A conversation speaking as another persona doesn't rewrite Ari's.
-        if ((thread.PersonaId ?? PersonaStore.DefaultId) != PersonaStore.MainId)
+        if ((thread.PersonaId ?? PersonaStore.DefaultId) != PersonaStore.MAIN_ID)
             return Task.FromResult<ToolResult>("[Error: this conversation is speaking as a different persona, and persona edits only apply to the main one.]");
 
-        string persona = PersonaStore.Get(PersonaStore.MainId);
+        string persona = PersonaStore.Get(PersonaStore.MAIN_ID);
 
         if (oldText.Length > 0 && !persona.Contains(oldText, StringComparison.Ordinal))
             return Task.FromResult<ToolResult>(
