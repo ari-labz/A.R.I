@@ -29,7 +29,13 @@ internal sealed class RevertEdits : Tool
     internal override Task<ToolResult> Execute(string argsJson)
     {
         int replies = 1;
-        try { using JsonDocument d = JsonDocument.Parse(argsJson.Length > 0 ? argsJson : "{}"); if (d.RootElement.TryGetProperty("replies", out JsonElement r) && r.TryGetInt32(out int n)) replies = n; } catch { }
+        try
+        {
+            using JsonDocument d = JsonDocument.Parse(argsJson.Length > 0 ? argsJson : "{}");
+            if (d.RootElement.TryGetProperty("replies", out JsonElement r) && r.TryGetInt32(out int n))
+                replies = n;
+        }
+        catch { }
         return Task.FromResult<ToolResult>(thread.Edits.RevertLast(replies));
     }
 }

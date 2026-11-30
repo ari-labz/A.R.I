@@ -709,7 +709,11 @@ internal partial class Engram : MemoryAgent, IDisposable
         await Prompt(mini, task, new PromptOptions
         {
             Username = "system",
-            OnDelta  = async _ => { Notify?.Invoke(mini.Key); await Task.CompletedTask; },
+            OnDelta  = async _ =>
+            {
+                Notify?.Invoke(mini.Key);
+                await Task.CompletedTask;
+            },
         });
 
         // So one turn covering several entities still pairs correctly.
@@ -827,17 +831,32 @@ internal partial class Engram : MemoryAgent, IDisposable
                     // The server can fail for a moment, so the facts are kept and retried.
                     Shared.Logger.LogWarning("[Engram] reflex failed ({Error}); will retry.", ex.Message);
                     bool giveUp = batch.All(b => b.Retries >= 3);
-                    if (!giveUp) { lock (queue) queue.AddRange(batch.Select(b => b with { Retries = b.Retries + 1 })); await Task.Delay(20000); }
+                    if (!giveUp)
+                    {
+                        lock (queue)
+                            queue.AddRange(batch.Select(b => b with { Retries = b.Retries + 1 }));
+                        await Task.Delay(REFLEX_RETRY_MS);
+                    }
                     else
                         Shared.Logger.LogError("[Engram] gave up saving {Count} fact(s) after retries: {About}", batch.Count, string.Join(", ", batch.Select(b => b.Entity)));
                 }
                 finally { reflexLock.Release(); }
             }
         }
-        finally { reflexDraining.TryRemove(threadKey, out _); lock (queue) { if (queue.Count > 0 && reflexDraining.TryAdd(threadKey, 0)) _ = Task.Run(() => DrainReflex(threadKey, queue)); } }
+        finally
+        {
+            reflexDraining.TryRemove(threadKey, out _);
+            lock (queue)
+            {
+                if (queue.Count > 0 && reflexDraining.TryAdd(threadKey, 0))
+                    _ = Task.Run(() => DrainReflex(threadKey, queue));
+            }
+        }
     }
 
-    private const int SOURCE_ITEMS = 10, SOURCE_CHARS = 9000;
+    private const int REFLEX_RETRY_MS = 20000;
+    private const int SOURCE_ITEMS = 10;
+    private const int SOURCE_CHARS = 9000;
 
     // The facts above are a summary, so the raw turns go with them.
     private string RecentConversation(string threadKey, bool leading, Thread? source = null)

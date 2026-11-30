@@ -136,7 +136,11 @@ internal partial class Engram
             // One under an old name is the same bond.
             string real = $"{a.Title} and {b.Title} {m.Groups[3].Value}";
             if (!rel.Title.Equals(real, StringComparison.OrdinalIgnoreCase) && Brain.GetNote(real) is { } same && !same.Name.Equals(rel.Name, StringComparison.OrdinalIgnoreCase))
-            { if (MergeNotes(rel.Name, same.Name)) changed++; continue; }
+            {
+                if (MergeNotes(rel.Name, same.Name))
+                    changed++;
+                continue;
+            }
             string bridge = $"{a.Title} and {b.Title}";
             List<string> gs = BrainShape.GroupsOf(rel.Content).Select(GroupTitle).Where(g => !g.Equals(bridge, StringComparison.OrdinalIgnoreCase)).ToList();
             changed += SetGroups(rel.Name, gs.Prepend(bridge).ToList());

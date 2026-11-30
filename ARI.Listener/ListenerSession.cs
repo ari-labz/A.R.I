@@ -117,7 +117,12 @@ internal sealed class ListenerSession
                 await attempt.ConnectAsync(new Uri(worker.WebSocketUrl), ct);
                 toWhisper = attempt;
             }
-            catch { attempt.Dispose(); try { await Task.Delay(RECONNECT_DELAY_MS, ct); } catch { break; } }
+            catch
+            {
+                attempt.Dispose();
+                try { await Task.Delay(RECONNECT_DELAY_MS, ct); }
+                catch { break; }
+            }
         }
 
         if (toWhisper is null)
@@ -364,7 +369,11 @@ internal sealed class ListenerSession
                 onDelta:         _ => Task.CompletedTask,
                 ct:              ct,
                 steering:        steering,
-                onTextDelta:     delta => { chunker.Feed(delta); return Task.CompletedTask; });
+                onTextDelta:     delta =>
+                {
+                    chunker.Feed(delta);
+                    return Task.CompletedTask;
+                });
 
             chunker.Flush();
         }

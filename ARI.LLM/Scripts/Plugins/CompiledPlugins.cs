@@ -24,7 +24,12 @@ public static class CompiledPlugins
     private const int MAX_ICON_BYTES = 512_000;
     private static readonly string[] allowedExtensions = [".dll", ".json", ".so", ".dylib", ".dat"];
 
-    private sealed class Loaded { internal required IPlugin Plugin; internal required AssemblyLoadContext Alc; internal required string Version; }
+    private sealed class Loaded
+    {
+        internal required IPlugin Plugin;
+        internal required AssemblyLoadContext Alc;
+        internal required string Version;
+    }
 
     private static readonly ConcurrentDictionary<string, Loaded> byId = new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim gate = new(1, 1);

@@ -227,7 +227,12 @@ internal sealed class McpTool(string name, McpServer server, McpServer.ToolInfo 
                     text.AppendLine(tx.GetString());
                 else if (type == "image" && image is null && part.TryGetProperty("data", out JsonElement data))
                 {
-                    try { image = Convert.FromBase64String(data.GetString() ?? ""); imageType = part.TryGetProperty("mimeType", out JsonElement mt) ? mt.GetString() ?? "image/png" : "image/png"; } catch { }
+                    try
+                    {
+                        image = Convert.FromBase64String(data.GetString() ?? "");
+                        imageType = part.TryGetProperty("mimeType", out JsonElement mt) ? mt.GetString() ?? "image/png" : "image/png";
+                    }
+                    catch { }
                 }
                 else if (type == "resource" && part.TryGetProperty("resource", out JsonElement res) && res.TryGetProperty("text", out JsonElement rt))
                     text.AppendLine(rt.GetString());

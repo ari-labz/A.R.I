@@ -47,13 +47,29 @@ public class Server : IDisposable
 
     // Saved as contextSize, the name llama-server knows.
     [JsonPropertyName("contextSize")]
-    public int ContextSize { get => contextSize; set { contextSize = value; contextSizeRead = true; } }
+    public int ContextSize
+    {
+        get => contextSize;
+        set
+        {
+            contextSize = value;
+            contextSizeRead = true;
+        }
+    }
     private int contextSize = 32768;
     private bool contextSizeRead;
 
     // Read so old configs keep their size; never written back.
     [JsonPropertyName("kvCache"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public int LegacyKvCache { get => 0; set { if (value > 0 && !contextSizeRead) contextSize = value; } }
+    public int LegacyKvCache
+    {
+        get => 0;
+        set
+        {
+            if (value > 0 && !contextSizeRead)
+                contextSize = value;
+        }
+    }
 
     [JsonPropertyName("kvCacheQuantK")]
     public int KvCacheQuantK { get; set; } = 4;

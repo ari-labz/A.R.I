@@ -90,7 +90,12 @@ internal sealed class AgentWorkTool(Thread parent, bool merge) : Tool
     internal override async Task<ToolResult> Execute(string argsJson)
     {
         int id = 0;
-        try { using JsonDocument d = JsonDocument.Parse(argsJson); id = d.RootElement.GetProperty("id").GetInt32(); } catch { return "[Error: give the agent's id.]"; }
+        try
+        {
+            using JsonDocument d = JsonDocument.Parse(argsJson);
+            id = d.RootElement.GetProperty("id").GetInt32();
+        }
+        catch { return "[Error: give the agent's id.]"; }
         if (SubagentManager.Find(parent, id) is not { Worktree: { } wt, Branch: { } branch } run) return $"[Error: agent {id} has no isolated work.]";
         if (!run.Finished) return $"[Error: agent {id} is still running. Wait for it first.]";
         if (parent.FilesystemRoot is not { } root) return "[Error: this conversation has no project bound.]";

@@ -1072,7 +1072,12 @@ public abstract class Agent
                 {
                     SetPhase(turn, ThreadPhase.Thinking);
                     await loop.Run(Visible,
-                        async edits => { foreach (ReplyEdit e in edits) turn.PendingEdits.Enqueue(e); await ApplyPendingEdits(turn, thread, waitForAnimation: true); },
+                        async edits =>
+                        {
+                            foreach (ReplyEdit e in edits)
+                                turn.PendingEdits.Enqueue(e);
+                            await ApplyPendingEdits(turn, thread, waitForAnimation: true);
+                        },
                         marker => turn.ContentBuilder.Append(marker), turn.Ct);
                     if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString() + Visible());
                 }

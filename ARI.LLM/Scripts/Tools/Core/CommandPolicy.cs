@@ -124,7 +124,11 @@ public static class CommandPolicy
                 int start = j;
                 bool quoted = false;
                 while (j < cmd.Length && !char.IsWhiteSpace(cmd[j]) && cmd[j] is not (';' or '|' or '&' or ')' or '>' or '<'))
-                { if (cmd[j] is '\'' or '"' or '\\') quoted = true; j++; }
+                {
+                    if (cmd[j] is '\'' or '"' or '\\')
+                        quoted = true;
+                    j++;
+                }
                 string word = cmd[start..j].Trim('\'', '"', '\\');
                 if (word.Length > 0)
                     heredoc = (word, dash, quoted);
@@ -233,8 +237,23 @@ public static class CommandPolicy
     {
         for (int i = 0; i < text.Length; i++)
         {
-            if (text[i] == '$' && i + 1 < text.Length && text[i + 1] == '(') { int e = MatchingParen(text, i + 1); if (e > 0) { yield return text[(i + 2)..e]; i = e; } }
-            else if (text[i] == '`') { int e = text.IndexOf('`', i + 1); if (e > 0) { yield return text[(i + 1)..e]; i = e; } }
+            int end = -1;
+            int skip = 0;
+            if (text[i] == '$' && i + 1 < text.Length && text[i + 1] == '(')
+            {
+                end = MatchingParen(text, i + 1);
+                skip = 2;
+            }
+            else if (text[i] == '`')
+            {
+                end = text.IndexOf('`', i + 1);
+                skip = 1;
+            }
+            if (end > 0)
+            {
+                yield return text[(i + skip)..end];
+                i = end;
+            }
         }
     }
 
@@ -282,7 +301,12 @@ public static class CommandPolicy
             }
             if (char.IsWhiteSpace(c))
             {
-                if (cur.Length > 0) { tokens.Add(cur.ToString()); cur.Clear(); } continue;
+                if (cur.Length > 0)
+                {
+                    tokens.Add(cur.ToString());
+                    cur.Clear();
+                }
+                continue;
             }
             cur.Append(c);
         }

@@ -1658,7 +1658,11 @@ public class LLMModule : ILLMModule, IDisposable
             channel.Writer.TryComplete();
             Release();
         });
-        return new ActionOnDispose(() => { handle.Dispose(); Release(); });
+        return new ActionOnDispose(() =>
+        {
+            handle.Dispose();
+            Release();
+        });
     }
 
     // Decides whether a finished reply needs a push.

@@ -88,7 +88,11 @@ public class APIModule : IAsyncDisposable
         if (Directory.Exists(stagingRoot))
             try { Directory.Delete(stagingRoot, recursive: true); } catch { /* best-effort */ }
 
-        builder.Services.AddControllers(options => { options.Filters.Add<ResponseShapeFilter>(); options.Filters.Add<SafeNames.Filter>(); })
+        builder.Services.AddControllers(options =>
+            {
+                options.Filters.Add<ResponseShapeFilter>();
+                options.Filters.Add<SafeNames.Filter>();
+            })
             .AddApplicationPart(typeof(ThreadsController).Assembly);
 
         // Every route sits behind ARI's own auth; a reverse proxy in front is still good defence.

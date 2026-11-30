@@ -197,22 +197,31 @@ internal partial class Engram
             if (para.Length == 0)
                 continue;
             string[] lines = para.Split('\n');
+            // A callout or code block moves whole.
             if (lines.All(l => l.TrimStart().StartsWith('>')) || para.TrimStart().StartsWith("```"))
-            { blocks.Add(new Block(blocks.Count, p, para, false)); continue; }   // a callout or code block moves whole
+            {
+                blocks.Add(new Block(blocks.Count, p, para, false));
+                continue;
+            }
             StringBuilder prose = new();
             void FlushProse()
             {
                 if (prose.Length == 0)
                     return;
                 foreach (string s in sentenceEnd.Split(prose.ToString().Trim()))
-                    if (s.Trim().Length > 0) blocks.Add(new Block(blocks.Count, p, s.Trim(), false));
+                    if (s.Trim().Length > 0)
+                        blocks.Add(new Block(blocks.Count, p, s.Trim(), false));
                 prose.Clear();
             }
             for (int i = 0; i < lines.Length; i++)
             {
                 string line = lines[i];
                 if (line.TrimStart().StartsWith('#') || line.TrimStart().StartsWith("**Related:**") || line.TrimStart().StartsWith("**Facets:**") || line.TrimStart().StartsWith("**Facet of:**") || line.TrimStart().StartsWith("**Parent:**"))
-                { FlushProse(); blocks.Add(new Block(blocks.Count, p, line, true)); continue; }
+                {
+                    FlushProse();
+                    blocks.Add(new Block(blocks.Count, p, line, true));
+                    continue;
+                }
                 if (listItem.IsMatch(line))
                 {
                     FlushProse();

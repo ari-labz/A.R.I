@@ -326,7 +326,11 @@ public static class ClientWebSocket
             preCheck: argsJson => CheckDirty(argsJson, fileState),
             divert: argsJson => BlockExistingOrDuplicate(argsJson, ws, log, fileState),
             preForward: argsJson => EnsureSnapshot(argsJson, ws, log, fileState),
-            postHook: (argsJson, result) => { MarkWriteDirty(argsJson, result, fileState); return null; });
+            postHook: (argsJson, result) =>
+            {
+                MarkWriteDirty(argsJson, result, fileState);
+                return null;
+            });
 
         // Finding a file's real path by name is the other half of locating a reference.
         RegisterTool(thread, ws, log,

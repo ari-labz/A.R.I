@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using ARI.API.Data;
 using ARI.BrainVault;
 using ARI.Common;
@@ -67,9 +68,11 @@ public class BrainController : ControllerBase
         static int SizeOf(Note n) { try { return n.Content.Length; } catch { return 0; } }
         static IEnumerable<string> GroupsOf(Note n)
         {
-            string body; try { body = n.Content; } catch { return []; }
-            System.Text.RegularExpressions.Match line = System.Text.RegularExpressions.Regex.Match(body, @"(?m)^\*\*Groups:\*\*(.*)$");
-            return line.Success ? System.Text.RegularExpressions.Regex.Matches(line.Groups[1].Value, @"\[\[([^\]|#]+)").Select(m => m.Groups[1].Value.Trim()).ToList() : [];
+            string body;
+            try { body = n.Content; }
+            catch { return []; }
+            Match line = Regex.Match(body, @"(?m)^\*\*Groups:\*\*(.*)$");
+            return line.Success ? Regex.Matches(line.Groups[1].Value, @"\[\[([^\]|#]+)").Select(m => m.Groups[1].Value.Trim()).ToList() : [];
         }
         static bool IsGroup(Note n) { try { return n.Type == NoteTypes.GROUP || n.Content.Contains("**Members:**"); } catch { return false; } }
     }
