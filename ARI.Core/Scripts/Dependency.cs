@@ -614,9 +614,10 @@ public class Dependency
         string current = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (string dir in brewPaths)
         {
-            if (!current.Contains(dir))
-                Environment.SetEnvironmentVariable("PATH", $"{dir}:{current}");
+            if (!current.Split(':').Contains(dir))
+                current = $"{dir}:{current}";
         }
+        Environment.SetEnvironmentVariable("PATH", current);
     }
 
     private static async Task<string?> ResolveCommandPath(string command)
