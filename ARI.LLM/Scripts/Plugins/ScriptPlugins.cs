@@ -19,11 +19,6 @@ public sealed record PluginManifest(string Id, string? Name, string? Description
 
 public sealed record ScriptPluginInfo(string Id, string? Name, bool Compiled, List<string> Files, List<ToolDiagnostic> Diagnostics, bool Enabled, List<string> Tools);
 
-/// <summary>
-/// Plugins written as source: each is a folder under Plugins/ in the server's data folder, holding .cs files with one [Plugin] class and any
-/// number of [Tool] classes. Saving compiles the folder with Roslyn into its own collectible assembly and puts the plugin on the Plugins page
-/// at once. A plugin that doesn't compile is reported, never fatal, and the last good version keeps running. Every new plugin starts switched off.
-/// </summary>
 public static class ScriptPlugins
 {
     private sealed class Loaded
@@ -46,7 +41,6 @@ public static class ScriptPlugins
     /// ##########################
     ///     Start-up
     /// ##########################
-    /// <summary>Compiles every plugin folder, puts the plugins on the list, and starts the ones the owner left switched on. Call it once the rest of ARI is up.</summary>
     public static async Task StartAsync()
     {
         try
@@ -58,7 +52,6 @@ public static class ScriptPlugins
         catch (Exception e) { Shared.Logger.LogError(e, "[ScriptPlugins] Couldn't start; script plugins are unavailable."); }
     }
 
-    /// <summary>Looks at the plugin folders again: compiles new or changed ones, drops ones whose folder is gone. For a plugin dropped in by hand.</summary>
     public static async Task ReloadAsync()
     {
         Directory.CreateDirectory(Folder);
@@ -69,7 +62,7 @@ public static class ScriptPlugins
             if (!idRx.IsMatch(id))
                 continue;
             present.Add(id);
-            // loaded by CompiledPlugins
+            // Loaded by CompiledPlugins.
             if (CompiledPlugins.IsCompiledFolder(dir))
                 continue;
             await LoadAsync(id, onlyIfChanged: true);
@@ -95,7 +88,6 @@ public static class ScriptPlugins
         return idRx.IsMatch(id) && fileRx.IsMatch(file) && File.Exists(path) ? File.ReadAllText(path) : null;
     }
 
-    /// <summary>Writes one file of a plugin, compiles the whole folder and, if it compiled, swaps the new version in. Returns the result either way.</summary>
     public static async Task<ScriptPluginInfo> SaveAsync(string id, string file, string code)
     {
         if (!idRx.IsMatch(id))
@@ -123,7 +115,6 @@ public static class ScriptPlugins
         return true;
     }
 
-    /// <summary>Calls one of a plugin's tools with JSON arguments, whether or not the plugin is on, so Ari can try a tool before the owner switches it on.</summary>
     public static async Task<string> TestCallAsync(string id, string tool, string argsJson, CancellationToken ct)
     {
         if (!byId.TryGetValue(id, out Loaded? l)) return $"[Error: there is no plugin called {id}.]";
@@ -142,8 +133,6 @@ public static class ScriptPlugins
     /// ##########################
     ///     .ari files
     /// ##########################
-    // A plugin packed into one file: a zip holding manifest.json, icon.png (optional) and the .cs files. Never settings.json, so a plugin
-    // can be handed on without the owner's tokens and choices.
 
     public const string ICON_FILE = "icon.png";
     public const string MANIFEST_FILE = "manifest.json";
@@ -161,7 +150,6 @@ public static class ScriptPlugins
 
     public static string? VersionOf(string id) => ReadManifest(Path.Combine(Folder, id))?.Version;
 
-    /// <summary>The plugin as the bytes of an .ari file, or null when there is no such plugin.</summary>
     public static byte[]? Export(string id)
     {
         string dir = Path.Combine(Folder, id);
@@ -181,7 +169,7 @@ public static class ScriptPlugins
         return ms.ToArray();
     }
 
-    /// <summary>Installs (or updates) a plugin from an .ari file. The owner's settings for an existing plugin are kept. A package that doesn't compile or load changes nothing.</summary>
+    // The owner's settings survive an update.
     public static async Task<(string? Id, string? Error)> InstallAsync(Stream package)
     {
         string temp = Path.Combine(Path.GetTempPath(), "ari-package-" + Guid.NewGuid().ToString("N") + ".ari");
@@ -254,7 +242,7 @@ public static class ScriptPlugins
         string id = manifest.Id!, dir = Path.Combine(Folder, id);
         if (PluginRegistry.Find(id) is { } existing && existing is not ScriptPlugin) return (null, $"{existing.Name} ships with ARI and can't be replaced by a package.");
 
-        // Put the old version aside, so a package that fails to compile leaves things as they were.
+        // So a package that fails to compile leaves things as they were.
         string backup = Path.Combine(Path.GetTempPath(), "ari-plugin-" + Guid.NewGuid().ToString("N"));
         bool had = Directory.Exists(dir);
         Directory.CreateDirectory(dir);
@@ -333,7 +321,8 @@ public static class ScriptPlugins
             (Loaded? loaded, List<ToolDiagnostic> diags) = Build(id, dir, sources, hash);
             if (loaded is null)
             {
-                failed[id] = diags;   // keep the last good version running, if there was one
+                // Keeps the last good version running, if there was one.
+                failed[id] = diags;
                 Shared.Logger.LogWarning("[ScriptPlugins] {Id} didn't compile: {First}", id, (diags.FirstOrDefault(d => d.Severity == "Error") ?? diags.FirstOrDefault())?.Message ?? "unknown");
                 return;
             }
@@ -346,9 +335,11 @@ public static class ScriptPlugins
                 await old.Plugin.StopAsync();
             }
             byId[id] = loaded;
-            PluginRegistry.Register(loaded.Plugin);       // replaces the old one and refreshes the tool groups
+            // Replaces the old one and refreshes the tool groups.
+            PluginRegistry.Register(loaded.Plugin);
             if (old is not null) { try { old.Alc.Unload(); } catch { } }
-            if (wasRunning || loaded.Plugin.Enabled) await loaded.Plugin.StartAsync();   // a plugin the owner left switched on comes back on
+            // A plugin the owner left switched on comes back on.
+            if (wasRunning || loaded.Plugin.Enabled) await loaded.Plugin.StartAsync();
             Shared.Logger.LogInformation("[ScriptPlugins] {Id} loaded ({Tools} tool(s)).", id, loaded.Plugin.Tools.Count);
         }
         finally { gate.Release(); }
@@ -431,7 +422,7 @@ public static class ScriptPlugins
             ToolAttribute attr = t.GetCustomAttribute<ToolAttribute>()!;
             List<ToolParams.Param> ps = ToolParams.Describe(t);
             object fixedSchema = ToolParams.Schema(attr.Name, attr.Description, ps);
-            // A tool may add live text to its description (DescriptionExtra); the schema is rebuilt only when that text changes.
+            // A tool may add live text to its description, so the schema is built per use.
             string? lastExtra = null; object lastSchema = fixedSchema;
             Func<object> schema = () =>
             {
@@ -452,7 +443,7 @@ public static class ScriptPlugins
         return (new Loaded { Plugin = plugin, Alc = alc, Hash = hash }, diags);
     }
 
-    /// <summary>What gets registered on a thread for a plugin's tool: it makes a fresh instance of the tool's class for every call, so calls never share fields.</summary>
+    // Each call makes a fresh instance.
     private sealed class PluginToolHost(string name, Type type, Func<object> schema, ToolAccess access, int timeoutSeconds, Thread thread, string? card = null) : Tool
     {
         internal override string Name => name;

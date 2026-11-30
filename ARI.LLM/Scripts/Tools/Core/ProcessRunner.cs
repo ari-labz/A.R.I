@@ -6,7 +6,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>Runs a process and collects what it prints, with a time limit, for the shell and code tools.</summary>
 internal static class ProcessRunner
 {
     private const int MAX_CHARS = 40_000;
@@ -31,7 +30,8 @@ internal static class ProcessRunner
         psi.UseShellExecute        = false;
         psi.RedirectStandardOutput = true;
         psi.RedirectStandardError  = true;
-        psi.RedirectStandardInput  = true;   // closed straight away, so nothing waits for input that will never come
+        // Closed straight away, so nothing waits for input that will never come.
+        psi.RedirectStandardInput  = true;
         psi.Environment["NO_COLOR"]  = "1";
         psi.Environment["TERM"]      = "dumb";
         psi.Environment["PAGER"]     = "cat";
@@ -64,7 +64,7 @@ internal static class ProcessRunner
         return new Result(Trim(output), p.HasExited ? p.ExitCode : -1, timedOut, cancelled);
     }
 
-    /// <summary>Keeps the start and the end of long output, where the command line and the error usually are.</summary>
+    // The command line and the result are usually at the start and end.
     internal static string Trim(string text)
     {
         text = text.TrimEnd();
@@ -83,10 +83,6 @@ internal static class ProcessRunner
     }
 }
 
-/// <summary>Whether a command needs the owner's approval before it runs. Read-only commands go straight through; every
-/// other command in the line must be on the shared allowlist (see <see cref="CommandPolicy"/> and CommandAllowlistStore),
-/// or the owner is asked about it in the app, one command at a time: Deny, Allow once, or Allow every time. Dangerous and
-/// opaque commands ask every time. "Approve everything" skips all of it.</summary>
 internal static class ShellGate
 {
     private static string SettingsFile => Path.Combine(Paths.PersistentData, "shell_settings.json");
@@ -105,7 +101,7 @@ internal static class ShellGate
         catch { return false; }
     }
 
-    // The shell used to keep its own allow list in shell_settings.json; its entries join the shared list once, as keys.
+    // Its entries are migrated from the old shell_settings.json.
     private static void MigrateOldAllowList()
     {
         lock (migrateLock)
@@ -148,12 +144,9 @@ internal static class ShellGate
 
     internal static void SetAutoApprove(bool on) => Save(on, AllowList);
 
-    /// <summary>Null when the command may run; otherwise the message to give Ari. allowListed is false for things that
-    /// aren't shell command lines (code to run, an SSH host): those are asked about as a whole, once, every time.</summary>
     internal static async Task<string?> Approve(Thread? thread, string title, string command, bool allowListed = true, string? codeKey = null)
         => (await Decide(thread, title, command, allowListed, codeKey)).Refusal;
 
-    /// <summary>As Approve, and also whether the owner approved this exact run when asked. A run nobody looked at goes in the sandbox.</summary>
     internal static async Task<(string? Refusal, bool Asked)> Decide(Thread? thread, string title, string command, bool allowListed = true, string? codeKey = null)
     {
         bool asked = false;
@@ -189,10 +182,6 @@ internal static class ShellGate
             return null;
         }
 
-        // Every command in the line that isn't read-only or already allowed is asked about on its own; one denial stops
-        // the whole line. "Every time" stores the command's key, never for a dangerous or opaque one.
-        // A dangerous or unanalysable command is never stored for good, but the owner may allow that exact command for the rest of
-        // this thread, so a job that needs it repeatedly doesn't ask every time.
         foreach (CommandSegment found in CommandPolicy.NeedingDecision(command, AllowList))
         {
             bool threadOnly = found.Tier is CommandTier.Dangerous or CommandTier.Opaque;
@@ -215,7 +204,6 @@ internal static class ShellGate
     }
 }
 
-/// <summary>The shell approval setting, for the control panel.</summary>
 public static class ShellGateAccess
 {
     public static bool AutoApprove => ShellGate.AutoApprove;
@@ -223,7 +211,7 @@ public static class ShellGateAccess
     public static void Save(bool autoApprove, IEnumerable<string> allow) => ShellGate.Save(autoApprove, allow);
 }
 
-/// <summary>Commands started in the background, so a server or a long job can run while Ari carries on.</summary>
+// So a server or a long job can run while she carries on.
 internal static class ShellJobs
 {
     internal sealed class Job
@@ -231,7 +219,6 @@ internal static class ShellJobs
         internal required int Id; internal required string Command; internal required DateTime Started;
         internal required Process Process; internal readonly StringBuilder Output = new();
         internal bool Running => !Process.HasExited;
-        /// <summary>The conversation that started it, woken when the job finishes or prints what it was told to watch for.</summary>
         internal string? ThreadKey;
         internal string? NotifyWhen;
         internal bool Watched, Stopped;
@@ -251,7 +238,7 @@ internal static class ShellJobs
             if (data is null)
                 return;
             lock (job.Output) { job.Output.AppendLine(data); if (job.Output.Length > 200_000) job.Output.Remove(0, 50_000); }
-            // An output watch fires once, on the first line that contains the text.
+            // Fires once, on the first line that contains the text.
             if (job.ThreadKey is not null && job.NotifyWhen is not null && !job.Watched && data.Contains(job.NotifyWhen, StringComparison.OrdinalIgnoreCase))
             {
                 job.Watched = true;
@@ -260,13 +247,13 @@ internal static class ShellJobs
         }
         p.OutputDataReceived += (_, e) => Line(e.Data);
         p.ErrorDataReceived  += (_, e) => Line(e.Data);
-        // A job that ends by itself wakes the conversation that started it; one she stopped on purpose doesn't.
         p.EnableRaisingEvents = true;
         p.Exited += (_, _) =>
         {
             if (job.ThreadKey is null || job.Stopped)
                 return;
-            System.Threading.Thread.Sleep(300);   // let the last lines of output arrive
+            // Lets the last lines of output arrive.
+            System.Threading.Thread.Sleep(300);
             ParentReports.Send(job.ThreadKey, $"shell #{job.Id}", $"[Background job {job.Id} finished (exit {job.Process.ExitCode}): {(job.Command.Length > 80 ? job.Command[..80] + "…" : job.Command)}]\n{Tail(job, 3000)}");
         };
         p.BeginOutputReadLine(); p.BeginErrorReadLine();

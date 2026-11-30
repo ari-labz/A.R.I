@@ -3,25 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Single source of truth for <c>preview_file</c> output. Builds a structural outline from raw file
-/// content — for C# a class-diagram-style header (type + base/interfaces, fields &amp; properties with
-/// type + access, method signatures with line numbers, enum members) rich enough that the model can bind
-/// to a type WITHOUT a full read. Used by both the server-disk path (<see cref="ServerFileSystem"/>) and
-/// the client-disk path (ARI.API ClientFileSystem forwards raw content here), so there is one extractor,
-/// no JS/C# divergence.
-/// </summary>
 public static class PreviewFormatter
 {
     private const int PREVIEW_HEAD_LINES = 8;
-    private const int MAX_OUTLINE_ITEMS  = 150;   // raised from 80: signatures produce more items than bare names
-    private const int MAX_PARAM_CHARS    = 80;    // truncate long parameter lists in a method signature
+    // Raised from 80: signatures produce more items than bare names.
+    private const int MAX_OUTLINE_ITEMS  = 150;
+    // Long parameter lists are cut short.
+    private const int MAX_PARAM_CHARS    = 80;
     private const int MAX_PREVIEW_LINE_COUNT = 400;
 
-    /// <summary>
-    /// Build the full <c>[preview: …]</c> block for a file given its raw lines and byte size.
-    /// The output starts with the <c>[preview:</c> prefix the client read-gate validates on.
-    /// </summary>
     public static string Build(string relPath, IReadOnlyList<string> lines, long sizeBytes)
     {
         string ext = Path.GetExtension(relPath).ToLowerInvariant();
@@ -78,11 +68,10 @@ public static class PreviewFormatter
     /// ##########################
     ///     C# class-diagram extractor
     /// ##########################
-    // type decl, capturing kind, name and the base/interface list after ':'
     private static readonly Regex csType = new(
         @"^\s*(?:\[[^\]]*\]\s*)*(?:(?:public|internal|private|protected|file|sealed|abstract|static|partial|readonly|new)\s+)*\b(class|interface|record|struct|enum)\s+(\w+)(?:\s*<[^>]*>)?(?:\s*:\s*([^{]+?))?\s*(?:\{|=>|where\b|$)",
         RegexOptions.Compiled);
-    // a member line must begin with an access/member modifier — cheaply excludes locals inside method bodies
+    // Cheaply excludes statements that aren't members.
     private static readonly Regex csModPrefix = new(
         @"^\s*(?:\[[^\]]*\]\s*)*((?:public|private|protected|internal|static|readonly|const|virtual|override|abstract|async|sealed|new|extern|unsafe|volatile|required|partial|event|file)\s+)+",
         RegexOptions.Compiled);
@@ -94,7 +83,8 @@ public static class PreviewFormatter
     private static List<(int, string)> ExtractCsharp(IReadOnlyList<string> lines)
     {
         List<(int, string)> outp = new();
-        int  enumDepth = -1;    // brace depth at which the current enum body sits; -1 == not in an enum
+        // -1 when not in an enum.
+        int  enumDepth = -1;
         int  depth     = 0;
 
         for (int i = 0; i < lines.Count; i++)
@@ -102,7 +92,6 @@ public static class PreviewFormatter
             string raw     = lines[i];
             string trimmed = raw.TrimStart();
 
-            // enum-member capture: emit bare members while inside an enum body
             if (enumDepth >= 0 && depth > enumDepth && trimmed.Length > 0
                 && !trimmed.StartsWith("//") && !trimmed.StartsWith("[") && !trimmed.StartsWith("{"))
             {
@@ -117,9 +106,11 @@ public static class PreviewFormatter
                 string name = t.Groups[2].Value;
                 string bases = t.Groups[3].Success ? t.Groups[3].Value.Trim() : "";
                 outp.Add((i + 1, bases.Length > 0 ? $"{kind} {name} : {bases}" : $"{kind} {name}"));
-                if (kind == "enum") enumDepth = depth;   // its body opens at the next '{'
+                // Its body opens at the next brace.
+                if (kind == "enum") enumDepth = depth;
             }
-            else if (enumDepth < 0 || depth <= enumDepth)   // don't treat enum members as fields/methods
+            // Enum members aren't fields or methods.
+            else if (enumDepth < 0 || depth <= enumDepth)
             {
                 Match mod = csModPrefix.Match(raw);
                 if (mod.Success && !trimmed.StartsWith("//"))
@@ -141,7 +132,7 @@ public static class PreviewFormatter
                 }
             }
 
-            // update brace depth AFTER classifying this line
+            // After classifying this line.
             foreach (char c in raw) { if (c == '{') depth++; else if (c == '}') { depth--; if (enumDepth >= 0 && depth <= enumDepth) enumDepth = -1; } }
         }
         return outp;
@@ -154,7 +145,8 @@ public static class PreviewFormatter
         if (blob.Contains("protected"))
             return "#";
         if (blob.Contains("internal"))  return "~";
-        return "-";   // explicit private, or a member with only static/readonly/const (C# default is private)
+        // Explicit private, or a member with only static, readonly or const (private by default).
+        return "-";
     }
 
     private static string Compact(string prms)

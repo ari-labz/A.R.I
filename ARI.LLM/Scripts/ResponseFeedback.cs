@@ -4,17 +4,10 @@ using System.Text.Json.Serialization;
 
 namespace ARI.LLM;
 
-/// <summary>One turn of the conversation that led up to a rated response. Prose only — the same text the
-/// model itself sees on a later turn, with UI display markup stripped (see ThreadItem.ContextText).</summary>
+// Prose only, as the model saw it.
 public sealed record FeedbackTurn(string Role, string Author, DateTime Timestamp, string Text);
 
-/// <summary>
-/// A response the user rated, with why. The whole point is to be trainable later, so everything needed to
-/// read the rating back in isolation is snapshotted at vote time — the response text and the turns that
-/// led to it — rather than referenced. Threads are deleted after a few days of dormancy and session
-/// records are pruned at 30 days; a pointer into either would rot long before the dataset is worth using.
-/// </summary>
-// Saved as "up" and "down", so existing feedback files read back unchanged.
+// Kept so it is trainable later.
 [JsonConverter(typeof(JsonStringEnumConverter<Vote>))]
 public enum Vote
 {
@@ -28,12 +21,9 @@ public sealed record ResponseFeedback
 
     public required Vote Vote { get; set; }
 
-    /// <summary>Why the user liked or disliked it. Optional — the vote is recorded on click, the note
-    /// arrives after, if at all.</summary>
+    // Optional: the vote is recorded on click.
     public string Note { get; set; } = "";
 
-    /// <summary>The part of the response this rating is about, when the user selected text and rated just that. Null rates the
-    /// whole response. One response can carry one whole rating and any number of part ratings.</summary>
     public string? Excerpt { get; init; }
 
     public required DateTime CreatedAt { get; init; }
@@ -43,22 +33,14 @@ public sealed record ResponseFeedback
     public string? ThreadTitle { get; init; }
     public string          Pipeline    { get; init; } = "";
 
-    /// <summary>Identifies the rated response within its thread, so a re-vote updates rather than duplicates.</summary>
+    // So a re-vote updates rather than duplicates.
     public required DateTime ResponseTimestamp { get; init; }
 
-    /// <summary>The rated response itself.</summary>
     public required string Response { get; init; }
 
-    /// <summary>The turns before it, oldest first — the prompt it answered plus the couple of exchanges
-    /// before that, so the rating can be read without the surrounding thread.</summary>
     public IReadOnlyList<FeedbackTurn> Context { get; init; } = Array.Empty<FeedbackTurn>();
 }
 
-/// <summary>
-/// Append-only JSONL of every rated response, at Feedback/responses.jsonl. One line per record so a vote
-/// costs an append and the file survives a partial write — a corrupt tail loses one rating, not the set.
-/// Edits and deletes rewrite the file, which is fine at the scale this grows (a handful of votes a day).
-/// </summary>
 public static class FeedbackStore
 {
     private static readonly object Lock = new();
@@ -72,8 +54,7 @@ public static class FeedbackStore
 
     private static string FilePath => Path.Combine(Paths.Feedback, "responses.jsonl");
 
-    /// <summary>Every rating, newest first. Unparseable lines are skipped rather than throwing — one bad
-    /// line must never take the whole dataset offline.</summary>
+    // Unparseable lines are skipped rather than thrown.
     public static List<ResponseFeedback> Load()
     {
         lock (Lock) { return LoadUnlocked(); }
@@ -107,8 +88,6 @@ public static class FeedbackStore
         File.WriteAllLines(FilePath, list.Select(fb => JsonSerializer.Serialize(fb, json)));
     }
 
-    /// <summary>Records a rating. Re-rating the same response replaces the existing record rather than
-    /// adding a second one, so the dataset never holds two verdicts on one response.</summary>
     public static ResponseFeedback Save(ResponseFeedback feedback)
     {
         lock (Lock)
@@ -125,8 +104,7 @@ public static class FeedbackStore
                 return feedback;
             }
 
-            // Keep the original record's id and creation time — the user is changing their mind about a
-            // response they already rated, not rating a new one.
+            // The user is changing their mind, not making a new rating.
             ResponseFeedback merged = feedback with
             {
                 Id        = all[existing].Id,
@@ -140,7 +118,7 @@ public static class FeedbackStore
         }
     }
 
-    /// <summary>Changes the vote and/or note on an existing rating. Null leaves that field alone.</summary>
+    // Null leaves that field alone.
     public static ResponseFeedback? Update(string id, Vote? vote, string? note)
     {
         lock (Lock)
@@ -173,7 +151,7 @@ public static class FeedbackStore
         }
     }
 
-    /// <summary>Ratings in one thread — lets the chat UI show which responses are already rated.</summary>
+    // So the chat UI can show which responses are already rated.
     public static List<ResponseFeedback> ForThread(string threadKey) =>
         Load().Where(f => f.ThreadKey == threadKey).ToList();
 }

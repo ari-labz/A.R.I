@@ -8,25 +8,16 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>What ARI gives a compiled plugin when it creates it: the few things every plugin needs from the host, so a plugin never reaches for ARI's internals to get them.</summary>
-/// <summary>What ARI gives a plugin: the public SDK surface (<see cref="IAri"/>) plus the internals first-party plugins still use.</summary>
 public interface IPluginHost : IAri
 {
     ILoggerFactory Loggers { get; }
     LLMModule? Llm { get; }
     CancellationToken Stopping { get; }
-    /// <summary>The folder that holds every installed plugin's own folder (settings.json, icon.png).</summary>
     string PluginsFolder { get; }
-    /// <summary>Keeps a background task from being lost (its failures get logged).</summary>
+    // Its failures get logged.
     void Track(Task task);
 }
 
-/// <summary>
-/// Plugins that arrive already built, from an .ari file with <c>"kind": "compiled"</c>: a folder <c>Plugins/&lt;id&gt;/</c> holding manifest.json, icon.png and a
-/// <c>plugin/</c> folder with the plugin's .dll, the libraries it needs and any native files. Each one runs in its own load context, so its libraries
-/// can't clash with ARI's or another plugin's, but it shares ARI's own assemblies so the two can talk. The plugin class either takes an
-/// <see cref="IPluginHost"/> in its constructor or has none.
-/// </summary>
 public static class CompiledPlugins
 {
     public const long MAX_COMPILED_BYTES = 250_000_000;
@@ -38,7 +29,6 @@ public static class CompiledPlugins
     private static readonly ConcurrentDictionary<string, Loaded> byId = new(StringComparer.OrdinalIgnoreCase);
     private static readonly SemaphoreSlim gate = new(1, 1);
 
-    /// <summary>Set once at start-up by the program that hosts ARI.</summary>
     public static IPluginHost? Host { get; set; }
 
     public static bool IsCompiledFolder(string dir) => ScriptPlugins.ReadManifest(dir)?.Kind is { } k && k.Equals("compiled", StringComparison.OrdinalIgnoreCase);
@@ -46,7 +36,6 @@ public static class CompiledPlugins
 
     public static bool IsPng(byte[] b) => b.Length is >= 8 and <= MAX_ICON_BYTES && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47;
 
-    /// <summary>Loads every compiled plugin folder that isn't loaded yet and starts the ones the owner left switched on.</summary>
     public static async Task ReloadAsync()
     {
         if (!Directory.Exists(ScriptPlugins.Folder))
@@ -61,7 +50,6 @@ public static class CompiledPlugins
         foreach (Loaded l in byId.Values) if (l.Plugin.Enabled && l.Plugin.State != PluginState.Running) await l.Plugin.StartAsync();
     }
 
-    /// <summary>Unpacks a compiled package into its folder, loads it and, if the owner had it on, starts it. A package that won't load leaves the old version in place.</summary>
     public static async Task<string?> InstallAsync(ZipArchive zip, PluginManifest manifest)
     {
         string id = manifest.Id;
@@ -130,8 +118,7 @@ public static class CompiledPlugins
         }
     }
 
-    /// <summary>Stops every running plugin, each given a few seconds, so they let go of what they hold (Discord leaves
-    /// its voice calls and logs out) before ARI exits. Called on shutdown.</summary>
+    // So they let go of what they hold before ARI exits.
     public static async Task StopAllAsync(TimeSpan perPlugin)
     {
         foreach (Loaded l in byId.Values)
@@ -153,7 +140,6 @@ public static class CompiledPlugins
         finally { gate.Release(); }
     }
 
-    /// <summary>Loads the plugin in this folder and puts it on the list. Returns null on success, otherwise why not.</summary>
     private static string? Load(string id)
     {
         string folder = Path.Combine(ScriptPlugins.Folder, id);
@@ -193,13 +179,8 @@ public static class CompiledPlugins
         }
     }
 
-    /// <summary>The version a compiled plugin was installed as, for the Plugins page.</summary>
     public static string? VersionOf(string id) => byId.TryGetValue(id, out Loaded? l) ? l.Version : ScriptPlugins.ReadManifest(Path.Combine(ScriptPlugins.Folder, id))?.Version;
 
-    /// <summary>
-    /// A plugin's own load context: it finds the plugin's libraries and native files in its folder, but anything ARI already has loaded
-    /// (ARI.Common, ARI.LLM, the framework) comes from ARI, so a type means the same thing on both sides.
-    /// </summary>
     private sealed class PluginLoadContext(string id, string entryPath) : AssemblyLoadContext("plugin_" + id, isCollectible: true)
     {
         private readonly AssemblyDependencyResolver resolver = new(entryPath);
@@ -207,8 +188,7 @@ public static class CompiledPlugins
 
         protected override Assembly? Load(AssemblyName name)
         {
-            // ARI's own copy wins, but only when it is new enough: a plugin that needs a newer version of a library than the one ARI
-            // happens to have loaded gets its own.
+            // A plugin needing a newer copy than ARI's brings its own.
             if (Default.Assemblies.Any(a => a.GetName().Name == name.Name && (name.Version is null || a.GetName().Version >= name.Version)))
                 return null;
             string? path = resolver.ResolveAssemblyToPath(name);

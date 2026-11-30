@@ -2,21 +2,18 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Multi-repo git tool. Discovers the project's repositories at construction time — the project folder
-/// itself, plus any repos (including submodules) up to MAX_SCAN_DEPTH levels below it — and exposes them
-/// as a named enum. ARI never constructs paths — she just picks a repo name and a command; the tool
-/// resolves the path itself.
-/// </summary>
 internal sealed class GitMulti : Tool
 {
     private const int MAX_SCAN_DEPTH = 2;
     private const int MAX_LABEL_CHARS = 60;
     private static readonly HashSet<string> skippedDirs = new(StringComparer.OrdinalIgnoreCase) { "node_modules", "bin", "obj" };
 
-    private readonly Dictionary<string, string> repos;  // display name → absolute path
-    private readonly string? rootRepo;                  // the project folder's own repo, when it is one
-    private readonly Thread  thread;                    // for approval prompts on destructive commands
+    // Display name to absolute path.
+    private readonly Dictionary<string, string> repos;
+    // The project folder's own repo, when it is one.
+    private readonly string? rootRepo;
+    // For approval prompts on destructive commands.
+    private readonly Thread  thread;
 
     internal override string Name => "git";
 
@@ -27,9 +24,6 @@ internal sealed class GitMulti : Tool
         this.thread   = thread;
     }
 
-    /// <summary>Finds every repo in the project: the root folder when it is one (named after the folder),
-    /// and nested repos keyed by their path relative to the root. Returns null if none are found so
-    /// ToolFactories can skip registration cleanly.</summary>
     internal static GitMulti? Discover(string projectRoot, Thread thread)
     {
         if (!Directory.Exists(projectRoot))
@@ -63,11 +57,9 @@ internal sealed class GitMulti : Tool
         }
     }
 
-    // .git is a folder in a normal clone but a file in a submodule or worktree — both are repos.
+    // .git is a file in a submodule or worktree.
     private static bool IsRepo(string dir) => Path.Exists(Path.Combine(dir, ".git"));
 
-    // The repo a call targets when it doesn't name one: the project folder itself if it's a repo, else the
-    // only repo there is. Lets single-repo callers (the memory agents over the Brain) skip the parameter.
     private string? DefaultRepo => rootRepo ?? (repos.Count == 1 ? repos.Keys.First() : null);
 
     internal override object Schema => new
@@ -120,7 +112,7 @@ internal sealed class GitMulti : Tool
         JsonElement a = Parse(argsJson);
         string label = $"{Str(a, "command")} {Str(a, "args")}".Replace("\r", " ").Replace("\n", " ").Trim();
         if (label.Length > MAX_LABEL_CHARS) label = $"{label[..MAX_LABEL_CHARS]}…";
-        // The marker grammar uses ':' '>' '|' and '--' as delimiters, so neutralise them in the label.
+        // The marker grammar uses : > | and -- as delimiters.
         return $"<!--ari-tool-start:git:{label.Replace("--", "&#45;&#45;").Replace(":", "∶").Replace(">", "&gt;").Replace("|", "¦")}-->";
     };
 
@@ -151,11 +143,12 @@ internal sealed class GitMulti : Tool
         if (command == "log" && string.IsNullOrWhiteSpace(extra))
             args.AddRange(["-n15", "--oneline"]);
         else if (command == "add" && string.IsNullOrWhiteSpace(extra))
-            args.Add("-A");   // stage everything when no path is given
+            // Stages everything when no path is given.
+            args.Add("-A");
         else if (!string.IsNullOrWhiteSpace(extra))
             args.AddRange(extraArgs);
 
-        // GitHub auth (github.com only) is added by AriGit.Run.
+        // AriGit.Run adds GitHub auth.
         (int code, string outp, string err) = AriGit.Run(repoPath, args.ToArray());
 
         string combined = (outp + "\n" + err).Trim();
@@ -176,9 +169,7 @@ internal sealed class GitMulti : Tool
     /// ##########################
     ///     Helpers
     /// ##########################
-    // Stages everything when nothing is staged yet (a deliberate partial stage is left alone), then commits
-    // through AriGit so it's signed per the user's setting. "Committed <hash> <subject>" is the success
-    // shape the memory agents key on.
+    // A deliberate partial stage is respected.
     private static string Commit(string repoPath, string message, string extra)
     {
         if (string.IsNullOrWhiteSpace(message))
