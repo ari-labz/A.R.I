@@ -284,6 +284,12 @@ internal static class AsyncToolJobs
     private static readonly ConcurrentDictionary<string, int> nextId = new();
     private static readonly ConcurrentDictionary<string, List<Job>> jobs = new();
 
+    /// <summary>The running job's cancel token, so the tool it runs stops when the job is stopped or given up on.</summary>
+    internal static readonly AsyncLocal<CancellationToken> CurrentJob = new();
+
+    /// <summary>How many background jobs this conversation has ever started (a woken turn that starts none isn't a loop).</summary>
+    internal static int StartedCount(string threadKey) => nextId.TryGetValue(threadKey, out int n) ? n : 0;
+
     /// <summary>The background jobs this conversation has started, oldest first (finished ones stay listed so their result can be read again).</summary>
     internal static List<Job> For(string threadKey) { lock (jobs) return jobs.TryGetValue(threadKey, out List<Job>? l) ? l.ToList() : new(); }
 
@@ -304,12 +310,15 @@ internal static class AsyncToolJobs
         Job job = new() { Label = label, ToolName = tool.Name, Thread = key, Started = DateTime.Now, Cancel = new CancellationTokenSource() };
         lock (jobs) { if (!jobs.TryGetValue(key, out List<Job>? l)) jobs[key] = l = new(); l.Add(job); if (l.Count > 30) l.RemoveAt(0); }
 
+        // A tool that says it needs longer than the usual limit (a slow picture waiting its turn) gets its own.
+        TimeSpan limit = TimeSpan.FromSeconds(Math.Max(MaxRunTime.TotalSeconds, tool.TimeoutSeconds + 60));
         _ = Task.Run(async () =>
         {
+            CurrentJob.Value = job.Cancel.Token;
             string text;
             try
             {
-                ToolResult result = await tool.Execute(argsJson).WaitAsync(MaxRunTime, job.Cancel.Token);
+                ToolResult result = await tool.Execute(argsJson).WaitAsync(limit, job.Cancel.Token);
                 result = tool.PostRun(thread, argsJson, result);
                 // A picture can't be attached to a report that arrives later, so a tool that saved one says where (its vision note)
                 // and she opens it to look.
@@ -320,7 +329,11 @@ internal static class AsyncToolJobs
                 job.State = "finished";
             }
             catch (OperationCanceledException) { job.Result = "cancelled"; return; }   // already reported to her by the cancel itself
-            catch (TimeoutException) { text = $"it ran past its {MaxRunTime.TotalMinutes:0}-minute limit and was given up on"; job.State = "failed"; }
+            catch (TimeoutException)
+            {
+                job.Cancel.Cancel();   // stop the tool too, so it doesn't keep working for nobody
+                text = $"it ran past its {limit.TotalMinutes:0}-minute limit and was given up on"; job.State = "failed";
+            }
             catch (Exception e)
             {
                 Shared.Logger.LogWarning(e, "[Tools] ({Thread}) async {Job} failed", key, label);

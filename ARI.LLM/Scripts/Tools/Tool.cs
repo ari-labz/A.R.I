@@ -41,7 +41,9 @@ public abstract partial class Tool
 
     // A tool written with [Tool]/[Param] needs no Execute: each call gets a fresh instance (so parameters never leak
     // between calls), is bound, and runs through the lifecycle with the tool's time limit.
-    internal virtual Task<ToolResult> Execute(string argsJson) => RunGuarded(argsJson, Meta?.TimeoutSeconds ?? 120, Name);
+    internal virtual Task<ToolResult> Execute(string argsJson) => RunGuarded(argsJson, TimeoutSeconds, Name);
+    /// <summary>How long one call may run, from the tool's attribute (default 2 minutes).</summary>
+    internal int TimeoutSeconds => Meta?.TimeoutSeconds ?? 120;
 
     /// <summary>Marker emitted when the call is made. Null = no marker.</summary>
     internal virtual Func<string, string>?  Display          => null;

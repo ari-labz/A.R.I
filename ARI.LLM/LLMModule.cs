@@ -1414,8 +1414,9 @@ public class LLMModule : ILLMModule, IDisposable
     private readonly ConcurrentDictionary<string, byte> waking     = new();
 
     /// <summary>Starts a turn on an idle thread that has reports from its sub-threads or subagent results waiting.
-    /// Capped at <see cref="MaxWakesWithoutUser"/> in a row without a user message, so a woken turn can't keep
-    /// starting work that wakes it again.</summary>
+    /// Capped at <see cref="MaxWakesWithoutUser"/> woken turns in a row that start new background work without a user
+    /// message, so a woken turn can't keep starting work that wakes it again. A wake that only takes in results (and
+    /// starts nothing) doesn't count: one request for several pictures wakes her once per picture.</summary>
     internal void WakeIfPending(string threadKey)
     {
         if (IsThreadProcessing(threadKey) || waking.ContainsKey(threadKey)) return;
@@ -1441,8 +1442,11 @@ public class LLMModule : ILLMModule, IDisposable
                 .Where(s => s is not null));
             if (prompt.Length == 0) return;
             _logger.LogInformation("[Wake] ({Thread}) woken by sub-thread reports.", threadKey);
+            int startedBefore = AsyncToolJobs.StartedCount(threadKey) + SubagentManager.StartedCount(threadKey);
             // The thread's own platform context keeps its privacy as it was (a non-Master DM stays guarded).
             reply = await Route(threadKey, prompt, ReportAuthor, thread.PlatformContext, null, CancellationToken.None);
+            if (AsyncToolJobs.StartedCount(threadKey) + SubagentManager.StartedCount(threadKey) == startedBefore)
+                wakeStreak.AddOrUpdate(threadKey, 0, (_, n) => Math.Max(0, n - 1));
         }
         catch (OperationCanceledException) { return; }   // the user sent a message mid-wake; it carries on from there
         catch (Exception ex) { _logger.LogWarning(ex, "[Wake] ({Thread}) failed: {Err}", threadKey, ex.Message); return; }

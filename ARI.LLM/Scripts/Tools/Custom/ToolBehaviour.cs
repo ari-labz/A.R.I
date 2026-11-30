@@ -109,7 +109,12 @@ public abstract partial class Tool
         instance.CallThread = CallThread;
 
         if (ToolRegistry.IsAsync(toolName) && CallThread is { Internal: false })
-            return await instance.RunLifecycle(argsJson, CancellationToken.None);
+        {
+            // A background job: its own timeout applies, and stopping the job (or the job's limit) stops the tool too.
+            using CancellationTokenSource job = CancellationTokenSource.CreateLinkedTokenSource(AsyncToolJobs.CurrentJob.Value);
+            job.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 1, 4 * 3600)));
+            return await instance.RunLifecycle(argsJson, job.Token);
+        }
         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(CallThread?.Ct ?? CancellationToken.None);
         cts.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 1, 3600)));
         return await instance.RunLifecycle(argsJson, cts.Token);

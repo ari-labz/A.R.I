@@ -80,6 +80,9 @@ internal static class SubagentManager
 
     private static readonly ConcurrentDictionary<string, ThreadRuns> byThread = new();
 
+    /// <summary>How many subagents this conversation has ever started (a woken turn that starts none isn't a loop).</summary>
+    internal static int StartedCount(string threadKey) => byThread.TryGetValue(threadKey, out ThreadRuns? s) ? s.NextId : 0;
+
     /// <summary>Subagents are offered to conversations, not to internal threads (no nesting) or Discord
     /// server channels (anyone there could direct them).</summary>
     internal static bool AvailableFor(Thread t) =>
