@@ -12,9 +12,14 @@ internal static class TurnLimits
 
     // A second identical call is allowed as a retry after a fix.
     private const int IDENTICAL_LIMIT = 2;
+    // The same tool over and over with slightly different arguments is a loop the identical check can't see.
+    private const int STREAK_WARN = 4;
+    private const int STREAK_STOP = 8;
+    private const string LAST_TOOL_KEY = "\u0001last";
+    private const string STREAK_KEY = "\u0001streak";
 
     private static readonly HashSet<string> repeatsAllowed = new(StringComparer.OrdinalIgnoreCase)
-        { "jobs", "shell", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff" };
+        { "jobs", "generate_image", "shell", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff" };
 
     internal static string? Check(Dictionary<string, int> counts, string tool, string argsJson)
     {
@@ -24,7 +29,18 @@ internal static class TurnLimits
         counts[tool] = made + 1;
 
         if (repeatsAllowed.Contains(tool))
+        {
+            counts.Remove(STREAK_KEY);
             return null;
+        }
+        int streak = counts.ContainsKey(LAST_TOOL_KEY + tool) ? counts.GetValueOrDefault(STREAK_KEY) + 1 : 1;
+        foreach (string last in counts.Keys.Where(k => k.StartsWith(LAST_TOOL_KEY)).ToList())
+            counts.Remove(last);
+        counts[LAST_TOOL_KEY + tool] = 1;
+        counts[STREAK_KEY] = streak;
+        if (streak >= STREAK_WARN)
+            return $"[System: that is {streak} {tool} calls in a row, and it isn't moving the task on. If the tool you need isn't in your list, call tool_search to load it; otherwise reply to the user.]";
+
         string key = tool + "\u0000" + argsJson.Trim();
         int same = counts.TryGetValue(key, out int s) ? s : 0;
         if (same >= IDENTICAL_LIMIT)
@@ -32,4 +48,7 @@ internal static class TurnLimits
         counts[key] = same + 1;
         return null;
     }
+
+    // Ends the turn once a nudged loop carries on regardless.
+    internal static bool Runaway(Dictionary<string, int> counts) => counts.GetValueOrDefault(STREAK_KEY) >= STREAK_STOP;
 }

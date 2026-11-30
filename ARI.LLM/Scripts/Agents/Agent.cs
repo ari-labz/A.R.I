@@ -2573,7 +2573,7 @@ public abstract class Agent
             return;
         }
 
-        if (ShouldBreak(thread, turn.ToolTurn, productiveBatch))
+        if (ShouldBreak(thread, turn.ToolTurn, productiveBatch) || TurnLimits.Runaway(turn.CallCounts))
         {
             turn.ContentBuilder.Append("\n\n_Stopped — repeated tool calls were not making progress._");
             if (turn.OnDelta is not null)
