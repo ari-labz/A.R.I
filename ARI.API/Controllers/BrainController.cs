@@ -96,7 +96,7 @@ public class BrainController : ControllerBase
     public IActionResult ReworkStatus() => Ok(new { queued = Llm?.QueuedBrainReworks ?? 0 });
 
     [HttpGet("proposals")]
-    public IActionResult Proposals() => Ok(BrainCuration.List().Where(p => p.Status == "pending").OrderByDescending(p => p.Created));
+    public IActionResult Proposals() => Ok(BrainCuration.List().Where(p => p.Status == ProposalStatus.Pending).OrderByDescending(p => p.Created));
 
     public sealed record ProposalDecision(string Id, bool Approve);
 
