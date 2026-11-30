@@ -31,7 +31,7 @@ public class ProjectStore
 {
     private readonly string filePath;
     private readonly string threadMapPath;
-    private readonly object _lock = new();
+    private readonly object fileLock = new();
 
     private static readonly JsonSerializerOptions jsonOpts = new()
     {
@@ -51,7 +51,7 @@ public class ProjectStore
     /// ##########################
     public List<Project> GetAll()
     {
-        lock (_lock)
+        lock (fileLock)
         {
             if (!File.Exists(filePath))
                 return new();
@@ -66,12 +66,17 @@ public class ProjectStore
 
     public void Add(Project project)
     {
-        lock (_lock) { List<Project> all = GetAll(); all.Add(project); Save(all); }
+        lock (fileLock)
+        {
+            List<Project> all = GetAll();
+            all.Add(project);
+            Save(all);
+        }
     }
 
     public void Update(Project project)
     {
-        lock (_lock)
+        lock (fileLock)
         {
             List<Project> all = GetAll();
             int idx = all.FindIndex(p => p.Id == project.Id);
@@ -84,7 +89,7 @@ public class ProjectStore
 
     public void Delete(string id)
     {
-        lock (_lock)
+        lock (fileLock)
         {
             List<Project> all = GetAll();
             all.RemoveAll(p => p.Id == id);
@@ -251,7 +256,7 @@ public class ProjectStore
     /// ##########################
     public void MigrateToServerFs()
     {
-        lock (_lock)
+        lock (fileLock)
         {
             List<Project> all = GetAll();
             bool changed = false;

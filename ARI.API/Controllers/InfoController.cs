@@ -14,11 +14,11 @@ public class InfoController : ControllerBase
 
     private static LLMModule? Llm => (LLMModule?)Modules.Llm;
 
-    private static int? _protocol;
+    private static int? cachedProtocol;
     private static int? ReadProtocol()
     {
-        if (_protocol.HasValue)
-            return _protocol;
+        if (cachedProtocol.HasValue)
+            return cachedProtocol;
         try
         {
             string path = Path.Combine(AppContext.BaseDirectory, "manifest.json");
@@ -26,10 +26,10 @@ public class InfoController : ControllerBase
                 return null;
             using JsonDocument doc = JsonDocument.Parse(System.IO.File.ReadAllText(path));
             if (doc.RootElement.TryGetProperty("protocol", out JsonElement p) && p.ValueKind == JsonValueKind.Number)
-                _protocol = p.GetInt32();
+                cachedProtocol = p.GetInt32();
         }
         catch { }
-        return _protocol;
+        return cachedProtocol;
     }
 
     // So the client can say nothing is running rather than let someone type into a composer that can't answer.
