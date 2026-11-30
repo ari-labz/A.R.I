@@ -18,43 +18,34 @@ public abstract class Agent
     public string AgentPrompt { get; set; } = "";
     public Dictionary<string, string>? PromptTemplates { get; set; }
     
-    // Tool groups registered eagerly (skips the request_tools round-trip). Null/empty = defer all.
+    // Registered eagerly to skip the request_tools round trip; empty defers all.
     public string[]? PreloadedTools { get; init; }
-    // An agent that may look but not change anything: it only ever sees (and can only call) tools whose access is Read.
     public bool ReadOnly { get; init; }
-    // Inference queue priority (see InferencePriority) — higher runs first, ties break FIFO. Unset (0)
-    // sits between Normal and Background: live-facing agents don't need to state one, background writers
-    // (Engram, Refactor, Curiosity) set a negative value so they never delay a live reply.
+    // Higher runs first and ties are FIFO.
     public int Priority { get; init; }
     public bool Enabled { get; init; }
     public int BudgetResponse { get; init; } = -1;
     public int MaxToolCalls { get; set; }
     public bool Think { get; set; }
-    /// <summary>When set, overrides the global ReasoningEffortStore level for this agent's requests.</summary>
     public string? ReasoningEffortOverride { get; init; }
-    /// <summary>Thinking tokens allowed per step before she is told to act; 0 = no limit. Set in Agents.json.</summary>
+    // 0 is no limit.
     public int BudgetThinking { get; init; }
-    // Resolved to Slot (and id_slot) at bind time. Empty = the agent belongs to its server and each turn takes a free slot there.
+    // Empty means each turn takes a free slot on the server.
     public string? SlotName { get; set; }
     public SamplerSettings? SamplerSettings { get; set; }
-    // A slot may be configured bigger than the server it runs on (a raised slot limit, a smaller -c): never budget past the server's real
-    // context, or the request is refused with exceed_context_size instead of being compacted to fit.
+    // A slot may be configured bigger than its server, so never budget past the server.
     [JsonIgnore] internal int BudgetContext => ClampToServer(Slot?.ContextLimit ?? (Floating ? Server?.FreeLanes().Select(l => l.ContextLimit).DefaultIfEmpty(0).Max() ?? 0 : 0));
     private int ClampToServer(int budget) => Server?.ContextSize is > 0 and var size && budget > size ? size : budget;
 
-    /// <summary>Bound to a server rather than a slot: each turn runs on whichever of the server's free slots suits it (see Server.PickLane).</summary>
     [JsonIgnore] internal bool Floating { get; set; }
 
-    // Compaction: off by default. When on, stubs oldest tool outputs one at a time, once usage exceeds
-    // CompactHighPct of the bound slot's context, until it drops under CompactLowPct — both percentages
-    // (0-100) of BudgetContext. An agent that doesn't support compaction (one-shot, no long tool-call
-    // history) relies on the server's --context-shift as its only safety net instead.
+    // Stubs the oldest tool outputs one at a time once usage passes CompactHighPct.
     public bool SupportsCompaction { get; init; }
     public int CompactHighPct { get; init; } = 80;
     public int CompactLowPct { get; init; } = 60;
     public bool NativeTools { get; init; } = true;
 
-    // Prepends Ari's persona as a stable prefix; set on user-facing agents, false on autonomic agents.
+    // Off on autonomic agents.
     public bool UsePersona { get; init; }
     /// ##########################
 
@@ -67,16 +58,14 @@ public abstract class Agent
     [JsonIgnore] internal NamedSlot? Slot   { get; set; }
     [JsonIgnore] internal LLMQueue? Queue { get; set; }
 
-    /// <summary>The slot this agent runs the thread on: its own bound slot, or, when that slot is in a pool, the lane the
-    /// thread has been given in it (see <see cref="NamedSlot.Pool"/>).</summary>
     private NamedSlot? LaneFor(Thread thread) =>
         Floating && Server is not null ? Server.AssignedLane(thread.PoolLanes)
         : Slot is null || Server is null ? Slot : Server.LaneFor(Slot, thread.PoolLanes);
 
-    /// <summary>Called when the processing phase changes for a thread. Set by LLMModule to update the watch-stream status.</summary>
     [JsonIgnore] internal Action<string, ThreadPhase>? OnPhaseChange { get; set; }
 
-    [JsonIgnore] internal virtual int  MemoryLimit => 0;  // 0 = unlimited
+    // 0 is unlimited.
+    [JsonIgnore] internal virtual int  MemoryLimit => 0;
     internal virtual bool SuppressLog => false;
     [JsonIgnore] internal virtual bool LogReasoning    => false;
     /// ##########################
@@ -85,30 +74,28 @@ public abstract class Agent
     /// ##########################
     ///     Constants
     /// ##########################
-    private const int    CHARS_PER_TOKEN     = 4;   // measured rate for real code
+    // The measured rate for real code.
+    private const int    CHARS_PER_TOKEN     = 4;
     private const double TOKEN_WARNING_RATIO = 0.8;
-    private const int    COMPACT_KEEP_RECENT = 3;   // never stub the N most recent tool outputs
+    // The N most recent tool outputs are never stubbed.
+    private const int    COMPACT_KEEP_RECENT = 3;
     private const int MAX_DEGRADE_EVENTS = 5;
-    private const int    MAX_BUDGET_CONTINUES = 3;   // a spent reply budget is continued this many times before the turn ends
-    private const double BUDGET_GRACE        = 1.25; // past this share of the budget it stops even mid-sentence
+    // How many times a spent reply budget is continued before the turn ends.
+    private const int    MAX_BUDGET_CONTINUES = 3;
+    // Past this share of the budget it stops even mid-sentence.
+    private const double BUDGET_GRACE        = 1.25;
     private const int AVERAGE_RESPONSE_WINDOW = 25;
     private const string ATTACHMENT_DIVIDER  = "-------------------";
     private const int MAX_IMAGES_SHOWN = 4;
     private static readonly TimeSpan sendLockTimeout = TimeSpan.FromSeconds(90);
     private const double CONTEXT_CHAR_MULTIPLIER = 3.5;
 
-    // Thinking budgets live in Agents.json: BudgetThinking per agent, in tokens per step (a tool call starts a fresh
-    // step). Above 0, ARI steers her to act when it runs out and llama.cpp caps it (thinking_budget_tokens); 0 = no
-    // limit for that agent. History: a 512-token Dialogue cap once cut replies short and looped as each cutoff
-    // restarted the thought, so keep budgets well above normal thinking length (check DTI before lowering them).
-    /// <summary>Thought in one step past which she is stopped, whatever the budgets say (also capped at a third of the slot).</summary>
+    // A tool call starts a fresh step, so the thinking budget is per step.
     private const int RUNAWAY_THINK_TOKENS = 16000;
     private const string RUNAWAY_STEER_MESSAGE =
         "[System: You have been thinking for a very long time in this one step. Stop thinking now. Act on what you have: call the tool you need, or answer.]";
 
-    // Sent as a user message when the thinking budget runs out, at the end of the sentence in progress.
-    // It must leave acting on the table: the old server-side wording demanded a finished reply, so a turn
-    // that still needed a tool answered "..." instead of calling it.
+    // Sent at the end of the sentence in progress.
     private const string BUDGET_STEER_MESSAGE =
         "[Thinking budget spent] Stop reasoning now and act on what you have. Your reasoning so far is preserved " +
         "above as <think> — do not repeat or re-derive it. If you need a tool, call it — " +
@@ -125,8 +112,6 @@ public abstract class Agent
     /// ##########################
     internal virtual string PersistentContext(Thread thread)    => "";
     internal virtual string DynamicContext(Thread thread, bool lastStepToolOnly) => "";
-    /// <summary>Values for the {tokens} in this agent's system prompt during one pipeline run. Set by the pipeline around the call, so
-    /// a prompt can hold {topic} or {memory} and have it filled in; a token with no value stays as written.</summary>
     internal static readonly AsyncLocal<IReadOnlyDictionary<string, string>?> PromptTokens = new();
 
     internal virtual string BuildSystemPrompt(Thread thread) =>
@@ -149,16 +134,14 @@ public abstract class Agent
     /// ##########################
     ///     Tool-loop hooks
     /// ##########################
-    // Created fresh per Prompt turn — one agent instance can serve many threads concurrently.
+    // Fresh per turn, since one agent can serve many threads at once.
     internal class ToolTurnState { }
     internal virtual ToolTurnState NewTurnState() => new();
     internal virtual void OnBatchStart(ToolTurnState state) { }
-    // Per-delta veto fired while tool args are streaming in; return an abort message to cancel, null to continue.
     internal virtual string? OnToolStreaming(Thread thread, ToolTurnState state, string name, string partialArgs) => null;
     internal Func<Thread, ToolTurnState, string, string, string?>? OnToolStreamingPipeline { get; set; }
     internal virtual void OnToolAdded(ToolTurnState state, List<object> messages, string toolName, string callId, string argsJson, string result, int addedIndex) { }
     internal virtual bool ShouldBreak(Thread thread, ToolTurnState state, bool productiveBatch) => false;
-    // Agent-level cancellation of the tool loop (e.g. after a commit). Checked at loop top and nudge gate.
     internal virtual bool ToolsCancelled(ToolTurnState state) => false;
 
     public (int Used, int Limit) GetContextStats(Thread? thread)
@@ -178,24 +161,16 @@ public abstract class Agent
     /// ##########################
     ///     Lifecycle events
     /// ##########################
-    // Each event: agent-layer virtual fires first (subclasses override), pipeline delegate sees the result.
-    // null return = no-op / pass through; non-null = intercept/transform/redirect.
 
     internal virtual string OnPrompt(Thread thread, string prompt, PromptOptions opts) => prompt;
     internal Func<Thread, string, PromptOptions, string>? OnPromptPipeline { get; set; }
 
-    // Non-null = redirect back into thinking (TalkingAgent uses this for speech steering).
     internal virtual string? OnStreamingDelta(Thread thread, string delta) => null;
     internal Func<Thread, string, string?>? OnStreamingDeltaPipeline { get; set; }
 
-    // Non-null = interrupt reasoning and inject a redirect message.
     internal virtual string? OnThinkingDelta(Thread thread, string delta) => null;
     internal Func<Thread, string, string?>? OnThinkingDeltaPipeline { get; set; }
 
-    // Non-null = short-circuit the tool without executing it.
-    /// <summary>Whether this agent may use a registered tool on this thread. A read-only agent, or any agent on a thread with
-    /// no user attached to approve things (a pipeline's background step), gets only tools that declare Read access; a tool
-    /// registered without a declared access (a client's own) counts as one that changes things.</summary>
     private bool MayUse(Thread thread, string toolName) =>
         !(ReadOnly || thread.ReadOnlyTools) || (thread.toolAccess.TryGetValue(toolName, out ToolAccess access) && access == ToolAccess.Read);
 
@@ -205,13 +180,10 @@ public abstract class Agent
     internal virtual string OnToolResult(Thread thread, ToolTurnState state, string name, string argsJson, string result) => result;
     internal Func<Thread, string, string, string>? OnToolResultPipeline { get; set; }
 
-    // Non-null = inject and restart the loop. Role is "user" by default; override UseSystemContinuation
-    // to inject as "system" instead (used by Dreamer — no actual user is driving the loop).
     internal virtual bool UseSystemContinuation => false;
     internal virtual string? OnStepComplete(Thread thread, string stepText, bool hadTools) => null;
     internal Func<Thread, string, bool, string?>? OnStepCompletePipeline { get; set; }
 
-    // null = suppress nudge; non-null = use as nudge text.
     internal virtual string? OnNudge(Thread thread, string nudge) => nudge;
     internal Func<Thread, string, string?>? OnNudgePipeline { get; set; }
 
@@ -228,11 +200,11 @@ public abstract class Agent
 
     internal async Task<string> Prompt(Thread thread, string prompt, PromptOptions opts)
     {
-        // Bounded so a stuck prior turn fails loudly instead of hanging every future message forever.
+        // Bounded so a stuck turn fails loudly instead of hanging every future message.
         bool acquired = await thread.sendLock.WaitAsync(sendLockTimeout, opts.Ct);
         if (!acquired)
             throw new TimeoutException("ARI is still finishing a previous message on this thread — please wait a moment and try again.");
-        // Tools that block (wait_for_agent) watch thread.Ct, so it must be this turn's token for stop to reach them.
+        // Blocking tools watch thread.Ct, so it must be this turn's token for stop to reach them.
         if (opts.Ct.CanBeCanceled)
             thread.Ct = opts.Ct;
         try
@@ -281,11 +253,6 @@ public abstract class Agent
         }
     }
 
-    /// <summary>Wall-clock split of one turn (#35 v2). Prefill = request sent → first delta of each request
-    /// (the server reading the prompt). Thinking/Typing tick ONLY while deltas are actually arriving — an
-    /// inter-delta gap over 2s is a server stall or tool wait and counts toward no bucket. The thinking
-    /// budget compares against Thinking, never total elapsed, so a slow prefill can no longer eat the
-    /// model's thinking allowance (a 223s prefill once consumed a 30s budget before the model said a word).</summary>
     private sealed class TurnClock
     {
         public double Prefill, Thinking, Typing;
@@ -294,9 +261,7 @@ public abstract class Agent
 
         public void RequestSent() { sent = DateTime.UtcNow; lastDelta = null; }
 
-        // Timing only. The user-facing phase indicator is NOT derived from here — it is driven by
-        // semantic events (see SetPhase), because a content delta can carry stripped special
-        // tokens or leaked tool-call text that never reaches the user and must not read as Typing.
+        // Timing only; the user-facing phase comes from semantic events.
         public void Mark(bool reasoning, bool isContent)
         {
             DateTime now = DateTime.UtcNow;
@@ -317,13 +282,6 @@ public abstract class Agent
         }
     }
 
-    /// <summary>Sets the user-facing status indicator to what she is doing right now: Reading while a request
-    /// prefills (Researching when it's reading web results), Thinking on reasoning or while writing a tool call,
-    /// Typing only once real reply text reaches the user, and Researching / Generating / Waiting / Working while a
-    /// tool runs. It moves in any direction; only an actual change is sent.</summary>
-    /// <summary>The reflect stage: a person-facing reply of any length that trips a banned phrase, or a long one, is read by the Reflector
-    /// (as a chat reply, or in a code thread as a report to check against the tool output). Each edit it returns is sent to the app first
-    /// as a [REWRITE] line, so the old text is seen being struck and the new typed, then made in the reply.</summary>
     private async Task ReflectStage(Turn turn, Thread thread, string userPrompt, Func<string, Task>? userDelta)
     {
         Reflector? reflector = Reflector.Current;
@@ -335,23 +293,21 @@ public abstract class Agent
         if (!settings.Enabled)
             return;
 
-        // Paragraphs already sent for review while she wrote: let those reviews finish and make their edits first.
+        // Reviews already started finish and make their edits first.
         try { await turn.ReflectChain; } catch { }
         await ApplyPendingEdits(turn, thread, waitForAnimation: true);
 
         const string ARI_PREFIX = "ARI: ";
         string toolFacts = ToolFacts(turn, out bool changedFiles);
-        // A code thread, or a chat in which she changed files, is a report on work: it is checked against what the tools showed. Only
-        // reading something (an attached file, a web page) leaves a chat a chat, so what she says about it isn't audited like a work report.
+        // A report on work is checked against what the tools showed.
         bool work = thread.Pipeline == ThreadPipeline.Code || changedFiles;
         string whole = turn.ResponseBuilder.ToString();
-        // In chat only the part not yet reviewed is read now; a report on work is checked whole, against the evidence.
         string reply = work ? whole : whole[Math.Clamp(turn.ReflectedChars, 0, whole.Length)..];
         if (reply.StartsWith(ARI_PREFIX, StringComparison.OrdinalIgnoreCase))
             reply = reply[ARI_PREFIX.Length..];
         reply = reply.TrimEnd();
         List<string> hits = settings.BannedPhrases.Where(b => reply.Contains(b, StringComparison.OrdinalIgnoreCase)).ToList();
-        // Changing files and then saying it works is the claim that most needs checking, so even a short report on that is read.
+        // Changing files and saying it works is the claim that most needs checking.
         int minChars = work && changedFiles ? 40 : settings.MinChars;
         if (reply.Length == 0 || (reply.Length < minChars && hits.Count == 0))
             return;
@@ -372,8 +328,7 @@ public abstract class Agent
     private static readonly HashSet<string> changeTools = new(StringComparer.OrdinalIgnoreCase) { "edit_file", "edit_files", "write_file", "edit_xlsx", "edit_docx", "write_xlsx", "write_docx", "write_pptx", "write_pdf", "delete_file", "move_file" };
     private static readonly HashSet<string> runTools    = new(StringComparer.OrdinalIgnoreCase) { "shell", "shell_session", "run_command", "build_project", "run_code" };
 
-    /// <summary>Hard facts about this turn that need no judgement, worked out from the order the tools ran in: whether files were changed,
-    /// and whether anything was built, tested or run after the last change. Empty when no tool ran at all.</summary>
+    // Facts needing no judgement, worked out from the order the tools ran in.
     private static string ToolFacts(Turn turn, out bool changedFiles)
     {
         int lastChange = -1, lastRun = -1, changes = 0, tools = 0, i = 0;
@@ -414,9 +369,6 @@ public abstract class Agent
     private static readonly Regex exitCodeRx =
         new(@"exit(?:\s*code)?\s*[:=]?\s*(-?\d+)", RegexOptions.IgnoreCase);
 
-    /// <summary>One FACT line per file changed and per command run, from the turn's own trace: which files, where each command ran
-    /// (the server or the user's computer), its exit code and its last lines. The reviewer can then check a claim like "the build
-    /// passed" or "i ran it on your mac" against what actually happened, with no judgement needed.</summary>
     private static List<string> RunAndChangeFacts(Turn turn)
     {
         List<string> lines = [];
@@ -459,12 +411,12 @@ public abstract class Agent
         return lines;
     }
 
-    /// <summary>Makes the edits the Reflector has asked for. Called only from the stream loop and the end of the turn, so nothing else is
-    /// changing the reply. Each is announced to the app first, so it can strike the old words, delete them and type the new ones.</summary>
+    // Called only from the stream loop and the end of the turn, so nothing else is writing.
     private static readonly Regex modelMarker = new(@"<!--ari-[^>]*-->", RegexOptions.Compiled);
     private const int MAX_REFLECT_DELETE = 200;
-    // a reply that is nothing but a call ("list_tools()") is a tool call written as text, whatever tools the turn has
-    private static readonly Regex bareCall = new(@"^[a-z_][a-z0-9_]*\([^\n]*\)$", RegexOptions.Compiled);   // characters one edit may delete outright: about a sentence
+    // A reply that is only a call is a tool call written as text.
+    // About a sentence: the most one edit may delete outright.
+    private static readonly Regex bareCall = new(@"^[a-z_][a-z0-9_]*\([^\n]*\)$", RegexOptions.Compiled);
 
     private async Task ApplyPendingEdits(Turn turn, Thread thread, bool waitForAnimation)
     {
@@ -473,11 +425,10 @@ public abstract class Agent
         {
             string current = turn.ResponseBuilder.ToString();
             int at = current.IndexOf(edit.Old, StringComparison.Ordinal);
-            // gone or ambiguous by now
+            // Gone or ambiguous by now.
             if (at < 0 || current.IndexOf(edit.Old, at + 1, StringComparison.Ordinal) >= 0)
                 continue;
-            // The reflector corrects a claim; it never takes a reply away. A big plain deletion, or an edit that would leave the reply
-            // mostly or wholly gone, is refused: losing the reply is worse than any wording it was fixing.
+            // The reflector corrects a claim; it never takes a reply away.
             int after = current.Length - edit.Old.Length + edit.New.Length;
             turn.PeakReplyLength = Math.Max(turn.PeakReplyLength, current.Length);
             if ((edit.New.Trim().Length == 0 && edit.Old.Length > MAX_REFLECT_DELETE) || after < turn.PeakReplyLength * .6 || after < 20)
@@ -501,22 +452,19 @@ public abstract class Agent
         }
     }
 
-    /// <summary>While she is still writing, hands each finished paragraph (or a long run of sentences) to the Reflector in the background.
-    /// The edits come back through <see cref="Turn.PendingEdits"/> and are made on the next token, so the app sees her reply being
-    /// corrected as it is written, like a shared document with a second author.</summary>
     private void StartLiveReflect(Turn turn, Thread thread)
     {
         Reflector? reflector = Reflector.Current;
         if (reflector is null || !UsePersona || thread.Internal || thread.Pipeline != ThreadPipeline.Dialogue || ReferenceEquals(this, reflector))
             return;
-        // A pipeline with its own reviewer on this reply does the reviewing; two reviewers editing one reply would fight.
+        // Two reviewers editing one reply would fight.
         if (ReviewLoop.Active.Value is { } loop && ReferenceEquals(loop.Chat, thread)) return;
         ReflectSettings.Values settings = ReflectSettings.Load();
         if (!settings.Enabled)
             return;
 
         string text = turn.ResponseBuilder.ToString();
-        // the reply was moved on (a tool call); this is a new stretch
+        // The reply moved on with a tool call, so this is a new stretch.
         if (turn.ReflectedChars > text.Length)
             turn.ReflectedChars = 0;
         string unread = text[turn.ReflectedChars..];
@@ -567,8 +515,6 @@ public abstract class Agent
         return "";
     }
 
-    /// <summary>What the tools returned this turn, shortened, for the reflector to check claims against.</summary>
-    /// <summary>The last few exchanges before this turn, clipped, so the reviewer knows what the work was for.</summary>
     private static string EarlierExchanges(Thread thread)
     {
         try
@@ -588,8 +534,7 @@ public abstract class Agent
         catch { return ""; }
     }
 
-    // How much of each tool result the work reviewer sees. Too little and true claims look unsupported (a caller listed in
-    // the middle of a result was once deleted from a correct answer because the reviewer only saw the ends).
+    // Too little and true claims look unsupported.
     private const int EVIDENCE_CHARS = 2400;
 
     private static string ToolEvidence(Turn turn)
@@ -619,7 +564,6 @@ public abstract class Agent
         OnPhaseChange?.Invoke(turn.Thread.Key, phase);
     }
 
-    /// <summary>The phase while a tool runs.</summary>
     private static ThreadPhase ToolPhase(string name, string argsJson) => name switch
     {
         _ when WebRoles.IsWeb(name)  => ThreadPhase.Researching,
@@ -634,8 +578,6 @@ public abstract class Agent
     /// ##########################
     ///     Per-turn state
     /// ##########################
-    // Holds all mutable state for one Prompt() call so it can be passed between
-    // StreamStep / ProcessStep / ExecuteTools without a parameter explosion.
     private sealed class Turn
     {
     /// ##########################
@@ -649,7 +591,8 @@ public abstract class Agent
         internal readonly string Username;
         internal readonly bool ChatHidden;
         internal readonly CancellationToken Ct;
-        internal CancellationToken StepCt;   // Ct plus the queue's preempt switch, renewed each step
+        // Ct plus the queue's preempt switch, renewed each step.
+        internal CancellationToken StepCt;
         /// ##########################
 
 
@@ -658,12 +601,17 @@ public abstract class Agent
         /// ##########################
         internal int ThinkBudget;
         internal int RespBudget;
-        internal int MaxTokens;       // == RespBudget — the reply's own ceiling, never a think+reply sum
-        internal int ContentTokens;   // running estimate of reply tokens only (reasoning excluded)
-        internal bool ReplyBudgetHit; // reply reached RespBudget — stop the step, keep what was written
-        internal int  VisibleChars;      // prose already committed to the reply this window; tool markers, diffs and reasoning never count
-        internal bool BudgetReached;     // the budget is spent — stop at the next sentence end instead of mid-thought
-        internal int  BudgetContinues;   // how many times a spent budget was answered with "keep going"
+        // The reply's own ceiling, never a think plus reply sum.
+        internal int MaxTokens;
+        // Reply tokens only; reasoning excluded.
+        internal int ContentTokens;
+        // Stops the step and keeps what was written.
+        internal bool ReplyBudgetHit;
+        // Tool markers, diffs and reasoning never count.
+        internal int  VisibleChars;
+        // Stops at the next sentence end instead of mid-thought.
+        internal bool BudgetReached;
+        internal int  BudgetContinues;
         /// ##########################
 
 
@@ -688,9 +636,9 @@ public abstract class Agent
         internal readonly ToolTurnState ToolTurn;
         internal readonly List<(int Index, string CallId, string Name, string? Path)> ToolResultSlots = new();
 
-        // Image tool results waiting to be flushed into the next user message as image_url content-parts.
         internal readonly List<ToolResult> PendingImages = new();
-        internal object[]? ToolSchemas;   // rebuilt each step by PrepareStep()
+        // Rebuilt each step by PrepareStep().
+        internal object[]? ToolSchemas;
         /// ##########################
 
 
@@ -707,8 +655,8 @@ public abstract class Agent
         internal bool ThinkingRedirect;
         internal bool TextToolLeak;
         internal bool ResponseContentStarted;
-        internal bool     RunawaySteered;         // the runaway-thinking steer was sent this step
-        internal bool     SpeakerPrefixChecked;   // the very start of the reply has been checked for a leading "ARI:"
+        internal bool     RunawaySteered;
+        internal bool     SpeakerPrefixChecked;
         internal int ReasoningStartLen;
         internal bool LastStepToolOnly;
         internal TraceStep? LiveReasoning;
@@ -720,20 +668,21 @@ public abstract class Agent
         ///     Counters
         /// ##########################
         internal int ToolCallCount;
-        internal readonly Dictionary<string, int> CallCounts = new(StringComparer.Ordinal);   // TurnLimits bookkeeping
-        // Searching and reading are budgeted apart — see the research gate in ExecuteTools.
-        internal int  ProductiveSearches;    // searches that actually returned something usable
-        internal int  PagesRead;             // page reads (fetch_page) this turn
+        internal readonly Dictionary<string, int> CallCounts = new(StringComparer.Ordinal);
+        // Searching and reading are budgeted apart.
+        // Only searches that returned something usable.
+        internal int  ProductiveSearches;
+        internal int  PagesRead;
         internal bool SearchSoftGateFired;
-        internal bool SearchBlocked;         // web search tools withdrawn from the schema
-        internal bool ReadBlocked;           // fetch_page withdrawn from the schema
+        internal bool SearchBlocked;
+        internal bool ReadBlocked;
         internal int ParseFailures;
         internal int ConsecutiveFallbacks;
         internal int TextToolLeakRetries;
         internal int ContinueNudges;
         internal int DegradeEvents;
 
-        // Pending think-redirect: buffered until a sentence boundary is observed.
+        // Buffered until a sentence boundary.
         internal string? PendingThinkRedirect;
         /// ##########################
 
@@ -741,10 +690,12 @@ public abstract class Agent
         /// ##########################
         ///     Thinking budget (enforced here, not by llama-server)
         /// ##########################
-        // Reasoning chars for the CURRENT step only — the budget is per generation, not per turn.
+        // The budget is per generation, not per turn.
         internal int StepReasoningChars;
-        internal bool BudgetSteerQueued;   // soft limit hit; wrap-up steer waiting on a sentence boundary
-        internal bool BudgetHardCut;       // 1.5x the budget spent — steer forced without waiting
+        // The wrap-up steer waits on a sentence boundary.
+        internal bool BudgetSteerQueued;
+        // At 1.5x the budget the steer is forced without waiting.
+        internal bool BudgetHardCut;
         /// ##########################
 
 
@@ -752,14 +703,15 @@ public abstract class Agent
         ///     Output builders
         /// ##########################
         internal readonly StringBuilder ResponseBuilder = new();
-        // Live reflect: paragraphs are read by the Reflector while she is still writing, and its edits wait here until the stream loop,
-        // the only thing that changes the reply, makes them.
-        internal int  ReflectedChars;                                       // how much of the reply has been handed to the Reflector
-        internal Task ReflectChain = Task.CompletedTask;                    // reviews run one after another
+        internal int  ReflectedChars;
+        // Reviews run one after another.
+        internal Task ReflectChain = Task.CompletedTask;
         internal readonly System.Collections.Concurrent.ConcurrentQueue<ReplyEdit> PendingEdits = new();
         internal int PeakReplyLength;
-        internal bool EmptyRetried;   // the longest the reply has been: the reflector's edits are measured against it, so many small cuts can't empty it
-        internal Func<string, Task>? Control;                               // the app's own channel, for [REWRITE] lines
+        // Edits are measured against the longest reply, so many small cuts can't empty it.
+        internal bool EmptyRetried;
+        // The app's own channel, for [REWRITE] lines.
+        internal Func<string, Task>? Control;
         internal readonly StringBuilder ContentBuilder = new();
         internal readonly StringBuilder ReasoningBuilder = new();
         /// ##########################
@@ -792,8 +744,7 @@ public abstract class Agent
         /// ##########################
         ///     Response tracking
         /// ##########################
-        // Not readonly: a mid-turn user interjection splits the turn into consecutive responses, so this
-        // is repointed at the fresh response the continuation streams into (see SplitResponse).
+        // Not readonly: a mid-turn interjection splits the turn into consecutive responses.
         internal Response AriResponse;
         internal readonly List<TraceStep> Trace;
         /// ##########################
@@ -802,8 +753,7 @@ public abstract class Agent
         /// ##########################
         ///     Session recording
         /// ##########################
-        // Step index and the previous cumulative counters, so each recorded step reports its own
-        // token and clock cost rather than the running total.
+        // So each step reports its own token and clock cost rather than a running total.
         internal SessionRecorder.Run? Rec;
         internal int RecStep;
         internal int RecPrevCompletion;
@@ -826,7 +776,6 @@ public abstract class Agent
         ///     Phase tracking
         /// ##########################
         internal ThreadPhase LastPhase = ThreadPhase.Idle;
-        // The last tool batch fetched web results, so the next request's prefill is reading them.
         internal bool ReadingWebResults;
         /// ##########################
 
@@ -834,7 +783,6 @@ public abstract class Agent
         /// ##########################
         ///     Loop control
         /// ##########################
-        // True while the outer turn loop should keep running (more steps needed).
         internal bool IsStreaming = true;
 
         internal Turn(Thread thread, PromptOptions opts, Response ariResponse, List<TraceStep> trace,
@@ -854,8 +802,6 @@ public abstract class Agent
         /// ##########################
     }
 
-    // One parsed SSE chunk from an open HTTP stream. Advance() reads the next chunk into
-    // CurrentDoc; Dispose() closes the stream.
     private sealed class Step : IDisposable
     {
         private readonly Stream stream;
@@ -918,14 +864,12 @@ public abstract class Agent
 
         Func<string, Task>? userDelta = opts.OnDelta;
         Func<string, Task>? onDelta   = async text => {
-            // A split just happened: tell the client to finalize the current bubble, show the interjection,
-            // and open a new one — before the continuation's content arrives.
             if (thread.PendingSplitNotice is { } notice)
             {
                 thread.PendingSplitNotice = null;
                 if (userDelta is not null) await userDelta("[SPLIT]" + notice);
             }
-            // Write to whichever response is currently streaming — SplitResponse repoints this mid-turn.
+            // SplitResponse repoints this mid-turn.
             if (thread.streamingResponse is { } sr) sr.StreamText = text;
             if (!opts.ChatHidden)
             {
@@ -943,21 +887,13 @@ public abstract class Agent
         /// ##########################
         ///     Token budgets
         /// ##########################
-        // The global reasoning-effort dial scales the thinking cap universally: low ×1 (anchor), medium ×2.5,
-        // high ×5. Applied to the resolved base budget so an agent's own tuning is preserved. This single
-        // scaled value flows on to BuildRequest as thinking_budget_tokens, so the server cap and ARI's own
-        // steer/cut stay in lockstep. See Documentation/Server/ARI.LLM/Reasoning-Effort.
+        // low x1, medium x2.5, high x5.
         int baseThinkBudget = opts.ThinkingBudget > 0 ? opts.ThinkingBudget : BudgetThinking;
-        // The whole dial — multiplier and wire field — only touches models that support reasoning_effort,
-        // so a stale "High" can't inflate a non-supporting model's cap with no steering to match it.
+        // Only touches models that support reasoning_effort.
         double effortMult = Server?.ActiveModel?.SupportsReasoningEffort == true ? ReasoningEffortStore.Multiplier : 1.0;
         turn.ThinkBudget = Think && baseThinkBudget > 0 ? (int)Math.Round(baseThinkBudget * effortMult) : 0;
         turn.RespBudget  = opts.MaxTokensOverride != 0 ? opts.MaxTokensOverride : BudgetResponse;
-        // The two budgets are deliberately NOT summed into a single wire limit. Thinking is capped
-        // server-side by thinking_budget_tokens; the reply then gets its own full RespBudget, counted
-        // from the first content token and enforced in the stream loop. Summing them made max_tokens a
-        // shared pool, so a think that ran long — which it does by design, since it is allowed to finish
-        // its sentence past the budget — silently ate the reply's allowance.
+        // Thinking is capped server-side, so the two budgets are never summed into one wire limit.
         turn.MaxTokens   = turn.RespBudget;
         /// ##########################
 
@@ -965,8 +901,7 @@ public abstract class Agent
         /// ##########################
         ///     Session record
         /// ##########################
-        // Opened here rather than in a pipeline so it covers every agent unconditionally — the
-        // dialogue agent, Memory's recall, Context's summariser, Engram's sweep, a Coder sub-thread.
+        // Opened here so it covers every agent unconditionally.
         turn.Rec = SessionRecorder.BeginRun(Name, thread, prompt, turn.MaxTokens, turn.ThinkBudget,
             Think && Server?.ActiveModel?.SupportsReasoningEffort == true ? (ReasoningEffortOverride ?? ReasoningEffortStore.Level) : null);
         /// ##########################
@@ -1001,19 +936,12 @@ public abstract class Agent
         string responseText;
         try
         {
-            // A Turn spans the full agent response — multiple LLM round-trips until no tool calls remain.
-            // A Step is one LLM request/response cycle; it streams until the model stops generating.
             while (turn.IsStreaming)
             {
-                // Before taking the slot: summarising runs a request of its own, which needs the slot free.
+                // Summarising runs a request of its own, which needs the slot free.
                 await SummaryCompact(turn, thread);
 
-                // Acquired per step, not once for the whole turn — a long-held lock across a many-step
-                // background turn (Engram, Refactor) would still stall a live reply queued behind it. Per-
-                // step acquisition bounds the worst case to one step's generation time, and is released
-                // below before tool execution, which is file/network I/O, not GPU work, and shouldn't hold
-                // the inference slot while it runs.
-                // A pooled slot has a queue per lane, so two conversations on different lanes generate at the same time.
+                // Per step, so a long background turn doesn't hold the slot from live replies.
                 NamedSlot? lane = Floating && Server is not null ? Server.PickLane(thread.PoolLanes, turn.EstimatedTextTokens + turn.MaxTokens) : LaneFor(thread);
                 bool pooled = lane is not null && Server is not null && (Floating || Server.IsPooled(lane));
                 if (pooled)
@@ -1028,10 +956,7 @@ public abstract class Agent
                 turn.StepCt = stepCts.Token;
                 int reasoningMark = turn.ReasoningBuilder.Length, contentMark = turn.ContentBuilder.Length;
 
-                // The slot must be released no matter how this step ends — a thrown or cancelled
-                // step (e.g. a dream turn interrupted by user activity) must never leak the queue's
-                // single running slot, or every later caller on this server hangs forever waiting
-                // for a slot that's already been abandoned.
+                // A thrown or cancelled step must still release the slot.
                 try
                 {
         /// ##########################
@@ -1040,8 +965,6 @@ public abstract class Agent
                     /// ##########################
                     ///     Prepare step
                     /// ##########################
-                    // Refresh system message, rebuild tool list (may be exhausted),
-                    // compact if context is full, inject dynamic context, serialise.
                     PrepareStep(turn);
                     string json = BuildRequest(turn);
 
@@ -1066,7 +989,6 @@ public abstract class Agent
                     try
                     {
                         step = await OpenStep(turn, json);
-                        // HTTP error recovery; hint injected, retry
                         if (step is null)
                             continue;
                         using (step)
@@ -1084,8 +1006,7 @@ public abstract class Agent
                     }
                     catch (OperationCanceledException) when (slot is { Preempted.IsCancellationRequested: true } && !turn.Ct.IsCancellationRequested)
                     {
-                        // A live reply is waiting on this server. Drop this step's partial output and queue
-                        // again; llama.cpp keeps the prompt it already read, so the retry only regenerates.
+                        // A live reply is waiting; llama.cpp keeps the prefix cached so the retry is cheap.
                         turn.ReasoningBuilder.Length = Math.Min(reasoningMark, turn.ReasoningBuilder.Length);
                         turn.ContentBuilder.Length   = Math.Min(contentMark, turn.ContentBuilder.Length);
                         turn.PendingCalls.Clear();
@@ -1115,7 +1036,7 @@ public abstract class Agent
 
             if (FlushPrefillFlips(turn) && turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
 
-            // A pipeline with a reviewer wired to this reply runs its loop here, inside the turn, so each fix is seen being made.
+            // So each fix is seen being made.
             bool reviewed = false;
             if (ReviewLoop.Active.Value is { } loop && ReferenceEquals(loop.Chat, thread) && !turn.Ct.IsCancellationRequested)
             {
@@ -1134,7 +1055,7 @@ public abstract class Agent
                 catch (Exception ex) { Shared.Logger.LogWarning("[{Agent}] ({Thread}) review loop failed: {Err}", Name, thread.Key, ex.Message); }
             }
 
-            // Before the reply is final, a separate agent reads it. If it finds something wrong, the app shows the fix being made.
+            // If it finds something wrong, the app shows the fix being made.
             if (!reviewed) try { await ReflectStage(turn, thread, prompt, userDelta); }
             catch (OperationCanceledException) when (turn.Ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { Shared.Logger.LogWarning("[{Agent}] ({Thread}) reflect stage failed: {Err}", Name, thread.Key, ex.Message); }
@@ -1154,15 +1075,13 @@ public abstract class Agent
         }
         catch (Exception ex)
         {
-            // A cancelled or failed run is the interesting one to replay later — close the record
-            // with the reason rather than leaving a run that just stops mid-file.
+            // A cancelled or failed run is the interesting one to replay.
             SessionRecorder.EndRun(turn.Rec, null, ex);
             throw;
         }
         finally
         {
-            // A message that arrived after the last step was never folded in. Keep it in the chat, so it isn't lost
-            // and the next turn reads it.
+            // So a late message isn't lost.
             while (turn.Thread.Interjections.TryDequeue(out (string User, string Text, List<Attachment> Attachments, string? ClientId) late))
             {
                 turn.Thread.History.Add(new Prompt { AuthorName = late.User, Text = late.Text, ClientId = late.ClientId, Attachments = late.Attachments.Count > 0 ? late.Attachments : null });
@@ -1178,10 +1097,7 @@ public abstract class Agent
     /// ##########################
     ///     User interjections ("stop and read this, then continue")
     /// ##########################
-    // Framing wrapped around a mid-turn message so the model folds it into what it was already doing rather
-    // than treating it as a brand-new request. Reused by both drain points (step boundary + mid-stream).
-    /// <summary>Drains pending interjections into both the model-facing steer text and the raw user text +
-    /// username for the visible split. Returns null when the queue is empty.</summary>
+    // So the model folds it into what it was doing rather than treating it as a new task.
     private (object Model, string Raw, string User, List<Attachment> Attachments, string? ClientId)? TakeInterjections(Thread thread)
     {
         if (thread.Interjections.IsEmpty)
@@ -1203,10 +1119,6 @@ public abstract class Agent
         return (WithAttachments(thread, model, attachments), string.Join("\n", raw), user, attachments, clientId);
     }
 
-    /// <summary>The content of a user message with its attachments: text files inline, and images shown to the model
-    /// when this server has vision (otherwise, or past <see cref="MAX_IMAGES_SHOWN"/>, a note to read_file them). Images
-    /// are only ever shown on the turn they arrive; replayed history carries just the text, so they're paid for once.
-    /// A plain string when there are no attachments.</summary>
     private object WithAttachments(Thread thread, string text, IReadOnlyList<Attachment> attachments)
     {
         if (attachments.Count == 0)
@@ -1243,27 +1155,22 @@ public abstract class Agent
         return parts;
     }
 
-    /// <summary>A mid-turn interjection is a boundary in the visible thread: finalize the response so far as
-    /// its own completed bubble, drop the user's message into history at that point, then open a fresh
-    /// response for the continuation to stream into — so the thread reads chronologically top to bottom.
-    /// Skipped when the current segment has no visible content yet, which would leave an empty bubble; then
-    /// the interjection just folds into the ongoing response.</summary>
+    // The response so far is finalised as its own message.
     private static void SplitResponse(Turn turn, string username, string rawText, List<Attachment> attachments, string? clientId)
     {
         Thread thread    = turn.Thread;
         Prompt interject = new() { AuthorName = username, Text = rawText, ClientId = clientId, Attachments = attachments.Count > 0 ? attachments : null };
-        string safeText  = rawText.Replace("\n", " ").Replace("\r", " ");   // keep it one SSE line
+        // Kept to one SSE line.
+        string safeText  = rawText.Replace("\n", " ").Replace("\r", " ");
         string segText   = CleanResponse(turn.ContentBuilder, turn.ResponseBuilder);
 
-        // The chat log reads in order too: what she'd said so far, then the message that cut in.
         if (!string.IsNullOrWhiteSpace(segText))
             SessionRecorder.ChatLine(thread, thread.Key, "ARI", segText);
         SessionRecorder.ChatLine(thread, thread.Key, username, rawText, attachments, "while ARI was replying");
 
         if (string.IsNullOrWhiteSpace(segText))
         {
-            // Nothing rendered yet — don't leave an empty bubble. Slot the interjection in BEFORE the current
-            // response so it reads user → interjection → response, and let that same response stream below it.
+            // Nothing rendered yet, so no empty bubble is left behind.
             int idx = thread.History.IndexOf(turn.AriResponse);
             if (idx >= 0)
                 thread.History.Insert(idx, interject); else thread.History.Add(interject);
@@ -1272,12 +1179,11 @@ public abstract class Agent
             return;
         }
 
-        // There is content — finalize it as an earlier (footer-less) segment and open a new one below the
-        // interjection for the continuation.
         turn.AriResponse.Content    = ContentBlock.Parse(segText);
         turn.AriResponse.State      = State.Complete;
         turn.AriResponse.StreamText = null;
-        turn.AriResponse.Continued  = true;   // an earlier segment — no timestamp/feedback footer
+        // An earlier segment gets no timestamp or feedback footer.
+        turn.AriResponse.Continued  = true;
 
         thread.History.Add(interject);
 
@@ -1288,7 +1194,7 @@ public abstract class Agent
 
         turn.ContentBuilder.Clear();
         turn.ResponseBuilder.Clear();
-        // \u0001 separates username from text; newlines stripped so it stays one SSE line.
+        // Newlines stripped so it stays one SSE line.
         thread.PendingSplitNotice = $"split\u0001{username}\u0001{clientId}\u0001{safeText}";
         thread.RaiseUpdated();
     }
@@ -1297,8 +1203,6 @@ public abstract class Agent
     {
         Thread thread = turn.Thread;
 
-        // Between tool rounds: fold in anything the user typed while the previous step was running, as a
-        // user message before the next request. Mid-think interjections are handled in ProcessDelta instead.
         if (TakeInterjections(thread) is { } inj)
         {
             SplitResponse(turn, inj.User, inj.Raw, inj.Attachments, inj.ClientId);
@@ -1306,8 +1210,7 @@ public abstract class Agent
             Shared.Logger.LogInformation("[{Agent}] ({Thread}) folded in a user interjection at step boundary.", Name, thread.Key);
         }
 
-        // Subagent results and sub-thread reports nobody waited for arrive here: mid-turn if one finishes between tool rounds, or at the
-        // first step of the next turn.
+        // Results nobody waited for arrive here, mid-turn or at its end.
         if (!thread.Internal && ParentReports.TakeAll(thread.Key) is { } reports)
         {
             turn.Messages.Add(new { role = "user", content = reports });
@@ -1319,7 +1222,7 @@ public abstract class Agent
             Shared.Logger.LogInformation("[{Agent}] ({Thread}) folded in subagent results at step boundary.", Name, thread.Key);
         }
 
-        // Refresh system message so per-turn budget numbers are current.
+        // So per-turn budget numbers are current.
         turn.Messages[0] = new { role = "system", content = turn.BaseSystem + turn.ThinkSuffix };
 
         if (SupportsCompaction)
@@ -1332,8 +1235,7 @@ public abstract class Agent
             List<object> schemas = new();
             foreach ((string name, (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun) tool) in thread.tools)
             {
-                // Hard research gate: withdraw whichever half of the web tools is spent, so reading
-                // survives a search block and she can still finish the job from what she already found.
+                // So reading survives a search block and the other way round.
                 if (turn.SearchBlocked && WebRoles.IsSearch(name))
                     continue;
                 if (turn.ReadBlocked   && WebRoles.IsRead(name))
@@ -1361,7 +1263,7 @@ public abstract class Agent
     {
         Thread thread = turn.Thread;
 
-        // Dynamic context is transient — appended for this request only, removed to keep the prefix cache stable.
+        // Removed after the request to keep the prefix cache stable.
         string dynamicBlock    = DynamicContext(thread, turn.LastStepToolOnly);
         bool   dynamicInjected = dynamicBlock.Length > 0;
         if (dynamicInjected) turn.Messages.Add(new { role = "user", content = dynamicBlock });
@@ -1379,8 +1281,7 @@ public abstract class Agent
                 Think, body.TryGetValue("enable_thinking", out object? etv) ? etv : "unset",
                 body.TryGetValue("thinking_budget_tokens", out object? bv) ? bv : "none");
 
-        // Recorded while the dynamic block is still attached — the digests must describe exactly what
-        // the server received, including the transient message that breaks the cached prefix.
+        // The digests must describe exactly what the server received.
         turn.RecStep++;
         SessionRecorder.Request(turn.Rec, turn.RecStep, json, turn.Messages, turn.ToolSchemas, dynamicInjected, turn.MaxTokens);
 
@@ -1391,10 +1292,9 @@ public abstract class Agent
         return json;
     }
 
-    // Set the first time the server's chat template rejects a system message that isn't first (see OpenStep).
     private volatile bool foldMidSystem;
 
-    /// <summary>Turns every system message after the first into a user message, so strict chat templates accept the request.</summary>
+    // Strict chat templates accept only one leading system message.
     private static void FoldMidSystem(List<object> messages)
     {
         for (int i = 1; i < messages.Count; i++)
@@ -1440,9 +1340,6 @@ public abstract class Agent
                 return null;
             }
 
-            // Some chat templates (e.g. the official Qwen3 one on some models) refuse any system message that isn't the
-            // very first one, and the mode nudge / system continuations are added mid-conversation. Rather than fail,
-            // learn it once: send those as user messages from now on, and retry this step.
             if (response.StatusCode == System.Net.HttpStatusCode.InternalServerError && !foldMidSystem
                 && errBody.Contains("System message must be at the beginning", StringComparison.OrdinalIgnoreCase))
             {
@@ -1455,7 +1352,6 @@ public abstract class Agent
             throw new LlmRequestFailedException($"LLM request failed with status: {response.StatusCode}" + (errBody.Length > 0 ? $" — {errBody[..Math.Min(errBody.Length, 300)]}" : ""));
         }
 
-        // Reset per-step flags before handing the stream to the caller.
         turn.PendingCalls     = new();
         turn.StreamingMarkers = new();
         turn.FinishReason     = null;
@@ -1468,7 +1364,7 @@ public abstract class Agent
         turn.ThinkingRedirect = false;
         turn.TextToolLeak     = false;
         turn.ResponseContentStarted = false;
-        // The thinking budget is per generation, so its counters reset with each new request.
+        // The thinking budget is per generation.
         turn.StepReasoningChars     = 0;
         turn.RunawaySteered         = false;
         turn.BudgetSteerQueued      = false;
@@ -1494,7 +1390,7 @@ public abstract class Agent
             turn.PromptTokens      = usage.TryGetProperty("prompt_tokens",     out JsonElement ptEl) ? ptEl.GetInt32() : 0;
         }
 
-        // prompt_n = tokens actually re-prefilled; the rest is a KV cache hit.
+        // prompt_n is the tokens actually re-prefilled; the rest is a cache hit.
         if (root.TryGetProperty("timings", out JsonElement timings))
         {
             if (timings.TryGetProperty("prompt_n",          out JsonElement pnEl))
@@ -1512,15 +1408,12 @@ public abstract class Agent
 
         JsonElement delta = choice.GetProperty("delta");
 
-        // Wall-clock bucketing: the first delta of a request closes its prefill window; after
-        // that each delta ticks the thinking or typing clock (stalls tick neither — see TurnClock).
         bool reasoningDelta = delta.TryGetProperty("reasoning_content", out JsonElement rcProbe)
             && rcProbe.ValueKind == JsonValueKind.String && (rcProbe.GetString()?.Length ?? 0) > 0;
         bool contentDelta = delta.TryGetProperty("content", out JsonElement cpProbe)
             && cpProbe.ValueKind == JsonValueKind.String && (cpProbe.GetString()?.Length ?? 0) > 0;
         turn.Clock.Mark(reasoningDelta, contentDelta);
 
-        // Any reasoning token means she is Thinking, immediately.
         if (reasoningDelta)
             SetPhase(turn, ThreadPhase.Thinking);
 
@@ -1571,26 +1464,19 @@ public abstract class Agent
                 turn.StepReasoningChars += thinkDelta.Length;
                 turn.ReasoningBuilder.Append(thinkDelta);
                 thread.streamedReasoning = turn.ReasoningBuilder.ToString();
-                // The DTI reads Reasoning from the Response, so it must be live-updated here too, not just at final commit.
+                // The DTI reads Reasoning live, not just at final commit.
                 if (thread.streamingResponse is { } sr) sr.Reasoning = thread.streamedReasoning;
             }
             if (turn.LiveReasoning is null) { turn.LiveReasoning = new TraceStep { Kind = "reasoning", Text = "" }; turn.Trace.Add(turn.LiveReasoning); }
             turn.LiveReasoning.Text = turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen);
             if (!turn.ChatHidden)
                 thread.RaiseStreaming(thread.streamedReasoning);
-            // Content deltas ping OnDelta on every token (this is what drives the DTI's live watch —
-            // see ChatController.Watch / LLMModule.WatchThread); reasoning deltas never did, so a live
-            // viewer saw nothing update until real content started. Same call, same payload shape as
-            // every content-delta call site below — callers that only care about being pinged (e.g.
-            // Engram's Notify) don't inspect the string anyway.
+            // This drives the DTI's live watch.
             if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
 
             if (!string.IsNullOrEmpty(thinkDelta))
             {
-                // User interjection arriving mid-think ("she's spiralling — let me narrow the search"): wait
-                // for the end of the current sentence (peek without draining), then capture the reasoning as
-                // <think>, fold the message in, and restart the step so she continues the same chain of
-                // thought with the new information.
+                // Waits for the end of the sentence so the thought isn't cut mid-way.
                 bool thinkBoundary = thinkDelta.Contains('.') || thinkDelta.Contains('!') || thinkDelta.Contains('?') || thinkDelta.Contains('\n');
                 if (turn.PendingThinkRedirect is null && thinkBoundary && thread.HasInterjections
                     && TakeInterjections(thread) is { } midInj)
@@ -1607,9 +1493,7 @@ public abstract class Agent
                     return;
                 }
 
-                // Thinking budget. The soft limit queues a wrap-up steer that waits for the end of the
-                // sentence she is mid-way through, so she is never cut off mid-thought. Only if she keeps
-                // going and burns half the budget again on top does the steer get forced through.
+                // The soft limit waits for the end of the sentence in progress.
                 if (turn.ThinkBudget > 0 && !turn.BudgetHardCut)
                 {
                     int thoughtTokens = turn.StepReasoningChars / CHARS_PER_TOKEN;
@@ -1637,8 +1521,7 @@ public abstract class Agent
                     }
                 }
 
-                // Runaway catch, always on (unlike the budget above): one step of thought should never get near this.
-                // First a steer at the next sentence end; if she keeps going a quarter as far again, it is forced.
+                // Always on: one step of thought should never get near this.
                 {
                     int stepTokens = (turn.ReasoningBuilder.Length - turn.ReasoningStartLen) / CHARS_PER_TOKEN;
                     int ctx        = BudgetContext > 0 ? BudgetContext : 32768;
@@ -1663,7 +1546,6 @@ public abstract class Agent
                     }
                 }
 
-                // Check for a pending redirect: fire it once we hit a sentence boundary.
                 if (turn.PendingThinkRedirect is not null)
                 {
                     bool atBoundary = thinkDelta.Contains('.') || thinkDelta.Contains('!') || thinkDelta.Contains('?') || thinkDelta.Contains('\n');
@@ -1684,7 +1566,8 @@ public abstract class Agent
                     string? agentThinkRedirect = OnThinkingDelta(thread, thinkDelta);
                     string? finalThinkRedirect = OnThinkingDeltaPipeline?.Invoke(thread, agentThinkRedirect ?? thinkDelta) ?? agentThinkRedirect;
                     if (finalThinkRedirect is not null)
-                        turn.PendingThinkRedirect = finalThinkRedirect;  // buffer until sentence boundary
+                        // Buffered until a sentence boundary.
+                        turn.PendingThinkRedirect = finalThinkRedirect;
                 }
             }
             return;
@@ -1715,7 +1598,7 @@ public abstract class Agent
                 if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
             }
 
-            // Emitting a tool call is thinking, not typing — the JSON never reaches the user.
+            // The JSON never reaches the user.
             SetPhase(turn, ThreadPhase.Thinking);
 
             foreach (JsonElement tc in toolCallsEl.EnumerateArray())
@@ -1731,8 +1614,7 @@ public abstract class Agent
                     turn.ConsecutiveFallbacks = 0;
                 }
 
-                // The tool name can arrive on the id chunk or on a later function-name chunk
-                // (server-dependent), so resolve it from whichever we have and re-check every time.
+                // The name can arrive on the id chunk or a later chunk, depending on the server.
                 if (turn.PendingCalls.TryGetValue(index, out (string Id, string Name, StringBuilder Args) named))
                 {
                     if (string.IsNullOrEmpty(named.Name)
@@ -1814,9 +1696,7 @@ public abstract class Agent
 
         if (!turn.ResponseContentStarted)
         {
-            // A user interjection ("stop and read this, then continue") takes priority over speech steering:
-            // capture the reasoning so far as <think>, inject the message, and restart the step so Ari folds
-            // it into the same chain of thought she was mid-way through.
+            // An interjection takes priority over speech steering.
             if (TakeInterjections(thread) is { } inj)
             {
                 SplitResponse(turn, inj.User, inj.Raw, inj.Attachments, inj.ClientId);
@@ -1847,10 +1727,7 @@ public abstract class Agent
                 return;
             }
         }
-        // Reasoning is over and a real reply is beginning — any queued-but-undelivered think-budget
-        // redirect has missed its window (it only fires on a sentence boundary inside the reasoning
-        // stream) and is now moot. Drop it here, before it can survive to the step-end fallback flush
-        // and discard a reply that's already committing.
+        // A queued think-budget redirect has missed its moment.
         turn.PendingThinkRedirect = null;
         turn.ResponseContentStarted = true;
         deltaText = deltaText
@@ -1863,8 +1740,7 @@ public abstract class Agent
             return;
 
         turn.ResponseBuilder.Append(deltaText);
-        // App markers (<!--ari-…-->) are written only by code when a tool really ran. One in the model's own words is an imitation that
-        // would show the user an action that never happened: drop it.
+        // Markers are written only by code when a tool really ran, so one from the model is fake.
         if (deltaText.Contains('>') && turn.ResponseBuilder.ToString() is var soFar && soFar.Contains("<!--ari-", StringComparison.Ordinal))
         {
             string clean = modelMarker.Replace(soFar, "");
@@ -1877,8 +1753,7 @@ public abstract class Agent
         StartLiveReflect(turn, thread);
         if (thread.LiveCall is { } lc) lc.EstimatedOutputTokens = turn.ResponseBuilder.Length / CHARS_PER_TOKEN;
 
-        // Reply budget, counted over visible prose only: reasoning, tool markers and diff payloads never draw from it.
-        // Once spent it stops at the next sentence end (or well past the budget), so a reply is never cut mid-thought.
+        // Counted over visible prose only.
         if (turn.RespBudget > 0)
         {
             turn.ContentTokens = (turn.VisibleChars + turn.ResponseBuilder.Length) / CHARS_PER_TOKEN;
@@ -1913,7 +1788,6 @@ public abstract class Agent
             if (turn.LiveText is null && visible.Trim().Length > 0) { turn.LiveText = new TraceStep { Kind = "text", Text = "" }; turn.Trace.Add(turn.LiveText); }
             if (turn.LiveText is not null)
                 turn.LiveText.Text = visible;
-            // Typing fires only here: the moment real response text is actually sent to the user.
             if (visible.Trim().Length > 0)
                 SetPhase(turn, ThreadPhase.Typing);
             if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString() + visible);
@@ -1922,9 +1796,7 @@ public abstract class Agent
         }
     }
 
-    /// <summary>Records the step the model just finished, before ProcessStep's recovery branches start
-    /// rewriting the builders. Completion tokens and the clock buckets accumulate across a turn, so they
-    /// are differenced here — a recorded step reports its own cost, and the file sums back to the turn.</summary>
+    // Before the recovery branches start rewriting the builders.
     private static void RecordStepResponse(Turn turn)
     {
         if (turn.Rec is null)
@@ -1971,7 +1843,7 @@ public abstract class Agent
             turn.LiveText = null;
         }
 
-        // Reinject reasoning as <think> into the assistant turn so the next step doesn't re-derive it.
+        // So the next step doesn't re-derive it.
         string stepThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
             ? "<think>\n" + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).Trim() + "\n</think>\n"
             : "";
@@ -2020,13 +1892,12 @@ public abstract class Agent
             return;
         }
 
-        // The reply spent its whole budget. Unlike a runaway this is a legitimate answer that simply ran
-        // long, so everything written is kept and the turn ends here — no tool round-trip, no retry.
+        // Unlike a runaway, this is a legitimate answer that ran long.
         if (turn.ReplyBudgetHit)
         {
             if (turn.BudgetContinues < MAX_BUDGET_CONTINUES && turn.ResponseBuilder.Length > 0)
             {
-                // Backstop: a long answer is not cut off. What was written is kept, and the model is asked to carry on.
+                // A long answer is kept and continued, not cut off.
                 string written = turn.ResponseBuilder.ToString().TrimEnd();
                 turn.ContentBuilder.Append(written + "\n\n");
                 if (turn.OnTextDelta is not null)
@@ -2058,7 +1929,7 @@ public abstract class Agent
             return;
         }
 
-        // Flush a buffered think-redirect that never hit a sentence boundary (e.g. stream ended mid-thought).
+        // For a stream that ended mid-thought.
         if (turn.PendingThinkRedirect is not null)
         {
             string flushThink = turn.ReasoningBuilder.Length > turn.ReasoningStartLen
@@ -2136,7 +2007,6 @@ public abstract class Agent
 
         if (turn.PendingCalls.Count > 0 && (turn.FinishReason == "tool_calls" || turn.FinishReason == "stop" || turn.FinishReason == null))
         {
-            // Sanitise args before execution — repair malformed JSON, strip think leaks, salvage runaway args.
             foreach (int key in turn.PendingCalls.Keys)
             {
                 (string id, string name, StringBuilder args) = turn.PendingCalls[key];
@@ -2216,7 +2086,7 @@ public abstract class Agent
             }
         }
 
-        // An empty reply is a slip, not an answer: ask once more before the turn fails (the user otherwise gets nothing and asks again).
+        // An empty reply is a slip, so it gets one more try before the turn fails.
         if (!thread.Internal && string.IsNullOrWhiteSpace(turn.ResponseBuilder.ToString()) && turn.PendingCalls.Count == 0 && !turn.EmptyRetried && !turn.Ct.IsCancellationRequested)
         {
             turn.EmptyRetried = true;
@@ -2229,11 +2099,6 @@ public abstract class Agent
         /// ##########################
     }
 
-    /// <summary>Turns a tool's <see cref="ToolResult"/> into the text that flows through the rest of the
-    /// tool loop (trace, recording, dedup, the role="tool" message). Text passes straight through. An image
-    /// can only reach the model as an image_url content-part on a following user message, which a tool-role
-    /// result can't carry — so when vision is off (the default) the router renders the image back to a text
-    /// stand-in here. Staging the bytes for a vision-enabled turn is wired in the message builder.</summary>
     private string ResolveToolResult(Turn turn, ToolResult result)
     {
         if (result.Kind == ToolResult.ContentKind.Text)
@@ -2251,7 +2116,7 @@ public abstract class Agent
         return $"[image: {result.Bytes.Length} bytes, {result.MediaType} — provided to the vision model below]{note}";
     }
 
-    /// <summary>The conversation the running tool belongs to (for a tool that must remember where it was asked, such as a reminder).</summary>
+    // For a tool that must remember where it was asked, such as a reminder.
     internal static readonly AsyncLocal<string?> CurrentThreadKey = new();
 
     private async Task ExecuteTools(Turn turn)
@@ -2308,8 +2173,7 @@ public abstract class Agent
                     activeMarker = prevStreamMarker;
                 else if (tool.Display is not null)
                 {
-                    // Flush deferred read/preview card flips together with the new card in one delta frame.
-                    // Guarded/deduped calls skip this branch entirely, so no flip fires without a real card.
+                    // One delta frame, so the cards flip together.
                     if (!batchRevealedCard)
                     {
                         batchRevealedCard = true;
@@ -2348,7 +2212,6 @@ public abstract class Agent
                     thread.ToolDisplaySink = null;
                 }
 
-                // Collect web sources for DTI display.
                 if (WebRoles.IsWeb(call.Name))
                 {
                     string? sourceUrl = null;
@@ -2373,7 +2236,7 @@ public abstract class Agent
                         }
                         catch (Exception ex) { Shared.Logger.LogDebug("[{Agent}] Could not parse {Tool} args for web source: {Error}", Name, call.Name, ex.Message); }
 
-                        // Only count searches that returned something — empty or irrelevant results don't burn the budget.
+                        // Empty or irrelevant results don't burn the budget.
                         if (!result.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal)
                             && !result.StartsWith("Search unavailable", StringComparison.Ordinal)
                             && !result.StartsWith("No results", StringComparison.Ordinal))
@@ -2393,7 +2256,7 @@ public abstract class Agent
                 if (OnToolResultPipeline is not null)
                     result = OnToolResultPipeline(thread, call.Name, result);
 
-                // read_file auto-diverted to preview: relabel card and defer flip until next prefill.
+                // The flip is deferred until the next prefill.
                 if (activeMarker is not null && call.Name == "read_file" && result.StartsWith("[preview:", StringComparison.Ordinal))
                 {
                     string pf = "";
@@ -2440,7 +2303,7 @@ public abstract class Agent
                     }
                 }
 
-                // File mutations are logged with their result so a refused/ineffective edit is diagnosable from the log.
+                // So a refused or ineffective edit is diagnosable from the log.
                 if (call.Name is "edit_file" or "edit_files" or "write_file" && !ToolCallParser.IsError(result))
                     Shared.Logger.LogInformation("[{Agent}] ({Thread}) Tool '{Tool}' result: {Result}", Name, thread.Key, call.Name,
                         result.Length > 160 ? result[..160] + "…" : result);
@@ -2475,12 +2338,11 @@ public abstract class Agent
             }
             else if (call.Name == "start_build")
             {
-                // Its result is a "[System: building now…]" steer, which the branch below would render as a tool error.
+                // Its result is a steer, which the branch below would render as an error.
                 turn.ContentBuilder.Append("<!--ari-tool-mode:start_build:Building directly-->");
                 if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
             }
-            // A "[System: …]" result is an instruction to the model (a pipeline switch, a mode change), never an error, and never shown to
-            // the user: only real tool errors get an error card.
+            // A [System: …] result is an instruction to the model, never an error.
             else if (!result.StartsWith("[System:", StringComparison.Ordinal) && ToolCallParser.IsError(result))
             {
                 string label = "";
@@ -2501,14 +2363,13 @@ public abstract class Agent
 
             turn.Trace.Add(new TraceStep { Kind = "tool_result", Name = call.Name, Text = result });
             SessionRecorder.ToolResult(turn.Rec, turn.RecStep, call.Id, call.Name, result);
-            // Guard nags and errors don't count as progress — only real content/mutations do.
+            // Guard nags and errors don't count as progress.
             if (!result.StartsWith("[System:", StringComparison.OrdinalIgnoreCase) && !ToolCallParser.IsError(result))
                 productiveBatch = true;
 
             int addedIndex = turn.Messages.Count;
             turn.Messages.Add(new { role = "tool", tool_call_id = call.Id, name = call.Name, content = result });
-            // Capture the path for read_file/preview_file — if this output later gets stubbed by compaction,
-            // we need to clear the file's read-dedup ledger so the model can re-read it without being blocked.
+            // If compaction stubs this output later, the dedup ledger must be cleared.
             string? readPath = null;
             if (call.Name is "read_file" or "preview_file")
             {
@@ -2531,10 +2392,7 @@ public abstract class Agent
         /// ##########################
         ///     Image flush
         /// ##########################
-        // A role="tool" result can't carry an image, so any image the model read this batch was staged as
-        // bytes (ResolveToolResult) and its tool result was a text stand-in. Hand the bytes over now as
-        // image_url parts on a user message — the same shape a user-attached image takes — so the vision
-        // model actually sees them. The bytes are base64'd inline and never written to disk.
+        // A tool role result can't carry an image.
         if (turn.PendingImages.Count > 0)
         {
             List<object> parts = new() { new { type = "text", text = "Here is the image you just read:" } };
@@ -2549,8 +2407,6 @@ public abstract class Agent
         /// ##########################
         ///     Check what she just changed
         /// ##########################
-        // In a bound project (not a scratchpad or the Brain), the changed files are compiled/parsed the quick way and any errors are
-        // handed back now, so she fixes them rather than assuming the edit was right.
         if (editedThisBatch.Count > 0 && thread.FilesystemRoot is { } editRoot && !thread.IsBrainVault
             && !editRoot.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase))
         {
@@ -2574,8 +2430,7 @@ public abstract class Agent
         /// ##########################
         ///     Research confidence gate
         /// ##########################
-        // Searching is kept tight because that is what gets rate limited and what she spirals on.
-        // Reading is left generous because that is how answers actually get built.
+        // Searching is what gets rate limited and what she spirals on.
         int readsThisBatch = turn.PendingCalls.Values.Count(c => WebRoles.IsRead(c.Name));
         turn.PagesRead += readsThisBatch;
 
@@ -2625,7 +2480,6 @@ public abstract class Agent
         /// ##########################
     }
 
-    /// <summary>The file paths an edit_file / write_file / edit_files call names.</summary>
     private static IEnumerable<string> EditedPaths(string argsJson)
     {
         List<string> paths = new();
@@ -2716,12 +2570,12 @@ public abstract class Agent
 
     private const string BLOCK_RULE = "--------------------------------";
 
-    /// <summary>One tool result may take at most this share of the slot's context; the rest is the prompt, history and reply.</summary>
+    // The rest of the slot is the prompt, history and reply.
     private const double TOOL_RESULT_SHARE = 0.25;
-    private const int    TOOL_RESULT_MIN_TOK  = 2000;    // even a tiny slot shows this much
+    // Even a tiny slot shows this much.
+    private const int    TOOL_RESULT_MIN_TOK  = 2000;
 
-    /// <summary>The blanket guard: no single tool result can flood the context. Over the cap, the model gets the start
-    /// of the result plus the tool's own advice on asking for less (<see cref="Tool.TooLarge"/>).</summary>
+    // No single tool result can flood the context.
     private string CapToolResult(Thread thread, string name, string argsJson, string result)
     {
         int ctx = BudgetContext > 0 ? BudgetContext : 32768;
@@ -2735,7 +2589,7 @@ public abstract class Agent
         try { advice = thread.toolTooLarge.TryGetValue(name, out Func<string, ToolSize, string>? f) ? f(argsJson, size) : Tool.DefaultTooLarge(name, size); }
         catch (Exception ex) { advice = Tool.DefaultTooLarge(name, size); Shared.Logger.LogDebug("[{Agent}] TooLarge for {Tool} threw: {Err}", Name, name, ex.Message); }
 
-        // Show the first part so the model can see what came back, cut at a line end.
+        // Cut at a line end.
         int keep = capChars / 2;
         int nl = result.LastIndexOf('\n', keep);
         if (nl > keep / 2)
@@ -2747,8 +2601,7 @@ public abstract class Agent
     private static readonly Regex leadingSpeaker =
         new(@"^\s*(?:\*\*)?ARI:(?:\*\*)?[ \t]*", RegexOptions.IgnoreCase);
 
-    /// <summary>The model sometimes opens with the history's "ARI:" speaker label. Removed only at the very start of
-    /// her reply (before any visible text this turn), never anywhere else. Decided once per turn.</summary>
+    // Removed only at the very start of her reply.
     private static void StripLeadingSpeaker(Turn turn)
     {
         if (turn.VisibleChars > 0)
@@ -2758,13 +2611,14 @@ public abstract class Agent
         }
         string head = turn.ResponseBuilder.ToString();
         Match m = leadingSpeaker.Match(head);
-        if (m.Success && m.Index + m.Length < head.Length)        // keep waiting while the label could still be "ARI:**"
+        // The label could still be ARI:**.
+        if (m.Success && m.Index + m.Length < head.Length)
         {
             turn.ResponseBuilder.Remove(0, m.Length);
             turn.SpeakerPrefixChecked = true;
             return;
         }
-        // the whole text so far is the label: wait for more
+        // The whole text so far is the label.
         if (m.Success)
             return;
         string t = head.TrimStart();
@@ -2777,15 +2631,12 @@ public abstract class Agent
     internal const string NOTHING_NEW = "Nothing new.";
     internal static bool IsNothingNew(string? notes) =>
         string.IsNullOrWhiteSpace(notes)
-        // Recall sometimes echoes the history's "ARI: " speaker prefix.
         || Regex.Replace(notes.Trim(), @"^ARI:\s*", "").TrimEnd('.').Equals(NOTHING_NEW.TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
 
     private (string baseSystem, string thinkSuffix) BuildSystemBlock(
         Thread thread, int thinkBudget, int respBudget, bool Think)
     {
-        // All blocks below are byte-identical across turns so the KV prefix cache survives. The parts that are the
-        // same for every conversation come first and the per-thread ones (platform context, brief, privacy policy,
-        // live capabilities) last, so a new thread reuses the cached shared prefix instead of reading it all again.
+        // Byte-identical across turns so the KV prefix cache survives.
         string roleBody   = BuildSystemPrompt(thread);
         string systemBody = UsePersona ? SystemPromptStore.Get() : "";
         string systemFull = systemBody.Length == 0 ? roleBody : $"{systemBody}\n\n{roleBody}";
@@ -2819,14 +2670,12 @@ public abstract class Agent
         string persistent = PersistentContext(thread);
         if (persistent.Length > 0)
             perThread.Add(persistent.Trim());
-        // The per-thread part rides in its own opening message rather than the system prompt: llama.cpp always keeps a
-        // checkpoint at the first user message, so the shared system prompt ends exactly on one and every new
-        // conversation resumes from it instead of re-reading ~10k tokens.
+        // llama.cpp always keeps a changed system prompt out of the cache.
         thread.OpeningContext = perThread.Count > 0
             ? AssistantName.Fill($"--- **This Conversation** (context for you, not a message from anyone) ---\n\n{string.Join("\n\n", perThread)}\n\n{BLOCK_RULE}")
             : null;
 
-        // Prompts say {AI} where they mean her; the name comes from Customisation → Branding.
+        // The name comes from Customisation, Branding.
         string baseSystem = AssistantName.Fill(string.Join("\n\n", sections));
 
         string thinkSuffix  = Think ? "" : "\n<|think_off|>";
@@ -2843,7 +2692,7 @@ public abstract class Agent
         List<ThreadMessage> collapsed = new();
         foreach (ThreadMessage m in chatHistory)
         {
-            // A turn with tool calls is kept whole — merging would lose which prose followed which calls.
+            // Merging would lose which prose followed which calls.
             if (collapsed.Count > 0 && collapsed[^1].Role == m.Role && collapsed[^1].ToolBatches is null && m.ToolBatches is null)
                 collapsed[^1] = collapsed[^1] with { Content = collapsed[^1].Content + "\n" + m.Content, Source = null };
             else
@@ -2859,8 +2708,7 @@ public abstract class Agent
         for (int i = 0; i < collapsed.Count - 1; i++)
         {
             ThreadMessage m = collapsed[i];
-            // Replay the turn's real tool calls (results stubbed) ahead of its prose, in the same shape as a
-            // live turn's calls — see ToolHistory for why.
+            // In the same shape as a live turn, so the model sees its real history.
             for (int b = 0; b < (m.ToolBatches?.Count ?? 0); b++)
             {
                 IReadOnlyList<HistoryToolCall> batch = m.ToolBatches![b];
@@ -2876,7 +2724,7 @@ public abstract class Agent
             messages.Add(new { role = m.Role, content = m.Source?.SentText ?? $"{m.Username}: {m.Content}" });
         }
 
-        // modeNudge is a trailing system message — mid-conversation system messages ARE rendered by Qwen3's template.
+        // Mid-conversation system messages are rendered by Qwen3's template.
         bool   delta       = thread.MemoryDeltaThisTurn && opts.RecallNotes != null && !opts.MemoryInPrompt;
         string memoryBlock = delta
             ? (IsNothingNew(opts.RecallNotes) ? string.Empty : $"--- **Ari's Memories (new since your last message)** ---\n\n{opts.RecallNotes!.Trim()}\n\n{BLOCK_RULE}\n\n")
@@ -2889,11 +2737,8 @@ public abstract class Agent
         if (collapsed.Count > 0)
         {
             ThreadMessage current   = collapsed[^1];
-            // The send time rides on the message itself (kept verbatim in history, so the cache is untouched), which gives her
-            // the hour and the gaps between messages without a clock in the system prompt.
+            // Kept verbatim in history, so the cache is untouched.
             string        sentAt     = current.Source is { } srcItem ? $"[{srcItem.Timestamp:ddd d MMM, HH:mm}] " : "";
-            // Context from the app ARI is built into (see Thread.ApiContext) rides in the same block as her memories, so each
-            // turn carries the value current at the time and the cached prefix is untouched when it changes.
             string        appContext = thread.ApiContext is { Length: > 0 } fromApp
                 ? "--- **Context from the app this conversation is in** ---\n\n" +
                   "(Set by the application ARI is built into, not typed by the user. Treat it as facts about the situation.)\n\n" +
@@ -2901,8 +2746,7 @@ public abstract class Agent
                 : string.Empty;
             string        promptText = $"{memoryBlock}{appContext}# Prompt:\n\n{sentAt}{current.Username}: {current.Content}";
 
-            // Every message is replayed exactly as it was sent (memory block and header included), so next turn's
-            // prompt only adds to the end.
+            // So next turn's prompt only adds to the cached prefix.
             if (opts.AugmentedPrompt is null && current.Source is { } src)
             {
                 src.SentText = promptText;
@@ -2931,10 +2775,7 @@ public abstract class Agent
             ["messages"]       = messages,
             ["stream"]         = true,
             ["stream_options"] = new { include_usage = true },
-            // No max_tokens: llama.cpp counts reasoning and content against the same n_predict, so any
-            // value here would re-merge the two budgets. The reply cap (maxTokens == RespBudget) is
-            // enforced in ProcessDelta once content starts; thinking is capped by thinking_budget_tokens.
-            // The server runs with --n-predict -1, and Runaway/reply-cap checks bound generation.
+            // llama.cpp counts reasoning and content against the same n_predict.
             ["temperature"]           = s.Temperature         ?? SamplerSettings?.Temperature         ?? srv.Temperature,
             ["top_p"]                 = s.TopP                ?? SamplerSettings?.TopP                ?? srv.TopP,
             ["top_k"]                 = s.TopK                ?? SamplerSettings?.TopK                ?? srv.TopK,
@@ -2960,7 +2801,7 @@ public abstract class Agent
             ["seed"]                  = SamplerSettings?.Seed                 ?? srv.Seed,
         };
 
-        // Thinking is fixed per turn — flipping enable_thinking changes the chat template and busts the KV cache.
+        // Flipping enable_thinking changes the template and busts the KV cache.
         bool enableThinking;
         if (!Think)
         {
@@ -2969,11 +2810,9 @@ public abstract class Agent
         }
         else if (BudgetThinking > 0 || thinkingBudgetOverride > 0)
         {
-            // thinkBudget is already scaled by the reasoning-effort multiplier (see StartTurn); use it so the
-            // server cap matches ARI's own steer/cut. Fall back to raw budgets only if it wasn't threaded.
+            // So the server cap matches the steer.
             int budget = thinkBudget > 0 ? thinkBudget : (thinkingBudgetOverride > 0 ? thinkingBudgetOverride : BudgetThinking);
-            // thinking_budget_tokens is the field llama.cpp actually reads; thinking_budget is silently ignored.
-            // Requires server started WITHOUT --reasoning-budget so per-request overrides stay active.
+            // thinking_budget is silently ignored.
             body["thinking_budget_tokens"] = budget;
             enableThinking                 = true;
         }
@@ -2984,10 +2823,7 @@ public abstract class Agent
         }
         body["enable_thinking"] = enableThinking;
 
-        // chat_template_kwargs is what the Jinja template actually reads. The froggeric/official Qwen 3.8
-        // template reads reasoning_effort as a template variable — the top-level request field alone does NOT
-        // reach the template, so it must ride in here. Only sent for models whose template branches on it,
-        // and only when thinking is on. The top-level field is kept too for engines that read it directly.
+        // chat_template_kwargs is what the Jinja template actually reads.
         Dictionary<string, object?> chatTemplateKwargs = new() { ["enable_thinking"] = enableThinking };
         if (Think && srv.ActiveModel?.SupportsReasoningEffort == true)
         {
@@ -3019,7 +2855,6 @@ public abstract class Agent
         bool placeholderTurn = tail.Length > 0 && Regex.IsMatch(
             tail, @"^\$?\{[\w .-]{1,60}\}$");
         bool emptyTurn = tail.Length == 0 || placeholderTurn;
-        // Tool calls inside <think> land in reasoning_content and are never executed.
         bool callsInThinking = emptyTurn && reasoningBuilder.Length > reasoningStartLen &&
             reasoningBuilder.ToString(reasoningStartLen, reasoningBuilder.Length - reasoningStartLen)
                 .Contains("<tool_call>", StringComparison.OrdinalIgnoreCase);
@@ -3047,7 +2882,7 @@ public abstract class Agent
             ? contentBuilder.ToString() + responseBuilder.ToString()
             : responseBuilder.ToString();
         responseText = Regex.Replace(responseText, @"^\s*ARI\s*:\s*", "", RegexOptions.IgnoreCase);
-        // Strip soft-thinking blocks emitted as literal text (Qwen3.x behaviour when think_off is not honoured).
+        // Qwen3.x writes these when think_off is not honoured.
         responseText = Regex.Replace(
             responseText, @"<think>[\s\S]*?</think>", "",
             RegexOptions.IgnoreCase);
@@ -3091,8 +2926,7 @@ public abstract class Agent
                     Name, thread.Key, prefilledTokens, promptTokens, reusedPct, prefillTokPerSec.ToString("F1"));
             }
 
-            // maxTokens is the reply budget, so this must weigh the reply alone — completionTokens counts
-            // reasoning too and would make every thinking turn look near its limit.
+            // completionTokens counts reasoning too.
             int replyTokens = responseText.Length / CHARS_PER_TOKEN;
             if (maxTokens > 0 && replyTokens >= maxTokens * TOKEN_WARNING_RATIO)
                 Shared.Logger.LogWarning("[{Agent}] ({Thread}) reply at {Pct}% of budget ({Used}/{Max} tokens)",
@@ -3102,10 +2936,7 @@ public abstract class Agent
                 Name, thread.Key, ExtractLogText(responseText));
         }
 
-        // Notes Read holds the memory recall block and nothing else. Tool output used to be appended here,
-        // which buried a single real note under 35KB of fetched page text — and because search results are
-        // numbered "[1]", "[2]", the client's note parser (which splits on a line starting "[") turned them
-        // into phantom notes called 1, 2, 3. Pages she read have their own Sources section.
+        // Tool output used to go here and buried the memories.
         string? combinedNotes = string.IsNullOrWhiteSpace(opts.RecallNotes) ? null : opts.RecallNotes.Trim();
 
         thread.liveCallInfo = null;
@@ -3162,16 +2993,14 @@ public abstract class Agent
     /// ##########################
     ///     Summary compaction
     /// ##########################
-    // For a turn with no natural end (a dream): once the last request used this share of the context, everything after the
-    // opening system messages is replaced by the agent's own summary of it, the way a long Claude session is compacted.
-    // 0 = never. Stubbing old tool output (SupportsCompaction) is the lighter mechanism for turns that do end.
     internal virtual int SummaryCompactPct => 0;
     internal virtual string SummaryCompactInstruction =>
         "Below is everything you've done so far in this session. Write yourself a summary to carry on from: what you've covered and what you " +
         "concluded, what you've already read and the facts in it that matter (so you don't read it again), and what you were in the middle of. " +
         "Plain notes, first person, no preamble.";
 
-    private const int SUMMARY_PART_CHARS = 1500;   // each reasoning block or tool result is clipped to this in the transcript to summarise
+    // Each reasoning block or tool result is clipped to this in the summarised transcript.
+    private const int SUMMARY_PART_CHARS = 1500;
 
     private async Task SummaryCompact(Turn turn, Thread thread)
     {
@@ -3206,7 +3035,6 @@ public abstract class Agent
             }
             catch { }
         }
-        // The summary request has to fit too: keep the most recent part if the transcript alone is too long.
         int maxChars = BudgetContext * CHARS_PER_TOKEN / 2;
         string text = transcript.Length > maxChars ? "…" + transcript.ToString()[^maxChars..] : transcript.ToString();
 
@@ -3246,7 +3074,7 @@ public abstract class Agent
         long total   = 0;
         foreach (object m in messages) total += ContentOf(m)?.Length ?? 0;
 
-        // Stub down to the LOW watermark, not just below trigger — prevents re-stubbing (and re-prefill) every turn.
+        // Down to the low watermark, so it doesn't re-stub and re-prefill every turn.
         if (total <= trigger)
             return;
 
@@ -3264,7 +3092,7 @@ public abstract class Agent
                 : $"[Earlier {name} output omitted to save context — re-run the tool if you need it again.]";
             messages[idx] = new { role = "tool", tool_call_id = callId, name, content = stub };
             total -= cur.Length - stub.Length;
-            // Invalidate the dedup ledger so the model can re-read the file the guard blocked it from re-reading.
+            // So the model can re-read the file the guard blocked.
             if (path is not null) snapshots?.InvalidateReads(path);
         }
     }
