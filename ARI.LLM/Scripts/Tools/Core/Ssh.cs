@@ -11,7 +11,7 @@ internal static class SshHosts
 {
     internal sealed record Host(string Name, string Address, string User, int Port, string? KeyFile);
 
-    private static string File_ => System.IO.Path.Combine(Paths.AppData, "SshHosts.json");
+    private static string File_ => Path.Combine(Paths.AppData, "SshHosts.json");
 
     internal static List<Host> All()
     {
@@ -24,7 +24,7 @@ internal static class SshHosts
     internal static void Add(Host host)
     {
         List<Host> hosts = All().Where(h => !h.Name.Equals(host.Name, StringComparison.OrdinalIgnoreCase)).Append(host).ToList();
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(File_)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(File_)!);
         File.WriteAllText(File_, JsonSerializer.Serialize(hosts, new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -120,23 +120,23 @@ public class Ssh : Tool
             case "upload":
             {
                 if (string.IsNullOrWhiteSpace(Source) || string.IsNullOrWhiteSpace(Dest)) return "[Error: give source (a file in your working folder) and dest (a path on the machine).]";
-                string local = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Source) ? Source : System.IO.Path.Combine(WorkingFolder, Source));
+                string local = Path.GetFullPath(Path.IsPathRooted(Source) ? Source : Path.Combine(WorkingFolder, Source));
                 if (!File.Exists(local)) return $"[Error: {local} doesn't exist.]";
                 if (await ShellGate.Approve(CallThread, $"Copy a file to {h.Name}", $"{local} -> {h.User}@{h.Address}:{Dest}", allowListed: false) is { } refusal) return refusal;
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: true)) psi.ArgumentList.Add(o);
                 psi.ArgumentList.Add(local); psi.ArgumentList.Add($"{h.User}@{h.Address}:{Dest}");
                 string r = await Exec(psi, timeout, h);
-                return r.StartsWith("[") ? r : $"Copied {System.IO.Path.GetFileName(local)} to {h.Name}:{Dest}.";
+                return r.StartsWith("[") ? r : $"Copied {Path.GetFileName(local)} to {h.Name}:{Dest}.";
             }
             case "download":
             {
                 if (string.IsNullOrWhiteSpace(Source)) return "[Error: give source (the file's path on the machine).]";
                 string leaf = string.IsNullOrWhiteSpace(Dest) ? Source.Replace('\\', '/').Split('/').Last() : Dest;
-                string full = SaveRules.Resolve(WorkingFolder, leaf, System.IO.Path.GetExtension(leaf), CallThread, out string? blocked);
+                string full = SaveRules.Resolve(WorkingFolder, leaf, Path.GetExtension(leaf), CallThread, out string? blocked);
                 if (blocked is not null) return blocked;
                 if (await ShellGate.Approve(CallThread, $"Copy a file from {h.Name}", $"{h.User}@{h.Address}:{Source} -> {full}", allowListed: false) is { } refusal) return refusal;
-                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                 ProcessStartInfo psi = ProcessRunner.Prepare(new ProcessStartInfo("scp"), WorkingFolder);
                 foreach (string o in SshHosts.Options(h, scp: true)) psi.ArgumentList.Add(o);
                 psi.ArgumentList.Add($"{h.User}@{h.Address}:{Source}"); psi.ArgumentList.Add(full);

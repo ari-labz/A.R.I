@@ -10,7 +10,7 @@ public static class PhonemeSubstitutions
         get
         {
             string p = System.IO.Path.Combine(Paths.BuildPath, "PhonemeSubstitutions.json");
-            return System.IO.File.Exists(p) ? p : null;
+            return File.Exists(p) ? p : null;
         }
     }
 }

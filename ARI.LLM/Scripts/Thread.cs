@@ -212,7 +212,7 @@ public class Thread
     internal FileSnapshots? Snapshots     { get => snapshots ??= new FileSnapshots { History = Internal ? null : Edits }; set => snapshots = value; }
     private EditHistory? edits;
     /// <summary>Undo for this conversation's file changes, grouped by reply (revert_edits).</summary>
-    internal EditHistory Edits => edits ??= new EditHistory(System.IO.Path.Combine(ARI.Common.Paths.ServerDir("EditHistory"), threadKey));
+    internal EditHistory Edits => edits ??= new EditHistory(Path.Combine(Paths.ServerDir("EditHistory"), threadKey));
     internal bool     IsBrainVault { get; set; }
     internal bool     IsRemoteProject { get; set; }
     /// <summary>A desktop app has joined this conversation at some point. From then on its commands belong on that machine,
@@ -422,12 +422,12 @@ public class Thread
     /// router moves the thread onto the Code pipeline and runs the request there. Holds the tool's brief.</summary>
     internal string? PendingCoderHandoff { get; set; }
 
-    /// <summary>The persona this conversation speaks in (see <see cref="ARI.Common.PersonaStore"/>). Null = the default one.</summary>
+    /// <summary>The persona this conversation speaks in (see <see cref="PersonaStore"/>). Null = the default one.</summary>
     public string? PersonaId { get; set; }
 
     /// <summary>The lane this conversation uses in each slot pool (pool name → slot id), chosen the first time it needs one
     /// and kept, so its prompt cache stays on one llama-server slot. See <see cref="NamedSlot.Pool"/>.</summary>
-    internal System.Collections.Concurrent.ConcurrentDictionary<string, Guid> PoolLanes { get; } = new(StringComparer.OrdinalIgnoreCase);
+    internal ConcurrentDictionary<string, Guid> PoolLanes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public   string  Key             => threadKey;
 
     internal event Action? Updated;
@@ -727,7 +727,7 @@ public class Thread
 
         // If FilesystemRoot is a scratchpad dir (not a registered project), delete it — unless this conversation is being
         // kept (Persistent Threads), in which case the scratchpad goes with it when the saved thread is deleted.
-        if (!PersistedThreads.ShouldSave(this) && FilesystemRoot is { } root && root.StartsWith(ARI.Common.Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase))
+        if (!PersistedThreads.ShouldSave(this) && FilesystemRoot is { } root && root.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase))
         {
             try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
             catch (Exception ex) { Shared.Logger.LogWarning("[Thread] ({ThreadKey}) scratchpad delete failed: {Err}", threadKey, ex.Message); }
@@ -759,7 +759,7 @@ public class Thread
         foreach (ThreadMessage m in messages)
         {
             if (m.Role == "assistant")
-                History.Add(new Response { Content = ContentBlock.Parse(m.Content), Timestamp = DateTime.MinValue, State = global::ARI.LLM.State.Complete });
+                History.Add(new Response { Content = ContentBlock.Parse(m.Content), Timestamp = DateTime.MinValue, State = LLM.State.Complete });
             else
                 History.Add(new Prompt { AuthorName = m.Username, Text = m.Content, Timestamp = DateTime.MinValue });
         }

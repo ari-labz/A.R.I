@@ -45,7 +45,7 @@ public class PushController : ControllerBase
             return BadRequest(new { error = "That is not a browser push service address." });
 
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int userId)) return Unauthorized();
-        Push.AddSubscription(req.Endpoint, req.Keys.P256dh, req.Keys.Auth, userId, User.IsInRole(ARI.API.Auth.Roles.Admin));
+        Push.AddSubscription(req.Endpoint, req.Keys.P256dh, req.Keys.Auth, userId, User.IsInRole(Auth.Roles.Admin));
         return Ok(new { ok = true });
     }
 

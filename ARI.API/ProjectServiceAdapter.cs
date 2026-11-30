@@ -16,7 +16,7 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
     /// <summary>The brain is the owner's memory. A project made or renamed by a guest, or with a name that is not a plain
     /// name, never writes a note into it. (Tools ARI runs herself have no web request, and are allowed.)</summary>
     private bool MayWriteBrainNote(string name)
-        => SafeNames.IsSafe(name) && (http?.HttpContext?.User is not { Identity.IsAuthenticated: true } user || user.IsInRole(ARI.API.Auth.Roles.Admin));
+        => SafeNames.IsSafe(name) && (http?.HttpContext?.User is not { Identity.IsAuthenticated: true } user || user.IsInRole(Auth.Roles.Admin));
 
     public IReadOnlyList<ProjectSummary> List() => store.GetAll().Select(ToSummary).ToList();
 

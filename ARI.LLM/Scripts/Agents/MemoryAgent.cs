@@ -107,11 +107,11 @@ internal abstract class MemoryAgent : Agent
     // The live thread registry the API/DTI enumerates. Set at wire-up so a walk's (internal) parent thread
     // is discoverable — the DTI then drills into its per-epoch children and their reasoning traces. Without
     // this the walk runs but is invisible to inspection.
-    [System.Text.Json.Serialization.JsonIgnore] internal ConcurrentDictionary<string, Thread>? Registry { get; set; }
+    [JsonIgnore] internal ConcurrentDictionary<string, Thread>? Registry { get; set; }
 
     // Poke callback (LLMModule.NotifyWatchers) — fired per stream delta so the DTI auto-refreshes the
     // walk's thread while it thinks, instead of only when the panel is re-selected. Set at wire-up.
-    [System.Text.Json.Serialization.JsonIgnore] internal Action<string>? Notify { get; set; }
+    [JsonIgnore] internal Action<string>? Notify { get; set; }
 
     // Register a walk/placement parent thread so it surfaces in the DTI (GET /threads?includeInternal=true),
     // and poke watchers so the panel refreshes live as epochs stream.
@@ -137,8 +137,8 @@ internal abstract class MemoryAgent : Agent
             string? wpath = ArgPath(argsJson);
             if (wpath is not null)
             {
-                string abs = System.IO.Path.Combine(Brain.VaultRoot, wpath);
-                if (System.IO.File.Exists(abs))
+                string abs = Path.Combine(Brain.VaultRoot, wpath);
+                if (File.Exists(abs))
                 {
                     Shared.Logger.LogInformation("[{Agent}] write guard: blocked wholesale write_file of existing note {Path}.", Name, wpath);
                     return $"[System: {wpath} already exists — do NOT write_file over it (that replaces the whole file and destroys its frontmatter/structure). Make your change with edit_file on the specific lines instead. write_file is only for a note that does not exist yet.]";

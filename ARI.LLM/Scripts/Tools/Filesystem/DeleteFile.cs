@@ -34,7 +34,7 @@ internal sealed class DeleteFile : Tool
         {
             using JsonDocument doc = JsonDocument.Parse(args);
             string p = doc.RootElement.GetProperty("path").GetString() ?? "";
-            return $"<!--ari-tool-start:delete_file:{System.IO.Path.GetFileName(p).Replace("&", "&amp;").Replace("<", "&lt;").Replace("--", "&#45;&#45;")}-->";
+            return $"<!--ari-tool-start:delete_file:{Path.GetFileName(p).Replace("&", "&amp;").Replace("<", "&lt;").Replace("--", "&#45;&#45;")}-->";
         }
         catch { return "<!--ari-tool-start:delete_file:file-->"; }
     };

@@ -34,7 +34,7 @@ public class ImageGenController(APIConfig config) : ControllerBase
     [HttpGet("config")]
     public IActionResult GetConfig()
     {
-        string path = ARI.Common.Paths.AriConfig;
+        string path = Paths.AriConfig;
         if (!System.IO.File.Exists(path)) return NotFound();
 
         JsonNode  root = JsonNode.Parse(System.IO.File.ReadAllText(path))!;
@@ -66,7 +66,7 @@ public class ImageGenController(APIConfig config) : ControllerBase
         if (req.Width is < 64 or > 4096 || req.Height is < 64 or > 4096 || req.Steps is < 1 or > 150 || req.Cfg is < 0 or > 30)
             return BadRequest(new { error = "One of the drawing defaults is out of range." });
 
-        string path = ARI.Common.Paths.AriConfig;
+        string path = Paths.AriConfig;
         if (!System.IO.File.Exists(path)) return NotFound();
 
         JsonNode root = JsonNode.Parse(System.IO.File.ReadAllText(path))!;
@@ -154,7 +154,7 @@ public class ImageGenController(APIConfig config) : ControllerBase
     // The saved choice, for when the module isn't running to ask.
     private static string ConfiguredCheckpoint()
     {
-        try { return ImageGenNode(JsonNode.Parse(System.IO.File.ReadAllText(ARI.Common.Paths.AriConfig))!)?["Checkpoint"]?.GetValue<string>() ?? ""; }
+        try { return ImageGenNode(JsonNode.Parse(System.IO.File.ReadAllText(Paths.AriConfig))!)?["Checkpoint"]?.GetValue<string>() ?? ""; }
         catch { return ""; }
     }
 

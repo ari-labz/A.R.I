@@ -18,7 +18,7 @@ namespace ARI.API.Controllers;
 
 [Route("api/v1/threads")]
 [ApiController]
-public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore users) : ControllerBase, Microsoft.AspNetCore.Mvc.Filters.IActionFilter
+public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) : ControllerBase, Microsoft.AspNetCore.Mvc.Filters.IActionFilter
 {
     private LLMModule? Llm => (LLMModule?)Modules.Llm;
 
@@ -63,12 +63,12 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     {
         if (context.RouteData.Values["id"] is not string key || Llm is null) return;
         if (context.ActionDescriptor.RouteValues["action"] is nameof(GetDebugSession)) return;   // its id is a recording, not a thread
-        if (Llm.Threads.TryGetValue(key, out ARI.LLM.Thread? thread))
+        if (Llm.Threads.TryGetValue(key, out LLM.Thread? thread))
         {
             if (!CanAccessThread(thread)) context.Result = new StatusCodeResult(403);
         }
         // An agent's own sub-thread ("{chat}:{code}") isn't in the table; whoever may see its chat may see it.
-        else if (key.LastIndexOf(':') is > 0 and int cut && Llm.Threads.TryGetValue(key[..cut], out ARI.LLM.Thread? owner))
+        else if (key.LastIndexOf(':') is > 0 and int cut && Llm.Threads.TryGetValue(key[..cut], out LLM.Thread? owner))
         {
             if (!CanAccessThread(owner)) context.Result = new StatusCodeResult(403);
         }
@@ -81,39 +81,39 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         // owner) may use it. Anything else would be reaching into folders left behind by a thread that is gone.
         else if (context.ActionDescriptor.RouteValues["action"] is not (nameof(Stream) or nameof(SetSystemContext) or nameof(NotifyTyping)))
             context.Result = new NotFoundObjectResult(new { error = "No such thread." });
-        else if (!User.IsInRole(ARI.API.Auth.Roles.Admin) && !ARI.API.Auth.ThreadAccess.IsClientKey(key))
+        else if (!User.IsInRole(Auth.Roles.Admin) && !Auth.ThreadAccess.IsClientKey(key))
             context.Result = new StatusCodeResult(403);
     }
 
     private bool CanAccessOwner(string? ownerId) =>
-        User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin
+        User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin
         || (ownerId is not null && ownerId == User.FindFirstValue(ClaimTypes.NameIdentifier));
 
     void Microsoft.AspNetCore.Mvc.Filters.IActionFilter.OnActionExecuted(Microsoft.AspNetCore.Mvc.Filters.ActionExecutedContext context) { }
 
     /// <summary>True if the current caller may read/write this thread.</summary>
-    private bool CanAccessThread(ARI.LLM.Thread thread)
+    private bool CanAccessThread(LLM.Thread thread)
     {
-        if (User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin) return true;
+        if (User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin) return true;
         string? callerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return thread.OwnerId == callerId;
     }
 
     /// <summary>Finds an existing live thread by key (user-facing or internal).</summary>
-    private ARI.LLM.Thread? FindThread([FromRoute(Name = "id")] string threadKey)
+    private LLM.Thread? FindThread([FromRoute(Name = "id")] string threadKey)
     {
         if (Llm is null) return null;
-        Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? t);
+        Llm.Threads.TryGetValue(threadKey, out LLM.Thread? t);
         return t;
     }
 
     /// <summary>Gets or creates the correct thread for the given key, routing to Code or Dialogue.</summary>
-    private ARI.LLM.Thread GetOrCreateThread([FromRoute(Name = "id")] string threadKey)
+    private LLM.Thread GetOrCreateThread([FromRoute(Name = "id")] string threadKey)
     {
-        bool isCode = Llm!.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? existing)
-                      && existing.Pipeline == ARI.LLM.ThreadPipeline.Code;
-        ARI.LLM.Thread thread = isCode ? Llm.GetOrCreateCodeThread(threadKey) : Llm.GetOrCreateDialogueThread(threadKey);
-        bool isAdmin = User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin;
+        bool isCode = Llm!.Threads.TryGetValue(threadKey, out LLM.Thread? existing)
+                      && existing.Pipeline == ThreadPipeline.Code;
+        LLM.Thread thread = isCode ? Llm.GetOrCreateCodeThread(threadKey) : Llm.GetOrCreateDialogueThread(threadKey);
+        bool isAdmin = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
         // Track who created the thread so guests only see their own.
         string? callerId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         thread.OwnerId ??= callerId;
@@ -125,7 +125,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
 
     /// <summary>True if the caller owns the project, or is an admin (who can use any project).</summary>
     private bool CanUseProject(Project project)
-        => User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin
+        => User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin
            || (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int callerId) && project.OwnerId == callerId);
 
     // ── Thread endpoints ────────────────────────────────────────────────────────
@@ -142,9 +142,9 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
 
-        IReadOnlyDictionary<string, ARI.LLM.Thread> allThreads = Llm.Threads;
+        IReadOnlyDictionary<string, LLM.Thread> allThreads = Llm.Threads;
 
-        bool   callerIsAdmin = User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin;
+        bool   callerIsAdmin = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
         string? selfId       = User.FindFirstValue(ClaimTypes.NameIdentifier);
         string? callerId     = callerIsAdmin ? null : selfId;
         HashSet<string> hidden = LoadHiddenKeys(selfId);
@@ -158,16 +158,16 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             if (ownerId is null) return "No owner";   // public Discord chats, integrations
             if (!ownerNames.TryGetValue(ownerId, out string? name))
             {
-                ARI.API.Auth.User? u = int.TryParse(ownerId, out int id) ? users.GetById(id) : null;
+                Auth.User? u = int.TryParse(ownerId, out int id) ? users.GetById(id) : null;
                 ownerNames[ownerId] = name = u is null ? null : (string.IsNullOrWhiteSpace(u.DisplayName) ? u.Username : u.DisplayName);
             }
             return name;
         }
 
         List<ThreadEntry> threads = allThreads
-            .Where(kvp => kvp.Value.Pipeline is ARI.LLM.ThreadPipeline.Dialogue or ARI.LLM.ThreadPipeline.Code or ARI.LLM.ThreadPipeline.Speech
+            .Where(kvp => kvp.Value.Pipeline is ThreadPipeline.Dialogue or ThreadPipeline.Code or ThreadPipeline.Speech
                           && !kvp.Value.Internal
-                          && !kvp.Key.StartsWith(ARI.LLM.LLMModule.WarmupKeyPrefix)   // startup cache warm-ups, not conversations
+                          && !kvp.Key.StartsWith(LLMModule.WarmupKeyPrefix)   // startup cache warm-ups, not conversations
                           && (callerIsAdmin || kvp.Value.OwnerId == callerId)
                           && !hidden.Contains(kvp.Key))
             .Select(kvp =>
@@ -176,9 +176,9 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
                 string? projectName = projectId is not null ? projectStore.Get(projectId)?.Name : null;
                 return new ThreadEntry(kvp.Key, AgentName: null, IsInternal: false,
                     LastMessageAt: kvp.Value.LastMessageAt,
-                    MessageCount: kvp.Value.History.Count(m => m is Prompt or ARI.LLM.Response),
+                    MessageCount: kvp.Value.History.Count(m => m is Prompt or LLM.Response),
                     State: kvp.Value.State.ToString().ToLowerInvariant(),
-                    IsCodeMode: kvp.Value.Pipeline == ARI.LLM.ThreadPipeline.Code,
+                    IsCodeMode: kvp.Value.Pipeline == ThreadPipeline.Code,
                     ProjectName: projectName, ProjectId: projectId,
                     Pipeline: kvp.Value.Pipeline.ToString().ToLowerInvariant(),
                     Title: kvp.Value.CustomTitle ?? kvp.Value.Title, OwnerName: OwnerNameFor(kvp.Value.OwnerId),
@@ -189,7 +189,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
 
         // Persistent Threads: conversations that expired but were kept. Same visibility rule as live ones — a guest's
         // request never even reads another user's entry into the response.
-        foreach (ARI.LLM.LLMModule.PersistedThreadInfo saved in Llm.ListPersistedThreads())
+        foreach (LLMModule.PersistedThreadInfo saved in Llm.ListPersistedThreads())
         {
             if (!callerIsAdmin && saved.OwnerId != callerId) continue;
             if (hidden.Contains(saved.Key)) continue;
@@ -214,18 +214,18 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         if (includeInternal)
         {
             List<ThreadEntry> owned = new();
-            void AddOwned(ARI.LLM.Thread parent)
+            void AddOwned(LLM.Thread parent)
             {
-                foreach (ARI.LLM.Thread child in parent.Children.Where(c => c.Code is not null))
+                foreach (LLM.Thread child in parent.Children.Where(c => c.Code is not null))
                 {
                     owned.Add(new ThreadEntry(child.Key, child.OwnerAgent, IsInternal: true, child.LastMessageAt,
-                        child.History.Count(m => m is Prompt or ARI.LLM.Response), State: child.State.ToString().ToLowerInvariant(),
+                        child.History.Count(m => m is Prompt or LLM.Response), State: child.State.ToString().ToLowerInvariant(),
                         ParentKey: parent.Key, Label: child.Label));
                     AddOwned(child);
                 }
             }
             foreach (ThreadEntry t in threads.ToList())
-                if (allThreads.TryGetValue(t.Key, out ARI.LLM.Thread? live)) AddOwned(live);
+                if (allThreads.TryGetValue(t.Key, out LLM.Thread? live)) AddOwned(live);
             threads.AddRange(owned);
         }
 
@@ -245,7 +245,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         }
         catch (Exception ex)
         {
-            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>(HttpContext.RequestServices).CreateLogger("ARI.Threads").LogWarning(ex, "Failed to read hidden-keys file for user {User}; treating as empty", userId ?? "anon");
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ILoggerFactory>(HttpContext.RequestServices).CreateLogger("ARI.Threads").LogWarning(ex, "Failed to read hidden-keys file for user {User}; treating as empty", userId ?? "anon");
             return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
     }
@@ -256,12 +256,12 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
         string? selfId      = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        bool   callerAdmin  = User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin;
+        bool   callerAdmin  = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
 
         // The thread must be one this user can see — a live conversation they may access, or a persisted one in their list.
-        bool visible = Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? live) && CanAccessThread(live);
+        bool visible = Llm.Threads.TryGetValue(threadKey, out LLM.Thread? live) && CanAccessThread(live);
         if (!visible)
-            foreach (ARI.LLM.LLMModule.PersistedThreadInfo saved in Llm.ListPersistedThreads())
+            foreach (LLMModule.PersistedThreadInfo saved in Llm.ListPersistedThreads())
                 if (saved.Key == threadKey && (callerAdmin || saved.OwnerId == selfId)) { visible = true; break; }
         if (!visible) return NotFound();
 
@@ -321,8 +321,8 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         string? choice = req?.Pipeline is { Length: > 0 } picked ? picked
             : project?.ChatPipeline is { Length: > 0 } fromProject && !fromProject.Equals("auto", StringComparison.OrdinalIgnoreCase) ? fromProject
             : null;
-        if (Enum.TryParse(choice, ignoreCase: true, out ARI.LLM.ThreadPipeline selected) && !int.TryParse(choice, out _)
-            && selected is ARI.LLM.ThreadPipeline.Dialogue or ARI.LLM.ThreadPipeline.Code or ARI.LLM.ThreadPipeline.Speech)
+        if (Enum.TryParse(choice, ignoreCase: true, out ThreadPipeline selected) && !int.TryParse(choice, out _)
+            && selected is ThreadPipeline.Dialogue or ThreadPipeline.Code or ThreadPipeline.Speech)
             Llm.ForcePipeline(key, selected);
         else if (choice is { Length: > 0 } graphId && Llm.ReplyPipelines().Any(p => p.Id.Equals(graphId, StringComparison.OrdinalIgnoreCase)))
         {
@@ -335,13 +335,13 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             Llm.GetOrCreateDialogueThread(key);
         // Stamp the creator now, not on the first message — otherwise a brand-new thread belongs to nobody, so a
         // guest's own empty thread isn't in their list and an admin can't tell whose it is.
-        if (Llm.Threads.TryGetValue(key, out ARI.LLM.Thread? created))
+        if (Llm.Threads.TryGetValue(key, out LLM.Thread? created))
         {
-            created.HasMemoryAccess = User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin;
+            created.HasMemoryAccess = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
             created.OwnerId ??= User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (!string.IsNullOrWhiteSpace(req?.Context)) created.ApiContext = req.Context.Trim();
         }
-        bool isCodeMode = Llm.Threads.TryGetValue(key, out ARI.LLM.Thread? made) && made.Pipeline == ARI.LLM.ThreadPipeline.Code;
+        bool isCodeMode = Llm.Threads.TryGetValue(key, out LLM.Thread? made) && made.Pipeline == ThreadPipeline.Code;
         return Ok(new { key, isCodeMode });
     }
 
@@ -354,7 +354,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     public IActionResult GetPipelines()
     {
         List<object> list = [new { id = "dialogue", label = "Default" }, new { id = "code", label = "Code" }];
-        if (ARI.Common.Modules.Voice is not null) list.Add(new { id = "speech", label = "Talk" });
+        if (Modules.Voice is not null) list.Add(new { id = "speech", label = "Talk" });
         foreach ((string id, string name) in Llm?.ReplyPipelines() ?? [])
             if (!id.Equals("default", StringComparison.OrdinalIgnoreCase)) list.Add(new { id, label = name });
         return Ok(list);
@@ -369,20 +369,20 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     public IActionResult SetPipeline([FromRoute(Name = "id")] string threadKey, [FromBody] SetPipelineRequest req)
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
-        if (!Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? thread)) return NotFound();
+        if (!Llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread)) return NotFound();
         if (!CanAccessThread(thread)) return StatusCode(403);
         string? id = req?.Pipeline;
         if (string.IsNullOrWhiteSpace(id)) return BadRequest(new { error = "pipeline is required." });
-        if (id.Equals("code", StringComparison.OrdinalIgnoreCase)) Llm.ForcePipeline(threadKey, ARI.LLM.ThreadPipeline.Code);
+        if (id.Equals("code", StringComparison.OrdinalIgnoreCase)) Llm.ForcePipeline(threadKey, ThreadPipeline.Code);
         else if (id.Equals("speech", StringComparison.OrdinalIgnoreCase))
         {
-            if (ARI.Common.Modules.Voice is null) return BadRequest(new { error = "Talk needs the Voice module, which is turned off." });
-            Llm.ForcePipeline(threadKey, ARI.LLM.ThreadPipeline.Speech);
+            if (Modules.Voice is null) return BadRequest(new { error = "Talk needs the Voice module, which is turned off." });
+            Llm.ForcePipeline(threadKey, ThreadPipeline.Speech);
         }
         else
         {
             if (id.Equals("dialogue", StringComparison.OrdinalIgnoreCase)) id = "default";
-            Llm.ForcePipeline(threadKey, ARI.LLM.ThreadPipeline.Dialogue);
+            Llm.ForcePipeline(threadKey, ThreadPipeline.Dialogue);
             if (!Llm.SetThreadPipeline(threadKey, id)) return NotFound(new { error = $"No pipeline '{id}' can run." });
         }
         return Ok(new { ok = true });
@@ -399,7 +399,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
 
         bool expired = false;
-        if (!Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? thread))
+        if (!Llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread))
         {
             // Not in memory: it may be an expired thread kept by Persistent Threads, rebuilt here for viewing.
             thread = Llm.LoadPersistedForView(threadKey);
@@ -415,7 +415,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             state         = expired ? "expired" : thread.State.ToString().ToLowerInvariant(),
             pipeline      = thread.GraphId ?? thread.Pipeline.ToString().ToLowerInvariant(),
             // The graph name above survives a hand-off to the Coder, so it can't tell a Code conversation apart; this can.
-            isCodeMode    = thread.Pipeline == ARI.LLM.ThreadPipeline.Code,
+            isCodeMode    = thread.Pipeline == ThreadPipeline.Code,
             isInternal    = thread.Internal,
             isProcessing  = !expired && Llm.IsThreadProcessing(threadKey),
             lastMessageAt = thread.LastMessageAt,
@@ -434,12 +434,12 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
 
-        if (!Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? thread))
+        if (!Llm.Threads.TryGetValue(threadKey, out LLM.Thread? thread))
         {
             // An agent's own sub-thread isn't a thread of its own in the table: it hangs off its parent as "{parent}:{code}".
             thread = null;
-            ARI.LLM.Thread? Find(ARI.LLM.Thread t) => t.Children.Select(c => string.Equals(c.Key, threadKey, StringComparison.OrdinalIgnoreCase) ? c : Find(c)).FirstOrDefault(c => c is not null);
-            foreach (ARI.LLM.Thread root in Llm.Threads.Values) if ((thread = Find(root)) is not null) break;
+            LLM.Thread? Find(LLM.Thread t) => t.Children.Select(c => string.Equals(c.Key, threadKey, StringComparison.OrdinalIgnoreCase) ? c : Find(c)).FirstOrDefault(c => c is not null);
+            foreach (LLM.Thread root in Llm.Threads.Values) if ((thread = Find(root)) is not null) break;
             if (thread is null) return NotFound();
         }
 
@@ -452,7 +452,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
 
-        ARI.LLM.Thread thread = Llm.GetOrCreateDialogueThread(threadKey);
+        LLM.Thread thread = Llm.GetOrCreateDialogueThread(threadKey);
         DateTime t = DateTime.Now.AddMinutes(-turns.Count);
         foreach (SeedTurn turn in turns)
         {
@@ -481,7 +481,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     [HttpGet("~/api/v1/admin/debug/sessions")]
     public IActionResult GetDebugSessions()
     {
-        List<ARI.LLM.SessionRecorder.DiskSession> sessions = ARI.LLM.SessionRecorder.ListTodaysSessions();
+        List<SessionRecorder.DiskSession> sessions = SessionRecorder.ListTodaysSessions();
         return Ok(this.Page(sessions.Select(s => new { stem = s.Stem, bytes = s.Bytes }).ToList()));
     }
 
@@ -489,14 +489,14 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     [HttpGet("~/api/v1/admin/debug/sessions/{id}")]
     public IActionResult GetDebugSession([FromRoute(Name = "id")] string stem)
     {
-        List<Dictionary<string, object?>>? lines = ARI.LLM.SessionRecorder.ReadSessionFile(stem);
+        List<Dictionary<string, object?>>? lines = SessionRecorder.ReadSessionFile(stem);
         if (lines is null) return NotFound();
         return Ok(lines);
     }
 
     /// <summary>Recursively serialises a thread for the Debug pane: its history (with reasoning + raw
     /// request/response) and every sub-thread it spawned. Debug-only.</summary>
-    private static object SerializeDebugThread(ARI.LLM.Thread thread) => new
+    private static object SerializeDebugThread(LLM.Thread thread) => new
     {
         key        = thread.Key,
         label      = thread.Label,
@@ -544,7 +544,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
 
-        ARI.LLM.Thread? histThread = FindThread(threadKey) ?? Llm.LoadPersistedForView(threadKey);
+        LLM.Thread? histThread = FindThread(threadKey) ?? Llm.LoadPersistedForView(threadKey);
         if (histThread is not null && !CanAccessThread(histThread)) return StatusCode(403);
         List<ThreadItem> items = raw
             ? (histThread?.History ?? new())
@@ -559,7 +559,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     public IActionResult ExportLog([FromRoute(Name = "id")] string threadKey)
     {
         if (Llm is null) return StatusCode(503, "ARI is not ready yet.");
-        ARI.LLM.Thread? exportThread = FindThread(threadKey) ?? Llm.LoadPersistedForView(threadKey);
+        LLM.Thread? exportThread = FindThread(threadKey) ?? Llm.LoadPersistedForView(threadKey);
         if (exportThread is not null && !CanAccessThread(exportThread)) return StatusCode(403);
         List<ThreadItem> items = exportThread?.History ?? new();
         string log = string.Join("\n\n", items.Select(i => i.ToString()));
@@ -584,7 +584,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             return;
         }
 
-        bool   evtCallerIsAdmin = User.FindFirstValue(ClaimTypes.Role) == ARI.API.Auth.Roles.Admin;
+        bool   evtCallerIsAdmin = User.FindFirstValue(ClaimTypes.Role) == Auth.Roles.Admin;
         string? evtCallerId     = evtCallerIsAdmin ? null : User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         Channel<AppEvent> channel = Channel.CreateUnbounded<AppEvent>(new UnboundedChannelOptions { SingleReader = true });
@@ -607,7 +607,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             // Guests only receive events for threads they own.
             if (!evtCallerIsAdmin)
             {
-                Llm.Threads.TryGetValue(evt.ThreadKey, out ARI.LLM.Thread? evtThread);
+                Llm.Threads.TryGetValue(evt.ThreadKey, out LLM.Thread? evtThread);
                 string? evtOwner = evtThread?.OwnerId ?? evt.OwnerId;
                 if (evtOwner is null || evtOwner != evtCallerId) continue;
             }
@@ -634,7 +634,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             return;
         }
 
-        if (Llm.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? watchThread) && !CanAccessThread(watchThread))
+        if (Llm.Threads.TryGetValue(threadKey, out LLM.Thread? watchThread) && !CanAccessThread(watchThread))
         {
             Response.StatusCode = 403;
             return;
@@ -681,13 +681,13 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     {
         string phase = Llm?.GetThreadPhase(threadKey) switch
         {
-            ARI.LLM.ThreadPhase.Prefilling  => "prefilling",
-            ARI.LLM.ThreadPhase.Thinking    => "thinking",
-            ARI.LLM.ThreadPhase.Typing      => "typing",
-            ARI.LLM.ThreadPhase.Researching => "researching",
-            ARI.LLM.ThreadPhase.Generating  => "generating",
-            ARI.LLM.ThreadPhase.Waiting     => "waiting",
-            ARI.LLM.ThreadPhase.Working     => "working",
+            ThreadPhase.Prefilling  => "prefilling",
+            ThreadPhase.Thinking    => "thinking",
+            ThreadPhase.Typing      => "typing",
+            ThreadPhase.Researching => "researching",
+            ThreadPhase.Generating  => "generating",
+            ThreadPhase.Waiting     => "waiting",
+            ThreadPhase.Working     => "working",
             _                               => (Llm?.IsThreadProcessing(threadKey) ?? false) ? "prefilling" : "idle",
         };
         return phase != "idle" ? phase
@@ -701,10 +701,10 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         // separately, so a reply can be reading or typing while Engram saves; "remembering" is only the status when nothing else is going on.
         bool remembering = Llm?.IsEngramSweeping(threadKey) ?? false;
         string status = ThreadStatusFor(threadKey);
-        bool isCodeMode = Llm?.Threads.TryGetValue(threadKey, out ARI.LLM.Thread? wt) == true && wt?.Pipeline == ARI.LLM.ThreadPipeline.Code;
+        bool isCodeMode = Llm?.Threads.TryGetValue(threadKey, out LLM.Thread? wt) == true && wt?.Pipeline == ThreadPipeline.Code;
         // A tool waiting on the user's OK (a shell command, a destructive git/gh command) — the app shows its prompt. A
         // shell command carries the one being asked about, so the app can offer "Allow … every time" for an allowable one.
-        object? approval = ARI.LLM.ToolApprovals.Get(threadKey) is { } pending
+        object? approval = ToolApprovals.Get(threadKey) is { } pending
             ? new { id = pending.Id, title = pending.Title, command = pending.Command,
                     segment = pending.Segment is { } seg ? new { text = seg.Text, key = seg.Key, tier = seg.Tier.ToString().ToLowerInvariant(), reason = seg.Reason, threadScoped = seg.ThreadScoped } : null }
             : null;
@@ -718,28 +718,28 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     public IActionResult AnswerApproval([FromRoute(Name = "id")] string threadKey, [FromRoute(Name = "approvalId")] string id, [FromBody] ApprovalAnswer body)
     {
         // "decision" is deny / allow / always; older clients send only allow (true/false).
-        ARI.LLM.ApprovalDecision decision = body?.Decision?.ToLowerInvariant() switch
+        ApprovalDecision decision = body?.Decision?.ToLowerInvariant() switch
         {
-            "always" or "whitelist" => ARI.LLM.ApprovalDecision.Always,
-            "allow" => ARI.LLM.ApprovalDecision.Allow,
-            "deny" => ARI.LLM.ApprovalDecision.Deny,
-            _ => body?.Allow == true ? ARI.LLM.ApprovalDecision.Allow : ARI.LLM.ApprovalDecision.Deny,
+            "always" or "whitelist" => ApprovalDecision.Always,
+            "allow" => ApprovalDecision.Allow,
+            "deny" => ApprovalDecision.Deny,
+            _ => body?.Allow == true ? ApprovalDecision.Allow : ApprovalDecision.Deny,
         };
-        return ARI.LLM.ToolApprovals.Resolve(threadKey, id, decision) ? Ok() : NotFound();
+        return ToolApprovals.Resolve(threadKey, id, decision) ? Ok() : NotFound();
     }
 
     // ── The conversation's browser, shown live in the chat window ───────────────────────────────────────────────────
     // Ari opens a page with the browser tool; the window then shows it (a picture refreshed every second or so) and the person
     // can click and type in it themselves, e.g. to log in. Only the owner of the conversation, and only an admin chat.
 
-    private bool CanSeeBrowser(string key) => Llm is not null && Llm.Threads.TryGetValue(key, out ARI.LLM.Thread? t) && t.IsAdminChat && CanAccessThread(t);
+    private bool CanSeeBrowser(string key) => Llm is not null && Llm.Threads.TryGetValue(key, out LLM.Thread? t) && t.IsAdminChat && CanAccessThread(t);
 
     /// <summary>Whether this conversation has a page open, and if Ari is waiting for the person to do something with it.</summary>
     [HttpGet("{id}/browser")]
     public IActionResult BrowserStatus([FromRoute(Name = "id")] string threadKey)
     {
         if (!CanSeeBrowser(threadKey)) return NotFound();
-        var s = ARI.LLM.BrowserHost.SessionOf(threadKey);
+        BrowserHost.Session? s = BrowserHost.SessionOf(threadKey);
         if (s is null) return Ok(new { open = false });
         return Ok(new { open = true, waiting = s.Handover is not null, prompt = s.Prompt, tabs = s.Tabs.Select(t => t.Url).ToArray(), active = s.Active });
     }
@@ -749,7 +749,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     public async Task<IActionResult> BrowserScreen([FromRoute(Name = "id")] string threadKey)
     {
         if (!CanSeeBrowser(threadKey)) return NotFound();
-        try { return await ARI.LLM.BrowserHost.Snapshot(threadKey) is { } shot ? File(shot.Jpeg, "image/jpeg") : NotFound(); }
+        try { return await BrowserHost.Snapshot(threadKey) is { } shot ? File(shot.Jpeg, "image/jpeg") : NotFound(); }
         catch { return StatusCode(503); }
     }
 
@@ -760,7 +760,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     public async Task<IActionResult> BrowserSend([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserInput body)
     {
         if (!CanSeeBrowser(threadKey)) return NotFound();
-        try { await ARI.LLM.BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY); return Ok(); }
+        try { await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY); return Ok(); }
         catch (Exception e) { return BadRequest(new { error = e.Message }); }
     }
 
@@ -771,21 +771,21 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
     public async Task<IActionResult> BrowserResize([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserSize body)
     {
         if (!CanSeeBrowser(threadKey)) return NotFound();
-        await ARI.LLM.BrowserHost.Resize(threadKey, body.Width, body.Height);
+        await BrowserHost.Resize(threadKey, body.Width, body.Height);
         return Ok();
     }
 
     /// <summary>"Done": the person has finished what Ari asked them to do in the page.</summary>
     [HttpPost("{id}/browser/done")]
     public IActionResult BrowserDone([FromRoute(Name = "id")] string threadKey)
-        => CanSeeBrowser(threadKey) && ARI.LLM.BrowserHost.FinishHandover(threadKey) ? Ok() : NotFound();
+        => CanSeeBrowser(threadKey) && BrowserHost.FinishHandover(threadKey) ? Ok() : NotFound();
 
     /// <summary>Closes the page.</summary>
     [HttpPost("{id}/browser/close")]
     public async Task<IActionResult> BrowserClose([FromRoute(Name = "id")] string threadKey)
     {
         if (!CanSeeBrowser(threadKey)) return NotFound();
-        await ARI.LLM.BrowserHost.Close(threadKey); return Ok();
+        await BrowserHost.Close(threadKey); return Ok();
     }
 
     [HttpPost("~/api/v1/commands")]
@@ -797,12 +797,12 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         {
             // The same rule as every thread route: a live thread must be yours, a saved one too, and a key nobody has used
             // can only be one the server hands out.
-            if (Llm.Threads.TryGetValue(req.ThreadKey, out ARI.LLM.Thread? target)) { if (!CanAccessThread(target)) return StatusCode(403); }
+            if (Llm.Threads.TryGetValue(req.ThreadKey, out LLM.Thread? target)) { if (!CanAccessThread(target)) return StatusCode(403); }
             else if (Llm.GetPersistedInfo(req.ThreadKey) is { } savedThread) { if (!CanAccessOwner(savedThread.OwnerId)) return StatusCode(403); }
-            else if (!User.IsInRole(ARI.API.Auth.Roles.Admin) && !ARI.API.Auth.ThreadAccess.IsClientKey(req.ThreadKey)) return StatusCode(403);
+            else if (!User.IsInRole(Auth.Roles.Admin) && !Auth.ThreadAccess.IsClientKey(req.ThreadKey)) return StatusCode(403);
         }
 
-        bool isMaster = User.FindFirstValue(ClaimTypes.NameIdentifier) == ARI.Common.Shared.MasterUserId;
+        bool isMaster = User.FindFirstValue(ClaimTypes.NameIdentifier) == Shared.MasterUserId;
         string? result = await Llm.HandleCommand(req.ThreadKey, req.Input, isMaster);
         if (result is null) return BadRequest(new { error = $"Unknown command: {req.Input}" });
         return Ok(new { result });
@@ -963,7 +963,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             return BadRequest(new { error = "Name is required." });
 
         string scratchpadDir = Paths.ScratchpadDir(threadKey);
-        ARI.LLM.Thread? thread = FindThread(threadKey);
+        LLM.Thread? thread = FindThread(threadKey);
         string? currentRoot = thread?.FilesystemRoot;
 
         // Only scratchpad-rooted threads can be promoted (not already-bound projects).
@@ -982,7 +982,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
 
         Project? project = projectStore.Get(summary.Id);
         // The project belongs to whoever made it, so a guest keeps access to their own promoted files.
-        if (project is not null && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int promoterId) && !User.IsInRole(ARI.API.Auth.Roles.Admin))
+        if (project is not null && int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int promoterId) && !User.IsInRole(Auth.Roles.Admin))
         {
             projectStore.Update(project with { OwnerId = promoterId });
             project = projectStore.Get(summary.Id);
@@ -1053,7 +1053,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         }
         else
         {
-            using System.IO.StreamReader reader = new(file.OpenReadStream());
+            using StreamReader reader = new(file.OpenReadStream());
             content = await reader.ReadToEndAsync();
         }
 
@@ -1278,8 +1278,8 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         // Two ways to read the reply as it is written. The default is the original one (the whole reply so far, with markers in
         // it, then [DONE]); ?format=v2 gives typed JSON events that carry only what is new (see StreamEvents).
         bool v2 = Request.Query["format"] == "v2";
-        System.Text.Json.JsonSerializerOptions mvcJson = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
-            .GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>>(HttpContext.RequestServices).Value.JsonSerializerOptions;
+        JsonSerializerOptions mvcJson = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<JsonOptions>>(HttpContext.RequestServices).Value.JsonSerializerOptions;
         StreamEvents events = new(mvcJson);
         async Task Control(string kind, string? message = null, CancellationToken ct = default)
         {
@@ -1303,8 +1303,8 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         // Nothing online at all and nothing coming: the user has not started a server yet (a fresh
         // install ships one that does not boot on startup). Say so plainly instead of waiting four
         // minutes for a boot that was never going to happen, or handing back a raw connection error.
-        if (!Llm.Servers.Any(s => s.Status == ARI.LLM.ServerStatus.Online)
-            && !Llm.Servers.Any(s => s.BootStartup || s.Status == ARI.LLM.ServerStatus.Starting))
+        if (!Llm.Servers.Any(s => s.Status == ServerStatus.Online)
+            && !Llm.Servers.Any(s => s.BootStartup || s.Status == ServerStatus.Starting))
         {
             await Control("error", "No model server is running. Open the control panel, choose the model you want, and start a server.", cancellationToken);
             await Control("done", null, cancellationToken);
@@ -1312,13 +1312,13 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             return;
         }
 
-        if (Llm.Servers.Any(s => s.BootStartup && s.Status != ARI.LLM.ServerStatus.Online))
+        if (Llm.Servers.Any(s => s.BootStartup && s.Status != ServerStatus.Online))
         {
             DateTime bootDeadline = DateTime.UtcNow.AddMinutes(4);
             while (DateTime.UtcNow < bootDeadline
-                   && Llm.Servers.Any(s => s.BootStartup && s.Status != ARI.LLM.ServerStatus.Online))
+                   && Llm.Servers.Any(s => s.BootStartup && s.Status != ServerStatus.Online))
                 await Task.Delay(1000, cancellationToken);
-            if (Llm.Servers.Any(s => s.BootStartup && s.Status != ARI.LLM.ServerStatus.Online))
+            if (Llm.Servers.Any(s => s.BootStartup && s.Status != ServerStatus.Online))
             {
                 await Control("error", "ARI's model server has not come online — please try again in a moment.", cancellationToken);
                 await Control("done", null, cancellationToken);
@@ -1361,7 +1361,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         string? platformContext = null;
         {
             string scratchpadDir = Paths.ScratchpadDir(threadKey);
-            ARI.LLM.Thread? scratchThread = FindThread(threadKey);
+            LLM.Thread? scratchThread = FindThread(threadKey);
             bool hasScratchpad = Directory.Exists(scratchpadDir) && Directory.GetFiles(scratchpadDir, "*", SearchOption.AllDirectories).Length > 0;
             bool noProjectBound = !ThreadProjects.ContainsKey(threadKey);
 
@@ -1401,7 +1401,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
                 // No tree from the desktop app (a server-side project, or the web/phone UI) — build it here, so
                 // every project thread starts knowing what's in the folder.
                 else if (project.RootPath is { } overviewRoot && Directory.Exists(overviewRoot))
-                    ctx.AppendLine().AppendLine(ARI.LLM.ProjectOverview.Build(overviewRoot));
+                    ctx.AppendLine().AppendLine(ProjectOverview.Build(overviewRoot));
 
                 // If the project folder is or contains git repos, tell ARI to pull before working.
                 // Path.Exists rather than Directory.Exists: a submodule's .git is a file.
@@ -1416,7 +1416,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
 
                 platformContext = ctx.ToString().TrimEnd();
 
-                ARI.LLM.Thread? boundThread = FindThread(threadKey);
+                LLM.Thread? boundThread = FindThread(threadKey);
 
                 // A thread made through NewThread already has its pipeline (picked, the project's choice, or auto).
                 // Only a project thread that didn't exist yet gets the auto rule here, before the classifier runs.
@@ -1500,7 +1500,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             // client didn't send one explicitly (RemoteFs keeps relying on the client-sent LocalPath,
             // sourced from the desktop app's own per-device folder store, same as before).
             // Only an admin may name a folder on this machine; for anyone else the path is ignored and only the bound project is used.
-            string? effectiveLocalPath = string.IsNullOrWhiteSpace(body.LocalPath) || !User.IsInRole(ARI.API.Auth.Roles.Admin) ? null : body.LocalPath;
+            string? effectiveLocalPath = string.IsNullOrWhiteSpace(body.LocalPath) || !User.IsInRole(Auth.Roles.Admin) ? null : body.LocalPath;
             if (effectiveLocalPath is null
                 && ThreadProjects.TryGetValue(threadKey, out string? boundProjectId)
                 && projectStore.Get(boundProjectId) is { RootPath: { } rootPath })
@@ -1508,9 +1508,9 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
 
             // Re-evaluated every message from the caller's own login, so the flag can't outlive a role change.
             // Also marks whose thread it is, so a guest's chat never gets the Master's memories.
-            ARI.LLM.Thread chatThread = GetOrCreateThread(threadKey);
-            chatThread.IsAdminChat = User.IsInRole(ARI.API.Auth.Roles.Admin);
-            ARI.LLM.ToolFactories.SyncPinned(chatThread);   // owner-only pinned tools are kept for the owner, taken back from a guest
+            LLM.Thread chatThread = GetOrCreateThread(threadKey);
+            chatThread.IsAdminChat = User.IsInRole(Auth.Roles.Admin);
+            ToolFactories.SyncPinned(chatThread);   // owner-only pinned tools are kept for the owner, taken back from a guest
 
             if (v2) await WriteEventAsync(events.Format("message.start", new { threadId = threadKey }));
             await Llm.PromptStreaming(threadKey, prompt, username, platformContext, async accumulated =>
@@ -1527,7 +1527,7 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
             if (v2)
             {
                 // The wrap-up: the whole finished reply, exactly as GET /threads/{id}/messages returns it.
-                ARI.LLM.Response? finished = chatThread.History.OfType<ARI.LLM.Response>().LastOrDefault();
+                Response? finished = chatThread.History.OfType<Response>().LastOrDefault();
                 await WriteEventAsync(events.Format("message.done", new { message = finished is null ? null : JsonSerializer.SerializeToNode<ThreadItem>(finished, mvcJson) }));
             }
             else await WriteEventAsync("data: [DONE]\n\n");
@@ -1539,8 +1539,8 @@ public class ThreadsController(ProjectStore projectStore, ARI.API.Auth.UserStore
         catch (Exception ex)
         {
             // The details go to the server log; the person sees only that it failed (and admins get the reason).
-            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>(HttpContext.RequestServices).CreateLogger("ARI.Threads").LogError(ex, "Reply failed on thread {Thread}", threadKey);
-            string failure = User.IsInRole(ARI.API.Auth.Roles.Admin) ? ex.Message : "Something went wrong while replying.";
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ILoggerFactory>(HttpContext.RequestServices).CreateLogger("ARI.Threads").LogError(ex, "Reply failed on thread {Thread}", threadKey);
+            string failure = User.IsInRole(Auth.Roles.Admin) ? ex.Message : "Something went wrong while replying.";
             await WriteEventAsync(v2 ? events.Format("error", new { message = failure }) : $"data: [ERROR] {failure}\n\n");
         }
         finally

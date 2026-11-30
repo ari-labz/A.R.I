@@ -33,7 +33,7 @@ public readonly struct ToolResult
     }
 
     internal static ToolResult AsText(string text)
-        => new(ContentKind.Text, text, System.Array.Empty<byte>(), "");
+        => new(ContentKind.Text, text, Array.Empty<byte>(), "");
 
     internal static ToolResult AsImage(byte[] bytes, string mediaType, string visionNote = "")
         => new(ContentKind.Image, "", bytes, mediaType, visionNote: visionNote);
@@ -42,7 +42,7 @@ public readonly struct ToolResult
     // topic = the one short thing this wake is about, logged so future dreams don't repeat it.
     // sendAt = hold the message until then instead of sending it now.
     internal static ToolResult AsWake(string content, string context, string title = "", string topic = "", DateTime? sendAt = null)
-        => new(ContentKind.Wake, content, System.Array.Empty<byte>(), "", context, title, topic, sendAt: sendAt);
+        => new(ContentKind.Wake, content, Array.Empty<byte>(), "", context, title, topic, sendAt: sendAt);
 
     public static implicit operator ToolResult(string text) => AsText(text);
 }

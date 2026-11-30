@@ -1,4 +1,5 @@
 using ARI.API.Data;
+using ARI.API.Setup;
 using ARI.Common;
 using ARI.ImageGen;
 using ARI.LLM;
@@ -47,17 +48,17 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         await Response.Body.FlushAsync(cancellationToken);
 
         // Watch for new lines
-        long position = new System.IO.FileInfo(logPath).Length;
+        long position = new FileInfo(logPath).Length;
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(500, cancellationToken);
-            long newLength = new System.IO.FileInfo(logPath).Length;
+            long newLength = new FileInfo(logPath).Length;
             if (newLength < position) position = 0;   // the log was rotated: start from the top of the new file
             if (newLength <= position) continue;
 
-            using System.IO.FileStream fs = new(logPath, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite);
-            fs.Seek(position, System.IO.SeekOrigin.Begin);
-            using System.IO.StreamReader reader = new(fs);
+            using FileStream fs = new(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            fs.Seek(position, SeekOrigin.Begin);
+            using StreamReader reader = new(fs);
             string? line;
             while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
                 await Response.WriteAsync($"data: {EscapeSse(line)}\n\n", cancellationToken);
@@ -89,12 +90,12 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         List<object> context = new();
         if (Llm is not null)
         {
-            foreach (KeyValuePair<string, ARI.LLM.Thread> kvp in Llm.Threads
-                         .Where(t => t.Value.Pipeline == ARI.LLM.ThreadPipeline.Code || t.Value.Pipeline == ARI.LLM.ThreadPipeline.Dialogue))
+            foreach (KeyValuePair<string, LLM.Thread> kvp in Llm.Threads
+                         .Where(t => t.Value.Pipeline == ThreadPipeline.Code || t.Value.Pipeline == ThreadPipeline.Dialogue))
             {
                 (int used, int limit) = Llm.GetContextStats(kvp.Key);
                 if (used <= 0) continue;
-                string agentName = kvp.Value.Pipeline == ARI.LLM.ThreadPipeline.Code ? "Code" : "Dialogue";
+                string agentName = kvp.Value.Pipeline == ThreadPipeline.Code ? "Code" : "Dialogue";
                 context.Add(new { threadKey = kvp.Key, agentName, used, limit, pct = limit > 0 ? (int)(used * 100.0 / limit) : 0 });
             }
         }
@@ -112,7 +113,7 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
     {
         // One report for everyone who wants to know about the machine: the wizard and the memory chart use the
         // usable/unified figures, the control panel's model page uses the raw RAM and GPU list.
-        var report = ARI.API.Setup.HardwareInfo.Detect();
+        HardwareReport report = HardwareInfo.Detect();
         long totalRam = systemInfo.GetTotalPhysicalRamBytes();
         List<SystemInfo.GpuInfo> gpus = systemInfo.GetGpus();
         return Ok(new
@@ -183,12 +184,12 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
         {
             // Collect all user-facing threads across Dialogue and Code, deduped by key.
             // For threads present in both agents, prefer the Code label.
-            foreach (KeyValuePair<string, ARI.LLM.Thread> kvp in Llm.Threads
-                         .Where(t => t.Value.Pipeline == ARI.LLM.ThreadPipeline.Code || t.Value.Pipeline == ARI.LLM.ThreadPipeline.Dialogue))
+            foreach (KeyValuePair<string, LLM.Thread> kvp in Llm.Threads
+                         .Where(t => t.Value.Pipeline == ThreadPipeline.Code || t.Value.Pipeline == ThreadPipeline.Dialogue))
             {
                 (int used, int limit) = Llm.GetContextStats(kvp.Key);
                 if (used <= 0) continue;
-                string agentName = kvp.Value.Pipeline == ARI.LLM.ThreadPipeline.Code ? "Code" : "Dialogue";
+                string agentName = kvp.Value.Pipeline == ThreadPipeline.Code ? "Code" : "Dialogue";
                 contextStats.Add(new
                 {
                     threadKey = kvp.Key,
@@ -211,8 +212,8 @@ public class SystemController(SystemInfo systemInfo) : ControllerBase
 
     private static string[] ReadTail(string path, int lineCount)
     {
-        using System.IO.FileStream fs = new(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite);
-        using System.IO.StreamReader reader = new(fs);
+        using FileStream fs = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using StreamReader reader = new(fs);
         Queue<string> queue = new();
         string? line;
         while ((line = reader.ReadLine()) is not null)

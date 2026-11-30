@@ -28,7 +28,7 @@ public static class BrainBackup
         string json = JsonSerializer.Serialize(new { timestamp = DateTime.UtcNow, noteCount = notes.Count, notes },
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         string fileName = $"{BACKUP_PREFIX}{DateTime.UtcNow:yyyy-MM-ddTHH-mm-ss}.zip";
-        string zipPath = System.IO.Path.Combine(Path_, fileName);
+        string zipPath = Path.Combine(Path_, fileName);
         using (FileStream stream = File.Create(zipPath))
         using (ZipArchive zip = new(stream, ZipArchiveMode.Create))
         using (StreamWriter writer = new(zip.CreateEntry("brain.json").Open()))
@@ -49,7 +49,7 @@ public static class BrainBackup
             using ZipArchive zip = new(stream, ZipArchiveMode.Read);
             using StreamReader reader = new(zip.GetEntry("brain.json")!.Open());
             JsonDocument document = JsonDocument.Parse(reader.ReadToEnd());
-            backups.Add(new BackupInfo(System.IO.Path.GetFileName(file), File.GetCreationTimeUtc(file),
+            backups.Add(new BackupInfo(Path.GetFileName(file), File.GetCreationTimeUtc(file),
                 new FileInfo(file).Length, document.RootElement.GetProperty("noteCount").GetInt32()));
         }
         return backups;
@@ -58,7 +58,7 @@ public static class BrainBackup
     // Additive: recreates missing notes, overwrites existing ones, never deletes.
     public static string RestoreBackup(string fileName)
     {
-        string zipPath = System.IO.Path.Combine(Path_, fileName);
+        string zipPath = Path.Combine(Path_, fileName);
         using FileStream stream = File.OpenRead(zipPath);
         using ZipArchive zip = new(stream, ZipArchiveMode.Read);
         using StreamReader reader = new(zip.GetEntry("brain.json")!.Open());

@@ -75,7 +75,7 @@ public class VoiceController(
         string chunkPath = Path.Combine(stageDir, $"{safeName}.part{chunk}");
 
         // Write chunk fully before incrementing the counter — guarantees file is closed when count is read
-        await using (System.IO.FileStream fs = System.IO.File.Create(chunkPath))
+        await using (FileStream fs = System.IO.File.Create(chunkPath))
             await Request.Body.CopyToAsync(fs);
 
         string counterKey    = $"{stageId}:{safeName}";
@@ -94,12 +94,12 @@ public class VoiceController(
                 string dest = Path.Combine(stageDir, safeName);
                 if (!System.IO.File.Exists(dest))
                 {
-                    await using (System.IO.FileStream outFs = System.IO.File.Create(dest))
+                    await using (FileStream outFs = System.IO.File.Create(dest))
                     {
                         for (int i = 0; i < totalChunks; i++)
                         {
                             string part = Path.Combine(stageDir, $"{safeName}.part{i}");
-                            await using System.IO.FileStream partFs = System.IO.File.OpenRead(part);
+                            await using FileStream partFs = System.IO.File.OpenRead(part);
                             await partFs.CopyToAsync(outFs);
                         }
                     }
@@ -236,7 +236,7 @@ public class VoiceController(
             while (sent < events.Count)
             {
                 TrainingProgressEvent ev   = events[sent++];
-                string j = System.Text.Json.JsonSerializer.Serialize(new
+                string j = JsonSerializer.Serialize(new
                 {
                     step    = ev.Step,
                     percent = ev.Percent,
@@ -304,7 +304,7 @@ public class VoiceController(
         engineParams["speed"]          = Math.Clamp(req.Speed, 0.5f, 2f);
         engineParams["pauseScale"]     = Math.Clamp(req.PauseScale, 0f, 3f);
         // A checkpoint is a file on the server's disk, so only an admin may name one; everyone else gets the active voice.
-        if (!string.IsNullOrWhiteSpace(req.CheckpointPath) && User.IsInRole(ARI.API.Auth.Roles.Admin))
+        if (!string.IsNullOrWhiteSpace(req.CheckpointPath) && User.IsInRole(Auth.Roles.Admin))
         {
             // The file is loaded by the speech engine, so it has to be one of the voices' own checkpoints.
             if (string.IsNullOrEmpty(vsConfig.VoicesPath)
@@ -385,7 +385,7 @@ public class VoiceController(
     {
         if (string.IsNullOrWhiteSpace(req.Text))
             return BadRequest(new { error = "text is required." });
-        IReadOnlyList<string> sentences = ARI.Voice.SentenceSplitter.Split(req.Text);
+        IReadOnlyList<string> sentences = SentenceSplitter.Split(req.Text);
         return Ok(new { sentences });
     }
 
@@ -1184,6 +1184,6 @@ public record RenameModelRequest(string? NewName);
 public record SplitSentencesRequest(string Text);
 public record ResumeRequest(string ModelName, string? Engine = null, int? Epochs = null, int? SaveEveryNEpochs = null, bool Retrain = false);
 public record DatasetProcessRequest(string StageId, bool Demucs = true);
-public record DatasetBuildRequest(ARI.VoiceSynthesis.DatasetBuildSelection[] Selections);
+public record DatasetBuildRequest(DatasetBuildSelection[] Selections);
 
 public record DatasetSplitRequest(string Name);

@@ -489,7 +489,7 @@ public class Server : IDisposable
         // covers the models root too.
         Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
 
-        using HttpClient hc = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        using HttpClient hc = new() { Timeout = Timeout.InfiniteTimeSpan };
         hc.DefaultRequestHeaders.Add("User-Agent", "ARI/1.0");
 
         using HttpResponseMessage resp = await hc.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
@@ -578,9 +578,9 @@ public class Server : IDisposable
 
         List<string> args = new()
         {
-            model is not null ? $"-m \"{System.IO.Path.Combine(_modelsPath, model.Path)}\"" : "",
+            model is not null ? $"-m \"{Path.Combine(_modelsPath, model.Path)}\"" : "",
             VisionEnabled && model?.MmprojPath is { Length: > 0 }
-                ? $"--mmproj \"{System.IO.Path.Combine(_modelsPath, model.MmprojPath)}\""
+                ? $"--mmproj \"{Path.Combine(_modelsPath, model.MmprojPath)}\""
                 : "",
             mtp ? $"--spec-type draft-mtp --spec-draft-n-max {MtpDraftMax}" + (MtpDraftPMin > 0 ? $" --spec-draft-p-min {MtpDraftPMin:F2}" : "") : "",
             "--flash-attn on",
@@ -699,7 +699,7 @@ public class Server : IDisposable
                     string body = await resp.Content.ReadAsStringAsync();
                     using JsonDocument doc = JsonDocument.Parse(body);
                     bool allIdle = true;
-                    foreach (System.Text.Json.JsonElement slot in doc.RootElement.EnumerateArray())
+                    foreach (JsonElement slot in doc.RootElement.EnumerateArray())
                         if (slot.GetProperty("state").GetInt32() != 0) { allIdle = false; break; }
                     if (allIdle) return;
                 }

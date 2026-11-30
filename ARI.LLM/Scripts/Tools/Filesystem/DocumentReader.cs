@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Presentation;
 using DocumentFormat.OpenXml.Wordprocessing;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
@@ -67,7 +69,7 @@ internal static class DocumentReader
         using MemoryStream ms = new(raw);
         using WordprocessingDocument doc = WordprocessingDocument.Open(ms, false);
         StringBuilder sb = new();
-        foreach (var el in doc.MainDocumentPart?.Document.Body?.ChildElements ?? default)
+        foreach (OpenXmlElement el in doc.MainDocumentPart?.Document.Body?.ChildElements ?? default)
         {
             if (el is Paragraph p)
             {
@@ -109,18 +111,18 @@ internal static class DocumentReader
         List<DocPart> parts = new();
         PresentationPart? pp = pres.PresentationPart;
         int n = 0;
-        foreach (var id in pp?.Presentation.SlideIdList?.ChildElements.OfType<DocumentFormat.OpenXml.Presentation.SlideId>() ?? Enumerable.Empty<DocumentFormat.OpenXml.Presentation.SlideId>())
+        foreach (SlideId id in pp?.Presentation.SlideIdList?.ChildElements.OfType<SlideId>() ?? Enumerable.Empty<SlideId>())
         {
             n++;
             SlidePart slide = (SlidePart)pp!.GetPartById(id.RelationshipId!);
             StringBuilder sb = new();
-            foreach (var shape in slide.Slide.Descendants<DocumentFormat.OpenXml.Presentation.Shape>())
+            foreach (Shape shape in slide.Slide.Descendants<Shape>())
             {
                 string text = string.Join("\n", shape.Descendants<A.Paragraph>().Select(p => p.InnerText).Where(t => t.Length > 0));
                 if (text.Length == 0) continue;
                 // The slide's title as a # heading, so it reads apart from the body.
-                var placeholder = shape.NonVisualShapeProperties?.ApplicationNonVisualDrawingProperties?.PlaceholderShape?.Type?.Value;
-                bool title = placeholder == DocumentFormat.OpenXml.Presentation.PlaceholderValues.Title || placeholder == DocumentFormat.OpenXml.Presentation.PlaceholderValues.CenteredTitle;
+                PlaceholderValues? placeholder = shape.NonVisualShapeProperties?.ApplicationNonVisualDrawingProperties?.PlaceholderShape?.Type?.Value;
+                bool title = placeholder == PlaceholderValues.Title || placeholder == PlaceholderValues.CenteredTitle;
                 sb.AppendLine(title ? $"# {text.Replace('\n', ' ')}" : text);
             }
             string notes = slide.NotesSlidePart?.NotesSlide.InnerText ?? "";

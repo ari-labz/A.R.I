@@ -48,7 +48,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     private readonly SemaphoreSlim                      reflexLock       = new(1, 1);
     private readonly ConcurrentDictionary<string, byte> sweepingThreads  = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string>                    pendingQueue     = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HttpClient                         httpClient       = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+    private readonly HttpClient                         httpClient       = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     // Per-thread count of exchanges since the thread was last swept, for any reason. Reset when a sweep starts.
     internal bool ShouldIntervalSweep(string threadKey)
@@ -782,7 +782,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         string text = base.OnToolResult(thread, state, toolName, argsJson, result);
         if (toolName == "recall_memory")
         {
-            try { if (System.Text.Json.JsonDocument.Parse(argsJson).RootElement.TryGetProperty("name", out System.Text.Json.JsonElement rn) && rn.GetString() is { Length: > 0 } read) thread.BrainReads.Add(read); } catch { }
+            try { if (JsonDocument.Parse(argsJson).RootElement.TryGetProperty("name", out JsonElement rn) && rn.GetString() is { Length: > 0 } read) thread.BrainReads.Add(read); } catch { }
         }
         return text;
     }
@@ -852,7 +852,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     }
 
     private string SpeakerOf(string threadKey) =>
-        threads.GetValueOrDefault(threadKey)?.History.OfType<LLM.Prompt>().Select(p => p.AuthorName).FirstOrDefault(a => !string.IsNullOrWhiteSpace(a)) ?? ReadStoredUserName() ?? "the user";
+        threads.GetValueOrDefault(threadKey)?.History.OfType<Prompt>().Select(p => p.AuthorName).FirstOrDefault(a => !string.IsNullOrWhiteSpace(a)) ?? ReadStoredUserName() ?? "the user";
 
     private static readonly HashSet<string> SelfWords = new(StringComparer.OrdinalIgnoreCase) { "master", "the master", "user", "the user", "me", "myself", "i", "owner", "the owner", "my" };
     private static readonly HashSet<string> RoleWords = new(StringComparer.OrdinalIgnoreCase)

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace ARI.LLM;
 
 /// <summary>One pipeline as the control panel's node editor draws it: START (the conversation) → agents → END (the user).
-/// An agent's input ports are fixed by what it is — the built-ins name theirs in <see cref="PipelineGraph.BuiltInPorts"/>,
+/// An agent's input ports are fixed by what it is — the built-ins name theirs in <see cref="BuiltInPorts"/>,
 /// a custom agent gets one per {token} in its prompt. Each port takes exactly one wire.</summary>
 internal sealed class PipelineGraph
 {
@@ -131,19 +131,19 @@ internal sealed class PipelineGraph
 
     /// <summary>Takes every step that names an agent <paramref name="exists"/> says is gone out of saved pipelines JSON, with the wires touching it,
     /// so a deleted agent can't linger in the editor. True when anything changed.</summary>
-    internal static bool RemoveMissingAgents(System.Text.Json.Nodes.JsonObject data, Func<string, bool> exists)
+    internal static bool RemoveMissingAgents(JsonObject data, Func<string, bool> exists)
     {
         bool changed = false;
-        if (data["pipelines"] is not System.Text.Json.Nodes.JsonArray list) return false;
-        foreach (System.Text.Json.Nodes.JsonObject pipeline in list.OfType<System.Text.Json.Nodes.JsonObject>())
+        if (data["pipelines"] is not JsonArray list) return false;
+        foreach (JsonObject pipeline in list.OfType<JsonObject>())
         {
-            if (pipeline["nodes"] is not System.Text.Json.Nodes.JsonArray nodes || pipeline["edges"] is not System.Text.Json.Nodes.JsonArray edges) continue;
-            HashSet<string> gone = nodes.OfType<System.Text.Json.Nodes.JsonObject>()
+            if (pipeline["nodes"] is not JsonArray nodes || pipeline["edges"] is not JsonArray edges) continue;
+            HashSet<string> gone = nodes.OfType<JsonObject>()
                 .Where(n => n["type"]?.GetValue<string>() == "agent" && n["agent"]?.GetValue<string>() is { Length: > 0 } a && !exists(a))
                 .Select(n => n["id"]!.GetValue<string>()).ToHashSet();
             if (gone.Count == 0) continue;
-            foreach (System.Text.Json.Nodes.JsonNode? n in nodes.ToList()) if (gone.Contains(n!["id"]!.GetValue<string>())) nodes.Remove(n);
-            foreach (System.Text.Json.Nodes.JsonNode? e in edges.ToList()) if (gone.Contains(e!["from"]!.GetValue<string>()) || gone.Contains(e["to"]!.GetValue<string>())) edges.Remove(e);
+            foreach (JsonNode? n in nodes.ToList()) if (gone.Contains(n!["id"]!.GetValue<string>())) nodes.Remove(n);
+            foreach (JsonNode? e in edges.ToList()) if (gone.Contains(e!["from"]!.GetValue<string>()) || gone.Contains(e["to"]!.GetValue<string>())) edges.Remove(e);
             changed = true;
         }
         return changed;

@@ -70,7 +70,7 @@ public static class SetupState
     public static void SetMaster(int userId)
     {
         lock (gate) { MasterUserId = userId; Save(); }
-        ARI.Common.Shared.MasterUserId = userId.ToString();
+        Shared.MasterUserId = userId.ToString();
     }
 
     public static bool TokenMatches(string? given)

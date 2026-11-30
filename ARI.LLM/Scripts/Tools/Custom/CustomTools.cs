@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using ARI.Common;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.Extensions.Logging;
 
@@ -92,8 +93,8 @@ public static class CustomTools
     {
         try
         {
-            System.IO.Directory.CreateDirectory(Folder);
-            foreach (string f in System.IO.Directory.GetFiles(Folder, "*.cs")) Compile(Path.GetFileName(f), System.IO.File.ReadAllText(f), save: false);
+            Directory.CreateDirectory(Folder);
+            foreach (string f in Directory.GetFiles(Folder, "*.cs")) Compile(Path.GetFileName(f), File.ReadAllText(f), save: false);
             ToolGroups.Rebuild();
 
             watcher = new FileSystemWatcher(Folder, "*.cs") { EnableRaisingEvents = true, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
@@ -116,7 +117,7 @@ public static class CustomTools
             try
             {
                 string path = Path.Combine(Folder, file);
-                if (System.IO.File.Exists(path)) Compile(file, System.IO.File.ReadAllText(path), save: false);
+                if (File.Exists(path)) Compile(file, File.ReadAllText(path), save: false);
                 else Remove(file);
                 ToolGroups.Rebuild();
             }
@@ -128,18 +129,18 @@ public static class CustomTools
 
     public static List<CustomToolInfo> List()
     {
-        System.IO.Directory.CreateDirectory(Folder);
-        return System.IO.Directory.GetFiles(Folder, "*.cs").Select(Path.GetFileName).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Select(f => Info(f!)).ToList();
+        Directory.CreateDirectory(Folder);
+        return Directory.GetFiles(Folder, "*.cs").Select(Path.GetFileName).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Select(f => Info(f!)).ToList();
     }
 
-    public static string? ReadCode(string file) => FileRx.IsMatch(file) && System.IO.File.Exists(Path.Combine(Folder, file)) ? System.IO.File.ReadAllText(Path.Combine(Folder, file)) : null;
+    public static string? ReadCode(string file) => FileRx.IsMatch(file) && File.Exists(Path.Combine(Folder, file)) ? File.ReadAllText(Path.Combine(Folder, file)) : null;
 
     /// <summary>Writes the script, compiles it and, if it compiled, makes the tool live. Returns the result either way.</summary>
     public static CustomToolInfo Save(string file, string code)
     {
         if (!FileRx.IsMatch(file)) throw new ArgumentException("A file name uses letters, numbers, - and _, and ends in .cs.");
-        System.IO.Directory.CreateDirectory(Folder);
-        System.IO.File.WriteAllText(Path.Combine(Folder, file), code);
+        Directory.CreateDirectory(Folder);
+        File.WriteAllText(Path.Combine(Folder, file), code);
         Compile(file, code, save: true);
         ToolGroups.Rebuild();
         return Info(file);
@@ -149,8 +150,8 @@ public static class CustomTools
     {
         if (!FileRx.IsMatch(file)) return false;
         string path = Path.Combine(Folder, file);
-        if (!System.IO.File.Exists(path)) return false;
-        System.IO.File.Delete(path);
+        if (!File.Exists(path)) return false;
+        File.Delete(path);
         Remove(file);
         ToolGroups.Rebuild();
         return true;
@@ -177,7 +178,7 @@ public static class CustomTools
         static string Pascal(string snake) => string.Concat(snake.Split('_', StringSplitOptions.RemoveEmptyEntries).Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
         static string Lit(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", " ").Replace("\n", " ");
         string cls = Pascal(name), file = cls + ".cs";
-        for (int i = 2; System.IO.File.Exists(Path.Combine(Folder, file)); i++) file = $"{cls}{i}.cs";
+        for (int i = 2; File.Exists(Path.Combine(Folder, file)); i++) file = $"{cls}{i}.cs";
 
         if (RealCopy(name, file) is { } real) return real;
 
@@ -297,7 +298,7 @@ public static class CustomTools
             IgnoreAccessibility(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Disable)));
 
         using MemoryStream ms = new();
-        var result = compilation.Emit(ms);
+        EmitResult result = compilation.Emit(ms);
         foreach (Diagnostic d in result.Diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning))
         {
             LinePosition at = d.Location.GetLineSpan().StartLinePosition;
@@ -357,7 +358,7 @@ public static class CustomTools
         }).ToList();
         paths.Add(typeof(Tool).Assembly.Location);     // ARI.LLM: Tool, [Tool], [Param]
         paths.Add(typeof(Shared).Assembly.Location);   // ARI.Common: Shared.Logger, Paths
-        paths.Add(typeof(ARI.BrainVault.Brain).Assembly.Location);   // ARI.Brain: reading notes (plugins could already read the files themselves)
+        paths.Add(typeof(BrainVault.Brain).Assembly.Location);   // ARI.Brain: reading notes (plugins could already read the files themselves)
         return references = paths.Where(p => p.Length > 0).Distinct().Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
     }
 

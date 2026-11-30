@@ -94,7 +94,7 @@ public static class ClientWebSocket
         // Get or create persistent file-tool state for this thread.
         FileToolState fileState = threadFileState.GetOrAdd(threadKey, _ => new FileToolState());
 
-        ARI.LLM.Thread codeThread;
+        LLM.Thread codeThread;
         try
         {
             codeThread = llm.GetOrCreateCodeThread(threadKey);
@@ -117,7 +117,7 @@ public static class ClientWebSocket
             log.LogInformation("[Client] Entering receive loop");
             await ReceiveLoop(ws, llm, codeThread, threadKey, fileTree, state, fileState, log, connId, ctx.User, ctx.RequestServices);
         }
-        catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or IOException or OperationCanceledException)
+        catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException)
         {
             // a client going away (closed tab, sleep, dropped network) without the close handshake is normal, not a crash
             log.LogInformation("[Client] Connection ended without a clean close: {Reason}", ex.Message);
@@ -141,7 +141,7 @@ public static class ClientWebSocket
     /// <summary>Removes this connection's client tools from the thread — but ONLY if this connection is still
     /// the registered owner. A stale (reconnected-over) connection closing late must not strip the tools the
     /// live connection just registered: that left the architect mid-turn with zero tools.</summary>
-    private static void UnregisterIfOwner(ARI.LLM.Thread thread, Guid connId, ILogger log)
+    private static void UnregisterIfOwner(LLM.Thread thread, Guid connId, ILogger log)
     {
         if (!threadToolOwner.TryGetValue(thread.Key, out Guid owner) || owner != connId)
         {
@@ -175,7 +175,7 @@ public static class ClientWebSocket
         }
     }
 
-    private static void RegisterTools(ARI.LLM.Thread thread, WebSocket ws, ILogger log, FileToolState fileState, Guid connId)
+    private static void RegisterTools(LLM.Thread thread, WebSocket ws, ILogger log, FileToolState fileState, Guid connId)
     {
         threadToolOwner[thread.Key] = connId;
 
@@ -194,10 +194,10 @@ public static class ClientWebSocket
     /// <summary>The client toolset for a spawned Coder: the same tools as its parent (run_command included, so commands
     /// run on the user's machine and not the server),
     /// with its own guardrail scope. Turn epochs come from the PARENT thread (the user turn).</summary>
-    private static void RegisterCoderScopeTools(ARI.LLM.Thread child, WebSocket ws, ILogger log, FileToolState childState, ARI.LLM.Thread epochThread)
+    private static void RegisterCoderScopeTools(LLM.Thread child, WebSocket ws, ILogger log, FileToolState childState, LLM.Thread epochThread)
         => RegisterAgentTools(child, ws, log, childState, epochThread, coderScope: true);
 
-    private static void RegisterAgentTools(ARI.LLM.Thread thread, WebSocket ws, ILogger log, FileToolState fileState, ARI.LLM.Thread epochThread, bool coderScope)
+    private static void RegisterAgentTools(LLM.Thread thread, WebSocket ws, ILogger log, FileToolState fileState, LLM.Thread epochThread, bool coderScope)
     {
         RegisterTool(thread, ws, log,
             name: "run_command",
@@ -301,7 +301,7 @@ public static class ClientWebSocket
                     (int added, int removed) = EditCounts(doc.RootElement);
                     string patch   = BuildPatch(newStr);
                     string encoded = patch.Length is > 0 and <= 10_000
-                        ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(patch))
+                        ? Convert.ToBase64String(Encoding.UTF8.GetBytes(patch))
                         : "";
                     return $"<!--ari-tool-end:edit_file:{label}|+{added}|-{removed}|{encoded}-->";
                 }
@@ -324,7 +324,7 @@ public static class ClientWebSocket
                     using JsonDocument doc  = JsonDocument.Parse(argsJson);
                     string path    = doc.RootElement.TryGetProperty("path",    out JsonElement pe) ? pe.GetString() ?? "" : "";
                     string content = doc.RootElement.TryGetProperty("content", out JsonElement ce) ? ce.GetString() ?? "" : "";
-                    string label   = System.IO.Path.GetFileName(path.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
+                    string label   = Path.GetFileName(path.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
                     int added      = content.Split('\n').Length;
                     return $"<!--ari-tool-start:write_file:{label}|+{added}-->";
                 }
@@ -337,11 +337,11 @@ public static class ClientWebSocket
                     using JsonDocument doc = JsonDocument.Parse(argsJson);
                     string path    = doc.RootElement.TryGetProperty("path",    out JsonElement pe) ? pe.GetString() ?? "" : "";
                     string content = doc.RootElement.TryGetProperty("content", out JsonElement ce) ? ce.GetString() ?? "" : "";
-                    string label   = System.IO.Path.GetFileName(path.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
+                    string label   = Path.GetFileName(path.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
                     int added      = content.Split('\n').Length;
                     string patch   = string.Join("\n", content.Split('\n').Select(l => "+" + l));
                     string encoded = patch.Length <= 10_000
-                        ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(patch))
+                        ? Convert.ToBase64String(Encoding.UTF8.GetBytes(patch))
                         : "";
                     return $"<!--ari-tool-end:write_file:{label}|+{added}|{encoded}-->";
                 }
@@ -426,7 +426,7 @@ public static class ClientWebSocket
 
     private static bool LooksLikeFilePath(string cmd)
     {
-        string ext = System.IO.Path.GetExtension(cmd);
+        string ext = Path.GetExtension(cmd);
         if (string.IsNullOrEmpty(ext)) return false;
         return ext.ToLowerInvariant() is ".cs" or ".xaml" or ".json" or ".xml" or ".md" or ".txt"
             or ".js" or ".ts" or ".tsx" or ".css" or ".html" or ".yml" or ".yaml"
@@ -552,7 +552,7 @@ public static class ClientWebSocket
     /// context — pointing at content that is no longer there wedges the agent. This nudges, it does not ban:
     /// the model can still read a different/wider range, and any read is allowed after an edit.
     /// </summary>
-    private static string? CheckRedundantRead(string argsJson, FileToolState fileState, ARI.LLM.Thread epochThread)
+    private static string? CheckRedundantRead(string argsJson, FileToolState fileState, LLM.Thread epochThread)
     {
         string path = ExtractToolPath(argsJson);
         if (string.IsNullOrEmpty(path)) return null;
@@ -560,13 +560,13 @@ public static class ClientWebSocket
         if (!fileState.ReadRanges.TryGetValue(path, out List<(int Start, int End, int Turn)>? ranges) || ranges is null) return null;
 
         int turn = epochThread.TurnSerial;
-        (int reqStart, int reqEnd) = ARI.LLM.Read.ExtractRange(argsJson);
+        (int reqStart, int reqEnd) = Read.ExtractRange(argsJson);
         // Same redundancy algorithm as the server-disk path (FileSnapshots.RedundancyNudge) — one
         // implementation, so both filesystems dedup identically. Scoped to the current turn: content read
         // in an earlier turn may have been condensed out of context, so "scroll up" would be a lie.
         List<(int Start, int End)> thisTurn;
         lock (ranges) thisTurn = ranges.Where(r => r.Turn == turn).Select(r => (r.Start, r.End)).ToList();
-        return ARI.LLM.FileSnapshots.RedundancyNudge(path, thisTurn, reqStart, reqEnd);
+        return FileSnapshots.RedundancyNudge(path, thisTurn, reqStart, reqEnd);
     }
 
     /// <summary>read_file card marker whose label includes the requested line range — "File.cs (101-200)" —
@@ -575,7 +575,7 @@ public static class ClientWebSocket
     {
         try
         {
-            string file = System.IO.Path.GetFileName(ExtractToolPath(argsJson).Trim('"', '\'', ' ', '\\'))
+            string file = Path.GetFileName(ExtractToolPath(argsJson).Trim('"', '\'', ' ', '\\'))
                 .Replace("--", "&#45;&#45;");
             if (string.IsNullOrWhiteSpace(file)) file = "file";
             (int start, int end) = Read.ExtractRange(argsJson);
@@ -588,7 +588,7 @@ public static class ClientWebSocket
     }
 
     /// <summary>Rejects an oversized read_file BEFORE the websocket round-trip — the client never ships
-    /// bytes the model shouldn't receive. Policy and messages live in <see cref="ARI.LLM.Read"/>
+    /// bytes the model shouldn't receive. Policy and messages live in <see cref="Read"/>
     /// (shared with the local ServerFileSystem path); this just supplies the remote-side facts: the line
     /// count learned from the file's preview (0 = never previewed) and whether it was previewed at all
     /// (un-previewed files fall through to the <see cref="PreviewBeforeRead"/> divert, which answers with
@@ -597,14 +597,14 @@ public static class ClientWebSocket
     {
         string path = ExtractToolPath(argsJson);
         fileState.KnownLineCounts.TryGetValue(path, out int known);
-        return ARI.LLM.Read.CheckWindow(argsJson, path, known, fileState.PreviewedFiles.ContainsKey(path));
+        return Read.CheckWindow(argsJson, path, known, fileState.PreviewedFiles.ContainsKey(path));
     }
 
     // Files at/under this many lines are served directly on an un-previewed read_file — a full read of a
     // small file is cheaper than the preview-plus-second-read round-trip the divert used to force (in
     // practice the model repeated the identical no-range read anyway, paying BOTH costs for every file).
     // Equal to the read window so the direct serve can never exceed it.
-    private const int DirectReadLines = ARI.LLM.Read.WindowLines;
+    private const int DirectReadLines = Read.WindowLines;
 
     /// <summary>
     /// Preview-before-read for LARGE files: keeps context lean by forcing the model to see the line count
@@ -621,7 +621,7 @@ public static class ClientWebSocket
         if (string.IsNullOrEmpty(path) || fileState.PreviewedFiles.ContainsKey(path)) return null;
 
         // A targeted range read is exactly what the gate exists to encourage — let it through.
-        (int reqStart, int reqEnd) = ARI.LLM.Read.ExtractRange(argsJson);
+        (int reqStart, int reqEnd) = Read.ExtractRange(argsJson);
         bool ranged = !(reqStart == 1 && reqEnd == int.MaxValue);
         if (ranged) return null;
 
@@ -647,7 +647,7 @@ public static class ClientWebSocket
     /// <summary>
     /// The client's <c>preview_file</c> now returns RAW file content (tagged <c>[rawpreview] &lt;bytes&gt;</c>
     /// on the first line) instead of building its own outline. We build the class-diagram outline here with
-    /// <see cref="ARI.LLM.PreviewFormatter"/> — the same extractor the server-disk path uses, so there is one
+    /// <see cref="PreviewFormatter"/> — the same extractor the server-disk path uses, so there is one
     /// implementation and no JS/C# divergence (#138). If the client is older / returned an error string
     /// (no tag), pass it through unchanged.
     /// </summary>
@@ -664,7 +664,7 @@ public static class ClientWebSocket
         if (m.Success) long.TryParse(m.Value, out bytes);
 
         string[] lines = content.Split('\n');
-        return ARI.LLM.PreviewFormatter.Build(path, lines, bytes);
+        return PreviewFormatter.Build(path, lines, bytes);
     }
 
     /// <summary>On successful preview_file, marks the file previewed so read_file on it is allowed.</summary>
@@ -677,11 +677,11 @@ public static class ClientWebSocket
 
     /// <summary>Records a successfully read range (tagged with the current user turn) so a later covered
     /// re-read can be short-circuited within that same turn.</summary>
-    private static void RecordRead(string argsJson, FileToolState fileState, ARI.LLM.Thread epochThread)
+    private static void RecordRead(string argsJson, FileToolState fileState, LLM.Thread epochThread)
     {
         string path = ExtractToolPath(argsJson);
         if (string.IsNullOrEmpty(path)) return;
-        (int start, int end) = ARI.LLM.Read.ExtractRange(argsJson);
+        (int start, int end) = Read.ExtractRange(argsJson);
         List<(int Start, int End, int Turn)> ranges = fileState.ReadRanges.GetOrAdd(path, _ => new List<(int, int, int)>());
         lock (ranges) ranges.Add((start, end, epochThread.TurnSerial));
     }
@@ -696,7 +696,7 @@ public static class ClientWebSocket
     /// can't blow the per-step context cost, and record the range for dedup. A capped read is NOT recorded —
     /// the model only received part of it, so a follow-up read of the rest must not be blocked.
     /// </summary>
-    private static string? ReadPostHook(string argsJson, string result, FileToolState fileState, ARI.LLM.Thread epochThread)
+    private static string? ReadPostHook(string argsJson, string result, FileToolState fileState, LLM.Thread epochThread)
     {
         ClearDirtyAndFailures(argsJson, fileState);
 
@@ -839,7 +839,7 @@ public static class ClientWebSocket
         string path = m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\\"", "\"").Replace("\\/", "/");
         try
         {
-            string f = System.IO.Path.GetFileName(path.Trim());
+            string f = Path.GetFileName(path.Trim());
             return string.IsNullOrEmpty(f) ? "file" : f.Replace("--", "&#45;&#45;");
         }
         catch { return "file"; }
@@ -921,7 +921,7 @@ public static class ClientWebSocket
     }
 
     private static void RegisterTool(
-        ARI.LLM.Thread thread, WebSocket ws, ILogger log,
+        LLM.Thread thread, WebSocket ws, ILogger log,
         string name, string description, object parameters,
         string displayVerb, string displayDoneVerb, string labelField,
         Func<string, string>? customDisplay     = null,
@@ -937,7 +937,7 @@ public static class ClientWebSocket
             {
                 using JsonDocument doc = JsonDocument.Parse(argsJson);
                 string label = doc.RootElement.TryGetProperty(labelField, out JsonElement el) ? el.GetString() ?? "" : "";
-                label = System.IO.Path.GetFileName(label.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
+                label = Path.GetFileName(label.Trim('"', '\'', ' ', '\\')).Replace("--", "&#45;&#45;");
                 if (string.IsNullOrWhiteSpace(label)) label = "file";
                 return $"<!--ari-tool-{markerType}:{name}:{label}-->";
             }
@@ -1038,13 +1038,13 @@ public static class ClientWebSocket
     }
 
     /// <summary>
-    /// <see cref="ARI.LLM.FileSystem"/> backed by a connected desktop CLIENT over the WebSocket: each op is
+    /// <see cref="FileSystem"/> backed by a connected desktop CLIENT over the WebSocket: each op is
     /// forwarded to the client, which performs it on ITS machine and returns the result. The transport mirrors
     /// the one the desktop's own file tools use (see <see cref="RegisterTool"/>) — the existing tools are left
     /// untouched; this is exposed so the architect/Coder file tools can later run over a client machine the
-    /// same way they run over the server's disk (<see cref="ARI.LLM.ServerFileSystem"/>).
+    /// same way they run over the server's disk (<see cref="ServerFileSystem"/>).
     /// </summary>
-    internal sealed class ClientFileSystem : ARI.LLM.FileSystem
+    internal sealed class ClientFileSystem : FileSystem
     {
         private readonly WebSocket ws;
         private readonly ILogger   log;
@@ -1196,11 +1196,11 @@ public static class ClientWebSocket
     private sealed class ConnectionState { public string Root { get; set; } = ""; }
 
     private static async Task ReceiveLoop(
-        WebSocket ws, LLMModule llm, ARI.LLM.Thread initialThread,
+        WebSocket ws, LLMModule llm, LLM.Thread initialThread,
         string initialThreadKey, List<string> fileTree, ConnectionState state,
         FileToolState fileState, ILogger log, Guid connId, System.Security.Claims.ClaimsPrincipal user, IServiceProvider services)
     {
-        ARI.LLM.Thread codeThread = initialThread;
+        LLM.Thread codeThread = initialThread;
         string         threadKey  = initialThreadKey;
         byte[] buffer = new byte[64 * 1024];
 
@@ -1232,7 +1232,7 @@ public static class ClientWebSocket
 
                 // Signing out, or an admin ending the session, must also end this connection.
                 if (user.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti)?.Value is { } jti
-                    && services.GetService(typeof(ARI.API.Auth.UserStore)) is ARI.API.Auth.UserStore sessions && sessions.GetSession(jti) is null)
+                    && services.GetService(typeof(Auth.UserStore)) is Auth.UserStore sessions && sessions.GetSession(jti) is null)
                 {
                     await ws.CloseAsync(WebSocketCloseStatus.PolicyViolation, "signed out", CancellationToken.None);
                     return;
@@ -1266,7 +1266,7 @@ public static class ClientWebSocket
                             if (doc.RootElement.TryGetProperty("threadKey", out JsonElement bindKeyEl))
                             {
                                 string bindKey = bindKeyEl.GetString() ?? "";
-                                if (!string.IsNullOrWhiteSpace(bindKey) && bindKey != threadKey && !ARI.API.Auth.ThreadAccess.CanUse(user, llm, bindKey))
+                                if (!string.IsNullOrWhiteSpace(bindKey) && bindKey != threadKey && !Auth.ThreadAccess.CanUse(user, llm, bindKey))
                                     log.LogWarning("[Client] Refused rebinding to thread {New}: it belongs to someone else.", bindKey);
                                 else if (!string.IsNullOrWhiteSpace(bindKey) && bindKey != threadKey)
                                 {
@@ -1397,7 +1397,7 @@ public static class ClientWebSocket
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             string value = doc.RootElement.TryGetProperty(labelField, out JsonElement el) ? el.GetString() ?? "" : "";
-            return string.IsNullOrWhiteSpace(value) ? "" : System.IO.Path.GetFileName(value);
+            return string.IsNullOrWhiteSpace(value) ? "" : Path.GetFileName(value);
         }
         catch { return ""; }
     }

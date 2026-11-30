@@ -245,7 +245,7 @@ internal static class AutoUpdate
     private static void RemoveOldVersions(ILogger log)
     {
         if (ServerDir() is not { } serverDir) return;
-        var old = Directory.EnumerateDirectories(serverDir)
+        IEnumerable<string> old = Directory.EnumerateDirectories(serverDir)
             .Select(d => Path.GetFileName(d))
             .Where(n => System.Text.RegularExpressions.Regex.IsMatch(n, @"^\d+\.\d+\.\d+") && n != BuildInfo.Version)
             .OrderByDescending(n => n, Comparer<string>.Create(UpdateCheck.CompareVersions))

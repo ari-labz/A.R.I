@@ -42,7 +42,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
     public IActionResult CreateAgent([FromBody] NewAgent req)
     {
         string name = (req.Name ?? "").Trim();
-        if (name.Length is 0 or > 40 || !System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9 _-]*$"))
+        if (name.Length is 0 or > 40 || !Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9 _-]*$"))
             return BadRequest(new { error = "Use letters, numbers, spaces, - or _ (up to 40 characters)." });
         if (ReservedNames.Contains(name, StringComparer.OrdinalIgnoreCase))
             return BadRequest(new { error = $"'{name}' is the name of a built-in agent." });
@@ -57,13 +57,13 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
     [HttpDelete("{id}")]
     public IActionResult DeleteAgent(string id)
     {
-        if (persistentData.GetAgentEntryJson(id) is { } entry && System.Text.Json.Nodes.JsonNode.Parse(entry)?.AsObject().Any(kv => kv.Key.Equals("System", StringComparison.OrdinalIgnoreCase) && kv.Value?.GetValue<bool>() == true) == true)
+        if (persistentData.GetAgentEntryJson(id) is { } entry && JsonNode.Parse(entry)?.AsObject().Any(kv => kv.Key.Equals("System", StringComparison.OrdinalIgnoreCase) && kv.Value?.GetValue<bool>() == true) == true)
             return BadRequest(new { error = $"'{id}' is shipped with A·R·I and used by its own pipelines. You can edit it but not delete it." });
         if (!persistentData.RemoveCustomAgent(id))
             return NotFound(new { error = $"'{id}' is not a custom agent." });
         Llm?.RemoveCustomAgent(id);
         // Take the agent out of every pipeline that used it, so no step is left pointing at nothing.
-        if (persistentData.GetPipelinesRaw() is { } pipelines && ARI.LLM.PipelineGraph.RemoveMissingAgents(pipelines, name => !name.Equals(id, StringComparison.OrdinalIgnoreCase)))
+        if (persistentData.GetPipelinesRaw() is { } pipelines && PipelineGraph.RemoveMissingAgents(pipelines, name => !name.Equals(id, StringComparison.OrdinalIgnoreCase)))
         {
             persistentData.SavePipelinesRaw(pipelines);
             Llm?.ReloadPipelines();
@@ -95,7 +95,7 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
             if (server is not null) Llm.AssignAgentServer(name, server);
             if (req.ContainsKey("slotName")) Llm.AssignAgentSlot(name, slot);   // null or empty: any free slot on its server
             // A custom agent is rebuilt from its saved entry, so an edited prompt applies to the next run too.
-            if (Llm.Agents.TryGetValue(name, out ARI.LLM.Agent? live) && live.GetType().Name == "CustomAgent")
+            if (Llm.Agents.TryGetValue(name, out Agent? live) && live.GetType().Name == "CustomAgent")
                 LoadLive(name);
         }
 
@@ -106,8 +106,8 @@ public class AgentsController(PersistentData persistentData) : ControllerBase
     private void LoadLive(string name)
     {
         if (Llm is null || persistentData.GetAgentEntryJson(name) is not { } json) return;
-        using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(json);
-        System.Text.Json.JsonElement entry = doc.RootElement.Clone();
+        using JsonDocument doc = JsonDocument.Parse(json);
+        JsonElement entry = doc.RootElement.Clone();
         if (!Llm.ReplaceCustomAgent(entry)) Llm.AddCustomAgent(entry);
     }
 }

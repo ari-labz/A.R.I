@@ -40,7 +40,7 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
 
         // A project made in the desktop app starts with its files on that machine only; one made on the web keeps them here.
         bool serverCopy = req.ServerCopy ?? true;
-        ARI.Common.ProjectSummary? summary = projects.Create(req.Name!, req.Category, serverCopy ? "ServerFs" : "RemoteFs");
+        Common.ProjectSummary? summary = projects.Create(req.Name!, req.Category, serverCopy ? "ServerFs" : "RemoteFs");
         if (summary is null) return BadRequest(new { error = "Failed to create project." });
 
         Project? created = store.Get(summary.Id);

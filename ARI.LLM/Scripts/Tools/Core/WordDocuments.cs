@@ -11,11 +11,11 @@ internal static class SaveRules
     internal static string Resolve(string workingFolder, string path, string extension, Thread? thread, out string? refusal)
     {
         refusal = null;
-        string full = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(path) ? path : System.IO.Path.Combine(workingFolder, path));
+        string full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(workingFolder, path));
         if (!full.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
         { refusal = $"[Error: the file name must end in {extension}.]"; return full; }
         if (File.Exists(full) && thread is not null && !thread.CreatedFiles.Contains(full))
-            refusal = $"[Blocked: {System.IO.Path.GetFileName(full)} was here before this conversation (the user's own file), so it isn't overwritten. Save under a new name instead, e.g. \"{System.IO.Path.GetFileNameWithoutExtension(full)} - improved{extension}\".]";
+            refusal = $"[Blocked: {Path.GetFileName(full)} was here before this conversation (the user's own file), so it isn't overwritten. Save under a new name instead, e.g. \"{Path.GetFileNameWithoutExtension(full)} - improved{extension}\".]";
         return full;
     }
 
@@ -77,7 +77,7 @@ internal static class WordWriter
 
     private static Paragraph Picture(MainDocumentPart main, Block b, string? folder)
     {
-        if (MarkdownDoc.LoadImage(folder, b.Runs[0].Link!) is not { } pic) return Para(main, new[] { new ARI.LLM.Run($"[picture {b.Runs[0].Link} not found]", Italic: true) });
+        if (MarkdownDoc.LoadImage(folder, b.Runs[0].Link!) is not { } pic) return Para(main, new[] { new Run($"[picture {b.Runs[0].Link} not found]", Italic: true) });
         ImagePart part = main.AddImagePart(pic.Mime == "image/png" ? ImagePartType.Png : ImagePartType.Jpeg);
         using (MemoryStream ms = new(pic.Bytes)) part.FeedData(ms);
         long cx = Math.Min(pic.Width * 9525L, 5_760_000), cy = cx * pic.Height / Math.Max(1, pic.Width);
@@ -97,13 +97,13 @@ internal static class WordWriter
         return p;
     }
 
-    private static Paragraph Para(MainDocumentPart main, IEnumerable<ARI.LLM.Run> runs, string? style = null, int num = 0, int level = 0)
+    private static Paragraph Para(MainDocumentPart main, IEnumerable<Run> runs, string? style = null, int num = 0, int level = 0)
     {
         ParagraphProperties pp = new();
         if (style is not null) pp.ParagraphStyleId = new ParagraphStyleId { Val = style };
         if (num > 0) pp.NumberingProperties = new NumberingProperties(new NumberingLevelReference { Val = level }, new NumberingId { Val = num });
         Paragraph p = new(pp);
-        foreach (ARI.LLM.Run r in runs)
+        foreach (Run r in runs)
         {
             RunProperties rp = new();
             if (r.Bold) rp.Bold = new Bold();
@@ -128,7 +128,7 @@ internal static class WordWriter
             new ParagraphPropertiesDefault(new ParagraphPropertiesBaseStyle(new SpacingBetweenLines { After = "100", Line = "264", LineRule = LineSpacingRuleValues.Auto }))));
         styles.Append(new Style(new StyleName { Val = "Normal" }) { Type = StyleValues.Paragraph, StyleId = "Normal", Default = true });
         (string id, string size, string before)[] heads = { ("Heading1", "40", "0"), ("Heading2", "30", "280"), ("Heading3", "25", "200") };
-        foreach (var (id, size, before) in heads)
+        foreach ((string? id, string? size, string? before) in heads)
             styles.Append(new Style(new StyleName { Val = id.Replace("Heading", "heading ") }, new BasedOn { Val = "Normal" }, new NextParagraphStyle { Val = "Normal" },
                 new StyleParagraphProperties(new KeepNext(), new SpacingBetweenLines { Before = before, After = "80" }),
                 new StyleRunProperties(new Bold(), new FontSize { Val = size }, new Color { Val = "1F3A45" })) { Type = StyleValues.Paragraph, StyleId = id });

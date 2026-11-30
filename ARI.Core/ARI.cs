@@ -232,7 +232,7 @@ public class ARI : BackgroundService, IModuleLifecycle
         _logger.LogInformation("Starting LLM servers...");
         await llmModule!.StartServersAsync(persistentData!.GetModels().ToList(), modelsPath);
 
-        foreach (var agent in persistentData.GetAgents())
+        foreach (AgentDefinition agent in persistentData.GetAgents())
         {
             llmModule.AssignAgentServer(agent.Name, agent.ServerName);
             if (agent.SlotName is { Length: > 0 }) llmModule.AssignAgentSlot(agent.Name, agent.SlotName);

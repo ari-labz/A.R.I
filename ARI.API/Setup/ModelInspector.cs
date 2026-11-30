@@ -62,7 +62,7 @@ public static class ModelInspector
                 if (onlyFile is not null && !path.Equals(onlyFile, StringComparison.OrdinalIgnoreCase)) continue;
                 long size = e.TryGetProperty("lfs", out JsonElement lfs) && lfs.TryGetProperty("size", out JsonElement ls) ? ls.GetInt64()
                           : e.TryGetProperty("size", out JsonElement sz) ? sz.GetInt64() : 0;
-                string name = System.IO.Path.GetFileNameWithoutExtension(path);
+                string name = Path.GetFileNameWithoutExtension(path);
                 Match q = QuantRx.Match(name);
                 files.Add(new(path, name, size, q.Success ? q.Value.ToUpperInvariant() : "", $"https://huggingface.co/{repo}/resolve/main/{path}"));
             }

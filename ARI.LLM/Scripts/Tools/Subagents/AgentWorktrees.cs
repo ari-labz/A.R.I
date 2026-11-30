@@ -19,14 +19,14 @@ internal static class AgentWorktrees
         top = top.Trim();
         string tag    = new string(parentKey.Where(char.IsLetterOrDigit).TakeLast(8).ToArray());
         string branch = $"ari/agent-{tag}-{id}";
-        string path   = System.IO.Path.Combine(ARI.Common.Paths.ServerDir("Worktrees"), $"{tag}-{id}");
+        string path   = Path.Combine(Common.Paths.ServerDir("Worktrees"), $"{tag}-{id}");
         if (Directory.Exists(path)) await Remove(top, path, branch);
-        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         (code, string output) = await Git(top, "worktree", "add", "-b", branch, path, "HEAD");
         if (code != 0) return (null, null, "couldn't make a worktree: " + output.Trim());
         // The agent sees the same subfolder of the repo the conversation is bound to.
-        string sub = System.IO.Path.GetRelativePath(top, repoRoot);
-        return (sub == "." ? path : System.IO.Path.Combine(path, sub), branch, null);
+        string sub = Path.GetRelativePath(top, repoRoot);
+        return (sub == "." ? path : Path.Combine(path, sub), branch, null);
     }
 
     /// <summary>Commits whatever the agent left uncommitted on its branch, and describes the change against where it started.</summary>

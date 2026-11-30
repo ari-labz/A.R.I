@@ -119,7 +119,7 @@ internal sealed class FetchPage : Tool
             if (content.Length < PageReader.MIN_MEANINGFUL_CHARS)
             {
                 // A short, plain page (a notice, a price list) has nothing the article extractor recognises; read its visible words instead.
-                string plain = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(
+                string plain = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(
                     System.Text.RegularExpressions.Regex.Replace(html, @"(?is)<(script|style|noscript|head)\b.*?</\1>|<!--.*?-->", " "), @"(?s)<[^>]+>", " "));
                 plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();
                 if (plain.Length >= 15) return plain.Length > 4000 ? plain[..4000] + "…" : plain;

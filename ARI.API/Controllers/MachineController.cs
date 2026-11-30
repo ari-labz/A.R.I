@@ -16,7 +16,7 @@ public class MachineController(PersistentData persistentData) : ControllerBase
     [HttpGet("api/v1/admin/servers/{id:guid}/logs")]
     public IActionResult Logs(Guid id, [FromQuery] int lines = 300)
     {
-        ARI.LLM.Server? server = persistentData.GetServer(id);
+        LLM.Server? server = persistentData.GetServer(id);
         if (server is null) return NotFound(new { error = "Server not found." });
         string file = Path.Combine(Paths.Logs, $"llama-{server.Name}.log");
         if (!System.IO.File.Exists(file)) return Ok(new { text = "", note = "No log yet. It is written when the server starts." });

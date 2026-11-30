@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using ClosedXML.Excel;
+using UglyToad.PdfPig.Content;
 
 namespace ARI.LLM;
 
@@ -88,7 +89,7 @@ internal sealed class ReadDocument : Tool
         try
         {
             using UglyToad.PdfPig.PdfDocument pdf = UglyToad.PdfPig.PdfDocument.Open(raw);
-            var biggest = pdf.GetPage(page).GetImages().OrderByDescending(i => (long)i.WidthInSamples * i.HeightInSamples).FirstOrDefault();
+            IPdfImage? biggest = pdf.GetPage(page).GetImages().OrderByDescending(i => (long)i.WidthInSamples * i.HeightInSamples).FirstOrDefault();
             if (biggest is null) return null;
             if (biggest.TryGetPng(out byte[]? png) && png is { Length: > 0 }) return (png, "image/png");
             byte[] bytes = biggest.RawBytes.ToArray();

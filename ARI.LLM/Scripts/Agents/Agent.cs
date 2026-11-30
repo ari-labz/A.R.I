@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using ARI.Common;
 using Microsoft.Extensions.Logging;
 
@@ -115,7 +116,7 @@ public abstract class Agent
     internal static readonly AsyncLocal<IReadOnlyDictionary<string, string>?> PromptTokens = new();
 
     internal virtual string BuildSystemPrompt(Thread thread) =>
-        PromptTokens.Value is { } tokens ? ARI.LLM.PipelineGraph.Fill(AgentPrompt, tokens) : AgentPrompt;
+        PromptTokens.Value is { } tokens ? PipelineGraph.Fill(AgentPrompt, tokens) : AgentPrompt;
 
     internal string ResolveTemplate(string key, string fallback, params (string Token, string Value)[] tokens)
     {
@@ -364,8 +365,8 @@ public abstract class Agent
         return facts.ToString().TrimEnd();
     }
 
-    private static readonly System.Text.RegularExpressions.Regex ExitCodeRx =
-        new(@"exit(?:\s*code)?\s*[:=]?\s*(-?\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly Regex ExitCodeRx =
+        new(@"exit(?:\s*code)?\s*[:=]?\s*(-?\d+)", RegexOptions.IgnoreCase);
 
     /// <summary>One FACT line per file changed and per command run, from the turn's own trace: which files, where each command ran
     /// (the server or the user's computer), its exit code and its last lines. The reviewer can then check a claim like "the build
@@ -392,7 +393,7 @@ public abstract class Agent
             {
                 string where = name == "run_command" ? "on the user's computer (desktop app)" : "on the server";
                 string what  = Arg("command") is { Length: > 0 } cmd ? $"`{(cmd.Length > 120 ? cmd[..120] + "…" : cmd)}`" : name;
-                var code = ExitCodeRx.Matches(result).LastOrDefault();
+                Match? code = ExitCodeRx.Matches(result).LastOrDefault();
                 string exit = failed ? "it did not run (refused or failed to start)" : code is not null ? $"exit code {code.Groups[1].Value}" : "exit code not shown";
                 string tail = string.Join(" | ", result.Trim().Split('\n').TakeLast(3).Select(l => l.Trim()).Where(l => l.Length > 0));
                 if (tail.Length > 300) tail = tail[^300..];
@@ -407,10 +408,10 @@ public abstract class Agent
 
     /// <summary>Makes the edits the Reflector has asked for. Called only from the stream loop and the end of the turn, so nothing else is
     /// changing the reply. Each is announced to the app first, so it can strike the old words, delete them and type the new ones.</summary>
-    private static readonly System.Text.RegularExpressions.Regex ModelMarker = new(@"<!--ari-[^>]*-->", System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly Regex ModelMarker = new(@"<!--ari-[^>]*-->", RegexOptions.Compiled);
     private const int MAX_REFLECT_DELETE = 200;
     // a reply that is nothing but a call ("list_tools()") is a tool call written as text, whatever tools the turn has
-    private static readonly System.Text.RegularExpressions.Regex BareCall = new(@"^[a-z_][a-z0-9_]*\([^\n]*\)$", System.Text.RegularExpressions.RegexOptions.Compiled);   // characters one edit may delete outright: about a sentence
+    private static readonly Regex BareCall = new(@"^[a-z_][a-z0-9_]*\([^\n]*\)$", RegexOptions.Compiled);   // characters one edit may delete outright: about a sentence
 
     private async Task ApplyPendingEdits(Turn turn, Thread thread, bool waitForAnimation)
     {
@@ -506,12 +507,12 @@ public abstract class Agent
     {
         try
         {
-            var items = thread.History.Where(h => h is ARI.LLM.Prompt or Response).TakeLast(6).ToList();
+            var items = thread.History.Where(h => h is LLM.Prompt or Response).TakeLast(6).ToList();
             StringBuilder sb = new();
-            foreach (var h in items)
+            foreach (ThreadItem? h in items)
             {
-                string who = h is ARI.LLM.Prompt ? "User" : "Her";
-                string text = h is ARI.LLM.Prompt p ? p.Text : System.Text.RegularExpressions.Regex.Replace(((Response)h).ContentText, "<!--.*?-->", "");
+                string who = h is Prompt ? "User" : "Her";
+                string text = h is Prompt p ? p.Text : Regex.Replace(((Response)h).ContentText, "<!--.*?-->", "");
                 if (text.Length > 400) text = text[..400] + "…";
                 sb.AppendLine($"{who}: {text}");
             }
@@ -881,7 +882,7 @@ public abstract class Agent
                         warm.Remove("stream_options");
                         warm["n_predict"] = 0;
                         using HttpResponseMessage warmed = await httpClient.PostAsync($"{Endpoint}/v1/chat/completions",
-                            new StringContent(warm.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), turn.Ct);
+                            new StringContent(warm.ToJsonString(), Encoding.UTF8, "application/json"), turn.Ct);
                         Shared.Logger.LogInformation("[{Agent}] warmed the shared prompt ({Status}).", Name, (int)warmed.StatusCode);
                         return "";
                     }
@@ -1753,8 +1754,8 @@ public abstract class Agent
         {
             try
             {
-                string rf = System.IO.Path.Combine(Paths.Logs, $"reasoning-{Name}.log");
-                System.IO.File.AppendAllText(rf,
+                string rf = Path.Combine(Paths.Logs, $"reasoning-{Name}.log");
+                File.AppendAllText(rf,
                     $"\n===== [{DateTime.Now:HH:mm:ss}] {thread.Key} =====\n"
                     + turn.ReasoningBuilder.ToString(turn.ReasoningStartLen, turn.ReasoningBuilder.Length - turn.ReasoningStartLen).Trim()
                     + "\n");
@@ -1868,7 +1869,7 @@ public abstract class Agent
             turn.Messages.Add(new { role = "tool", tool_call_id = aId, name = aName, content = aErr });
             if (thread.liveCallInfo is { } lcAbort) lcAbort.EstimatedInputTokens += aErr.Length / CHARS_PER_TOKEN;
 
-            string aLabel = aPath is not null ? System.IO.Path.GetFileName(aPath.Trim('"', '\'', ' ', '\\')) : "";
+            string aLabel = aPath is not null ? Path.GetFileName(aPath.Trim('"', '\'', ' ', '\\')) : "";
             turn.ContentBuilder.Append($"<!--ari-tool-error:{aName}:{aLabel}:{ToolCallParser.EscapeLabel(aErr)}-->");
             if (turn.OnDelta is not null) await turn.OnDelta(turn.ContentBuilder.ToString());
 
@@ -2147,7 +2148,7 @@ public abstract class Agent
                 if (activeMarker is not null && call.Name == "read_file" && result.StartsWith("[preview:", StringComparison.Ordinal))
                 {
                     string pf = "";
-                    try { using JsonDocument pvd = JsonDocument.Parse(argsJson); pf = System.IO.Path.GetFileName((pvd.RootElement.TryGetProperty("path", out JsonElement ppe) ? ppe.GetString() : null)?.Trim('"', '\'', ' ') ?? ""); }
+                    try { using JsonDocument pvd = JsonDocument.Parse(argsJson); pf = Path.GetFileName((pvd.RootElement.TryGetProperty("path", out JsonElement ppe) ? ppe.GetString() : null)?.Trim('"', '\'', ' ') ?? ""); }
                     catch { /* ignore */ }
                     string pfEsc     = pf.Replace("--", "&#45;&#45;");
                     string startPrev = $"<!--ari-tool-start:preview_file:{pfEsc}-->";
@@ -2234,7 +2235,7 @@ public abstract class Agent
                     using JsonDocument lDoc = JsonDocument.Parse(argsJson);
                     string lp = lDoc.RootElement.TryGetProperty("path",    out JsonElement lpe)  ? lpe.GetString()  ?? "" :
                                 lDoc.RootElement.TryGetProperty("pattern", out JsonElement lpte) ? lpte.GetString() ?? "" : "";
-                    label = System.IO.Path.GetFileName(lp.Trim('"', '\'', ' ', '\\'));
+                    label = Path.GetFileName(lp.Trim('"', '\'', ' ', '\\'));
                 }
                 catch { /* ignore */ }
                 turn.ContentBuilder.Append($"<!--ari-tool-error:{call.Name}:{label}:{ToolCallParser.EscapeLabel(result)}-->");
@@ -2290,7 +2291,7 @@ public abstract class Agent
         // In a bound project (not a scratchpad or the Brain), the changed files are compiled/parsed the quick way and any errors are
         // handed back now, so she fixes them rather than assuming the edit was right.
         if (editedThisBatch.Count > 0 && thread.FilesystemRoot is { } editRoot && !thread.IsBrainVault
-            && !editRoot.StartsWith(ARI.Common.Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase))
+            && !editRoot.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase))
         {
             foreach (string p in editedThisBatch) thread.TouchedFiles.Add(p);
             List<string> abs = editedThisBatch.Select(p => Path.GetFullPath(Path.Combine(editRoot, p)))
@@ -2461,7 +2462,7 @@ public abstract class Agent
 
         var size = new ToolSize(result.Length, result.Count(c => c == '\n') + 1, result.Length / CHARS_PER_TOKEN);
         string advice;
-        try { advice = thread.toolTooLarge.TryGetValue(name, out var f) ? f(argsJson, size) : Tool.DefaultTooLarge(name, size); }
+        try { advice = thread.toolTooLarge.TryGetValue(name, out Func<string, ToolSize, string>? f) ? f(argsJson, size) : Tool.DefaultTooLarge(name, size); }
         catch (Exception ex) { advice = Tool.DefaultTooLarge(name, size); Shared.Logger.LogDebug("[{Agent}] TooLarge for {Tool} threw: {Err}", Name, name, ex.Message); }
 
         // Show the first part so the model can see what came back, cut at a line end.
@@ -2472,8 +2473,8 @@ public abstract class Agent
         return $"[System: {advice} Only the start is shown below.]\n{result[..keep]}\n[… {result.Length - keep:N0} more characters not shown]";
     }
 
-    private static readonly System.Text.RegularExpressions.Regex LeadingSpeaker =
-        new(@"^\s*(?:\*\*)?ARI:(?:\*\*)?[ \t]*", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static readonly Regex LeadingSpeaker =
+        new(@"^\s*(?:\*\*)?ARI:(?:\*\*)?[ \t]*", RegexOptions.IgnoreCase);
 
     /// <summary>The model sometimes opens with the history's "ARI:" speaker label. Removed only at the very start of
     /// her reply (before any visible text this turn), never anywhere else. Decided once per turn.</summary>
@@ -2481,7 +2482,7 @@ public abstract class Agent
     {
         if (turn.VisibleChars > 0) { turn.SpeakerPrefixChecked = true; return; }
         string head = turn.ResponseBuilder.ToString();
-        var m = LeadingSpeaker.Match(head);
+        Match m = LeadingSpeaker.Match(head);
         if (m.Success && m.Index + m.Length < head.Length)        // keep waiting while the label could still be "ARI:**"
         {
             turn.ResponseBuilder.Remove(0, m.Length);
@@ -2499,7 +2500,7 @@ public abstract class Agent
     internal static bool IsNothingNew(string? notes) =>
         string.IsNullOrWhiteSpace(notes)
         // Recall sometimes echoes the history's "ARI: " speaker prefix.
-        || System.Text.RegularExpressions.Regex.Replace(notes.Trim(), @"^ARI:\s*", "").TrimEnd('.').Equals(NothingNew.TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
+        || Regex.Replace(notes.Trim(), @"^ARI:\s*", "").TrimEnd('.').Equals(NothingNew.TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
 
     private (string baseSystem, string thinkSuffix) BuildSystemBlock(
         Thread thread, int thinkBudget, int respBudget, bool Think)
@@ -2732,11 +2733,11 @@ public abstract class Agent
         string tail = stepText.TrimEnd();
         bool promisesAction = tail.Length > 0 && (
             tail.EndsWith(":")
-            || System.Text.RegularExpressions.Regex.IsMatch(tail,
+            || Regex.IsMatch(tail,
                 @"(?i)\b(let me|let's|i'll|i will|i'm going to|i need to|now i'll|first,? i|next,? i)\b[^.!?]{0,100}$"));
-        bool mentionsVerb = System.Text.RegularExpressions.Regex.IsMatch(tail,
+        bool mentionsVerb = Regex.IsMatch(tail,
             @"(?i)\b(read|check|run|build|test|look|examine|open|search|edit|create|add|update|fix|verify|inspect|modify|write|review|rebuild|re-?run)\b");
-        bool placeholderTurn = tail.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(
+        bool placeholderTurn = tail.Length > 0 && Regex.IsMatch(
             tail, @"^\$?\{[\w .-]{1,60}\}$");
         bool emptyTurn = tail.Length == 0 || placeholderTurn;
         // Tool calls inside <think> land in reasoning_content and are never executed.
@@ -2765,11 +2766,11 @@ public abstract class Agent
         string responseText = contentBuilder.Length > 0
             ? contentBuilder.ToString() + responseBuilder.ToString()
             : responseBuilder.ToString();
-        responseText = System.Text.RegularExpressions.Regex.Replace(responseText, @"^\s*ARI\s*:\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        responseText = Regex.Replace(responseText, @"^\s*ARI\s*:\s*", "", RegexOptions.IgnoreCase);
         // Strip soft-thinking blocks emitted as literal text (Qwen3.x behaviour when think_off is not honoured).
-        responseText = System.Text.RegularExpressions.Regex.Replace(
+        responseText = Regex.Replace(
             responseText, @"<think>[\s\S]*?</think>", "",
-            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            RegexOptions.IgnoreCase);
         return responseText
             .Replace("<think>",       "")
             .Replace("</think>",      "")
@@ -2788,10 +2789,10 @@ public abstract class Agent
         if (string.IsNullOrWhiteSpace(responseText))
             throw new LlmRequestFailedException("LLM response was empty.");
 
-        string traceText = System.Text.RegularExpressions.Regex.Replace(responseBuilder.ToString(), @"<!--ari-[\s\S]*?-->", "");
-        traceText = System.Text.RegularExpressions.Regex.Replace(traceText, "<div class=\"tool-use\">[\\s\\S]*?</div>", "");
+        string traceText = Regex.Replace(responseBuilder.ToString(), @"<!--ari-[\s\S]*?-->", "");
+        traceText = Regex.Replace(traceText, "<div class=\"tool-use\">[\\s\\S]*?</div>", "");
         traceText = traceText.Replace("<|think_off|>", "").Replace("<|think_on|>", "").Trim();
-        traceText = System.Text.RegularExpressions.Regex.Replace(traceText, @"^\s*ARI\s*:\s*", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        traceText = Regex.Replace(traceText, @"^\s*ARI\s*:\s*", "", RegexOptions.IgnoreCase);
         if (traceText.Length > 0) trace.Add(new TraceStep { Kind = "text", Text = traceText.Trim() });
 
         double tokPerSec = completionTokens > 0 ? completionTokens / elapsed : 0;

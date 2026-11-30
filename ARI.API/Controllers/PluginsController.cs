@@ -39,15 +39,15 @@ public class PluginsController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Remove(string id)
     {
-        if (PluginRegistry.Find(id) is not ARI.LLM.ScriptPlugin && !ARI.LLM.CompiledPlugins.IsInstalled(id)) return BadRequest(new { error = "Only plugins that were installed or written here can be removed." });
-        return await ARI.LLM.ScriptPlugins.DeleteAsync(id) ? Ok(new { ok = true }) : NotFound(new { error = $"There is no plugin called {id}." });
+        if (PluginRegistry.Find(id) is not LLM.ScriptPlugin && !LLM.CompiledPlugins.IsInstalled(id)) return BadRequest(new { error = "Only plugins that were installed or written here can be removed." });
+        return await LLM.ScriptPlugins.DeleteAsync(id) ? Ok(new { ok = true }) : NotFound(new { error = $"There is no plugin called {id}." });
     }
 
     /// <summary>Looks at the plugin folders again, for a plugin dropped in by hand.</summary>
     [HttpPost("reload")]
     public async Task<IActionResult> Reload()
     {
-        await ARI.LLM.ScriptPlugins.ReloadAsync();
+        await LLM.ScriptPlugins.ReloadAsync();
         return Ok(new { plugins = PluginRegistry.All.Select(Card) });
     }
 
@@ -55,16 +55,16 @@ public class PluginsController : ControllerBase
     [HttpGet("{id}/package")]
     public IActionResult Package(string id)
     {
-        if (PluginRegistry.Find(id) is not ARI.LLM.ScriptPlugin) return BadRequest(new { error = "Only plugins written as source can be exported from here. A built plugin is packed by its own repo's release." });
-        return ARI.LLM.ScriptPlugins.Export(id) is { } bytes ? File(bytes, "application/zip", id + ".ari") : NotFound(new { error = $"There is no plugin called {id}." });
+        if (PluginRegistry.Find(id) is not LLM.ScriptPlugin) return BadRequest(new { error = "Only plugins written as source can be exported from here. A built plugin is packed by its own repo's release." });
+        return LLM.ScriptPlugins.Export(id) is { } bytes ? File(bytes, "application/zip", id + ".ari") : NotFound(new { error = $"There is no plugin called {id}." });
     }
 
     /// <summary>Installs or updates a plugin from an .ari file sent as the request body. It arrives switched off.</summary>
     [HttpPost("install")]
-    [RequestSizeLimit(ARI.LLM.CompiledPlugins.MaxCompiledBytes)]
+    [RequestSizeLimit(LLM.CompiledPlugins.MaxCompiledBytes)]
     public async Task<IActionResult> Install()
     {
-        (string? installed, string? error) = await ARI.LLM.ScriptPlugins.InstallAsync(Request.Body);
+        (string? installed, string? error) = await LLM.ScriptPlugins.InstallAsync(Request.Body);
         if (error is not null) return BadRequest(new { error });
         return Ok(new { ok = true, id = installed, plugins = PluginRegistry.All.Select(Card) });
     }
@@ -75,7 +75,7 @@ public class PluginsController : ControllerBase
     [HttpGet("catalog")]
     public async Task<IActionResult> Catalog([FromQuery] bool refresh = false)
     {
-        (List<ARI.LLM.CatalogEntry> entries, List<string> errors) = await ARI.LLM.PluginCatalog.LoadAsync(refresh);
+        (List<LLM.CatalogEntry> entries, List<string> errors) = await LLM.PluginCatalog.LoadAsync(refresh);
         return Ok(new
         {
             plugins = entries.Select(e => new
@@ -86,7 +86,7 @@ public class PluginsController : ControllerBase
                 installed = e.Installed, installedVersion = e.InstalledVersion, updateAvailable = e.UpdateAvailable, source = e.Source,
             }),
             errors,
-            sources = ARI.LLM.PluginCatalog.Sources(),
+            sources = LLM.PluginCatalog.Sources(),
         });
     }
 
@@ -96,7 +96,7 @@ public class PluginsController : ControllerBase
     [HttpPost("catalog/install")]
     public async Task<IActionResult> CatalogInstall([FromBody] InstallFromCatalog body)
     {
-        string? error = await ARI.LLM.PluginCatalog.InstallAsync(body.Id, body.Version);
+        string? error = await LLM.PluginCatalog.InstallAsync(body.Id, body.Version);
         return error is null ? Ok(new { ok = true, id = body.Id, plugins = PluginRegistry.All.Select(Card) }) : BadRequest(new { error });
     }
 
@@ -104,7 +104,7 @@ public class PluginsController : ControllerBase
     [HttpGet("catalog/{id}/icon")]
     public async Task<IActionResult> CatalogIcon(string id)
     {
-        (List<ARI.LLM.CatalogEntry> entries, _) = await ARI.LLM.PluginCatalog.LoadAsync(refresh: false);
+        (List<LLM.CatalogEntry> entries, _) = await LLM.PluginCatalog.LoadAsync(refresh: false);
         string? link = entries.FirstOrDefault(e => e.Plugin.Id.Equals(id, StringComparison.OrdinalIgnoreCase))?.Plugin.Icon;
         if (string.IsNullOrWhiteSpace(link)) return NotFound();
         try
@@ -121,7 +121,7 @@ public class PluginsController : ControllerBase
     [HttpPut("catalog/sources")]
     public IActionResult SetSources([FromBody] CatalogSources body)
     {
-        string? problem = ARI.LLM.PluginCatalog.SetExtraSources(body.Extra ?? new());
+        string? problem = LLM.PluginCatalog.SetExtraSources(body.Extra ?? new());
         return problem is null ? Ok(new { sources = ARI.LLM.PluginCatalog.Sources() }) : BadRequest(new { error = problem });
     }
 
@@ -145,11 +145,11 @@ public class PluginsController : ControllerBase
         description = p.Description,
         author = p.Author,
         hasIcon = p.Icon is { Length: > 0 },
-        removable = p is ARI.LLM.ScriptPlugin || ARI.LLM.CompiledPlugins.IsInstalled(p.Id),
-        exportable = p is ARI.LLM.ScriptPlugin,
-        version = ARI.LLM.CompiledPlugins.VersionOf(p.Id) ?? ARI.LLM.ScriptPlugins.VersionOf(p.Id),
-        tools = p is ARI.LLM.IToolProvider tp ? tp.Tools.Select(t => new { name = t.Name, description = t.Description }) : [],
-        toolsDescription = (p as ARI.LLM.IToolProvider)?.ToolsDescription,
+        removable = p is LLM.ScriptPlugin || LLM.CompiledPlugins.IsInstalled(p.Id),
+        exportable = p is LLM.ScriptPlugin,
+        version = LLM.CompiledPlugins.VersionOf(p.Id) ?? LLM.ScriptPlugins.VersionOf(p.Id),
+        tools = p is LLM.IToolProvider tp ? tp.Tools.Select(t => new { name = t.Name, description = t.Description }) : [],
+        toolsDescription = (p as LLM.IToolProvider)?.ToolsDescription,
         source = p.Source.Select(f => new { name = f.Key, lines = f.Value.Count(c => c == (char)10) + 1 }),
         enabled = p.Enabled,
         state = p.State.ToString().ToLowerInvariant(),

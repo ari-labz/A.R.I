@@ -103,7 +103,7 @@ internal sealed class Coder : Agent
         string? path = InstructionFiles.Select(f => Path.Combine(root, f)).FirstOrDefault(File.Exists);
         if (path is null) return "";
         DateTime written = File.GetLastWriteTimeUtc(path);
-        if (instructionCache.TryGetValue(path, out var cached) && cached.Written == written) return cached.Block;
+        if (instructionCache.TryGetValue(path, out (DateTime Written, string Block) cached) && cached.Written == written) return cached.Block;
         string text = File.ReadAllText(path).Trim();
         if (text.Length > MaxInstructionChars) text = text[..MaxInstructionChars] + "\n… (cut short; read the file for the rest)";
         string block = $"\n\n## Project instructions ({Path.GetFileName(path)}, from the project's owner — follow them)\n{text}";
@@ -229,9 +229,9 @@ internal sealed class Coder : Agent
             {
                 try
                 {
-                    using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(argsJson);
-                    foreach (System.Text.Json.JsonElement f in doc.RootElement.GetProperty("files").EnumerateArray())
-                        if (f.TryGetProperty("path", out System.Text.Json.JsonElement fp) && fp.GetString() is { Length: > 0 } each) thread.TouchedFiles.Add(each.Trim());
+                    using JsonDocument doc = JsonDocument.Parse(argsJson);
+                    foreach (JsonElement f in doc.RootElement.GetProperty("files").EnumerateArray())
+                        if (f.TryGetProperty("path", out JsonElement fp) && fp.GetString() is { Length: > 0 } each) thread.TouchedFiles.Add(each.Trim());
                 }
                 catch { }
             }

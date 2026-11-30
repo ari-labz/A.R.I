@@ -41,7 +41,7 @@ public static class BrandingStore
             if (!Directory.Exists(Dir)) return null;
             foreach ((string ext, string type) in ContentTypes)
             {
-                string file = System.IO.Path.Combine(Dir, key + ext);
+                string file = Path.Combine(Dir, key + ext);
                 if (File.Exists(file)) return (file, type);
             }
             return null;
@@ -62,7 +62,7 @@ public static class BrandingStore
         {
             Directory.CreateDirectory(Dir);
             Clear(key);
-            File.WriteAllBytes(System.IO.Path.Combine(Dir, key + ext), b);
+            File.WriteAllBytes(Path.Combine(Dir, key + ext), b);
         }
         return null;
     }
@@ -88,7 +88,7 @@ public static class BrandingStore
     {
         if (!Directory.Exists(Dir)) return;
         foreach (string ext in ContentTypes.Keys)
-            File.Delete(System.IO.Path.Combine(Dir, key + ext));
+            File.Delete(Path.Combine(Dir, key + ext));
     }
 
     private static string? Detect(byte[] b)

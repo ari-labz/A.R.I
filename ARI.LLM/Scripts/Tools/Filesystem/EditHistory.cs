@@ -21,7 +21,7 @@ internal sealed class EditHistory
         turn = Load().Select(e => e.Turn).DefaultIfEmpty(0).Max();
     }
 
-    private string Manifest => System.IO.Path.Combine(dir, "manifest.jsonl");
+    private string Manifest => Path.Combine(dir, "manifest.jsonl");
 
     /// <summary>Called when a reply starts: changes from here on group under a new number.</summary>
     internal void BeginTurn() { lock (gate) { turn++; savedThisTurn.Clear(); } }
@@ -38,7 +38,7 @@ internal sealed class EditHistory
                 string? backup = null;
                 if (File.Exists(absPath))
                 {
-                    backup = System.IO.Path.Combine(dir, $"{turn}-{Guid.NewGuid():N}{System.IO.Path.GetExtension(absPath)}");
+                    backup = Path.Combine(dir, $"{turn}-{Guid.NewGuid():N}{Path.GetExtension(absPath)}");
                     File.Copy(absPath, backup);
                 }
                 File.AppendAllText(Manifest, JsonSerializer.Serialize(new Entry(turn, absPath, backup, DateTime.UtcNow)) + "\n");
@@ -71,7 +71,7 @@ internal sealed class EditHistory
                 try
                 {
                     if (e.Backup is null) { if (File.Exists(e.Path)) File.Delete(e.Path); removed.Add(e.Path); }
-                    else { Directory.CreateDirectory(System.IO.Path.GetDirectoryName(e.Path)!); File.Copy(e.Backup, e.Path, overwrite: true); restored.Add(e.Path); }
+                    else { Directory.CreateDirectory(Path.GetDirectoryName(e.Path)!); File.Copy(e.Backup, e.Path, overwrite: true); restored.Add(e.Path); }
                 }
                 catch (Exception ex) { failed.Add($"{e.Path} ({ex.Message})"); }
             }
@@ -81,8 +81,8 @@ internal sealed class EditHistory
             savedThisTurn.Clear();
 
             List<string> parts = new();
-            if (restored.Count > 0) parts.Add($"put back {restored.Count} file{(restored.Count == 1 ? "" : "s")}: {string.Join(", ", restored.Distinct().Select(System.IO.Path.GetFileName))}");
-            if (removed.Count > 0)  parts.Add($"removed {removed.Count} new file{(removed.Count == 1 ? "" : "s")}: {string.Join(", ", removed.Distinct().Select(System.IO.Path.GetFileName))}");
+            if (restored.Count > 0) parts.Add($"put back {restored.Count} file{(restored.Count == 1 ? "" : "s")}: {string.Join(", ", restored.Distinct().Select(Path.GetFileName))}");
+            if (removed.Count > 0)  parts.Add($"removed {removed.Count} new file{(removed.Count == 1 ? "" : "s")}: {string.Join(", ", removed.Distinct().Select(Path.GetFileName))}");
             if (failed.Count > 0)   parts.Add($"couldn't undo: {string.Join(", ", failed)}");
             return "Undid the file changes from " + (recent.Count == 1 ? "the last reply that changed files" : $"the last {recent.Count} replies that changed files") + ": " + string.Join("; ", parts) + ".";
         }

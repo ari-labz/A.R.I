@@ -193,7 +193,7 @@ public static class CompiledPlugins
         {
             // ARI's own copy wins, but only when it is new enough: a plugin that needs a newer version of a library than the one ARI
             // happens to have loaded gets its own.
-            if (AssemblyLoadContext.Default.Assemblies.Any(a => a.GetName().Name == name.Name && (name.Version is null || a.GetName().Version >= name.Version))) return null;
+            if (Default.Assemblies.Any(a => a.GetName().Name == name.Name && (name.Version is null || a.GetName().Version >= name.Version))) return null;
             string? path = resolver.ResolveAssemblyToPath(name);
             if (path is null && File.Exists(Path.Combine(dir, name.Name + ".dll"))) path = Path.Combine(dir, name.Name + ".dll");
             return path is null ? null : LoadFromAssemblyPath(path);

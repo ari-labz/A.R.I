@@ -36,7 +36,7 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
 
         // Edits Ari made in the server's copy become a commit first, so the desktop sees them as changes to pull.
         CommitPending(id, root);
-        var (shaCode, serverSha) = ProjectStore.RunGit(root, "rev-parse HEAD");
+        (int shaCode, string? serverSha) = ProjectStore.RunGit(root, "rev-parse HEAD");
         serverSha = shaCode == 0 && System.Text.RegularExpressions.Regex.IsMatch(serverSha.Trim(), "^[0-9a-f]{40}$") ? serverSha.Trim() : "";
 
         int ahead = 0, behind = 0;
@@ -45,9 +45,9 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
         if (serverSha.Length == 40 && !clientKnown) ahead = 1;
         if (serverSha.Length == 40 && clientKnown && !string.IsNullOrWhiteSpace(clientSha) && clientSha != serverSha)
         {
-            var (_, aheadStr) = ProjectStore.RunGit(root,
+            (int _, string? aheadStr) = ProjectStore.RunGit(root,
                 $"rev-list --count {serverSha}..{clientSha}");
-            var (_, behindStr) = ProjectStore.RunGit(root,
+            (int _, string? behindStr) = ProjectStore.RunGit(root,
                 $"rev-list --count {clientSha}..{serverSha}");
             int.TryParse(aheadStr.Trim(), out ahead);
             int.TryParse(behindStr.Trim(), out behind);
@@ -87,7 +87,7 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
                 ? $"bundle create \"{tmp}\" --all"
                 : $"bundle create \"{tmp}\" {clientSha}..HEAD";
 
-            var (code, output) = ProjectStore.RunGit(root, bundleArgs);
+            (int code, string? output) = ProjectStore.RunGit(root, bundleArgs);
             if (code != 0)
                 return BadRequest(new { error = $"Bundle failed: {output}" });
 
@@ -125,7 +125,7 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
 
             // Fetch into a scratch ref — git refuses to fetch into the currently checked-out branch.
             ProjectStore.RunGit(root, "branch -D ari/incoming"); // clean up any leftover (ignore failure)
-            var (fetchCode, fetchOut) = ProjectStore.RunGit(root, $"fetch \"{tmp}\" HEAD:refs/heads/ari/incoming");
+            (int fetchCode, string? fetchOut) = ProjectStore.RunGit(root, $"fetch \"{tmp}\" HEAD:refs/heads/ari/incoming");
             if (fetchCode != 0)
                 return BadRequest(new { error = $"Fetch failed: {fetchOut}" });
 
@@ -150,12 +150,12 @@ public class ProjectSyncController(ProjectStore store) : ControllerBase
 
             // Point HEAD at main, fast-forward it to the incoming tip, sync the working tree.
             ProjectStore.RunGit(root, "symbolic-ref HEAD refs/heads/main");
-            var (resetCode, resetOut) = ProjectStore.RunGit(root, "reset --hard refs/heads/ari/incoming");
+            (int resetCode, string? resetOut) = ProjectStore.RunGit(root, "reset --hard refs/heads/ari/incoming");
             if (resetCode != 0)
                 return StatusCode(500, new { error = $"Reset failed: {resetOut}" });
             ProjectStore.RunGit(root, "branch -D ari/incoming");
 
-            var (_, newSha) = ProjectStore.RunGit(root, "rev-parse HEAD");
+            (int _, string? newSha) = ProjectStore.RunGit(root, "rev-parse HEAD");
             return Ok(new { serverSha = newSha.Trim() });
         }
         finally

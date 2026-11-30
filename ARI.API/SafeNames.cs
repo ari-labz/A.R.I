@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Primitives;
 
 namespace ARI.API;
 
@@ -21,7 +22,7 @@ public static class SafeNames
         public void OnActionExecuting(ActionExecutingContext context)
         {
             bool bad = context.RouteData.Values.Any(v => v.Value is string s && !IsSafe(s))
-                    || NamingQueryKeys.Any(k => context.HttpContext.Request.Query.TryGetValue(k, out var values) && values.Any(v => !IsSafe(v)));
+                    || NamingQueryKeys.Any(k => context.HttpContext.Request.Query.TryGetValue(k, out StringValues values) && values.Any(v => !IsSafe(v)));
             if (bad) context.Result = new BadRequestObjectResult(new { error = "That name is not allowed." });
         }
 

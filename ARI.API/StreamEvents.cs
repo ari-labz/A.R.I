@@ -51,7 +51,7 @@ public sealed class StreamEvents(JsonSerializerOptions json)
 
         List<JsonNode> now = ContentBlock.Parse(accumulated)
             .Where(b => b.IsVisible)
-            .Select(b => JsonSerializer.SerializeToNode<ContentBlock>(b, json)!)
+            .Select(b => JsonSerializer.SerializeToNode(b, json)!)
             .ToList();
 
         for (int i = 0; i < now.Count; i++)

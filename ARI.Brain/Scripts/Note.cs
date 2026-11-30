@@ -263,7 +263,7 @@ public class Note
         Match frontmatter = frontmatterBlock.Match(raw);
         // An unterminated fence would otherwise silently read as "no frontmatter" with no signal — warn instead.
         if (!frontmatter.Success && raw.StartsWith("---\n", StringComparison.Ordinal))
-            ARI.Common.Shared.Logger.LogWarning(
+            Common.Shared.Logger.LogWarning(
                 "[Note] Frontmatter fence looks unterminated — treating as no frontmatter. First {MaxLength} chars: {Snippet}",
                 MAX_ERROR_SNIPPET_LENGTH,
                 raw.Length > MAX_ERROR_SNIPPET_LENGTH ? raw[..MAX_ERROR_SNIPPET_LENGTH] : raw);

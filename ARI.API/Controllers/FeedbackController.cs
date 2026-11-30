@@ -37,7 +37,7 @@ public class FeedbackController : ControllerBase
         if (vote != "up" && vote != "down") return BadRequest("vote must be 'up' or 'down'.");
 
         if (string.IsNullOrWhiteSpace(req.ThreadKey) ||
-            !Llm.Threads.TryGetValue(req.ThreadKey, out ARI.LLM.Thread? thread))
+            !Llm.Threads.TryGetValue(req.ThreadKey, out LLM.Thread? thread))
             return NotFound("No such thread.");
         if (!CanAccess(thread)) return StatusCode(403);
 
@@ -100,16 +100,16 @@ public class FeedbackController : ControllerBase
         }).ToList();
 
     /// <summary>Admins can rate anything; everyone else only threads they own.</summary>
-    private bool CanAccess(ARI.LLM.Thread thread) =>
-        User.IsInRole(ARI.API.Auth.Roles.Admin)
+    private bool CanAccess(LLM.Thread thread) =>
+        User.IsInRole(Auth.Roles.Admin)
         || thread.OwnerId == User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
     /// <summary>A rating can be changed or withdrawn by an admin, or by someone who owns the thread it was left in.</summary>
     private bool CanTouchRating(string id)
     {
-        if (User.IsInRole(ARI.API.Auth.Roles.Admin)) return true;
+        if (User.IsInRole(Auth.Roles.Admin)) return true;
         ResponseFeedback? f = FeedbackStore.Load().FirstOrDefault(x => x.Id == id);
-        return f is not null && Llm is not null && Llm.Threads.TryGetValue(f.ThreadKey, out ARI.LLM.Thread? t) && CanAccess(t);
+        return f is not null && Llm is not null && Llm.Threads.TryGetValue(f.ThreadKey, out LLM.Thread? t) && CanAccess(t);
     }
 
     // ── Control panel ─────────────────────────────────────────────────────────────

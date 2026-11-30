@@ -11,6 +11,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
 using Microsoft.Extensions.Logging;
+using Microsoft.CodeAnalysis.Emit;
 
 namespace ARI.LLM;
 
@@ -323,7 +324,7 @@ public static class ScriptPlugins
             CustomTools.IgnoreAccessibility(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Disable)));
 
         using MemoryStream ms = new();
-        var result = compilation.Emit(ms);
+        EmitResult result = compilation.Emit(ms);
         foreach (Diagnostic d in result.Diagnostics.Where(d => d.Severity >= DiagnosticSeverity.Warning))
         {
             LinePosition at = d.Location.GetLineSpan().StartLinePosition;

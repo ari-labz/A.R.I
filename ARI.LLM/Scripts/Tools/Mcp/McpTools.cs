@@ -28,7 +28,7 @@ internal static class McpTools
     internal static IEnumerable<string> Names => byName.Keys.ToList();
     internal static bool IsMcp(string name) => byName.ContainsKey(name);
 
-    internal static Tool? Create(string name) => byName.TryGetValue(name, out var t) ? new McpTool(name, t.Server, t.Tool) : null;
+    internal static Tool? Create(string name) => byName.TryGetValue(name, out (McpServer Server, McpServer.ToolInfo Tool) t) ? new McpTool(name, t.Server, t.Tool) : null;
 
     /// <summary>Each configured server and how it is doing, for the control panel.</summary>
     internal static List<object> Status() => servers.Values.Select(s => (object)new { name = s.Name, state = s.State, tools = s.Tools.Select(t => t.Name).ToList() }).ToList();
@@ -161,14 +161,14 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
                     try { await Send(reply); } catch { }
                     continue;
                 }
-                if (!hasId || !idEl.TryGetInt32(out int id) || !pending.TryRemove(id, out var tcs)) continue;
+                if (!hasId || !idEl.TryGetInt32(out int id) || !pending.TryRemove(id, out TaskCompletionSource<JsonElement>? tcs)) continue;
                 if (msg.TryGetProperty("error", out JsonElement err)) tcs.TrySetException(new InvalidOperationException(err.TryGetProperty("message", out JsonElement m) ? m.GetString() : err.GetRawText()));
                 else tcs.TrySetResult(msg.TryGetProperty("result", out JsonElement r) ? r : default);
             }
         }
         catch { }
         State = "stopped";
-        foreach (var p in pending.Values) p.TrySetException(new InvalidOperationException($"{Name} stopped."));
+        foreach (TaskCompletionSource<JsonElement> p in pending.Values) p.TrySetException(new InvalidOperationException($"{Name} stopped."));
     }
 
     public void Dispose()

@@ -138,7 +138,7 @@ internal static class SubagentManager
             Title   = title,
             Cts     = cts,
             Started = DateTime.Now,
-            Task    = System.Threading.Tasks.Task.Run(async () =>
+            Task    = Task.Run(async () =>
             {
                 string report = await agent.RunTask(child, title, task, context, cts.Token);
                 return worktree is null ? report : report + "\n\n" + await AgentWorktrees.Summarise(worktree, branch!);
@@ -176,7 +176,7 @@ internal static class SubagentManager
                 else if (explicitList) refused.Add(name);
                 continue;
             }
-            if (!NeverInherited.Contains(name) && parent.tools.TryGetValue(name, out var entry))
+            if (!NeverInherited.Contains(name) && parent.tools.TryGetValue(name, out (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun) entry))
             {
                 child.tools[name] = entry;
                 given.Add(name);
@@ -201,7 +201,7 @@ internal static class SubagentManager
         int seconds = maxSeconds <= 0 ? DefaultWaitSeconds : Math.Min(maxSeconds, MaxWaitSeconds);
         DateTime until = DateTime.Now.AddSeconds(seconds);
         string? stoppedBecause = null;
-        Task all = System.Threading.Tasks.Task.WhenAll(targets.Select(r => (Task)r.Task));
+        Task all = Task.WhenAll(targets.Select(r => (Task)r.Task));
 
         while (!all.IsCompleted)
         {
@@ -209,7 +209,7 @@ internal static class SubagentManager
             if (ParentReports.HasAny(parent.Key)) { stoppedBecause = "A conversation you opened reported back while you were waiting. Read it; you can wait again afterwards."; break; }
             if (DateTime.Now >= until)   { stoppedBecause = $"Stopped waiting after {seconds}s. Wait again, or carry on and the results will reach you when they're ready."; break; }
             if (ct.IsCancellationRequested) { stoppedBecause = "Your turn was stopped."; break; }
-            try { await System.Threading.Tasks.Task.WhenAny(all, System.Threading.Tasks.Task.Delay(WaitPoll, ct)); }
+            try { await Task.WhenAny(all, Task.Delay(WaitPoll, ct)); }
             catch (OperationCanceledException) { }
         }
 

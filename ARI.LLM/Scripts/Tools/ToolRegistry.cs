@@ -185,15 +185,15 @@ public static class ToolRegistry
         {
             if (ToolFactories.TryBuild(name, Scratch(), out Tool tool, ignoreSettings: true))
             {
-                using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(tool.Schema));
-                if (doc.RootElement.TryGetProperty("function", out System.Text.Json.JsonElement fn) && fn.TryGetProperty("parameters", out System.Text.Json.JsonElement pr)
-                    && pr.TryGetProperty("properties", out System.Text.Json.JsonElement props))
+                using JsonDocument doc = JsonDocument.Parse(JsonSerializer.Serialize(tool.Schema));
+                if (doc.RootElement.TryGetProperty("function", out JsonElement fn) && fn.TryGetProperty("parameters", out JsonElement pr)
+                    && pr.TryGetProperty("properties", out JsonElement props))
                 {
-                    HashSet<string> required = pr.TryGetProperty("required", out System.Text.Json.JsonElement req)
+                    HashSet<string> required = pr.TryGetProperty("required", out JsonElement req)
                         ? req.EnumerateArray().Select(e => e.GetString() ?? "").ToHashSet() : new();
-                    foreach (System.Text.Json.JsonProperty p in props.EnumerateObject())
-                        ps.Add(new ToolParam(p.Name, p.Value.TryGetProperty("type", out System.Text.Json.JsonElement t) && t.ValueKind == System.Text.Json.JsonValueKind.String ? t.GetString()! : "string",
-                                             required.Contains(p.Name), p.Value.TryGetProperty("description", out System.Text.Json.JsonElement d) ? d.GetString() ?? "" : ""));
+                    foreach (JsonProperty p in props.EnumerateObject())
+                        ps.Add(new ToolParam(p.Name, p.Value.TryGetProperty("type", out JsonElement t) && t.ValueKind == JsonValueKind.String ? t.GetString()! : "string",
+                                             required.Contains(p.Name), p.Value.TryGetProperty("description", out JsonElement d) ? d.GetString() ?? "" : ""));
                 }
             }
         }

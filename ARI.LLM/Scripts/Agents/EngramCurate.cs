@@ -222,7 +222,7 @@ internal partial class Engram
         bool nested = bigTotal >= 4 && under > bigTotal / 2;
         if (nested) problems.Add($"{under} of the {bigTotal} big groups sit inside '{hub}', so everything is pulled into one ball. Keep only personal-life groups inside '{hub}'; make the big subjects (work, projects, games, investing, ARI) top-level groups with no parent.");
         // the same theme under two names ("Music" and "Sam's Music", "Health" and "Sam's Health") splits it into scraps
-        string Core(string g) => Regex.Replace(Engram.GroupCanon(g.Contains("'s ") ? g[(g.IndexOf("'s ") + 3)..] : g), "s$", "");
+        string Core(string g) => Regex.Replace(GroupCanon(g.Contains("'s ") ? g[(g.IndexOf("'s ") + 3)..] : g), "s$", "");
         List<string> twins = groupNames.Where(g => !g.Contains(" and ")).GroupBy(Core).Where(x => x.Count() > 1).Select(x => string.Join(" / ", x)).ToList();
         if (twins.Count > 0) problems.Add($"These groups are the same theme under different names, so the theme is split: {string.Join("; ", twins)}. Keep one name for each and move all its notes there.");
         int relationships = notes.Count(n => n.Name.StartsWith("Relationships/", StringComparison.OrdinalIgnoreCase));

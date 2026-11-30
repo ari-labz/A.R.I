@@ -64,7 +64,7 @@ public class APIModule : IAsyncDisposable
 
         string keysDir = Paths.Keys;
         builder.Services.AddDataProtection()
-            .PersistKeysToFileSystem(new System.IO.DirectoryInfo(keysDir))
+            .PersistKeysToFileSystem(new DirectoryInfo(keysDir))
             .SetApplicationName("ARI");
 
         // Web Push (PWA notifications). Owns the VAPID keypair + subscription store; Ari's proactive
@@ -159,7 +159,7 @@ public class APIModule : IAsyncDisposable
         // fetch the SPA shell without a token (the JS inside handles auth state itself).
         app.UseDefaultFiles(new DefaultFilesOptions
         {
-            FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(Paths.WwwRoot),
+            FileProvider = new PhysicalFileProvider(Paths.WwwRoot),
             RequestPath  = "",
         });
 
@@ -234,7 +234,7 @@ public class APIModule : IAsyncDisposable
                 LLMModule? llmForAudio = (LLMModule?)Modules.Llm;
                 if (string.IsNullOrWhiteSpace(threadKey)) { ctx.Response.StatusCode = 400; return; }
                 if (llmForAudio is not null && !ThreadAccess.CanUse(ctx.User, llmForAudio, threadKey)) { ctx.Response.StatusCode = 403; return; }
-                if (Modules.Listener is not ARI.Listener.ListenerModule listener) { ctx.Response.StatusCode = 503; return; }
+                if (Modules.Listener is not ListenerModule listener) { ctx.Response.StatusCode = 503; return; }
 
                 string source    = ctx.Request.Query["source"].ToString() is { Length: > 0 } s ? s : "web";
                 string? userId   = ctx.User.FindFirst("displayName")?.Value ?? ctx.User.Identity?.Name;

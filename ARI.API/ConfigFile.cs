@@ -11,8 +11,8 @@ public static class ConfigFile
         lock (Gate)
         {
             string temp = path + ".tmp";
-            System.IO.File.WriteAllText(temp, contents);
-            System.IO.File.Move(temp, path, overwrite: true);
+            File.WriteAllText(temp, contents);
+            File.Move(temp, path, overwrite: true);
         }
     }
 }

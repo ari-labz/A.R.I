@@ -145,7 +145,7 @@ internal sealed class ServerFileSystem : FileSystem
             // Brain notes are exempt: they're short, curation agents (Engram/Curiosity/Refactor) need to
             // read one whole note to decide what to change, and the windowing cap on this vault was what
             // locked Engram out of a 106-line note entirely (see MemoryAgent.OnToolResult read-guard).
-            if (!brainVault && ARI.LLM.Read.CheckWindow(argsJson, relPath, totalLines, previewed: true) is { } windowErr)
+            if (!brainVault && LLM.Read.CheckWindow(argsJson, relPath, totalLines, previewed: true) is { } windowErr)
                 return windowErr;
 
             // Cap whole-file reads so a single read can't blow the context window.

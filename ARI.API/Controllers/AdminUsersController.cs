@@ -24,7 +24,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
             u.Role,
             u.DisplayName,
             u.MustChangePassword,
-            IsMaster     = u.Id.ToString() == ARI.Common.Shared.MasterUserId,
+            IsMaster     = u.Id.ToString() == Common.Shared.MasterUserId,
             CreatedAt    = DateTimeOffset.FromUnixTimeSeconds(u.CreatedAt).ToString("o"),
             LastActiveAt = u.LastActiveAt == 0 ? null : (string?)DateTimeOffset.FromUnixTimeSeconds(u.LastActiveAt).ToString("o"),
         }).ToList()));
@@ -62,7 +62,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
         User? user = users.GetById(id);
         if (user is null) return NotFound();
         // Resetting the Master's password would hand over the account that owns the brain, dreams and Discord link.
-        if (id.ToString() == ARI.Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != id.ToString())
+        if (id.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != id.ToString())
             return BadRequest(new { error = "Only the Master can change the Master's password." });
 
         if (req.NewPassword is null)
@@ -87,7 +87,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
 
         User? user = users.GetById(id);
         if (user is null) return NotFound(new { error = "No such account." });
-        if (id.ToString() == ARI.Common.Shared.MasterUserId)
+        if (id.ToString() == Common.Shared.MasterUserId)
             return BadRequest(new { error = "The Master account cannot be deleted." });
 
         users.RevokeAllSessionsForUser(id);
@@ -117,7 +117,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
         UserSession? session = users.GetSession(id);
         if (session is null) return NotFound(new { error = "No such session." });
         // Only the Master may sign the Master out.
-        if (session.UserId.ToString() == ARI.Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != session.UserId.ToString())
+        if (session.UserId.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != session.UserId.ToString())
             return BadRequest(new { error = "Only the Master can end the Master's sessions." });
         users.RevokeSession(id);
         return Ok();

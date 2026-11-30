@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using ARI.Common;
 using Microsoft.Extensions.Logging;
 using PuppeteerSharp;
+using PuppeteerSharp.BrowserData;
 
 namespace ARI.LLM;
 
@@ -60,7 +61,7 @@ internal static class BrowserHost
         if (ExecutablePath() is { } chosen) return chosen;
         BrowserFetcher fetcher = new(new BrowserFetcherOptions { Path = Path.Combine(Paths.AppData, "Browser") });
         // Already fetched on an earlier run?
-        foreach (var have in fetcher.GetInstalledBrowsers()) if (File.Exists(have.GetExecutablePath())) return have.GetExecutablePath();
+        foreach (InstalledBrowser? have in fetcher.GetInstalledBrowsers()) if (File.Exists(have.GetExecutablePath())) return have.GetExecutablePath();
         try
         {
             Shared.Logger.LogInformation("[Browser] Getting ARI's own Chromium (one time: about 150 MB to download, about 550 MB on disk)…");
@@ -104,12 +105,12 @@ internal static class BrowserHost
         }
         (string Url, string Name, IPage Page)[] items;
         lock (s.Downloads) { items = s.Downloads.ToArray(); s.Downloads.Clear(); }
-        foreach (var d in items)
+        foreach ((string Url, string Name, IPage Page) d in items)
         {
             try
             {
                 using HttpRequestMessage req = new(HttpMethod.Get, d.Url);
-                var cookies = await d.Page.GetCookiesAsync(d.Url);
+                CookieParam[] cookies = await d.Page.GetCookiesAsync(d.Url);
                 if (cookies.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}")));
                 using HttpResponseMessage res = await Fetcher.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
                 if (!res.IsSuccessStatusCode) continue;
@@ -150,7 +151,7 @@ internal static class BrowserHost
         page.Client.MessageReceived += (_, e) =>
         {
             if (e.MessageID != "Page.downloadWillBegin") return;
-            string url = e.MessageData.GetProperty("url").GetString() ?? "", name = e.MessageData.TryGetProperty("suggestedFilename", out var n) ? n.GetString() ?? "" : "";
+            string url = e.MessageData.GetProperty("url").GetString() ?? "", name = e.MessageData.TryGetProperty("suggestedFilename", out JsonElement n) ? n.GetString() ?? "" : "";
             lock (session.Downloads) session.Downloads.Add((url, name, page));
         };
         page.Dialog += async (_, e) => { session.LastDialog = $"{e.Dialog.DialogType}: {e.Dialog.Message}"; try { await e.Dialog.Accept(); } catch { } };

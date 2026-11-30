@@ -160,13 +160,13 @@ internal static class ShellGate
         {
             if (codeKey is not null)
             {
-                if (ARI.Common.ThreadCommandAllowlist.Contains(thread.Key, codeKey)) return null;
+                if (ThreadCommandAllowlist.Contains(thread.Key, codeKey)) return null;
                 CommandSegment segment = new(command, codeKey, CommandTier.Allowable, null, ThreadScoped: true);
                 ApprovalDecision decision = await ToolApprovals.DecideAsync(thread, title, command, segment);
                 if (decision == ApprovalDecision.Deny) return denied;
                 onAsked();
                 if (decision == ApprovalDecision.Always)
-                    ARI.Common.ThreadCommandAllowlist.Add(thread.Key, codeKey);
+                    ThreadCommandAllowlist.Add(thread.Key, codeKey);
                 return null;
             }
             if (await ToolApprovals.DecideAsync(thread, title, command) == ApprovalDecision.Deny) return denied;
@@ -182,13 +182,13 @@ internal static class ShellGate
         {
             bool threadOnly = found.Tier is CommandTier.Dangerous or CommandTier.Opaque;
             string threadKey = "! " + found.Text;
-            if (threadOnly && ARI.Common.ThreadCommandAllowlist.Contains(thread.Key, threadKey)) continue;
+            if (threadOnly && ThreadCommandAllowlist.Contains(thread.Key, threadKey)) continue;
             CommandSegment segment = threadOnly ? found with { ThreadScoped = true } : found;
             ApprovalDecision decision = await ToolApprovals.DecideAsync(thread, title, command, segment);
             if (decision == ApprovalDecision.Deny) return denied;
             onAsked();
             if (decision != ApprovalDecision.Always) continue;
-            if (threadOnly) ARI.Common.ThreadCommandAllowlist.Add(thread.Key, threadKey);
+            if (threadOnly) ThreadCommandAllowlist.Add(thread.Key, threadKey);
             else if (segment is { Tier: CommandTier.Allowable, Key: { } key } && CommandPolicy.StorableKey(key))
                 CommandAllowlistStore.Add(key);
         }

@@ -9,7 +9,7 @@ internal static class ChatTranscripts
 {
     internal static readonly Regex Stamp = new(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\] ", RegexOptions.Multiline | RegexOptions.Compiled);
 
-    internal static string Folder => ARI.Common.Paths.ChatHistory;
+    internal static string Folder => Common.Paths.ChatHistory;
 
     /// <summary>Splits a transcript into its messages: each starts with a [timestamp] and may run over several lines.</summary>
     internal static List<string> Messages(string text)

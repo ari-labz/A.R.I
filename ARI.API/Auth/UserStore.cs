@@ -21,11 +21,11 @@ public class UserStore
         this.log = log;
         connStr  = $"Data Source={Paths.UsersDb}";
         // Must run before InitSchema creates the (empty) users file, so an existing install can be told apart.
-        ARI.API.Setup.SetupState.Init(log);
+        Setup.SetupState.Init(log);
         InitSchema();
         // A fresh install has no account until someone claims it through the setup wizard with the logged
         // SetupToken — no more auto-created "admin" with a random password.
-        if (CountUsers() == 0) ARI.API.Setup.SetupState.AnnounceToken(log);
+        if (CountUsers() == 0) Setup.SetupState.AnnounceToken(log);
         LogPendingAdminPassword();
         ResolveMaster();
     }
@@ -34,14 +34,14 @@ public class UserStore
     /// so its first admin (the original account) becomes the Master.</summary>
     private void ResolveMaster()
     {
-        if (ARI.API.Setup.SetupState.MasterUserId is null)
+        if (Setup.SetupState.MasterUserId is null)
         {
             User? first = GetAll().FirstOrDefault(u => u.Role == Roles.Admin);
             if (first is null) return;
-            ARI.API.Setup.SetupState.SetMaster(first.Id);
+            Setup.SetupState.SetMaster(first.Id);
             log.LogInformation("[Setup] Existing install: '{User}' is the Master account.", first.Username);
         }
-        else ARI.Common.Shared.MasterUserId = ARI.API.Setup.SetupState.MasterUserId.Value.ToString();
+        else Shared.MasterUserId = Setup.SetupState.MasterUserId.Value.ToString();
     }
 
     // ── Schema ──────────────────────────────────────────────────────────────────

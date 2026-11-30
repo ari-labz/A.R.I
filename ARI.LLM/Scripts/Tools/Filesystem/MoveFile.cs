@@ -38,7 +38,7 @@ internal sealed class MoveFile : Tool
         {
             using JsonDocument doc = JsonDocument.Parse(args);
             string s = doc.RootElement.GetProperty("source").GetString() ?? "";
-            return $"<!--ari-tool-start:move_file:{System.IO.Path.GetFileName(s).Replace("&", "&amp;").Replace("<", "&lt;").Replace("--", "&#45;&#45;")}-->";
+            return $"<!--ari-tool-start:move_file:{Path.GetFileName(s).Replace("&", "&amp;").Replace("<", "&lt;").Replace("--", "&#45;&#45;")}-->";
         }
         catch { return "<!--ari-tool-start:move_file:file-->"; }
     };

@@ -16,7 +16,7 @@ internal static class ToolSources
     internal static (string File, string Code)? For(string toolName)
     {
         lock (Gate) index ??= Build();
-        return index.TryGetValue(toolName, out var hit) ? hit : null;
+        return index.TryGetValue(toolName, out (string File, string Code) hit) ? hit : null;
     }
 
     // One C# string literal, or several joined with +, as written after "description =".

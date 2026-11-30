@@ -48,9 +48,9 @@ internal static class ToolApprovals
     }
 
     /// <summary>The request waiting on this thread, if any — sent to the app with each watch update.</summary>
-    internal static Pending? Get(string threadKey) => open.TryGetValue(threadKey, out var o) ? o.Request : null;
+    internal static Pending? Get(string threadKey) => open.TryGetValue(threadKey, out (Pending Request, TaskCompletionSource<ApprovalDecision> Answer) o) ? o.Request : null;
 
     /// <summary>Answers a waiting request. False if it's no longer open (already answered, timed out, or a stale id).</summary>
     internal static bool Resolve(string threadKey, string id, ApprovalDecision decision)
-        => open.TryGetValue(threadKey, out var o) && o.Request.Id == id && o.Answer.TrySetResult(decision);
+        => open.TryGetValue(threadKey, out (Pending Request, TaskCompletionSource<ApprovalDecision> Answer) o) && o.Request.Id == id && o.Answer.TrySetResult(decision);
 }

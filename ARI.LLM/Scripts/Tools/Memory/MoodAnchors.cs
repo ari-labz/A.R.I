@@ -26,7 +26,7 @@ internal static class MoodAnchors
     }
 
     internal static HashSet<string> Lit(string threadKey) =>
-        lit.TryGetValue(Conversation(threadKey), out var moods)
+        lit.TryGetValue(Conversation(threadKey), out ConcurrentDictionary<string, DateTime>? moods)
             ? moods.Where(m => DateTime.UtcNow - m.Value < Fade).Select(m => m.Key).ToHashSet()
             : new();
 

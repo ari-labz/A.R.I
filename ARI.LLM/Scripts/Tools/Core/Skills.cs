@@ -7,7 +7,7 @@ namespace ARI.LLM;
 // them next time instead of starting again. Plain markdown files, so the owner can read and edit them too.
 internal static class SkillStore
 {
-    internal static string Folder => Path.Combine(ARI.Common.Paths.PersistentData, "Skills");
+    internal static string Folder => Path.Combine(Common.Paths.PersistentData, "Skills");
     internal static readonly Regex NameRx = new(@"^[a-z0-9][a-z0-9_-]{1,40}$", RegexOptions.Compiled);
 
     // Two layouts: Skills/<name>.md (hers), and Skills/<name>/SKILL.md with its own files beside it (the shared SKILL.md format
@@ -61,7 +61,7 @@ public class ListSkills : Tool
     public override string OnValidate() => CallThread is { IsGuarded: false } ? null : "Skills belong to the owner's conversations.";
     public override Task<string> Run()
     {
-        var all = SkillStore.All();
+        List<(string Name, string Description)> all = SkillStore.All();
         return Task.FromResult(all.Count == 0 ? "You haven't saved any skills yet. When you work out how to do something worth repeating, save it with write_skill."
             : string.Join("\n", all.Select(s => $"- {s.Name}: {s.Description}")));
     }

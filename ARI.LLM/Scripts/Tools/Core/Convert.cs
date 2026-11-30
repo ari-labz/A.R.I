@@ -1,5 +1,6 @@
 using System.Text;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Packaging;
 using HtmlAgilityPack;
 using W = DocumentFormat.OpenXml.Wordprocessing;
@@ -157,7 +158,7 @@ public class ConvertDocument : Tool
         using WordprocessingDocument doc = WordprocessingDocument.Open(path, false);
         W.Body body = doc.MainDocumentPart?.Document.Body ?? throw new InvalidDataException("that Word file has no body");
         StringBuilder sb = new();
-        foreach (var el in body.ChildElements)
+        foreach (OpenXmlElement el in body.ChildElements)
         {
             if (el is W.Paragraph p)
             {

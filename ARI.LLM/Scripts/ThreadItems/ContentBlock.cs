@@ -412,7 +412,7 @@ public sealed class WebSearching : Card
         Match down = Regex.Match(result, @"\[Search degraded: (\d+) of");
         if (down.Success) EnginesDown = int.Parse(down.Groups[1].Value);
 
-        base.Flip();
+        Flip();
     }
 
     public override string Render()
@@ -458,7 +458,7 @@ public sealed class Browsing : Card
         }
         if (Title.Length > MAX_TITLE_DISPLAY_LENGTH) Title = Title[..MAX_TITLE_DISPLAY_LENGTH].TrimEnd() + "…";
         Title = Title.Replace('|', '-');
-        base.Flip();
+        Flip();
     }
 
     public override string Render()
@@ -496,7 +496,7 @@ public sealed class RunningGit : Card
     {
         if (!Regex.IsMatch(result, @"^git \w+ exited \d+"))
         {
-            base.Flip();
+            Flip();
             return;
         }
         State = State.Error;
@@ -565,7 +565,7 @@ public sealed class WaitingOnAgent : Card
         Partial = report.Contains(" is still running.", StringComparison.Ordinal);
         if (report.Length > MAX_REPORT_CHARS) report = report[..MAX_REPORT_CHARS] + "\n…";
         Report = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(report));
-        base.Flip();
+        Flip();
     }
 
     public override string Render()
@@ -601,7 +601,7 @@ public sealed class MessagingUser : Card
     public override void Flip(string result)
     {
         Replied = Wait && result.Contains("\n" + Conversations.REPORT_PREFIX, StringComparison.Ordinal);
-        base.Flip();
+        Flip();
     }
 
     public override string Render()

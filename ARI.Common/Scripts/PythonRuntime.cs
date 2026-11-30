@@ -179,7 +179,7 @@ public static class PythonRuntime
             if (minors.Count > 1) builds = builds.Where(b => b.Minor == minors[1]).ToList();
         }
 
-        var best = builds.OrderByDescending(b => b.Minor).ThenByDescending(b => b.Patch).FirstOrDefault();
+        (string Url, int Major, int Minor, int Patch) best = builds.OrderByDescending(b => b.Minor).ThenByDescending(b => b.Patch).FirstOrDefault();
         if (best.Url is null)
             throw new InvalidOperationException(wantMinor is null
                 ? $"No Python build is published for this machine ({triple})."

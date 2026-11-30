@@ -51,11 +51,11 @@ internal static class CapabilitiesBlock
 
         if (owner)
         {
-            var skills = SkillStore.All();
+            List<(string Name, string Description)> skills = SkillStore.All();
             if (skills.Count > 0)
             {
                 sb.AppendLine("Skills you've saved for yourself (read one with read_skill before starting that kind of job):");
-                foreach (var s in skills.Take(40)) sb.AppendLine($"- {s.Name}: {s.Description}");
+                foreach ((string Name, string Description) s in skills.Take(40)) sb.AppendLine($"- {s.Name}: {s.Description}");
             }
             else if (ToolRegistry.IsEnabled("write_skill"))
                 sb.AppendLine("When you work out how to do something worth repeating, save the steps with write_skill so next time you can read them instead of starting again.");
@@ -107,7 +107,7 @@ internal static class CapabilitiesBlock
         if (off.Count > 0)
         {
             sb.AppendLine("These exist but can't be used in this conversation right now. If the user asks for one, say what it needs:");
-            foreach (var (reason, names) in off) sb.AppendLine($"- {reason}: {string.Join(", ", names.Take(12))}");
+            foreach ((string? reason, List<string>? names) in off) sb.AppendLine($"- {reason}: {string.Join(", ", names.Take(12))}");
         }
         if (disabled.Count > 0) sb.AppendLine($"Switched off by the owner in the control panel: {string.Join(", ", disabled.Take(20))}.");
     }
