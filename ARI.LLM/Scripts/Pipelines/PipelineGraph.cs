@@ -9,7 +9,10 @@ internal sealed class PipelineGraph
     /// <param name="Type">start, end, agent (a named agent), pipeline (another pipeline run as a single step).</param>
     /// <param name="OnError">If set and this node fails, the pipeline carries on with this text as the node's output instead of failing.</param>
     /// <param name="ThreadCode">An agent step with a code keeps its own sub-thread under the chat, found again by that code on every message, so it remembers what it did before.</param>
-    internal sealed record Node(string Id, string Type, string? Agent, string? Pipeline = null, string? OnError = null, string? ThreadCode = null);
+    internal enum NodeType { Unsupported, Start, End, Agent, Pipeline }
+
+    // TypeText keeps what the file said, so an unsupported step can be named.
+    internal sealed record Node(string Id, NodeType Type, string? Agent, string? Pipeline = null, string? OnError = null, string? ThreadCode = null, string TypeText = "");
 
     internal sealed record Env(Func<string, string[]?> PortsOf, Func<string, PipelineGraph?> PipelineById);
     /// <param name="FromPort">Which output of the source the wire leaves from. Only START has more than one: "history" and "message".</param>
@@ -19,7 +22,7 @@ internal sealed class PipelineGraph
     /// <summary>A wire leaving one of an agent's pathway tools (Pass, Fail…) rather than its plain output. These may point back
     /// to an earlier agent, so they are not part of the run order: the review loop takes them inside the reply's turn.</summary>
     internal bool IsPathway(Edge e) =>
-        Nodes.FirstOrDefault(n => n.Id == e.From)?.Type == "agent"
+        Nodes.FirstOrDefault(n => n.Id == e.From)?.Type == NodeType.Agent
         && !(e.FromPort is START_HISTORY or StartMessage or "output" or "");
 
     internal string       Id    { get; init; } = "";
@@ -29,7 +32,8 @@ internal sealed class PipelineGraph
     internal List<Node> Nodes { get; init; } = new();
     internal List<Edge> Edges { get; init; } = new();
 
-    internal const string START_ID = "start", EndId = "end";
+    internal const string START_ID = "start";
+    internal const string END_ID = "end";
 
     /// <summary>The two things every pipeline starts with: the conversation so far, and (separately) the user's latest message.</summary>
     internal const string START_HISTORY = "history", StartMessage = "message";
@@ -57,12 +61,12 @@ internal sealed class PipelineGraph
     /// gives the same without the recall step, for an install that has no Memory agent.</summary>
     internal static PipelineGraph BuiltInDefault(bool withMemory)
     {
-        List<Node> nodes = [new(START_ID, "start", null), new("dia", "agent", "Dialogue"), new(EndId, "end", null)];
-        List<Edge> edges = [new(START_ID, "dia", "history", false), new("dia", EndId, "stream", true)];
+        List<Node> nodes = [new(START_ID, NodeType.Start, null), new("dia", NodeType.Agent, "Dialogue"), new(END_ID, NodeType.End, null)];
+        List<Edge> edges = [new(START_ID, "dia", "history", false), new("dia", END_ID, "stream", true)];
         if (withMemory)
         {
             // If it fails, Dialogue still answers and says it couldn't remember.
-            nodes.Insert(1, new Node("mem", "agent", "Memory", OnError: MEMORY_UNAVAILABLE_TEXT, ThreadCode: "memory"));
+            nodes.Insert(1, new Node("mem", NodeType.Agent, "Memory", OnError: MEMORY_UNAVAILABLE_TEXT, ThreadCode: "memory"));
             edges.Insert(0, new Edge(START_ID, "mem", "history", false));
             edges.Insert(2, new Edge("mem", "dia", "memories", false));
         }
@@ -150,13 +154,15 @@ internal sealed class PipelineGraph
             return result;
         foreach (JsonElement p in arr.EnumerateArray())
         {
-            List<Node> nodes = new(); List<Edge> edges = new();
+            List<Node> nodes = new();
+            List<Edge> edges = new();
             if (p.TryGetProperty("nodes", out JsonElement ns))
                 foreach (JsonElement n in ns.EnumerateArray())
-                    nodes.Add(new Node(Str(n, "id"), Str(n, "type"), n.TryGetProperty("agent", out JsonElement a) ? a.GetString() : null,
+                    nodes.Add(new Node(Str(n, "id"), TypeOf(Str(n, "type")), n.TryGetProperty("agent", out JsonElement a) ? a.GetString() : null,
                         n.TryGetProperty("pipeline", out JsonElement sp) ? sp.GetString() : null,
                         n.TryGetProperty("onError", out JsonElement oe) && oe.ValueKind == JsonValueKind.String ? (oe.GetString() == "@memory-unavailable" ? MEMORY_UNAVAILABLE_TEXT : oe.GetString()) : null,
-                        n.TryGetProperty("thread", out JsonElement tc) && tc.ValueKind == JsonValueKind.String && tc.GetString() is { Length: > 0 } code ? code : null));
+                        n.TryGetProperty("thread", out JsonElement tc) && tc.ValueKind == JsonValueKind.String && tc.GetString() is { Length: > 0 } code ? code : null,
+                        Str(n, "type")));
             if (p.TryGetProperty("edges", out JsonElement es))
                 foreach (JsonElement e in es.EnumerateArray())
                     edges.Add(new Edge(Str(e, "from"), Str(e, "to"), Str(e, "port"), e.TryGetProperty("mode", out JsonElement m) && m.GetString() == "stream",
@@ -168,14 +174,18 @@ internal sealed class PipelineGraph
         return result;
     }
 
+    // Matched by name only: Enum.TryParse would also accept "1".
+    private static NodeType TypeOf(string text) =>
+        Enum.GetValues<NodeType>().FirstOrDefault(t => t != NodeType.Unsupported && t.ToString().Equals(text, StringComparison.OrdinalIgnoreCase));
+
     private static string Str(JsonElement el, string name) => el.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
     internal List<string> Validate(Env env, bool asSub = false, HashSet<string>? chain = null)
     {
         List<string> problems = new();
         chain = new HashSet<string>(chain ?? [], StringComparer.OrdinalIgnoreCase) { Id };
-        Node? end = Nodes.FirstOrDefault(n => n.Type == "end");
-        if (Nodes.FirstOrDefault(n => n.Type == "start") is null)
+        Node? end = Nodes.FirstOrDefault(n => n.Type == NodeType.End);
+        if (Nodes.FirstOrDefault(n => n.Type == NodeType.Start) is null)
             problems.Add("There is no START node.");
         if (end is null)
         {
@@ -183,7 +193,7 @@ internal sealed class PipelineGraph
             return problems;
         }
 
-        foreach (Edge e in Edges.Where(e => Nodes.Any(n => n.Id == e.From && n.Type == "start")))
+        foreach (Edge e in Edges.Where(e => Nodes.Any(n => n.Id == e.From && n.Type == NodeType.Start)))
             if (!e.FromPort.Equals(START_HISTORY, StringComparison.OrdinalIgnoreCase) && !e.FromPort.Equals(StartMessage, StringComparison.OrdinalIgnoreCase))
                 problems.Add($"START has no '{e.FromPort}' output (it has {START_HISTORY} and {StartMessage}).");
 
@@ -191,7 +201,7 @@ internal sealed class PipelineGraph
         if (intoEnd.Count() != 1)
             problems.Add(intoEnd.Any() ? "END can only take one source." : "Nothing is connected to END.");
 
-        foreach (Node n in Nodes.Where(n => n.Type == "agent"))
+        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Agent))
         {
             string[]? ports = n.Agent is null ? null : env.PortsOf(n.Agent);
             if (ports is null) { problems.Add($"Agent '{n.Agent}' is not loaded (is it switched off?)."); continue; }
@@ -202,21 +212,21 @@ internal sealed class PipelineGraph
 
         // It writes straight into the user's thread, so it has to be the last step.
         string? replyId = intoEnd.FirstOrDefault()?.From;
-        foreach (Node n in Nodes.Where(n => n.Type == "agent" && n.Agent!.Equals("Dialogue", StringComparison.OrdinalIgnoreCase) && n.Id != replyId))
+        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Agent && n.Agent!.Equals("Dialogue", StringComparison.OrdinalIgnoreCase) && n.Id != replyId))
             problems.Add("The built-in Dialogue agent must be the one connected to END.");
 
         // What feeds END is written into the user's thread.
         if (!asSub && Nodes.FirstOrDefault(n => n.Id == replyId) is { } feeder)
         {
-            if (feeder.Type is "pipeline")
+            if (feeder.Type is NodeType.Pipeline)
                 problems.Add("A sub-pipeline can't be the one connected to END; end with an agent that writes the reply.");
-            else if (feeder.Type == "agent" && feeder.Agent!.Equals("Memory", StringComparison.OrdinalIgnoreCase))
+            else if (feeder.Type == NodeType.Agent && feeder.Agent!.Equals("Memory", StringComparison.OrdinalIgnoreCase))
                 problems.Add("Memory finds notes but can't write a reply; connect an agent that does to END.");
         }
         if (asSub)
-            foreach (Node n in Nodes.Where(n => n.Type == "agent" && n.Agent!.Equals("Dialogue", StringComparison.OrdinalIgnoreCase)))
+            foreach (Node n in Nodes.Where(n => n.Type == NodeType.Agent && n.Agent!.Equals("Dialogue", StringComparison.OrdinalIgnoreCase)))
                 problems.Add("The built-in Dialogue agent can't be used inside a sub-pipeline.");
-        foreach (Node n in Nodes.Where(n => n.Type == "pipeline"))
+        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Pipeline))
         {
             PipelineGraph? sub = n.Pipeline is null ? null : env.PipelineById(n.Pipeline);
             if (sub is null) { problems.Add($"Pipeline '{n.Pipeline}' doesn't exist."); continue; }
@@ -225,11 +235,11 @@ internal sealed class PipelineGraph
                 problems.Add($"In '{sub.Name}': {inner}");
         }
 
-        foreach (Node n in Nodes.Where(n => n.Type is not ("start" or "end" or "agent" or "pipeline")))
-            problems.Add($"A '{n.Type}' step isn't supported any more; remove it.");
+        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Unsupported))
+            problems.Add($"A '{n.TypeText}' step isn't supported any more; remove it.");
 
         // Two agents can't share one sub-thread.
-        foreach (IGrouping<string, Node> sharing in Nodes.Where(n => n.Type == "agent" && n.ThreadCode is not null).GroupBy(n => n.ThreadCode!, StringComparer.OrdinalIgnoreCase))
+        foreach (IGrouping<string, Node> sharing in Nodes.Where(n => n.Type == NodeType.Agent && n.ThreadCode is not null).GroupBy(n => n.ThreadCode!, StringComparer.OrdinalIgnoreCase))
         {
             string[] owners = sharing.Select(n => n.Agent!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if (owners.Length > 1) problems.Add($"The sub-thread code '{sharing.Key}' is used by {string.Join(" and ", owners)}; each agent needs its own.");
@@ -238,11 +248,11 @@ internal sealed class PipelineGraph
         foreach (Edge e in Edges.Where(IsPathway))
         {
             Node? from = Nodes.FirstOrDefault(n => n.Id == e.From), to = Nodes.FirstOrDefault(n => n.Id == e.To);
-            if (to?.Type != "agent") problems.Add($"{from?.Agent}: its {e.FromPort} pathway has to lead to an agent.");
+            if (to?.Type != NodeType.Agent) problems.Add($"{from?.Agent}: its {e.FromPort} pathway has to lead to an agent.");
         }
         // Coder and Talking only work inside their own pipelines.
         bool isCode = Id.Equals(CODE_ID, StringComparison.OrdinalIgnoreCase), isTalk = Id.Equals(TalkId, StringComparison.OrdinalIgnoreCase);
-        foreach (Node n in Nodes.Where(n => n.Type == "agent"))
+        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Agent))
         {
             if (n.Agent!.Equals("Coder", StringComparison.OrdinalIgnoreCase) && !isCode)
                 problems.Add("The Coder agent only works in the Code pipeline.");
@@ -263,8 +273,8 @@ internal sealed class PipelineGraph
     internal List<List<Node>>? Order()
     {
         HashSet<string> done = new() { START_ID };
-        foreach (Node n in Nodes.Where(n => n.Type == "start")) done.Add(n.Id);
-        List<Node> left = Nodes.Where(n => n.Type is "agent" or "pipeline").ToList();
+        foreach (Node n in Nodes.Where(n => n.Type == NodeType.Start)) done.Add(n.Id);
+        List<Node> left = Nodes.Where(n => n.Type is NodeType.Agent or NodeType.Pipeline).ToList();
         List<List<Node>> waves = new();
         while (left.Count > 0)
         {

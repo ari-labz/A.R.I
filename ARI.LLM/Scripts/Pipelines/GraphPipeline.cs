@@ -104,18 +104,18 @@ internal sealed class GraphPipeline : Pipeline
 
             // Null is a real value: the agent had nothing to say.
             ConcurrentDictionary<string, string?> outputs = new();
-            foreach (PipelineGraph.Node start in graph.Nodes.Where(n => n.Type == "start"))
+            foreach (PipelineGraph.Node start in graph.Nodes.Where(n => n.Type == PipelineGraph.NodeType.Start))
             {
                 outputs[$"{start.Id}:{PipelineGraph.START_HISTORY}"] = history;
                 outputs[$"{start.Id}:{PipelineGraph.StartMessage}"] = message;
             }
 
-            string feederId = graph.Edges.First(e => graph.Nodes.First(n => n.Id == e.To).Type == "end" && !graph.IsPathway(e)).From;
+            string feederId = graph.Edges.First(e => graph.Nodes.First(n => n.Id == e.To).Type == PipelineGraph.NodeType.End && !graph.IsPathway(e)).From;
             string? result = null;
 
             // A reviewer doesn't run as a step: it reviews the reply as it is written.
             HashSet<string> reviewers = isTop
-                ? graph.Nodes.Where(n => n.Type == "agent" && n.Agent is { } a && customAgents.TryGetValue(a, out CustomAgent? ca) && ca.Pathways is { Count: > 0 }
+                ? graph.Nodes.Where(n => n.Type == PipelineGraph.NodeType.Agent && n.Agent is { } a && customAgents.TryGetValue(a, out CustomAgent? ca) && ca.Pathways is { Count: > 0 }
                                          && graph.Edges.Any(e => e.From == feederId && e.To == n.Id)).Select(n => n.Id).ToHashSet()
                 : new();
             ConcurrentDictionary<string, double> took = new();
@@ -155,7 +155,7 @@ internal sealed class GraphPipeline : Pipeline
                     inputs[e.Port] = outputs.TryGetValue(OutputKey(graph, e), out string? v) ? v : null;
                 bool isReply = isTop && node.Id == feederId;
 
-                if (node.Type == "pipeline")
+                if (node.Type == PipelineGraph.NodeType.Pipeline)
                 {
                     PipelineGraph sub = pipelineById(node.Pipeline!) ?? throw new InvalidOperationException($"Pipeline '{node.Pipeline}' no longer exists.");
                     Stopwatch subSw = Stopwatch.StartNew();
@@ -422,7 +422,7 @@ internal sealed class GraphPipeline : Pipeline
     private string OutputKey(PipelineGraph graph, PipelineGraph.Edge e)
     {
         PipelineGraph.Node? source = graph.Nodes.FirstOrDefault(n => n.Id == e.From);
-        if (source?.Type == "start") return $"{e.From}:{e.FromPort.ToLowerInvariant()}";
+        if (source?.Type == PipelineGraph.NodeType.Start) return $"{e.From}:{e.FromPort.ToLowerInvariant()}";
         return e.From;
     }
 

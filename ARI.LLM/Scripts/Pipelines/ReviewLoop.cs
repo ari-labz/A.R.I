@@ -294,7 +294,7 @@ internal static class CodeReview
         PipelineGraph.Node? coder = graph?.Nodes.FirstOrDefault(n => n.Agent?.Equals("Coder", StringComparison.OrdinalIgnoreCase) == true);
         if (graph is null || coder is null)
             return;
-        PipelineGraph.Node? revNode = graph.Nodes.FirstOrDefault(n => n.Type == "agent" && graph.Edges.Any(e => e.From == coder.Id && e.To == n.Id) && agentByName(n.Agent!)?.Pathways is { Count: > 0 });
+        PipelineGraph.Node? revNode = graph.Nodes.FirstOrDefault(n => n.Type == PipelineGraph.NodeType.Agent && graph.Edges.Any(e => e.From == coder.Id && e.To == n.Id) && agentByName(n.Agent!)?.Pathways is { Count: > 0 });
         if (revNode is null || agentByName(revNode.Agent!) is not { } reviewer) return;
         PipelineGraph.Edge? back = graph.Edges.FirstOrDefault(e => e.From == revNode.Id && graph.IsPathway(e) && e.To == coder.Id);
         string replyPort = graph.Edges.First(e => e.From == coder.Id && e.To == revNode.Id).Port;
