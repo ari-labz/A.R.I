@@ -2,8 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>The built-in tools' source, shipped inside the assembly as text (see ARI.LLM.csproj) so the Tools tab
-/// can show how any tool works. A tool is matched to its file by the name it declares, so there is no list to keep up to date.</summary>
 internal static class ToolSources
 {
     private static Dictionary<string, (string File, string Code)>? index;
@@ -12,19 +10,15 @@ internal static class ToolSources
     private static readonly Regex declaredName = new(@"\bName\s*=>\s*""([a-z][a-z0-9_]*)""|\bname\s*=\s*""([a-z][a-z0-9_]*)""|^\s*\[Tool\(\s*""([a-z][a-z0-9_]*)""", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex factoryKey   = new(@"\[""([a-z][a-z0-9_]*)""\]\s*=", RegexOptions.Compiled);
 
-    /// <summary>The file a built-in tool is defined in, and its text. Null when it can't be found.</summary>
     internal static (string File, string Code)? For(string toolName)
     {
         lock (gate) index ??= Build();
         return index.TryGetValue(toolName, out (string File, string Code) hit) ? hit : null;
     }
 
-    // One C# string literal, or several joined with +, as written after "description =".
     private static readonly Regex Literal = new(@"description\s*=\s*((?:\$?@?""(?:\\.|""""|[^""\\])*""\s*\+?\s*)+)", RegexOptions.Compiled);
     private static readonly Regex piece = new(@"""((?:\\.|[^""\\])*)""", RegexOptions.Compiled);
 
-    /// <summary>The description a built-in declares in its schema, read from its source. For tools that can't be built
-    /// without a running module or a bound project, so their description can still be shown.</summary>
     internal static string DescriptionOf(string toolName)
     {
         if (For(toolName) is not { } src) return "";
@@ -52,7 +46,7 @@ internal static class ToolSources
             files.Add((res["ToolSource/".Length..].Replace('\\', '/'), r.ReadToEnd()));
         }
 
-        // A tool's own file first; ToolFactories.cs only for tools that are defined inline in it.
+        // ToolFactories.cs only for tools defined inline there.
         foreach ((string file, string code) in files.Where(f => !f.File.EndsWith("ToolFactories.cs") && !f.File.StartsWith("Custom/")))
             foreach (Match m in declaredName.Matches(code))
             {

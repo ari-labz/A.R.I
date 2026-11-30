@@ -5,15 +5,14 @@ using UglyToad.PdfPig.Content;
 
 namespace ARI.LLM;
 
-/// <summary>read_document: open a PDF, Word, PowerPoint or Excel file a piece at a time. Built for long ones: ask for pages, search the
-/// whole file for a word, or read a range of cells, without ever pulling the whole thing into her context.</summary>
 internal sealed class ReadDocument : Tool
 {
     private readonly FileSystem fs;
     private readonly string name;
-    private readonly string? only;      // the one extension a per-format reader accepts; null for the general read_document
+    // Null for the general reader.
+    private readonly string? only;
     private readonly string description;
-    private readonly string[] extras;   // which of pages / find / sheet / range this reader offers
+    private readonly string[] extras;
 
     internal ReadDocument(FileSystem fs) : this(fs, "read_document", null,
         "(Same as the per-format readers.) Read a PDF, Word (.docx), PowerPoint (.pptx) or Excel (.xlsx) file. With only a path it gives the page or sheet count and the opening; use find to search the whole file, pages to read parts, and for Excel sheet and range.",
@@ -54,7 +53,7 @@ internal sealed class ReadDocument : Tool
         byte[] raw;
         try { raw = await fs.ReadBytes(path); }
         catch (Exception e) { return $"[Error: couldn't read {path}: {e.Message}]"; }
-        // Judged by what the file starts with when its name doesn't say (an attachment saved without its extension).
+        // Judged by content when the name doesn't say.
         if (!DocumentReader.Extensions.Contains(ext))
             ext = Read.DocumentKind(raw) ?? ext;
         if (!DocumentReader.Extensions.Contains(ext)) return $"[Error: that isn't a PDF, Word, PowerPoint or Excel file; use read_file for .{ext}.]";
@@ -72,7 +71,7 @@ internal sealed class ReadDocument : Tool
 
             List<int> wanted = DocumentReader.ParsePages(pages, d.Parts.Count);
             if (wanted.Count == 0) return $"[Error: {Path.GetFileName(path)} has {d.Parts.Count} parts; \"{pages}\" names none of them.]";
-            // A scanned page has no text, only a picture of the page: hand her the picture so she can read it with her own eyes.
+            // A scanned page has no text, only a picture.
             if (ext == "pdf" && wanted.All(n => d.Parts[n - 1].Text.Trim().Length == 0) && ScannedPage(raw, wanted[0]) is { } picture)
                 return ToolResult.AsImage(picture.Bytes, picture.Mime);
             StringBuilder sb = new();

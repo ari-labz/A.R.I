@@ -3,11 +3,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// The one place ARI's git commits are made — the git tool, the memory tools and Engram all commit through
-/// <see cref="Commit"/>, so every commit she makes is signed the same way, per the user's control-panel
-/// setting (<see cref="GitHubSettings.CommitAs"/>).
-/// </summary>
 internal static class AriGit
 {
     private const string REJECTED_TOKEN = "Invalid username or token";
@@ -16,13 +11,10 @@ internal static class AriGit
     internal const string EMAIL = "ari@xywren.net";
     internal static string Identity => $"{NAME} <{EMAIL}>";
 
-    /// <summary>Commits whatever is staged in <paramref name="workDir"/>. Author mode makes ARI the commit's
-    /// author (the machine's git user stays committer); co-author mode appends a Co-Authored-By trailer.</summary>
     internal static (int Code, string Out, string Err) Commit(string workDir, string message, IEnumerable<string>? extraArgs = null)
     {
         List<string> args = new();
-        // A machine with no git identity (a fresh install) would reject the commit outright — let ARI stand in
-        // as committer there rather than fail.
+        // A fresh install with no git identity would reject the commit.
         (int _, string configuredEmail, string _) = Run(workDir, ["config", "user.email"]);
         if (string.IsNullOrWhiteSpace(configuredEmail))
             args.AddRange(["-c", $"user.name={NAME}", "-c", $"user.email={EMAIL}"]);
@@ -38,11 +30,6 @@ internal static class AriGit
         return Run(workDir, args.ToArray(), message);
     }
 
-    /// <summary>Runs git in <paramref name="workDir"/>. Optional stdin is written then closed (commit messages go
-    /// through `-F -` so quotes and newlines survive intact). A connected GitHub account authenticates requests
-    /// to https://github.com only — the header is URL-scoped, so any other remote (GitLab, a company server)
-    /// never sees the token and falls back to the machine's own git credentials. Per invocation, never written
-    /// to a repo's .git/config.</summary>
     internal static (int Code, string Out, string Err) Run(string workDir, string[] args, string? stdin = null)
     {
         if (GitHubStore.ResolveToken() is not { Length: > 0 } token)
@@ -53,8 +40,7 @@ internal static class AriGit
         if (code == 0 || !error.Contains(REJECTED_TOKEN, StringComparison.Ordinal))
             return (code, output, error);
 
-        // GitHub turns away a revoked or expired token even for a public repo, so try again without it: public
-        // repos still work, and a private one fails with a message that says what to do.
+        // GitHub turns away a revoked token even for a public repo, so it is dropped and retried.
         (int retryCode, string retryOutput, string retryError) = Start(workDir, args, stdin);
         if (retryCode == 0)
             return (retryCode, retryOutput, retryError);
@@ -72,7 +58,8 @@ internal static class AriGit
             RedirectStandardInput  = stdin is not null,
             UseShellExecute        = false,
         };
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";   // never hang waiting for a password nobody will type
+        // Never hang waiting for a password nobody will type.
+        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
         foreach (string arg in args) psi.ArgumentList.Add(arg);
 
         using Process proc = Process.Start(psi)!;

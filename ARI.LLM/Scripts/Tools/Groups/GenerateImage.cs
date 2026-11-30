@@ -110,12 +110,10 @@ internal sealed class GenerateImage : Tool
         int?    steps          = root.TryGetProperty("steps",            out JsonElement sp) ? sp.GetInt32() : null;
         float   denoise        = root.TryGetProperty("denoise",          out JsonElement dn) ? (float)dn.GetDouble() : -1f;
 
-        // Resolve reference images: filenames → absolute scratchpad paths
         string[] referenceImages = [];
         if (root.TryGetProperty("reference_images", out JsonElement ri) && ri.ValueKind == JsonValueKind.Array)
         {
-            // Attached images land in the thread's scratchpad dir even when the thread has no filesystem root yet
-            // (a fresh Discord thread), so look there too.
+            // Attached images land in the scratchpad even on a bound project.
             string fsRoot     = boundThread?.FilesystemRoot ?? "";
             string scratchpad = Paths.ScratchpadDir(boundThread!.Key);
             referenceImages = ri.EnumerateArray()
@@ -128,7 +126,7 @@ internal sealed class GenerateImage : Tool
                 .ToArray();
         }
 
-        // Default denoise for img2img: 0.75 (keeps character, allows prompt variation)
+        // 0.75 keeps the character while letting the prompt change it.
         if (denoise < 0)
             denoise = referenceImages.Length > 0 ? 0.75f : 1.0f;
 
@@ -147,7 +145,6 @@ internal sealed class GenerateImage : Tool
             string filename = $"ari-{DateTime.UtcNow:yyyyMMdd-HHmmss-fff}.png";
             File.WriteAllBytes(Path.Combine(dir, filename), imageBytes);
 
-            // Ensure thread cleanup will delete the scratchpad on death.
             boundThread.FilesystemRoot ??= dir;
 
             string note = $"[saved: {filename}] This has NOT been shown to the user yet. Look at it above and check it " +

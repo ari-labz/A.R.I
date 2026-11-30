@@ -2,9 +2,6 @@ using System.Text;
 
 namespace ARI.LLM;
 
-/// <summary>tool_search: find tools by what they do and load them in the same call. The way to discover a tool without
-/// reading the whole list; list_tools stays as the overview. Matches the words of the query against each tool's name, group
-/// and description; "select:a,b" loads exactly those.</summary>
 internal sealed class ToolSearch : Tool
 {
     private readonly Thread thread;
@@ -70,7 +67,7 @@ internal sealed class ToolSearch : Tool
             : $"Loaded:\n{sb.ToString().TrimEnd()}");
     }
 
-    // What people say, mapped to what the tools are called, so "make a spreadsheet" finds write_xlsx and "what does this scan say" finds ocr.
+    // So everyday words find tools named differently.
     private static readonly Dictionary<string, string[]> synonyms = new()
     {
         ["spreadsheet"] = new[] { "xlsx", "excel" }, ["excel"] = new[] { "xlsx" }, ["workbook"] = new[] { "xlsx" }, ["csv"] = new[] { "xlsx", "convert" }, ["sheet"] = new[] { "xlsx" },
@@ -98,7 +95,6 @@ internal sealed class ToolSearch : Tool
         ["rename"] = new[] { "edit_files" }, ["refactor"] = new[] { "edit_files" },
     };
 
-    /// <summary>The words of the request plus what they mean in tool names, with plurals folded ("spreadsheets" is "spreadsheet").</summary>
     private static string[] Expand(IEnumerable<string> words)
     {
         HashSet<string> all = new();
@@ -112,13 +108,13 @@ internal sealed class ToolSearch : Tool
         return all.ToArray();
     }
 
-    // Everyday words that appear in many tool descriptions without saying what a tool is for ("send a text message" is not read_chat).
+    // They appear in many descriptions without saying what a tool does.
     private static readonly HashSet<string> generic = new(StringComparer.OrdinalIgnoreCase)
     {
         "send", "text", "message", "messages", "tell", "give", "show", "make", "create", "need", "want", "please", "something", "file", "files", "user", "the", "and", "for", "with", "from", "this", "that", "what", "does", "can", "get", "use", "new", "all", "any", "help", "write", "read", "list", "open",
     };
 
-    /// <summary>A match on a tool's name or group counts. A match in its description counts only for a word that actually says something, and only when two such words agree.</summary>
+    // A description match counts for less than a name match.
     private static int Score(string name, string[] words, string[] typed)
     {
         string group = ToolRegistry.GroupOf(name).ToLowerInvariant(), desc = ToolRegistry.DescriptionFor(name).ToLowerInvariant(), n = name.ToLowerInvariant();

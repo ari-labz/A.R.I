@@ -4,21 +4,13 @@ using System.Text.Json.Nodes;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Turns a finished turn's trace into the tool calls it actually made, for replay into later turns' context.
-/// Without this, a past turn re-entered context as prose only ("Checking… — No commits yet"), so the model
-/// saw itself stating results with no call in between, and copied that: narrating tool use and inventing
-/// the output instead of calling anything. Replaying the real calls keeps "did I check?" a fact in context.
-/// Results are shrunk to a stub — the model re-runs a tool when it needs the output again.
-/// </summary>
 internal static class ToolHistory
 {
     private const int RESULT_FIRST_LINE_CHARS = 160;
     private const int ARG_VALUE_CHARS = 160;
     private static readonly JsonSerializerOptions relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>The trace's tool calls, batched as they ran (calls issued together, before their results). <paramref name="keepResults"/>
-    /// replays each call exactly as it was sent, result and all, for a thread whose reading is the point of keeping it.</summary>
+    // Calls issued together stay together.
     internal static List<IReadOnlyList<HistoryToolCall>> Batches(IEnumerable<TraceStep> trace, bool keepResults = false)
     {
         List<IReadOnlyList<HistoryToolCall>> batches = new();
@@ -56,7 +48,7 @@ internal static class ToolHistory
         return batches;
     }
 
-    /// <summary>First line of a result, plus how much was left out — so it's clear the rest wasn't kept.</summary>
+    // So it's clear what was cut.
     internal static string Stub(string result)
     {
         string trimmed = result.Trim();
@@ -69,14 +61,12 @@ internal static class ToolHistory
         return $"{first} … [earlier output, {lines.Length} lines — not kept; re-run the tool if you need it]";
     }
 
-    /// <summary>Args with long string values (a whole file for write_file, a long message) cut to a preview. A call the model wrote with the
-    /// same key twice ({"path":"a","path":"b"}) keeps the last value, as the tool did; it used to throw here on every later message and leave
-    /// the whole thread unable to answer. Anything unreadable is trimmed as plain text rather than failing.</summary>
     internal static string ShrinkArgs(string argsJson)
     {
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(argsJson);   // tolerates repeated keys, unlike JsonNode
+            // Tolerates repeated keys, unlike JsonNode.
+            using JsonDocument doc = JsonDocument.Parse(argsJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 return argsJson;
             JsonObject obj = new();

@@ -2,10 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>Undo for Ari's file changes. Before any file tool writes, deletes or moves a file, the old version is copied here, grouped by
-/// reply, so a whole reply's changes can be put back (revert_edits, or the API). Kept on disk under EditHistory/&lt;thread&gt; so it
-/// survives a restart; works in folders that aren't git repos. Only the first change to a file in a reply is saved: that is the state
-/// before the reply.</summary>
 internal sealed class EditHistory
 {
     private readonly string dir;
@@ -23,10 +19,8 @@ internal sealed class EditHistory
 
     private string Manifest => Path.Combine(dir, "manifest.jsonl");
 
-    /// <summary>Called when a reply starts: changes from here on group under a new number.</summary>
     internal void BeginTurn() { lock (gate) { turn++; savedThisTurn.Clear(); } }
 
-    /// <summary>Saves the file as it is now, before a tool changes it. A file that doesn't exist yet is recorded as absent, so undo deletes it.</summary>
     internal void Before(string absPath)
     {
         lock (gate)
@@ -58,8 +52,6 @@ internal sealed class EditHistory
         return list;
     }
 
-    /// <summary>Puts back every file changed in the most recent reply that changed files (or in <paramref name="turns"/> replies, newest first).
-    /// Returns a plain summary.</summary>
     internal string RevertLast(int turns = 1, bool excludeCurrent = true)
     {
         lock (gate)

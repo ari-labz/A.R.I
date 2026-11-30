@@ -2,20 +2,14 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Shared argument handling and safety rules for the git and github tools: splitting a command string into
-/// arguments, and recognising commands that destroy work or change things that are hard to undo. Those
-/// need the user's approval before they run; a few gh commands that manage gh itself are never run.
-/// </summary>
 internal static class CommandSafety
 {
-    /// <summary>Space-separated, but a "double-quoted" or 'single-quoted' run stays one argument (paths with spaces).</summary>
+    // A quoted run stays one argument.
     internal static string[] Split(string command)
         => Regex.Matches(command, "\"([^\"]*)\"|'([^']*)'|(\\S+)")
             .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value)
             .ToArray();
 
-    /// <summary>Why this git command needs approval, or null if it's safe to run.</summary>
     internal static string? GitApprovalReason(string command, IReadOnlyList<string> args)
     {
         bool Has(params string[] flags) => args.Any(a => flags.Contains(a));
@@ -33,12 +27,10 @@ internal static class CommandSafety
         };
     }
 
-    /// <summary>gh commands ARI never runs: they manage gh's own login, config or plugins (and `auth token`
-    /// would print the account's token into the conversation).</summary>
+    // They manage gh's own login, config or extensions.
     internal static bool GhIsBlocked(IReadOnlyList<string> args)
         => args.FirstOrDefault() is "auth" or "config" or "extension" or "extensions" or "ext" or "alias";
 
-    /// <summary>Why this gh command needs approval, or null if it's safe to run.</summary>
     internal static string? GhApprovalReason(IReadOnlyList<string> args)
     {
         string group = args.ElementAtOrDefault(0) ?? "";

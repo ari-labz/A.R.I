@@ -2,8 +2,6 @@ using System.Text.Json;
 
 namespace ARI.LLM;
 
-/// <summary>spawn_agent: start a subagent with a title, a task prompt and context. Returns at once with its id; see
-/// <see cref="SubagentManager"/>.</summary>
 internal sealed class SpawnAgent(Thread parent) : Tool
 {
     internal override string Name => "spawn_agent";
@@ -61,7 +59,7 @@ internal sealed class SpawnAgent(Thread parent) : Tool
         $"<!--ari-tool-start:spawn_agent:{SubagentLabels.Title(args)}-->";
 }
 
-/// <summary>wait_for_agent: the holding pattern. Keeps this turn open, without generating, until the agents report.</summary>
+// Keeps the turn open without spending tokens.
 internal sealed class WaitForAgent(Thread parent) : Tool
 {
     internal override string Name => "wait_for_agent";
@@ -105,7 +103,6 @@ internal sealed class WaitForAgent(Thread parent) : Tool
         $"<!--ari-tool-start:wait_for_agent:{SubagentLabels.Titles(parent, args)}-->";
 }
 
-/// <summary>cancel_agent: stop a running subagent.</summary>
 internal sealed class CancelAgent(Thread parent) : Tool
 {
     internal override string Name => "cancel_agent";
@@ -139,7 +136,7 @@ internal sealed class CancelAgent(Thread parent) : Tool
     }
 }
 
-/// <summary>Chip labels for the subagent tools, safe for the tool-marker grammar.</summary>
+// Safe for the tool-marker grammar.
 internal static class SubagentLabels
 {
     internal static string Title(string argsJson)
@@ -151,7 +148,6 @@ internal static class SubagentLabels
         return ToolCallParser.EscapeLabel(title.Length > 0 ? title : "agent");
     }
 
-    /// <summary>The titles of the agents a wait covers, as "Go version, Python version|n=2".</summary>
     internal static string Titles(Thread parent, string argsJson)
     {
         List<int>? ids = null;

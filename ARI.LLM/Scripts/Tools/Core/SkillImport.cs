@@ -3,15 +3,12 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
-/// <summary>Brings in a skill written for another agent (the shared SKILL.md format: Claude Code, OpenClaw, Hermes and others) and
-/// converts it for Ari: the other agent's tool names become hers, and a note says where it came from. Nothing is saved until the
-/// owner has read the converted text and approved it, because it is someone else's text going into her prompt.</summary>
 internal static class SkillImport
 {
     private static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private const long MAX_BYTES = 5 * 1024 * 1024;
 
-    // Other agents' tool names → Ari's. Matched as whole words, in backticks or plain prose.
+    // Matched as whole words.
     internal static readonly (string From, string To)[] ToolMap =
     {
         ("Bash", "shell"), ("BashOutput", "shell_job"), ("KillShell", "shell_job"), ("exec", "shell"), ("terminal", "shell"),
@@ -38,7 +35,6 @@ internal static class SkillImport
                "_Imported from another agent's skill; tool names were changed to yours. If a step names a tool you don't have, find yours with tool_docs._\n\n" + body + "\n";
     }
 
-    /// <summary>Fetches the source into a fresh folder: a SKILL.md link, a .zip, a GitHub folder link, or a folder or file on this machine.</summary>
     internal static async Task<string> Fetch(string source, CancellationToken ct)
     {
         string work = Path.Combine(Path.GetTempPath(), "ari-skill-import", Guid.NewGuid().ToString("N"));
@@ -58,7 +54,6 @@ internal static class SkillImport
         if (!Uri.TryCreate(source, UriKind.Absolute, out Uri? uri) || uri.Scheme != "https")
             throw new InvalidOperationException("Give an https link, or a file or folder on this machine.");
 
-        // github.com/<owner>/<repo>/tree/<branch>/<path> → the repo's zip, then just that folder.
         Match gh = Regex.Match(source, @"^https://github\.com/([^/]+)/([^/]+)/tree/([^/]+)/?(.*)$");
         if (gh.Success)
         {
@@ -115,7 +110,6 @@ internal static class SkillImport
         }
     }
 
-    /// <summary>The folder holding SKILL.md: the top, or the only one below that has it.</summary>
     internal static string? FindSkill(string dir)
     {
         if (File.Exists(Path.Combine(dir, "SKILL.md")))

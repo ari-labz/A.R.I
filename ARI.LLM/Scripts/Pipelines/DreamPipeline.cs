@@ -7,7 +7,8 @@ namespace ARI.LLM;
 internal sealed class DreamPipeline : Pipeline
 {
     private readonly Dreamer dreamer;
-    private readonly Func<string, string, string, string> onWake; // (content, context, title) → new threadKey
+    // Content, context and title to a new thread key.
+    private readonly Func<string, string, string, string> onWake;
 
     protected override Agent PrimaryAgent => dreamer;
     protected override string PipelineName => "Dream";
@@ -42,8 +43,7 @@ internal sealed class DreamPipeline : Pipeline
 
         Shared.Logger.LogInformation("[Dream] ({Thread}) starting dream turn.", threadKey);
 
-        // Pass anchor as ModeNudge (role: "system") so ARI treats it as her own context,
-        // not as a user message she should respond to.
+        // A system nudge so ARI treats it as her own frame.
         string result = await dreamer.Prompt(thread, "", new PromptOptions
         {
             Ct        = cts.Token,
@@ -68,7 +68,6 @@ internal sealed class DreamPipeline : Pipeline
         return result;
     }
 
-    /// <summary>Sends a held wake message once its time has come, or straight away with now (their master is back). True if one was sent.</summary>
     internal bool SendHeldWake(bool now)
     {
         if (HeldWake.Current is not { } held || (!now && held.SendAt > DateTime.Now)) return false;
@@ -84,17 +83,12 @@ internal sealed class DreamPipeline : Pipeline
         WakeHistory.Record(topic, title);
     }
 
-    // Excluded from dreams. Dreams are read-only, so only tools that declare Read access (plugin ones included) are given.
+    // Dreams are read-only.
     private static readonly HashSet<string> dreamExcluded =
         ["edit_memory",
-         // Reading how tools are written only leads to the owner-only authoring tools, which a dream can't use.
+         // Reading how tools are written only leads to the owner-only authoring tools.
          "tool_docs", "read_tool", "list_my_tools"];
 
-    /// <summary>
-    /// Registers the always-available Read tools for a dream turn. Filesystem tools are NOT
-    /// registered here — they unlock in the same step that bind_project succeeds, via
-    /// ToolFactories.RegisterFilesystemTools. Wake is always registered regardless of access level.
-    /// </summary>
     internal static void RegisterDreamTools(Thread thread)
     {
         foreach (string name in ToolFactories.AllNames())

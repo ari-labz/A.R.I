@@ -1,11 +1,5 @@
 namespace ARI.LLM;
 
-/// <summary>
-/// Drives the dream pipeline. Runs freely with read-only tools and Wake. No Engram, no memory prefill, no user.
-/// A dream is one long run through subjects: when she finishes one (stops calling tools) without waking anyone, she is
-/// asked to pick a different subject. It ends when she calls Wake, when she finishes a subject and then has nothing new to
-/// start, or when a real user request interrupts it. History is compacted into her own summary as it fills the context.
-/// </summary>
 internal sealed class Dreamer : Agent
 {
     internal ToolResult? WakeRequest { get; private set; }
@@ -19,10 +13,9 @@ internal sealed class Dreamer : Agent
         "chats and files you've already read and the facts in them that matter, so you don't read them again; and what you were in the " +
         "middle of and meant to do next. Plain notes, first person, no preamble.";
 
-    /// <summary>Called with each tool's name as she uses it, for the dream's summary log.</summary>
     internal Action<string>? ToolCalled { get; set; }
 
-    // Subjects finished this quiet stretch (kept across dreams until someone talks to her), and tool calls this dream.
+    // Kept across dreams until someone talks.
     private List<string> covered = new();
     private int toolCalls, toolCallsAtLastFinish = -1;
 
@@ -36,11 +29,10 @@ internal sealed class Dreamer : Agent
         ToolCalled?.Invoke(name);
     }
 
-    // A step with no tool call is her finishing a subject. Unless she woke someone, she moves on to a different one; finishing twice
-    // with nothing looked at in between means she has nothing left, and the dream ends.
+    // A step with no tool call is her finishing a subject.
     internal override string? OnStepComplete(Thread thread, string stepText, bool hadTools)
     {
-        // a compaction summary, not the dream itself
+        // A compaction summary, not the dream itself.
         if (!thread.Key.StartsWith("dream-", StringComparison.Ordinal))
             return null;
         if (WakeRequest is not null || Sleep.Requested is not null || toolCalls == toolCallsAtLastFinish)

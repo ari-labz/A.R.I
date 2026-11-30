@@ -1,24 +1,21 @@
 namespace ARI.LLM;
 
-/// <summary>Hard per-turn limits on tool calls, enforced in code because a small model ignores "stop" in a tool result.
-/// Two rules: a few tools have a ceiling per turn, and the same call (same tool, same arguments) can't be made a third time.</summary>
+// Enforced in code because a small model can loop.
 internal static class TurnLimits
 {
-    // Ceilings sit where only a runaway loop reaches them. A user asking for 10 pictures stays well under 20.
+    // Only a runaway loop reaches them.
     private static readonly Dictionary<string, int> perTurn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["propose_persona_edit"] = 1,
         ["generate_image"]       = 20,
     };
 
-    // A second identical call is allowed (a retry after a fix); the third is refused.
+    // A second identical call is allowed as a retry after a fix.
     private const int IDENTICAL_LIMIT = 2;
 
-    // Tools where repeating the exact same call is normal: waiting on a job, re-running a build or test after an edit.
     private static readonly HashSet<string> repeatsAllowed = new(StringComparer.OrdinalIgnoreCase)
         { "jobs", "shell", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff" };
 
-    /// <summary>Counts the call and returns a refusal when it is over a limit, or null when it may run.</summary>
     internal static string? Check(Dictionary<string, int> counts, string tool, string argsJson)
     {
         int made = counts.TryGetValue(tool, out int n) ? n : 0;

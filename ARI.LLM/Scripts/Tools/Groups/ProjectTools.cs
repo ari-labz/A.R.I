@@ -3,8 +3,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-// project_tools — list/create/rename/bind. Reaches project creation only through IProjectService
-// (ARI.Common), never a direct reference to ARI.API's ProjectStore — see IProjectService.cs for why.
 
 internal sealed class ListProjects : Tool
 {
@@ -157,18 +155,16 @@ internal sealed class BindProject : Tool
 
         string name = svc.List().FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
-        // BindThread only sets thread.FilesystemRoot when the project actually has a path (ServerFs
-        // with a folder, or a path-bound project) — a RemoteFs project with no desktop-attached local
-        // path leaves it null. Check honestly instead of always claiming success: the old behavior
-        // reported "Filesystem tools are now available" even when nothing was registered.
+        // BindThread only sets the root when the project has a server folder.
         if (thread.FilesystemRoot is null)
             return Task.FromResult<ToolResult>(
                 $"Bound to \"{name}\", but it has no filesystem path attached — filesystem tools are NOT available. " +
                 "This project has never been pointed at a real directory (RemoteFs with no desktop-configured local path, or created without one). " +
                 "Tell the user; if they give you an absolute path, confirm it back to them and call set_project_path with it, then bind_project again.");
 
-        // Filesystem tools unlock the moment the project is bound — same step, no round-trip.
-        bool readOnly = thread.tools.ContainsKey("wake"); // dream thread marker
+        // So they work in the same turn.
+        // Dream thread marker.
+        bool readOnly = thread.tools.ContainsKey("wake");
         ToolFactories.RegisterFilesystemTools(thread, readOnly);
         return Task.FromResult<ToolResult>($"Bound to \"{name}\". Filesystem tools are now available.");
     }
