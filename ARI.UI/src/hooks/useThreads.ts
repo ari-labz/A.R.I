@@ -224,7 +224,10 @@ export function pollThreadWhileStreaming(
     }
 
     tick()
-    return () => { active = false; clearTimeout(handle) }
+    return () => {
+        active = false
+        clearTimeout(handle)
+    }
 }
 
 export function openWatchStream(
@@ -286,7 +289,10 @@ export function useTypingHeartbeat(getThreadKey: () => string | null) {
     }
 
     function stop() {
-        if (timer.current) { clearInterval(timer.current); timer.current = null }
+        if (timer.current) {
+            clearInterval(timer.current)
+            timer.current = null
+        }
     }
 
     return { start, stop }

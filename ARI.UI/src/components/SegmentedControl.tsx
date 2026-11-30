@@ -31,7 +31,10 @@ export default function SegmentedControl<T extends string>({ options, value, onC
         return () => clearTimeout(t)
     }, [activeIndex])
 
-    useEffect(() => { mounted.current = true; setInstant(false) }, [])
+    useEffect(() => {
+        mounted.current = true
+        setInstant(false)
+    }, [])
 
     return (
         <div className={`pipeline-selector horizontal${disabled ? " disabled" : ""}${animating ? " animating" : ""}`} role="radiogroup">

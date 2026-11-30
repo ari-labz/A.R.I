@@ -35,7 +35,8 @@ async function mount(el: HTMLElement) {
         if (html === undefined) {
             const r = await apiFetch(src)
             if (!r.ok) throw new Error(String(r.status))
-            html = await r.text(); cache.set(src, html)
+            html = await r.text()
+            cache.set(src, html)
         }
         const id = String(nextId++)
         const frame = document.createElement("iframe")

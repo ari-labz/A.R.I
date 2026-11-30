@@ -69,7 +69,12 @@ export default function Hud({ state, caption, windows, onCloseWindow, inCall, mu
             raf = requestAnimationFrame(tick)
         }
         raf = requestAnimationFrame(tick)
-        return () => { cancelAnimationFrame(raf); ro.disconnect(); face.dispose(); faceRef.current = null }
+        return () => {
+            cancelAnimationFrame(raf)
+            ro.disconnect()
+            face.dispose()
+            faceRef.current = null
+        }
     }, [levels, mic])
 
     useEffect(() => { faceRef.current?.setState(state) }, [state])
@@ -80,13 +85,18 @@ export default function Hud({ state, caption, windows, onCloseWindow, inCall, mu
         fresh.forEach(id => seen.current.add(id))
         setEntering(prev => new Set([...prev, ...fresh]))
         const raf = requestAnimationFrame(() => requestAnimationFrame(() =>
-            setEntering(prev => { const next = new Set(prev); fresh.forEach(id => next.delete(id)); return next })))
+            setEntering(prev => {
+                const next = new Set(prev)
+                fresh.forEach(id => next.delete(id))
+                return next
+            })))
         return () => cancelAnimationFrame(raf)
     }, [windows])
 
     const [, setTick] = useState(0)
     useEffect(() => {
-        const el = winsRef.current; if (!el) return
+        const el = winsRef.current
+        if (!el) return
         const ro = new ResizeObserver(() => setTick(t => t + 1))
         ro.observe(el)
         return () => ro.disconnect()
@@ -106,7 +116,14 @@ export default function Hud({ state, caption, windows, onCloseWindow, inCall, mu
     }
     const close = (id: string) => {
         setClosing(prev => new Set(prev).add(id))
-        setTimeout(() => { onCloseWindow(id); setClosing(prev => { const next = new Set(prev); next.delete(id); return next }) }, 420)
+        setTimeout(() => {
+            onCloseWindow(id)
+            setClosing(prev => {
+                const next = new Set(prev)
+                next.delete(id)
+                return next
+            })
+        }, 420)
     }
 
     const label = caption || (inCall ? (muted ? "Muted" : LABELS[state]) : "")

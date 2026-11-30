@@ -302,14 +302,37 @@ type PersonaProposalStatus = "pending" | "approved" | "rejected" | "stale"
 
 // 0 streaming, 1 complete, 2 error, 3 cancelled.
 type BlockLike = {
-    type: string; state?: number
-    text?: string; fileName?: string; path?: string; pattern?: string; command?: string
-    task?: string; project?: string; added?: number; removed?: number; patch?: string
-    label?: string; blocks?: BlockLike[]
-    proposalId?: string; reason?: string; oldText?: string; newText?: string; status?: PersonaProposalStatus
-    query?: string; results?: number; enginesDown?: number; nothingRelevant?: boolean
-    url?: string; title?: string
-    name?: string; wait?: boolean; replied?: boolean; count?: number; partial?: boolean; report?: string
+    type: string
+    state?: number
+    text?: string
+    fileName?: string
+    path?: string
+    pattern?: string
+    command?: string
+    task?: string
+    project?: string
+    added?: number
+    removed?: number
+    patch?: string
+    label?: string
+    blocks?: BlockLike[]
+    proposalId?: string
+    reason?: string
+    oldText?: string
+    newText?: string
+    status?: PersonaProposalStatus
+    query?: string
+    results?: number
+    enginesDown?: number
+    nothingRelevant?: boolean
+    url?: string
+    title?: string
+    name?: string
+    wait?: boolean
+    replied?: boolean
+    count?: number
+    partial?: boolean
+    report?: string
 }
 
 function hostOf(url: string): string {
@@ -432,9 +455,19 @@ function wordDiffHtml(oldLine: string, newLine: string): { del: string; add: str
     const ops: Op[] = []
     let i = 0, j = 0
     while (i < m || j < n) {
-        if (i < m && j < n && a[i] === b[j])     { ops.push({ kind: "same", tok: a[i] }); i++; j++ }
-        else if (j < n && (i >= m || dp[i][j+1] >= dp[i+1][j])) { ops.push({ kind: "add", tok: b[j] }); j++ }
-        else                                       { ops.push({ kind: "del", tok: a[i] }); i++ }
+        if (i < m && j < n && a[i] === b[j]) {
+            ops.push({ kind: "same", tok: a[i] })
+            i++
+            j++
+        }
+        else if (j < n && (i >= m || dp[i][j+1] >= dp[i+1][j])) {
+            ops.push({ kind: "add", tok: b[j] })
+            j++
+        }
+        else {
+            ops.push({ kind: "del", tok: a[i] })
+            i++
+        }
     }
 
     const render = (side: "del" | "add") =>
@@ -598,7 +631,10 @@ export function attachCopyButtons(el: HTMLElement) {
             navigator.clipboard.writeText(text).then(() => {
                 btn.innerHTML = CHECK_ICON
                 btn.classList.add("copied")
-                setTimeout(() => { btn.innerHTML = COPY_ICON; btn.classList.remove("copied") }, 2000)
+                setTimeout(() => {
+                    btn.innerHTML = COPY_ICON
+                    btn.classList.remove("copied")
+                }, 2000)
             })
         })
 
@@ -617,7 +653,10 @@ function splitHtmlSegments(html: string): Array<{ isCard: boolean; html: string 
         if (node.nodeType === Node.ELEMENT_NODE) {
             const el = node as HTMLElement
             if (el.classList.contains("tool-card")) {
-                if (textBuf.trim()) { result.push({ isCard: false, html: textBuf }); textBuf = "" }
+                if (textBuf.trim()) {
+                    result.push({ isCard: false, html: textBuf })
+                    textBuf = ""
+                }
                 result.push({ isCard: true, html: el.outerHTML })
                 continue
             }

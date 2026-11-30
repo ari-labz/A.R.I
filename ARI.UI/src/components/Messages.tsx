@@ -59,10 +59,16 @@ function scheduleBuffer(buf: AudioBuffer, startAt: number, signal: AbortSignal):
     src.start(playAt)
 
     return new Promise((resolve, reject) => {
-        const onAbort = () => { src.stop(); reject(new DOMException("aborted")) }
+        const onAbort = () => {
+            src.stop()
+            reject(new DOMException("aborted"))
+        }
         signal.addEventListener("abort", onAbort, { once: true })
         // Resolves with the precise end time.
-        src.onended = () => { signal.removeEventListener("abort", onAbort); resolve(endAt) }
+        src.onended = () => {
+            signal.removeEventListener("abort", onAbort)
+            resolve(endAt)
+        }
     })
 }
 
@@ -173,7 +179,8 @@ function useFeedback(threadKey: string | null) {
     }, [threadKey])
 
     useEffect(() => {
-        setByTimestamp({}); setParts({})
+        setByTimestamp({})
+        setParts({})
         if (!threadKey) return
         let cancelled = false
         apiFetch(`/api/v1/threads/${encodeURIComponent(threadKey)}/feedback`)
@@ -185,7 +192,8 @@ function useFeedback(threadKey: string | null) {
                     if (r.excerpt) (pm[r.responseTimestamp] ??= []).push({ id: r.id, vote: r.vote, excerpt: r.excerpt })
                     else map[r.responseTimestamp] = { id: r.id, vote: r.vote, note: r.note }
                 }
-                setByTimestamp(map); setParts(pm)
+                setByTimestamp(map)
+                setParts(pm)
             })
             .catch(() => {})
         return () => { cancelled = true }
@@ -221,18 +229,24 @@ function findRanges(el: HTMLElement, text: string): Range[] {
     const nodes: Text[] = []
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     while (walker.nextNode()) nodes.push(walker.currentNode as Text)
-    let flat = ""; const map: { node: Text; offset: number }[] = []
+    let flat = ""
+    const map: { node: Text; offset: number }[] = []
     for (const n of nodes) for (let k = 0; k < n.data.length; k++) {
         const ch = /\s/.test(n.data[k]) ? " " : n.data[k]
         if (ch === " " && flat.endsWith(" ")) continue
-        flat += ch; map.push({ node: n, offset: k })
+        flat += ch
+        map.push({ node: n, offset: k })
     }
-    const want = norm(text); const out: Range[] = []
+    const want = norm(text)
+    const out: Range[] = []
     if (!want) return out
     let at = flat.indexOf(want)
     while (at >= 0) {
         const a = map[at], b = map[at + want.length - 1]
-        const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset + 1); out.push(r)
+        const r = document.createRange()
+        r.setStart(a.node, a.offset)
+        r.setEnd(b.node, b.offset + 1)
+        out.push(r)
         at = flat.indexOf(want, at + want.length)
     }
     return out
@@ -260,7 +274,8 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
         for (const p of parts) for (const r of findRanges(bubble, p.excerpt)) {
             const name = p.vote === "up" ? "ari-part-up" : "ari-part-down"
             if (!reg.has(name)) reg.set(name, new HL())
-            reg.get(name)!.add(r); added.push([name, r])
+            reg.get(name)!.add(r)
+            added.push([name, r])
         }
         return () => { for (const [name, r] of added) reg.get(name)?.delete(r) }
     }, [hostRef, parts, item.content])
@@ -271,10 +286,16 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
             clearTimeout(t)
             t = setTimeout(() => {
                 const host = hostRef.current, sel = window.getSelection()
-                if (!host || !sel || sel.isCollapsed || !sel.rangeCount) { setPick(null); return }
+                if (!host || !sel || sel.isCollapsed || !sel.rangeCount) {
+                    setPick(null)
+                    return
+                }
                 const r = sel.getRangeAt(0), bubble = host.querySelector(".bubble")
                 const text = norm(sel.toString())
-                if (!bubble || !bubble.contains(r.commonAncestorContainer) || text.length < 2) { setPick(null); return }
+                if (!bubble || !bubble.contains(r.commonAncestorContainer) || text.length < 2) {
+                    setPick(null)
+                    return
+                }
                 // A portal, so no scrolling or clipped container can hide it.
                 const rect = r.getBoundingClientRect(), br = bubble.getBoundingClientRect()
                 setPick({ text: text.slice(0, 2000), top: rect.top + rect.height / 2, left: Math.min(br.right + 12, window.innerWidth - 52) })
@@ -284,7 +305,11 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
         const onScroll = () => setPick(null)
         document.addEventListener("selectionchange", onSel)
         window.addEventListener("scroll", onScroll, true)
-        return () => { clearTimeout(t); document.removeEventListener("selectionchange", onSel); window.removeEventListener("scroll", onScroll, true) }
+        return () => {
+            clearTimeout(t)
+            document.removeEventListener("selectionchange", onSel)
+            window.removeEventListener("scroll", onScroll, true)
+        }
     }, [hostRef])
 
     const existing = pick ? parts.find(p => p.excerpt === pick.text) : undefined
@@ -301,9 +326,13 @@ function PartRating({ hostRef, threadKey, item, msgIndex, parts, onChange }: {
                     method: "POST", headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ threadKey, messageIndex: msgIndex, timestamp: item.timestamp, vote, excerpt: pick.text }),
                 })
-                if (res.ok) { const saved = await res.json(); onChange(item.timestamp, pick.text, { id: saved.id, vote, excerpt: pick.text }) }
+                if (res.ok) {
+                    const saved = await res.json()
+                    onChange(item.timestamp, pick.text, { id: saved.id, vote, excerpt: pick.text })
+                }
             }
-            window.getSelection()?.removeAllRanges(); setPick(null)
+            window.getSelection()?.removeAllRanges()
+            setPick(null)
         } catch { /* a lost rating isn't worth interrupting the conversation for */ }
         finally { setBusy(false) }
     }, [threadKey, pick, busy, existing, item.timestamp, msgIndex, onChange])
@@ -417,7 +446,10 @@ function FeedbackButtons({ threadKey, item, msgIndex, feedback, onChange }: {
                         onChange={e => setNote(e.target.value)}
                         placeholder={feedback.vote === "up" ? "What worked here?" : "What was wrong with it?"}
                         onKeyDown={e => {
-                            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveNote() }
+                            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                                e.preventDefault()
+                                saveNote()
+                            }
                             if (e.key === "Escape") setNoteOpen(false)
                         }}
                     />
@@ -819,7 +851,9 @@ function animateBadge(badge: HTMLElement, d: HTMLElement, from: number, to: numb
 
     if (from === to) {
         d.textContent = ""
-        const s = document.createElement("span"); s.textContent = String(to); d.appendChild(s)
+        const s = document.createElement("span")
+        s.textContent = String(to)
+        d.appendChild(s)
         return
     }
 
@@ -831,7 +865,11 @@ function animateBadge(badge: HTMLElement, d: HTMLElement, from: number, to: numb
     d.textContent = ""
     if (dir === "down") {
         const rev = [...col].reverse()
-        rev.forEach(n => { const s = document.createElement("span"); s.textContent = String(n); d.appendChild(s) })
+        rev.forEach(n => {
+            const s = document.createElement("span")
+            s.textContent = String(n)
+            d.appendChild(s)
+        })
         d.style.transition = "none"
         d.style.transform  = `translateY(-${(rev.length - 1) * lineH}px)`
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -839,7 +877,11 @@ function animateBadge(badge: HTMLElement, d: HTMLElement, from: number, to: numb
             d.style.transform  = "translateY(0)"
         }))
     } else {
-        col.forEach(n => { const s = document.createElement("span"); s.textContent = String(n); d.appendChild(s) })
+        col.forEach(n => {
+            const s = document.createElement("span")
+            s.textContent = String(n)
+            d.appendChild(s)
+        })
         d.style.transition = "none"
         d.style.transform  = "translateY(0)"
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -927,9 +969,13 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
     const { byTimestamp: feedback, set: setFeedback, parts: partFeedback, setPart, enabled: feedbackOn } = useFeedback(activeThread)
 
     const [markers, setMarkers] = useState<{ at: number; done: boolean }[]>([])
-    const itemCount = useRef(0); itemCount.current = items.length
+    const itemCount = useRef(0)
+    itemCount.current = items.length
     const wasRemembering = useRef(false)
-    useEffect(() => { setMarkers([]); wasRemembering.current = false }, [activeThread])
+    useEffect(() => {
+        setMarkers([])
+        wasRemembering.current = false
+    }, [activeThread])
     useEffect(() => {
         if (isRemembering && !wasRemembering.current) {
             setMarkers(m => {

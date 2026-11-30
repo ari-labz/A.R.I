@@ -46,7 +46,10 @@ function computeBands(freq: Uint8Array, sampleRate: number, fftSize: number, out
         const i0 = Math.max(0, Math.floor(BAND_EDGES_HZ[b] / binHz))
         const i1 = Math.min(freq.length - 1, Math.ceil(BAND_EDGES_HZ[b + 1] / binHz))
         let sum = 0, n = 0
-        for (let i = i0; i <= i1; i++) { sum += freq[i]; n++ }
+        for (let i = i0; i <= i1; i++) {
+            sum += freq[i]
+            n++
+        }
         const avg = n > 0 ? sum / n / 255 : 0
         // Gamma and gain so quiet speech still registers.
         out[b] = Math.min(1, Math.pow(avg, 0.85) * 1.5)
@@ -124,7 +127,10 @@ export async function startListening(
             src.start(start)
             nextStart = start + buf.duration
             active.add(src)
-            src.onended = () => { active.delete(src); checkPlayed() }
+            src.onended = () => {
+                active.delete(src)
+                checkPlayed()
+            }
         }).catch(() => { /* skip undecodable frame */ })
     }
     const flushAudio = () => {
@@ -135,7 +141,10 @@ export async function startListening(
 
     ws.onmessage = e => {
         // Binary is audio.
-        if (typeof e.data !== "string") { playWav(e.data as ArrayBuffer); return }
+        if (typeof e.data !== "string") {
+            playWav(e.data as ArrayBuffer)
+            return
+        }
         try {
             const evt = JSON.parse(e.data)
             // A new turn supersedes queued speech.

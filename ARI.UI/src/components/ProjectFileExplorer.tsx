@@ -50,10 +50,15 @@ export default function ProjectFileExplorer({ projectId }: Props) {
     const dragDepth    = useRef(0)
 
     const load = useCallback(async (p: string) => {
-        setLoading(true); setError(null)
+        setLoading(true)
+        setError(null)
         try {
             const res = await apiFetch(`/api/v1/projects/${projectId}/files?path=${encodeURIComponent(p)}`)
-            if (!res.ok) { setError((await res.json().catch(() => null))?.error ?? "Failed to load files."); setEntries([]); return }
+            if (!res.ok) {
+                setError((await res.json().catch(() => null))?.error ?? "Failed to load files.")
+                setEntries([])
+                return
+            }
             const data = await res.json()
             setEntries(data.entries ?? [])
         } catch { setError("Could not reach ARI."); setEntries([]) }
@@ -76,7 +81,10 @@ export default function ProjectFileExplorer({ projectId }: Props) {
             const fd = new FormData()
             for (const f of list) fd.append("files", f)
             const res = await apiFetch(`/api/v1/projects/${projectId}/files?path=${encodeURIComponent(path)}`, { method: "POST", body: fd })
-            if (!res.ok) { setError((await res.json().catch(() => null))?.error ?? "Upload failed."); return }
+            if (!res.ok) {
+                setError((await res.json().catch(() => null))?.error ?? "Upload failed.")
+                return
+            }
             await load(path)
         } catch { setError("Upload failed — could not reach ARI.") }
         finally { setUploading(false) }
@@ -87,12 +95,18 @@ export default function ProjectFileExplorer({ projectId }: Props) {
         if (!confirm(`Delete "${entry.name}"?${entry.isDir ? " This deletes the whole folder." : ""}`)) return
         const entryPath = path ? `${path}/${entry.name}` : entry.name
         const res = await apiFetch(`/api/v1/projects/${projectId}/files?path=${encodeURIComponent(entryPath)}`, { method: "DELETE" })
-        if (!res.ok) { setError((await res.json().catch(() => null))?.error ?? "Delete failed."); return }
+        if (!res.ok) {
+            setError((await res.json().catch(() => null))?.error ?? "Delete failed.")
+            return
+        }
         await load(path)
     }
 
     function openEntry(entry: FileEntry) {
-        if (entry.isDir) { setPath(path ? `${path}/${entry.name}` : entry.name); return }
+        if (entry.isDir) {
+            setPath(path ? `${path}/${entry.name}` : entry.name)
+            return
+        }
         const entryPath = path ? `${path}/${entry.name}` : entry.name
         window.open(`/api/v1/projects/${projectId}/files/content?path=${encodeURIComponent(entryPath)}`, "_blank")
     }

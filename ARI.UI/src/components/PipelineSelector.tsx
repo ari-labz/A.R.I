@@ -40,7 +40,10 @@ export default function PipelineSelector({ pipelines, value, onChange, orientati
         return () => clearTimeout(t)
     }, [activeIndex])
 
-    useEffect(() => { mounted.current = true; setInstant(false) }, [])
+    useEffect(() => {
+        mounted.current = true
+        setInstant(false)
+    }, [])
 
     const isH = orientation === "horizontal"
 

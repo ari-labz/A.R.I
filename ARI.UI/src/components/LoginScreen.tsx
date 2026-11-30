@@ -53,8 +53,14 @@ export default function LoginScreen({ onLoginSuccess }: Props) {
 
     async function handleChangePassword(e: React.FormEvent) {
         e.preventDefault()
-        if (newPassword.length < 8) { setError("Password must be at least 8 characters."); return }
-        if (newPassword !== confirmPassword) { setError("Passwords do not match."); return }
+        if (newPassword.length < 8) {
+            setError("Password must be at least 8 characters.")
+            return
+        }
+        if (newPassword !== confirmPassword) {
+            setError("Passwords do not match.")
+            return
+        }
         setError(null)
         setLoading(true)
         try {

@@ -70,32 +70,59 @@ export default function InputArea({
     }, [input])
 
     function updateCmdPopup(val: string) {
-        if (!val.startsWith("/")) { setCmdMatches([]); setCmdIndex(-1); return }
+        if (!val.startsWith("/")) {
+            setCmdMatches([])
+            setCmdIndex(-1)
+            return
+        }
         const query = val.toLowerCase()
         const matches = commands.filter(c => c.cmd.toLowerCase().startsWith(query))
         if (!matches.length || matches.some(c => c.cmd.toLowerCase() === query.trimEnd())) {
-            setCmdMatches([]); setCmdIndex(-1); return
+            setCmdMatches([])
+            setCmdIndex(-1)
+            return
         }
         setCmdMatches(matches)
     }
 
     function applyCmd(c: Command) {
         setInput(c.cmd + " ")
-        setCmdMatches([]); setCmdIndex(-1)
+        setCmdMatches([])
+        setCmdIndex(-1)
         textareaRef.current?.focus()
     }
 
     function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-        if (!serverReady) { e.preventDefault(); return }
+        if (!serverReady) {
+            e.preventDefault()
+            return
+        }
         if (cmdMatches.length > 0) {
-            if (e.key === "ArrowDown") { e.preventDefault(); setCmdIndex(i => (i + 1) % cmdMatches.length); return }
-            if (e.key === "ArrowUp")   { e.preventDefault(); setCmdIndex(i => (i - 1 + cmdMatches.length) % cmdMatches.length); return }
-            if (e.key === "Tab")       { e.preventDefault(); applyCmd(cmdMatches[cmdIndex >= 0 ? cmdIndex : 0]); return }
-            if (e.key === "Escape")    { setCmdMatches([]); setCmdIndex(-1); return }
+            if (e.key === "ArrowDown") {
+                e.preventDefault()
+                setCmdIndex(i => (i + 1) % cmdMatches.length)
+                return
+            }
+            if (e.key === "ArrowUp") {
+                e.preventDefault()
+                setCmdIndex(i => (i - 1 + cmdMatches.length) % cmdMatches.length)
+                return
+            }
+            if (e.key === "Tab") {
+                e.preventDefault()
+                applyCmd(cmdMatches[cmdIndex >= 0 ? cmdIndex : 0])
+                return
+            }
+            if (e.key === "Escape") {
+                setCmdMatches([])
+                setCmdIndex(-1)
+                return
+            }
         }
         const isMobile = window.matchMedia("(pointer: coarse)").matches
         if (e.key === "Enter" && !e.shiftKey && !isMobile) {
-            e.preventDefault(); submit()
+            e.preventDefault()
+            submit()
         }
     }
 
@@ -106,7 +133,8 @@ export default function InputArea({
         submitting.current = true
         onSend(text)
         setInput("")
-        setCmdMatches([]); setCmdIndex(-1)
+        setCmdMatches([])
+        setCmdIndex(-1)
         requestAnimationFrame(() => { submitting.current = false })
     }
 
@@ -155,7 +183,8 @@ export default function InputArea({
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M20 6L9 17l-5-5"/>
                         </svg>
-                        Accept &amp; Build
+                        Accept &amp
+                        Build
                     </button>
                     <button className="plan-decision-btn plan-decision-amend" onClick={() => { setAmending(true); requestAnimationFrame(() => textareaRef.current?.focus()) }}>
                         Amend

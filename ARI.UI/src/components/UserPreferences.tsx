@@ -64,7 +64,10 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
             method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: tokenName }),
         })
         const data = await res.json().catch(() => ({}))
-        if (!res.ok) { setTokenError((data as { error?: string }).error ?? "Could not make the token"); return }
+        if (!res.ok) {
+            setTokenError((data as { error?: string }).error ?? "Could not make the token")
+            return
+        }
         setNewToken(data.token)
         setTokenName("")
         setTokens(prev => [data.details, ...prev])
@@ -90,7 +93,10 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
                 method: "PUT", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ commands: next }),
             })
-            if (!res.ok) { setAllowedError("Couldn't update the list."); return }
+            if (!res.ok) {
+                setAllowedError("Couldn't update the list.")
+                return
+            }
             setAllowed(next)
         } catch { setAllowedError("Couldn't update the list.") }
     }
@@ -125,16 +131,27 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
 
     async function savePassword(e: React.FormEvent) {
         e.preventDefault()
-        if (newPw.length < 8) { setPwError("At least 8 characters required."); return }
-        if (newPw !== confirmPw) { setPwError("Passwords do not match."); return }
+        if (newPw.length < 8) {
+            setPwError("At least 8 characters required.")
+            return
+        }
+        if (newPw !== confirmPw) {
+            setPwError("Passwords do not match.")
+            return
+        }
         setPwError(null)
         setPwLoading(true)
         setPwSaved(false)
         try {
             await changePassword(currentPw, newPw)
-            setCurrentPw(""); setNewPw(""); setConfirmPw("")
+            setCurrentPw("")
+            setNewPw("")
+            setConfirmPw("")
             setPwSaved(true)
-            setTimeout(() => { setPwSaved(false); setPwOpen(false) }, 2000)
+            setTimeout(() => {
+                setPwSaved(false)
+                setPwOpen(false)
+            }, 2000)
         } catch (err) {
             setPwError(err instanceof Error ? err.message : "Failed to change password")
         } finally {
@@ -145,7 +162,10 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
     async function changeUsername(e: React.FormEvent) {
         e.preventDefault()
         const name = newUsername.trim()
-        if (!name) { setUnError("Username cannot be empty."); return }
+        if (!name) {
+            setUnError("Username cannot be empty.")
+            return
+        }
         setUnError(null)
         setUnLoading(true)
         try {
@@ -155,7 +175,10 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
                 body:    JSON.stringify({ username: name, currentPassword: unPassword }),
             })
             const d = await res.json().catch(() => ({}))
-            if (!res.ok) { setUnError((d as { error?: string }).error ?? "Failed"); return }
+            if (!res.ok) {
+                setUnError((d as { error?: string }).error ?? "Failed")
+                return
+            }
             // The server revoked all sessions, so sign in again with the new username.
             onLogout()
         } finally {

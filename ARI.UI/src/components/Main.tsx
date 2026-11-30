@@ -90,17 +90,28 @@ export default function Main({
     const [reopened,    setReopened]    = useState<EditWin | null>(null)
     const [closedPages, setClosedPages] = useState<Set<string>>(new Set())
     const userTurns = useMemo(() => items.filter(i => i.type === "userMessage").length, [items])
-    useEffect(() => { setReopened(null); setClosedPages(new Set()) }, [userTurns, activeThread])
+    useEffect(() => {
+        setReopened(null)
+        setClosedPages(new Set())
+    }, [userTurns, activeThread])
     useEffect(() => {
         const open = (e: Event) => {
             const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".ari-visual-card")
             if (!card || (e instanceof KeyboardEvent && e.key !== "Enter")) return
             const w = pageWindow(card.dataset.visualSrc ?? "", card.dataset.visualName ?? "page")
-            setClosedPages(c => { const n = new Set(c); n.delete(w.id); return n })
+            setClosedPages(c => {
+                const n = new Set(c)
+                n.delete(w.id)
+                return n
+            })
             setReopened(w)
         }
-        document.addEventListener("click", open); document.addEventListener("keydown", open)
-        return () => { document.removeEventListener("click", open); document.removeEventListener("keydown", open) }
+        document.addEventListener("click", open)
+        document.addEventListener("keydown", open)
+        return () => {
+            document.removeEventListener("click", open)
+            document.removeEventListener("keydown", open)
+        }
     }, [])
     const liveEdits = useMemo(() => {
         if (speechMode) return []
@@ -110,10 +121,17 @@ export default function Main({
     const [shownEdits, setShownEdits] = useState(liveEdits)
     const [leaving, setLeaving] = useState(false)
     useEffect(() => {
-        if (liveEdits.length) { setShownEdits(liveEdits); setLeaving(false); return }
+        if (liveEdits.length) {
+            setShownEdits(liveEdits)
+            setLeaving(false)
+            return
+        }
         if (!shownEdits.length) return
         setLeaving(true)
-        const t = window.setTimeout(() => { setShownEdits([]); setLeaving(false) }, 900)
+        const t = window.setTimeout(() => {
+            setShownEdits([])
+            setLeaving(false)
+        }, 900)
         return () => clearTimeout(t)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [liveEdits])
@@ -134,8 +152,14 @@ export default function Main({
     }, [])
     const sidebarFoldedForEdits = useRef(false)
     useEffect(() => {
-        if (editsOpen && !sidebarCollapsed) { sidebarFoldedForEdits.current = true; onSetSidebarCollapsed(true) }
-        else if (!editsOpen && !shownEdits.length && sidebarFoldedForEdits.current) { sidebarFoldedForEdits.current = false; onSetSidebarCollapsed(false) }
+        if (editsOpen && !sidebarCollapsed) {
+            sidebarFoldedForEdits.current = true
+            onSetSidebarCollapsed(true)
+        }
+        else if (!editsOpen && !shownEdits.length && sidebarFoldedForEdits.current) {
+            sidebarFoldedForEdits.current = false
+            onSetSidebarCollapsed(false)
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editsOpen, shownEdits.length])
     const [dropVisible,     setDropVisible]     = useState(false)
@@ -155,7 +179,8 @@ export default function Main({
         dragCounterRef.current--
         if (dragCounterRef.current <= 0) {
             dragCounterRef.current = 0
-            setDropVisible(false); setDropHovering(false)
+            setDropVisible(false)
+            setDropHovering(false)
         }
     }, [])
     const handleDragOver = useCallback((e: DragEvent) => {
@@ -164,7 +189,8 @@ export default function Main({
     const handleDrop = useCallback((e: DragEvent) => {
         e.preventDefault()
         dragCounterRef.current = 0
-        setDropVisible(false); setDropHovering(false)
+        setDropVisible(false)
+        setDropHovering(false)
     }, [])
 
     useEffect(() => {
@@ -206,7 +232,8 @@ export default function Main({
 
     function handleDropMessage(files: File[]) {
         dragCounterRef.current = 0
-        setDropVisible(false); setDropHovering(false)
+        setDropVisible(false)
+        setDropHovering(false)
         if (files.length && !takePluginFiles(files)) onUploadMessageFiles(files)
     }
 

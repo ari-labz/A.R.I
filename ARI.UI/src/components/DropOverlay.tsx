@@ -8,7 +8,8 @@ export default function DropOverlay({ visible, hovering, onDropMessage }: Props)
     if (!visible) return null
 
     function handleDrop(e: React.DragEvent) {
-        e.preventDefault(); e.stopPropagation()
+        e.preventDefault()
+        e.stopPropagation()
         onDropMessage([...(e.dataTransfer.files ?? [])])
     }
 

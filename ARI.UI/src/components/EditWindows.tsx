@@ -68,8 +68,13 @@ function usePlay(w: EditWin, live: boolean, total: number) {
     const [phase, setPhase] = useState<Phase>(live ? 0 : 2)
     const [typed, setTyped] = useState(live ? 0 : total)
     useEffect(() => {
-        if (!live) { setPhase(2); setTyped(total); return }
-        setPhase(0); setTyped(0)
+        if (!live) {
+            setPhase(2)
+            setTyped(total)
+            return
+        }
+        setPhase(0)
+        setTyped(0)
         let t2: number | undefined, iv: number | undefined
         const t1 = window.setTimeout(() => {
             setPhase(1)
@@ -78,7 +83,11 @@ function usePlay(w: EditWin, live: boolean, total: number) {
                 iv = window.setInterval(() => setTyped(n => { if (n >= total) { window.clearInterval(iv); return n } return n + 1 }), 22)
             }, 650)
         }, w.old.length ? 900 : 300)
-        return () => { clearTimeout(t1); clearTimeout(t2); clearInterval(iv) }
+        return () => {
+            clearTimeout(t1)
+            clearTimeout(t2)
+            clearInterval(iv)
+        }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [w.version, live])
     return { phase, typed }
@@ -125,7 +134,10 @@ export default function EditWindows({ windows, leaving, onClose }: Props) {
 
     // Windows from history show their finished state, without replaying.
     useEffect(() => {
-        if (seen.current === null) { seen.current = new Set(windows.map(w => w.id + w.version)); return }
+        if (seen.current === null) {
+            seen.current = new Set(windows.map(w => w.id + w.version))
+            return
+        }
         const fresh = windows.filter(w => !seen.current!.has(w.id + w.version))
         if (!fresh.length) return
         fresh.forEach(w => seen.current!.add(w.id + w.version))

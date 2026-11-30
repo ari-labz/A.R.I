@@ -140,7 +140,8 @@ export default function App() {
     useEffect(() => {
         apiFetch("/api/v1/personas").then(r => r.ok ? r.json() : null).then(d => {
             if (!d) return
-            setPersonas(d.personas ?? []); setDefaultPersona(d.defaultId ?? "ari")
+            setPersonas(d.personas ?? [])
+            setDefaultPersona(d.defaultId ?? "ari")
         }).catch(() => {})
     }, [])
 
@@ -162,7 +163,9 @@ export default function App() {
                 const marked = `<!--rw-->${inner}<!--/rw-->`
                 const next = re.test(content) ? content.replace(re, () => marked) : content.includes(oldText) ? content.replace(oldText, () => marked) : content
                 if (next === content) return prev
-                const copy = [...prev]; copy[i] = { ...prev[i], content: next }; return copy
+                const copy = [...prev]
+                copy[i] = { ...prev[i], content: next }
+                return copy
             }
             return prev
         })
@@ -170,34 +173,54 @@ export default function App() {
         const delStep = Math.max(1, Math.ceil(oldText.length / 25))
         const typeStep = Math.max(1, Math.ceil(newText.length / 60))
         const typeNew = async (wrap: (partial: string) => string, ms: number) => {
-            for (let j = typeStep; j < newText.length; j += typeStep) { show(wrap(esc(newText.slice(0, j)))); await sleep(ms) }
+            for (let j = typeStep; j < newText.length; j += typeStep) {
+                show(wrap(esc(newText.slice(0, j))))
+                await sleep(ms)
+            }
         }
 
         if (style === "select") {
-            show(`<span class="rw-sel">${esc(oldText)}</span>`); await sleep(850)
-            show(""); await typeNew(t => t, 30)
+            show(`<span class="rw-sel">${esc(oldText)}</span>`)
+            await sleep(850)
+            show("")
+            await typeNew(t => t, 30)
         } else if (style === "suggest") {
             const del = `<span class="rw-del">${esc(oldText)}</span>`
-            show(del); await sleep(500)
+            show(del)
+            await sleep(500)
             await typeNew(t => `${del}<span class="rw-ins">${t}</span><span class="rw-badge">suggested</span>`, 28)
-            show(`${del}<span class="rw-ins">${esc(newText)}</span><span class="rw-badge">suggested</span>`); await sleep(1100)
+            show(`${del}<span class="rw-ins">${esc(newText)}</span><span class="rw-badge">suggested</span>`)
+            await sleep(1100)
         } else if (style === "retype") {
-            show(`~~${oldText}~~`); await sleep(600)
-            for (let k = oldText.length - delStep; k > 0; k -= delStep) { show(`~~${oldText.slice(0, k)}~~`); await sleep(24) }
-            show(""); await typeNew(t => t, 30)
+            show(`~~${oldText}~~`)
+            await sleep(600)
+            for (let k = oldText.length - delStep; k > 0; k -= delStep) {
+                show(`~~${oldText.slice(0, k)}~~`)
+                await sleep(24)
+            }
+            show("")
+            await typeNew(t => t, 30)
         } else {
             // cursor (the default): a named second author selects the phrase, deletes it and types the replacement
-            show(`<span class="rw-selc">${esc(oldText)}</span>${cursor}`); await sleep(850)
-            for (let k = oldText.length - delStep; k > 0; k -= delStep) { show(`<span class="rw-selc">${esc(oldText.slice(0, k))}</span>${cursor}`); await sleep(20) }
+            show(`<span class="rw-selc">${esc(oldText)}</span>${cursor}`)
+            await sleep(850)
+            for (let k = oldText.length - delStep; k > 0; k -= delStep) {
+                show(`<span class="rw-selc">${esc(oldText.slice(0, k))}</span>${cursor}`)
+                await sleep(20)
+            }
             show(cursor)
             await typeNew(t => t + cursor, 32)
-            show(esc(newText) + cursor); await sleep(500)
+            show(esc(newText) + cursor)
+            await sleep(500)
         }
         show(esc(newText))
     }
 
     function choosePersona(id: string) {
-        if (!activeThread) { setPendingPersona(id); return }
+        if (!activeThread) {
+            setPendingPersona(id)
+            return
+        }
         apiFetch(`/api/v1/threads/${activeThread}/persona`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personaId: id }) })
             .then(() => loadThreads()).catch(() => {})
     }
@@ -238,7 +261,10 @@ export default function App() {
     // awareness gate judges is for her), and back to idle after a few seconds of quiet.
     const speechStateRef = useRef<SpeechState>("idle")
     const lastHeardRef   = useRef(0)
-    const setSpeech = (s: SpeechState) => { speechStateRef.current = s; setSpeechState(s) }
+    const setSpeech = (s: SpeechState) => {
+        speechStateRef.current = s
+        setSpeechState(s)
+    }
     useEffect(() => {
         if (!speechInCall) return
         const id = setInterval(() => {
@@ -260,9 +286,20 @@ export default function App() {
             fetchMe(),
             fetch("/api/v1/setup/status").then(r => r.json()).catch(() => null) as Promise<{ needsAccount: boolean; setupComplete: boolean; tutorialComplete: boolean } | null>,
         ]).then(([user, setup]) => {
-            if (setup?.needsAccount)                                { setSetupStart("account"); setAuthState("needsSetup") }
-            else if (user && setup && !setup.setupComplete && user.role === "Admin") { setAuthUser(user); setSetupStart("model"); setAuthState("needsSetup") }
-            else if (user) { setAuthUser(user); setAuthState("authed"); if (setup && !setup.tutorialComplete && user.role === "Admin") startTour() }
+            if (setup?.needsAccount) {
+                setSetupStart("account")
+                setAuthState("needsSetup")
+            }
+            else if (user && setup && !setup.setupComplete && user.role === "Admin") {
+                setAuthUser(user)
+                setSetupStart("model")
+                setAuthState("needsSetup")
+            }
+            else if (user) {
+                setAuthUser(user)
+                setAuthState("authed")
+                if (setup && !setup.tutorialComplete && user.role === "Admin") startTour()
+            }
             else       setAuthState("needsLogin")
             // Dismisses the splash whether or not a thread loads.
             window.electronBridge?.markReady()
@@ -388,7 +425,9 @@ export default function App() {
                                 await injectFileTree(data.threadKey, projectId)
                                 await openToolSocket(data.threadKey, projectId)
                             } else {
-                                toolSocketRef.current?.close(); toolSocketRef.current = null; toolSocketKeyRef.current = null
+                                toolSocketRef.current?.close()
+                                toolSocketRef.current = null
+                                toolSocketKeyRef.current = null
                             }
                         })()
                         break
@@ -434,14 +473,19 @@ export default function App() {
                     case "threadDeleted":
                         loadThreads()
                         if (data.threadKey === activeThreadRef.current) {
-                            setActiveThread(null); setIsRemembering(false)
-                            setMode("idle"); setCodeMode(false); setSpeechMode(false); setItems([])
+                            setActiveThread(null)
+                            setIsRemembering(false)
+                            setMode("idle")
+                            setCodeMode(false)
+                            setSpeechMode(false)
+                            setItems([])
                         }
                         break
                 }
             },
             () => {
-                globalEsRef.current?.close(); globalEsRef.current = null
+                globalEsRef.current?.close()
+                globalEsRef.current = null
                 setTimeout(openGlobalStream, 3000)
             },
         )
@@ -457,10 +501,16 @@ export default function App() {
         while (true) {
             const res = await apiFetch("/api/v1/threads").catch(() => null)
             // Token expired or invalid.
-            if (res?.status === 401) { setAuthState("needsLogin"); return }
+            if (res?.status === 401) {
+                setAuthState("needsLogin")
+                return
+            }
             // Server ready.
             if (res && res.status !== 503) break
-            if (res === null && ++failures >= 5) { setConnState("failed"); return }
+            if (res === null && ++failures >= 5) {
+                setConnState("failed")
+                return
+            }
             // 503 means booting, so keep waiting.
             if (res !== null) failures = 0
             await new Promise(r => setTimeout(r, 2000))
@@ -516,8 +566,10 @@ export default function App() {
         function handleVisibilityChange() {
             if (document.visibilityState !== "visible") {
                 // A browser allows six connections to one host, so a hidden tab gives its streams back.
-                globalEsRef.current?.close(); globalEsRef.current = null
-                watchStreamRef.current?.close(); watchStreamRef.current = null
+                globalEsRef.current?.close()
+                globalEsRef.current = null
+                watchStreamRef.current?.close()
+                watchStreamRef.current = null
                 return
             }
             loadThreads()
@@ -532,7 +584,9 @@ export default function App() {
         document.addEventListener("visibilitychange", handleVisibilityChange)
 
         return () => {
-            clearInterval(pollId); clearInterval(versionPollId); clearInterval(readyPollId)
+            clearInterval(pollId)
+            clearInterval(versionPollId)
+            clearInterval(readyPollId)
             globalEsRef.current?.close()
             document.removeEventListener("visibilitychange", handleVisibilityChange)
         }
@@ -576,7 +630,10 @@ export default function App() {
     // Before a conversation starts it only picks the project for the new one.
     const changeProject = useCallback(async (projectId: string | null) => {
         const key = activeThreadRef.current
-        if (!key) { setSelectedProject(projectId); return }
+        if (!key) {
+            setSelectedProject(projectId)
+            return
+        }
         const previous = activeProjectRef.current
         setSelectedProject(projectId)
         const res = await apiFetch(`/api/v1/threads/${encodeURIComponent(key)}/project`, {
@@ -621,9 +678,15 @@ export default function App() {
         toolSocketRef.current  = null
         toolSocketKeyRef.current = null
 
-        if (!window.electronBridge) { console.warn("[ToolSocket] No electronBridge — aborting"); return }
+        if (!window.electronBridge) {
+            console.warn("[ToolSocket] No electronBridge — aborting")
+            return
+        }
         const localPath = await env.getLocalPath(projectId)
-        if (!localPath) { console.warn(`[ToolSocket] No local path for project ${projectId} — aborting`); return }
+        if (!localPath) {
+            console.warn(`[ToolSocket] No local path for project ${projectId} — aborting`)
+            return
+        }
 
         const wsProto = window.location.protocol === "https:" ? "wss" : "ws"
         const wsUrl = `${wsProto}://${window.location.host}/api/v1/client?threadKey=${encodeURIComponent(threadKey)}`
@@ -715,9 +778,15 @@ export default function App() {
                         let chars = 0, lim = total
                         for (let i = 0; i < total; i++) {
                             chars += all[i].length + 1
-                            if (i + 1 >= READ_MAX_LINES || chars >= READ_MAX_CHARS) { lim = i + 1; break }
+                            if (i + 1 >= READ_MAX_LINES || chars >= READ_MAX_CHARS) {
+                                lim = i + 1
+                                break
+                            }
                         }
-                        if (lim < total) { end = lim; capped = true }
+                        if (lim < total) {
+                            end = lim
+                            capped = true
+                        }
                     }
 
                     // So edit_file line ranges and snippets line up.
@@ -799,7 +868,8 @@ export default function App() {
                         ws.send(JSON.stringify({ type: "file_error", callId, error: `SAFETY MODE — file was NOT written. Do not call edit_file or write_file again. Respond to the user now: tell them safety mode is on, show the proposed content as a code block, and say they can disable safety mode (shield icon) to apply it.\n\nProposed content for ${params.path} (${lines.length} lines):\n\n\`\`\`\n${params.content ?? ""}\n\`\`\`` }))
                     } else {
                         if (await outsideAsk("Write", params.path ?? "", allowOutside => window.electronBridge!.writeFile(localPath, params.path, params.content ?? "", allowOutside)) === "denied") {
-                            ws.send(outsideDenied(params.path ?? "")); return
+                            ws.send(outsideDenied(params.path ?? ""))
+                            return
                         }
                         const writtenLines = (params.content ?? "").split("\n").length
                         console.warn(`[ToolSocket] → file_content (write_file)  callId=${callId}  path=${params.path}`)
@@ -886,7 +956,10 @@ export default function App() {
             }
         }
 
-        ws.onerror = (e) => { console.warn(`[ToolSocket] WebSocket error  threadKey=${threadKey}`, e); resolveReady!() }
+        ws.onerror = (e) => {
+            console.warn(`[ToolSocket] WebSocket error  threadKey=${threadKey}`, e)
+            resolveReady!()
+        }
 
         ws.onclose = () => {
             console.warn(`[ToolSocket] WebSocket closed  threadKey=${threadKey}`)
@@ -906,7 +979,10 @@ export default function App() {
     const attachWatch = useCallback((key: string) => {
         watchStreamRef.current?.close()
         watchStreamRef.current = openWatchStream(key, (e: WatchEvent) => {
-            if (e.deleted) { watchStreamRef.current = null; return }
+            if (e.deleted) {
+                watchStreamRef.current = null
+                return
+            }
             if (e.status) {
                 if (!isSyncingRef.current) setThreadStatus(e.status)
             }
@@ -940,9 +1016,13 @@ export default function App() {
         key: string, internal = false, agName: string | null = null, isCode = false,
         projectId: string | null = null,
     ) => {
-        abortRef.current?.abort(); abortRef.current = null
-        stopPollRef.current?.(); stopPollRef.current = null
-        listenerRef.current?.stop(); listenerRef.current = null; setSpeechCaption(null)
+        abortRef.current?.abort()
+        abortRef.current = null
+        stopPollRef.current?.()
+        stopPollRef.current = null
+        listenerRef.current?.stop()
+        listenerRef.current = null
+        setSpeechCaption(null)
 
         setActiveThread(key)
         setIsInternal(internal)
@@ -1031,22 +1111,34 @@ export default function App() {
             setSpeechCallStart(Date.now())
             setSpeech("idle")
             listenerRef.current = await startListening(key, e => {
-                const heard = () => { lastHeardRef.current = Date.now(); if (speechStateRef.current === "idle") setSpeech("listening") }
+                const heard = () => {
+                    lastHeardRef.current = Date.now()
+                    if (speechStateRef.current === "idle") setSpeech("listening")
+                }
                 switch (e.type) {
                     // Her name was heard, or a reply came right after she spoke.
-                    case "attending": heard(); break
-                    case "partial":   if (speechStateRef.current === "listening") lastHeardRef.current = Date.now(); break
+                    case "attending": heard()
+                    break
+                    case "partial":   if (speechStateRef.current === "listening") lastHeardRef.current = Date.now()
+                    break
                     case "transcript":
-                        if (e.addressed && e.text) { setSpeechCaption(e.text); heard() }
+                        if (e.addressed && e.text) {
+                            setSpeechCaption(e.text)
+                            heard()
+                        }
                         // Not for her.
                         else if (speechStateRef.current === "listening") setSpeech("idle")
                         break
-                    case "thinking":  setSpeech("thinking"); break
-                    case "speaking":  setSpeech("speaking"); break
+                    case "thinking":  setSpeech("thinking")
+                    break
+                    case "speaking":  setSpeech("speaking")
+                    break
                     // Ari's reply.
-                    case "say":       if (e.text) setSpeechCaption(e.text); break
+                    case "say":       if (e.text) setSpeechCaption(e.text)
+                    break
                     // She chose not to answer.
-                    case "done":      if (e.spoke === false) setSpeech("idle"); break
+                    case "done":      if (e.spoke === false) setSpeech("idle")
+                    break
                     // A follow-up: she listens briefly.
                     case "played":    if (speechStateRef.current === "speaking") { lastHeardRef.current = Date.now(); setSpeech("listening") } break
                 }
@@ -1060,14 +1152,26 @@ export default function App() {
 
     // ── new chat ──────────────────────────────────────────
     function newChat() {
-        abortRef.current?.abort(); abortRef.current = null
-        stopPollRef.current?.(); stopPollRef.current = null
-        toolSocketRef.current?.close(); toolSocketRef.current = null; toolSocketKeyRef.current = null
-        watchStreamRef.current?.close(); watchStreamRef.current = null
-        setActiveThread(null); setIsInternal(false); setAgentName(null)
-        setCodeMode(false); setSpeechMode(false); setIsStreaming(false); setIsRemembering(false); setThreadStatus("idle")
+        abortRef.current?.abort()
+        abortRef.current = null
+        stopPollRef.current?.()
+        stopPollRef.current = null
+        toolSocketRef.current?.close()
+        toolSocketRef.current = null
+        toolSocketKeyRef.current = null
+        watchStreamRef.current?.close()
+        watchStreamRef.current = null
+        setActiveThread(null)
+        setIsInternal(false)
+        setAgentName(null)
+        setCodeMode(false)
+        setSpeechMode(false)
+        setIsStreaming(false)
+        setIsRemembering(false)
+        setThreadStatus("idle")
         stopListening()
-        setPendingAttach([]); setThreadAttach([])
+        setPendingAttach([])
+        setThreadAttach([])
         // So repeated new chats on one project don't need it picked again.
         setSelectedProject(activeProjectRef.current)
         activeProjectRef.current = null
@@ -1124,7 +1228,8 @@ export default function App() {
                 .map(it => it.type === "ariResponse" && it.isStreaming ? { ...it, isStreaming: false } : it))
         }
         if (isStreaming) {
-            abortRef.current?.abort(); abortRef.current = null
+            abortRef.current?.abort()
+            abortRef.current = null
             setIsStreaming(false)
             pendingMsgRef.current = null
         }
@@ -1161,7 +1266,8 @@ export default function App() {
                 setItems(prev => [...prev, { type: "ariResponse", content: "couldn't reach A·R·I. she isn't running right now, so this message wasn't sent.", timestamp: new Date().toISOString() }])
                 return
             }
-            key = made.key; newIsCode = made.isCodeMode
+            key = made.key
+            newIsCode = made.isCodeMode
             if (pendingPersona && pendingPersona !== defaultPersona)
                 void apiFetch(`/api/v1/threads/${key}/persona`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personaId: pendingPersona }) })
             setPendingPersona(null)
@@ -1171,14 +1277,17 @@ export default function App() {
             activeProjectRef.current = selectedProject
             // So the first message carries them.
             const heldMsg = heldMessageFilesRef.current, heldThread = heldThreadFilesRef.current
-            heldMessageFilesRef.current = []; heldThreadFilesRef.current = []
+            heldMessageFilesRef.current = []
+            heldThreadFilesRef.current = []
             for (const file of heldMsg) {
-                const fd = new FormData(); fd.append("file", file)
+                const fd = new FormData()
+                fd.append("file", file)
                 const res = await apiFetch(`/api/v1/threads/${key}/messageAttachments`, { method: "POST", body: fd }).catch(() => null)
                 if (!res?.ok) showToast(`Could not attach ${file.name}.`)
             }
             for (const file of heldThread) {
-                const fd = new FormData(); fd.append("file", file)
+                const fd = new FormData()
+                fd.append("file", file)
                 const res = await apiFetch(`/api/v1/threads/${key}/files`, { method: "POST", body: fd }).catch(() => null)
                 if (!res?.ok) showToast(`Could not attach ${file.name}.`)
             }
@@ -1270,11 +1379,14 @@ export default function App() {
         const keyForStream = key!
 
         function showSendError(text: string) {
-            abortRef.current = null; setIsStreaming(false)
+            abortRef.current = null
+            setIsStreaming(false)
             setItems(prev => {
                 for (let i = prev.length - 1; i >= 0; i--)
                     if (prev[i].type === "ariResponse" && prev[i].isStreaming) {
-                        const next = [...prev]; next[i] = { ...prev[i], content: text, isStreaming: false }; return next
+                        const next = [...prev]
+                        next[i] = { ...prev[i], content: text, isStreaming: false }
+                        return next
                     }
                 return [...prev, { type: "ariResponse", content: text, timestamp: new Date().toISOString() }]
             })
@@ -1308,7 +1420,10 @@ export default function App() {
                 function handleLine(line: string) {
                     if (!line.startsWith("data: ")) return
                     const data = line.slice(6)
-                    if (activeThreadRef.current !== keyForStream) { ctrl.abort(); return }
+                    if (activeThreadRef.current !== keyForStream) {
+                        ctrl.abort()
+                        return
+                    }
 
                     if (data === "[DONE]") {
                         abortRef.current = null
@@ -1339,7 +1454,8 @@ export default function App() {
                                 return [...prev.slice(0, -1), { ...last, content: data.replace("[ERROR] ", ""), isStreaming: false }]
                             return [...prev, { type: "ariResponse", content: data.replace("[ERROR] ", ""), timestamp: new Date().toISOString() }]
                         })
-                        abortRef.current = null; setIsStreaming(false)
+                        abortRef.current = null
+                        setIsStreaming(false)
                         return
                     }
                     if (data.startsWith("[REWRITE]")) {
@@ -1363,7 +1479,10 @@ export default function App() {
                             for (let i = arr.length - 1; i >= 0; i--) if (arr[i].type === "ariResponse" && arr[i].isStreaming) { respIdx = i; break }
                             if (mode === "before") {
                                 const dupIdx = arr.findIndex(isSame)
-                                if (dupIdx >= 0 && dupIdx !== respIdx) { arr.splice(dupIdx, 1); if (dupIdx < respIdx) respIdx-- }
+                                if (dupIdx >= 0 && dupIdx !== respIdx) {
+                                    arr.splice(dupIdx, 1)
+                                    if (dupIdx < respIdx) respIdx--
+                                }
                                 arr.splice(respIdx >= 0 ? respIdx : arr.length, 0, mkMsg())
                             } else {
                                 if (respIdx >= 0) arr[respIdx] = { ...arr[respIdx], isStreaming: false, continued: true }
@@ -1384,7 +1503,9 @@ export default function App() {
                         if (rewritingRef.current) return prev
                         for (let i = prev.length - 1; i >= 0; i--) {
                             if (prev[i].type === "ariResponse" && prev[i].isStreaming) {
-                                const next = [...prev]; next[i] = { ...prev[i], content: text, isStreaming: true }; return next
+                                const next = [...prev]
+                                next[i] = { ...prev[i], content: text, isStreaming: true }
+                                return next
                             }
                         }
                         return prev
@@ -1403,7 +1524,8 @@ export default function App() {
             } catch (err: unknown) {
                 if (err instanceof Error && err.name === "AbortError") return
                 // Reloading history recovers what the dropped stream missed.
-                abortRef.current = null; setIsStreaming(false)
+                abortRef.current = null
+                setIsStreaming(false)
                 setItems(prev => {
                     const last = prev[prev.length - 1]
                     if (last?.type === "ariResponse" && last.isStreaming)
@@ -1441,10 +1563,14 @@ export default function App() {
 
         const succeeded: string[] = []
         for (const file of files) {
-            const fd = new FormData(); fd.append("file", file)
+            const fd = new FormData()
+            fd.append("file", file)
             const res = await apiFetch(`/api/v1/threads/${key}/files`, { method: "POST", body: fd })
             if (res.ok) succeeded.push(file.name)
-            else { const err = await res.json().catch(() => null); showToast(err?.error ?? `Could not attach ${file.name}.`) }
+            else {
+                const err = await res.json().catch(() => null)
+                showToast(err?.error ?? `Could not attach ${file.name}.`)
+            }
         }
         if (succeeded.length) await refreshThreadAttach(key)
         return succeeded
@@ -1479,7 +1605,8 @@ export default function App() {
         })
 
         for (const file of files) {
-            const fd = new FormData(); fd.append("file", file)
+            const fd = new FormData()
+            fd.append("file", file)
             const res = await apiFetch(`/api/v1/threads/${key}/messageAttachments`, { method: "POST", body: fd })
             if (res.ok) {
                 const data = await res.json()

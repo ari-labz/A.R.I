@@ -20,7 +20,10 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
 
     const base = activeThread ? `/api/v1/threads/${activeThread}/browser` : null
 
-    useEffect(() => { setStatus({ open: false }); setHidden(false) }, [activeThread])
+    useEffect(() => {
+        setStatus({ open: false })
+        setHidden(false)
+    }, [activeThread])
 
     useEffect(() => {
         if (!base) return
@@ -34,7 +37,10 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
         }
         tick()
         const t = setInterval(tick, 2000)
-        return () => { stop = true; clearInterval(t) }
+        return () => {
+            stop = true
+            clearInterval(t)
+        }
     }, [base])
 
     useEffect(() => {
@@ -45,11 +51,17 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
     useEffect(() => {
         const onClick = (e: MouseEvent) => { if ((e.target as Element | null)?.closest?.("[data-open-browser]")) setHidden(false) }
         const onKey = (e: KeyboardEvent) => {
-            if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.("[data-open-browser]")) { e.preventDefault(); setHidden(false) }
+            if ((e.key === "Enter" || e.key === " ") && (e.target as Element | null)?.closest?.("[data-open-browser]")) {
+                e.preventDefault()
+                setHidden(false)
+            }
         }
         document.addEventListener("click", onClick)
         document.addEventListener("keydown", onKey)
-        return () => { document.removeEventListener("click", onClick); document.removeEventListener("keydown", onKey) }
+        return () => {
+            document.removeEventListener("click", onClick)
+            document.removeEventListener("keydown", onKey)
+        }
     }, [])
 
     const show = useCallback(() => setHidden(false), [])

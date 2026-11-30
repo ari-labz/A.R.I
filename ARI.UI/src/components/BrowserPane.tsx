@@ -48,12 +48,18 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
                 const r = await apiFetch(base + "/screen")
                 if (!r.ok || stop) return
                 const next = URL.createObjectURL(await r.blob())
-                setShot(prev => { if (prev) URL.revokeObjectURL(prev); return next })
+                setShot(prev => {
+                    if (prev) URL.revokeObjectURL(prev)
+                    return next
+                })
             } catch { /* try again */ }
         }
         grab()
         const t = setInterval(grab, status.waiting ? 700 : 1200)
-        return () => { stop = true; clearInterval(t) }
+        return () => {
+            stop = true
+            clearInterval(t)
+        }
     }, [base, status.open, status.waiting, hidden])
 
     // So the picture fills it with no empty strip.
@@ -71,7 +77,10 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         const observer = new ResizeObserver(report)
         observer.observe(view)
         report()
-        return () => { clearTimeout(timer); observer.disconnect() }
+        return () => {
+            clearTimeout(timer)
+            observer.disconnect()
+        }
     }, [base, status.open, hidden])
 
     if (!base || !status.open || hidden) return null
@@ -88,13 +97,22 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
 
     function onKeyDown(e: React.KeyboardEvent) {
         if (e.metaKey || e.ctrlKey) return
-        if (e.key.length === 1) { e.preventDefault(); send({ kind: "type", text: e.key }) }
-        else if (["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Delete"].includes(e.key)) { e.preventDefault(); send({ kind: "key", text: e.key }) }
+        if (e.key.length === 1) {
+            e.preventDefault()
+            send({ kind: "type", text: e.key })
+        }
+        else if (["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Delete"].includes(e.key)) {
+            e.preventDefault()
+            send({ kind: "key", text: e.key })
+        }
     }
 
     function onPaste(e: React.ClipboardEvent) {
         const text = e.clipboardData.getData("text")
-        if (text) { e.preventDefault(); send({ kind: "type", text }) }
+        if (text) {
+            e.preventDefault()
+            send({ kind: "type", text })
+        }
     }
 
     return (

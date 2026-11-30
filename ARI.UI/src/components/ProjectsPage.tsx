@@ -83,15 +83,23 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
     async function handleCreate(e: React.FormEvent) {
         e.preventDefault()
         if (!name.trim()) return
-        setSaving(true); setError(null)
+        setSaving(true)
+        setError(null)
         try {
             const res = await apiFetch("/api/v1/projects", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name: name.trim(), description: description.trim(), instructions: instructions.trim(), category: category.trim(), chatPipeline, serverCopy: !isElectron }),
             })
-            if (!res.ok) { setError((await res.json().catch(() => null))?.error ?? "Failed to create project."); return }
-            setName(""); setDescription(""); setInstructions(""); setCategory(""); setChatPipeline("auto")
+            if (!res.ok) {
+                setError((await res.json().catch(() => null))?.error ?? "Failed to create project.")
+                return
+            }
+            setName("")
+            setDescription("")
+            setInstructions("")
+            setCategory("")
+            setChatPipeline("auto")
             setShowForm(false)
             onProjectCreated()
         } catch { setError("Could not reach ARI.") }
@@ -100,7 +108,12 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
 
     function handleCancelCreate() {
         setShowForm(false)
-        setName(""); setDescription(""); setInstructions(""); setCategory(""); setChatPipeline("auto"); setError(null)
+        setName("")
+        setDescription("")
+        setInstructions("")
+        setCategory("")
+        setChatPipeline("auto")
+        setError(null)
     }
 
     // ── Detail ────────────────────────────────────────────────────────────────────
@@ -174,14 +187,18 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
     async function handleSave(e: React.FormEvent) {
         e.preventDefault()
         if (!selected || !editName.trim()) return
-        setEditSaving(true); setEditError(null)
+        setEditSaving(true)
+        setEditError(null)
         try {
             const res = await apiFetch(`/api/v1/projects/${selected.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ name: editName.trim(), description: editDescription.trim(), instructions: editInstructions.trim(), category: editCategory.trim(), chatPipeline: editChatPipeline, backend: selected.backend }),
             })
-            if (!res.ok) { setEditError((await res.json().catch(() => null))?.error ?? "Failed to save."); return }
+            if (!res.ok) {
+                setEditError((await res.json().catch(() => null))?.error ?? "Failed to save.")
+                return
+            }
             setSelected(await res.json())
             onProjectCreated()
         } catch { setEditError("Could not reach ARI.") }
@@ -195,7 +212,8 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
     async function setServerCopy(on: boolean) {
         if (!selected || copyBusy) return
         const localPath = localPaths[selected.id] ?? null
-        setCopyBusy(true); setCopyError(null)
+        setCopyBusy(true)
+        setCopyError(null)
         try {
             if (!on) {
                 if (localPath && canSyncHere) {
@@ -215,7 +233,10 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ serverCopy: on }),
             })
-            if (!res.ok) { setCopyError((await res.json().catch(() => null))?.error ?? "Couldn't change it."); return }
+            if (!res.ok) {
+                setCopyError((await res.json().catch(() => null))?.error ?? "Couldn't change it.")
+                return
+            }
             setSelected(await res.json())
             onProjectCreated()
             // A new server copy starts empty.

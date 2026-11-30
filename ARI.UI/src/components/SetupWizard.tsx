@@ -65,14 +65,21 @@ function Dots({ step }: { step: string }) {
 
 function AccountStep({ onDone }: { onDone: (u: AuthUser, token: string) => void }) {
     const aiName = useAssistantName()
-    const [token, setTok] = useState(""); const [username, setUsername] = useState("")
-    const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("")
-    const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+    const [token, setTok] = useState("")
+    const [username, setUsername] = useState("")
+    const [password, setPassword] = useState("")
+    const [confirm, setConfirm] = useState("")
+    const [error, setError] = useState<string | null>(null)
+    const [busy, setBusy] = useState(false)
 
     async function submit(e: React.FormEvent) {
         e.preventDefault()
-        if (password !== confirm) { setError("Passwords do not match."); return }
-        setBusy(true); setError(null)
+        if (password !== confirm) {
+            setError("Passwords do not match.")
+            return
+        }
+        setBusy(true)
+        setError(null)
         try {
             const r = await json<{ token: string; role: UserRole; displayName: string }>("/api/v1/setup/account", {
                 method: "POST", headers: { "Content-Type": "application/json" },
@@ -101,12 +108,17 @@ function ModelStep({ onChosen, onSkip }: { onChosen: () => void; onSkip: () => v
     const [url, setUrl] = useState("")
     const [res, setRes] = useState<Inspect | null>(null)
     const [sel, setSel] = useState<ModelFile | null>(null)
-    const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+    const [busy, setBusy] = useState(false)
 
     useEffect(() => { json<Hardware>("/api/v1/admin/system/hardware").then(setHw).catch(() => {}) }, [])
 
     async function inspect(e: React.FormEvent) {
-        e.preventDefault(); setBusy(true); setError(null); setRes(null); setSel(null)
+        e.preventDefault()
+        setBusy(true)
+        setError(null)
+        setRes(null)
+        setSel(null)
         try {
             const r = await json<Inspect>("/api/v1/admin/setup/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) })
             setRes(r)
@@ -117,12 +129,16 @@ function ModelStep({ onChosen, onSkip }: { onChosen: () => void; onSkip: () => v
 
     async function choose() {
         if (!sel || !res) return
-        setBusy(true); setError(null)
+        setBusy(true)
+        setError(null)
         try {
             await json("/api/v1/admin/setup/model", { method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ repo: res.repo, file: sel.path, downloadUrl: sel.downloadUrl, sizeBytes: sel.sizeBytes, contextSize: Math.min(sel.maxContext, 32768) }) })
             onChosen()
-        } catch (err) { setError(err instanceof Error ? err.message : "Failed"); setBusy(false) }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : "Failed")
+            setBusy(false)
+        }
     }
 
     return (
@@ -170,7 +186,10 @@ function DownloadStep({ onDone, onBack }: { onDone: () => void; onBack: () => vo
             try {
                 const p = await json<Progress>("/api/v1/admin/setup/progress")
                 setPr(p)
-                if (p.phase === "done") { clearInterval(t); onDone() }
+                if (p.phase === "done") {
+                    clearInterval(t)
+                    onDone()
+                }
                 if (p.phase === "error") clearInterval(t)
             } catch { /* keep polling */ }
         }, 1000)
