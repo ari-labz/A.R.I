@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react"
 import { apiFetch } from "../auth"
 
-// Public, so the login screen can show it.
+// GET /branding is public, so the setup wizard can show the name before anyone signs in.
 export const DEFAULT_ASSISTANT_NAME = "A.R.I"
 let loading: Promise<string> | null = null
 
