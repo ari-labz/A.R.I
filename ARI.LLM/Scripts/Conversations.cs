@@ -48,7 +48,8 @@ public class Conversations(Channels channels)
     public void Touch(string service, string personId)
     {
         Chat? chat = OpenFor(service, personId);
-        if (chat is not null) chat.LastActivity = DateTime.Now;
+        if (chat is not null)
+            chat.LastActivity = DateTime.Now;
     }
 
     /// <summary>Closes the conversation; the person's next message starts a new thread. Returns its thread key.</summary>
@@ -60,7 +61,8 @@ public class Conversations(Channels channels)
         List<string> closed = new();
         foreach (Chat chat in open.Values.Where(chat => DateTime.Now - chat.LastActivity > IDLE_TIMEOUT).ToList())
         {
-            if (!open.TryRemove(KeyOf(chat.Service, chat.PersonId), out _)) continue;
+            if (!open.TryRemove(KeyOf(chat.Service, chat.PersonId), out _))
+                continue;
             if (chat.ParentKey is not null)
             {
                 string name = channels.NameOf(chat.Service, chat.PersonId) ?? $"{chat.Service} user {chat.PersonId}";

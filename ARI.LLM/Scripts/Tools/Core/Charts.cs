@@ -29,21 +29,24 @@ public class MakeChart : Tool
     public override async Task<string> Run()
     {
         string full = SaveRules.Resolve(WorkingFolder, Path, ".png", CallThread, out string? refusal);
-        if (refusal is not null) return refusal;
+        if (refusal is not null)
+            return refusal;
         string kind = (Type ?? "").Trim().ToLowerInvariant();
-        if (kind is not ("bar" or "barh" or "line" or "area" or "pie" or "scatter" or "hist")) return "[Error: type must be bar, barh, line, area, pie, scatter or hist.]";
+        if (kind is not ("bar" or "barh" or "line" or "area" or "pie" or "scatter" or "hist"))
+            return "[Error: type must be bar, barh, line, area, pie, scatter or hist.]";
         List<List<string>> rows = Data.Replace("\r", "").Split('\n').Where(l => l.Trim().Length > 0).Select(Xlsx.SplitCsv).ToList();
-        if (rows.Count < 2 || rows[0].Count < 2 && kind != "hist") return "[Error: give a header row and at least one data row, with a labels column and at least one number column.]";
+        if (rows.Count < 2 || rows[0].Count < 2 && kind != "hist")
+            return "[Error: give a header row and at least one data row, with a labels column and at least one number column.]";
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         await DocumentVenv.EnsurePackage("matplotlib");
         string payload = System.Text.Json.JsonSerializer.Serialize(new { output = full, type = kind, rows, title = Title ?? "", xlabel = XLabel ?? "", ylabel = YLabel ?? "", stacked = Stacked });
-        (int code, string output, string err) = await DocumentVenv.RunScript(Source, payload, WorkingFolder, "chart_build.py");
+        (int code, string output, string err) = await DocumentVenv.RunScript(SOURCE, payload, WorkingFolder, "chart_build.py");
         if (code != 0) return $"[Error: couldn't draw the chart: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
         SaveRules.Created(CallThread, full);
         return $"Saved {full} ({output.Trim()}). Put it in a document with ![caption]({System.IO.Path.GetFileName(full)}) or give it to the user with deliver_file.";
     }
 
-    private const string Source = """
+    private const string SOURCE = """
 import sys, json
 import matplotlib
 matplotlib.use("Agg")

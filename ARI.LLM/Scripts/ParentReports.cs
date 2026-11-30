@@ -28,7 +28,8 @@ internal static class ParentReports
     /// <summary>Takes the first report from one sub-thread, leaving the rest. For a wait holding on that sub-thread.</summary>
     internal static string? TakeFrom(string parentKey, string fromKey)
     {
-        if (!inbox.TryGetValue(parentKey, out ConcurrentQueue<Report>? q)) return null;
+        if (!inbox.TryGetValue(parentKey, out ConcurrentQueue<Report>? q))
+            return null;
         lock (q)
         {
             List<Report> all = new();
@@ -42,7 +43,8 @@ internal static class ParentReports
     /// <summary>Every pending report for this parent, as one message. Null when there are none.</summary>
     internal static string? TakeAll(string parentKey)
     {
-        if (!inbox.TryGetValue(parentKey, out ConcurrentQueue<Report>? q)) return null;
+        if (!inbox.TryGetValue(parentKey, out ConcurrentQueue<Report>? q))
+            return null;
         List<string> texts = new();
         lock (q)
             while (q.TryDequeue(out Report? r)) texts.Add(r.Text);

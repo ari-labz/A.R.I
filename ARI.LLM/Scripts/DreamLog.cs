@@ -10,10 +10,10 @@ internal sealed class DreamLog
 {
     private static string LogDir => Path.Combine(Paths.PersistentData, "Logs", "DreamLogs");
 
-    private string?       path;
-    private DateTime      sessionStart;
-    private List<string>  toolsCalled = new();
-    private bool          woke;
+    private string? path;
+    private DateTime sessionStart;
+    private List<string> toolsCalled = new();
+    private bool woke;
     private string        wakeContent = "";
 
     internal void Begin(string threadKey)
@@ -58,7 +58,8 @@ internal sealed class DreamLog
 
     private void Append(string line)
     {
-        if (path is null) return;
+        if (path is null)
+            return;
         try { File.AppendAllText(path, line + "\n"); } catch { /* non-fatal */ }
     }
 }

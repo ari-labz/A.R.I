@@ -135,10 +135,12 @@ internal static class DiffCounts
             if (e.TryGetProperty(contentProp, out JsonElement ns) && ns.ValueKind == JsonValueKind.String)
             {
                 string s = ns.GetString() ?? "";
-                if (s.Length > 0) added += s.Split('\n').Length;
+                if (s.Length > 0)
+                    added += s.Split('\n').Length;
             }
             int sl = Line(e, "start_line"), el = Line(e, "end_line");
-            if (sl > 0 && el >= sl) removed += el - sl + 1;
+            if (sl > 0 && el >= sl)
+                removed += el - sl + 1;
         }
         if (root.TryGetProperty("edits", out JsonElement edits) && edits.ValueKind == JsonValueKind.Array)
             foreach (JsonElement e in edits.EnumerateArray()) One(e);
@@ -148,9 +150,12 @@ internal static class DiffCounts
 
     private static int Line(JsonElement e, string name)
     {
-        if (!e.TryGetProperty(name, out JsonElement v)) return 0;
-        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n)) return n;
-        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out int m)) return m;
+        if (!e.TryGetProperty(name, out JsonElement v))
+            return 0;
+        if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n))
+            return n;
+        if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out int m))
+            return m;
         return 0;
     }
 }
@@ -159,7 +164,7 @@ internal static class DiffCounts
 /// context either side, as base64 JSON so it survives the marker and transport. Empty when nothing changed.</summary>
 internal static class EditWindow
 {
-    private const int MaxLines = 16, MaxLineChars = 200;
+    private const int MAX_LINES = 16, MaxLineChars = 200;
 
     internal static string Marker(string path, string before, string after)
     {
@@ -168,9 +173,10 @@ internal static class EditWindow
         while (p < a.Length && p < b.Length && a[p] == b[p]) p++;
         int s = 0;
         while (s < a.Length - p && s < b.Length - p && a[a.Length - 1 - s] == b[b.Length - 1 - s]) s++;
-        if (p == a.Length && p == b.Length) return "";
+        if (p == a.Length && p == b.Length)
+            return "";
 
-        string[] Cut(IEnumerable<string> lines) => lines.Take(MaxLines).Select(l => l.Length > MaxLineChars ? l[..MaxLineChars] + "…" : l).ToArray();
+        string[] Cut(IEnumerable<string> lines) => lines.Take(MAX_LINES).Select(l => l.Length > MaxLineChars ? l[..MaxLineChars] + "…" : l).ToArray();
         var payload = new
         {
             f = Path.GetFileName(path.Replace('\\', '/')),

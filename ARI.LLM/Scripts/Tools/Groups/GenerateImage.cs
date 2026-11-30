@@ -129,7 +129,8 @@ internal sealed class GenerateImage : Tool
         }
 
         // Default denoise for img2img: 0.75 (keeps character, allows prompt variation)
-        if (denoise < 0) denoise = referenceImages.Length > 0 ? 0.75f : 1.0f;
+        if (denoise < 0)
+            denoise = referenceImages.Length > 0 ? 0.75f : 1.0f;
 
         if (string.IsNullOrWhiteSpace(prompt))
             return "A prompt is required to generate an image.";

@@ -40,7 +40,9 @@ namespace ARI.LLM;
 [JsonDerivedType(typeof(ModeSwitch),   "mode")]
 public abstract class ContentBlock
 {
-    // ── Constants ────────────────────────────────────────────────────────────────
+    /// ##########################
+    ///     Constants
+    /// ##########################
     protected const int MAX_TITLE_DISPLAY_LENGTH = 90;
 
     /// <summary>Lifecycle of this block. Streaming until finished/flipped; Error on failure.</summary>
@@ -56,10 +58,14 @@ public abstract class ContentBlock
     public string? AdditionalContext { get; set; }
 
     public abstract override string ToString();
+    /// ##########################
 
-    // ── Legacy marker parsing (removed in the streaming-into-blocks rework). ──
+
+    /// ##########################
+    ///     Legacy marker parsing (removed in the streaming-into-blocks rework).
+    /// ##########################
     // Recognises the tool markers the streaming loop emits. Everything else is prose.
-    private static readonly Regex MarkerRe = new(
+    private static readonly Regex markerRe = new(
         @"(?<div><div class=""tool-use"">(?<dinner>.*?)</div>)" +
         @"|(?<start><!--ari-tool-start:(?<sname>[^:]+):(?<slabel>[^>]*?)-->)" +
         @"|(?<done><!--ari-tool-done:(?<dname>[^:]+):(?<dlabel>[^>]*?)-->)" +
@@ -78,7 +84,8 @@ public abstract class ContentBlock
     {
         System.Text.StringBuilder sb = new();
         foreach (ContentBlock block in Parse(content))
-            if (block is TextBlock tb) sb.Append(tb.Text);
+            if (block is TextBlock tb)
+                sb.Append(tb.Text);
         return Regex.Replace(sb.ToString(), @"<!--ari-[^>]*?-->", "", RegexOptions.Singleline).Trim();
     }
 
@@ -103,7 +110,7 @@ public abstract class ContentBlock
             }
         }
 
-        foreach (Match m in MarkerRe.Matches(content))
+        foreach (Match m in markerRe.Matches(content))
         {
             // A diff END marker finalizes its already-pushed start card in place — no new block, and the
             // marker itself is dropped from the text so the "Done…" prose that follows is a clean TextBlock.
@@ -187,7 +194,8 @@ public abstract class ContentBlock
 
     private static Card? Build(Card? card, State state, string marker, string label)
     {
-        if (card is null) return null;
+        if (card is null)
+            return null;
         card.State  = state;
         card.Marker = marker;
         card.Fill(label);
@@ -221,7 +229,7 @@ public abstract class ContentBlock
     {
         "messaging"          => new MessagingUser { Tool = name },
         "closing"            => new ClosingDm { Tool = name },
-        WebRoles.SearchCard  => new WebSearching { Tool = name },
+        WebRoles.SEARCH_CARD  => new WebSearching { Tool = name },
         // search_web was built in before web search became a plugin: saved threads still show its card when the plugin isn't installed.
         _                    => name == "search_web" ? new WebSearching { Tool = name } : null
     };
@@ -248,6 +256,7 @@ public abstract class ContentBlock
         "Waiting For:"      => new WaitingOnAgent(),
         _            => null
     };
+    /// ##########################
 }
 
 /// <summary>A run of prose between (or around) tool cards — visible and re-entered into model context.</summary>
@@ -365,8 +374,8 @@ public sealed class WebSearching : Card
 {
     public string Query           { get; set; } = "";
     public int    Results         { get; set; } = -1;   // -1 = not known yet (still streaming)
-    public int    EnginesDown     { get; set; }
-    public bool   NothingRelevant { get; set; }
+    public int EnginesDown { get; set; }
+    public bool NothingRelevant { get; set; }
     public string Tool            { get; set; } = "search_web";
 
     protected override string ToolName => Tool;
@@ -378,7 +387,8 @@ public sealed class WebSearching : Card
         try
         {
             using JsonDocument doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
-            if (doc.RootElement.TryGetProperty("query", out JsonElement q)) query = q.GetString() ?? "";
+            if (doc.RootElement.TryGetProperty("query", out JsonElement q))
+                query = q.GetString() ?? "";
         }
         catch { }
         return new WebSearching { Tool = tool, Query = query }.Render();
@@ -394,23 +404,27 @@ public sealed class WebSearching : Card
         {
             string p = parts[i];
             if      (p.StartsWith("n=",    StringComparison.Ordinal) && int.TryParse(p[2..], out int n)) Results     = n;
-            else if (p.StartsWith("down=", StringComparison.Ordinal) && int.TryParse(p[5..], out int d)) EnginesDown = d;
-            else if (p == "none") NothingRelevant = true;
+            else if (p.StartsWith("down=", StringComparison.Ordinal) && int.TryParse(p[5..], out int d))
+                EnginesDown = d;
+            else if (p == "none")
+                NothingRelevant = true;
         }
     }
 
     public override void Flip(string result)
     {
-        NothingRelevant = result.StartsWith(WebRoles.NoRelevantPrefix, StringComparison.Ordinal);
+        NothingRelevant = result.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal);
 
         // Results are numbered "[1] Title" — count the markers rather than re-parsing the whole payload.
         int count = 0;
         foreach (string line in result.Split('\n'))
-            if (line.StartsWith('[') && line.Length > 2 && char.IsDigit(line[1])) count++;
+            if (line.StartsWith('[') && line.Length > 2 && char.IsDigit(line[1]))
+                count++;
         Results = NothingRelevant ? 0 : count;
 
         Match down = Regex.Match(result, @"\[Search degraded: (\d+) of");
-        if (down.Success) EnginesDown = int.Parse(down.Groups[1].Value);
+        if (down.Success)
+            EnginesDown = int.Parse(down.Groups[1].Value);
 
         Flip();
     }
@@ -441,7 +455,8 @@ public sealed class Browsing : Card
         string[] parts = label.Split('|');
         Url = parts[0];
         for (int i = 1; i < parts.Length; i++)
-            if (parts[i].StartsWith("t=", StringComparison.Ordinal)) Title = parts[i][2..];
+            if (parts[i].StartsWith("t=", StringComparison.Ordinal))
+                Title = parts[i][2..];
     }
 
     public override void Flip(string result)
@@ -450,13 +465,16 @@ public sealed class Browsing : Card
         foreach (string raw in result.Split('\n'))
         {
             string line = raw.Trim();
-            if (line.Length == 0) continue;
-            if (line.StartsWith("Title:", StringComparison.OrdinalIgnoreCase)) Title = line[6..].Trim();
+            if (line.Length == 0)
+                continue;
+            if (line.StartsWith("Title:", StringComparison.OrdinalIgnoreCase))
+                Title = line[6..].Trim();
             else if (line.StartsWith("**", StringComparison.Ordinal) && line.EndsWith("**", StringComparison.Ordinal) && line.Length > 4)
                 Title = line[2..^2].Trim();
             break;
         }
-        if (Title.Length > MAX_TITLE_DISPLAY_LENGTH) Title = Title[..MAX_TITLE_DISPLAY_LENGTH].TrimEnd() + "…";
+        if (Title.Length > MAX_TITLE_DISPLAY_LENGTH)
+            Title = Title[..MAX_TITLE_DISPLAY_LENGTH].TrimEnd() + "…";
         Title = Title.Replace('|', '-');
         Flip();
     }
@@ -538,8 +556,8 @@ public sealed class WaitingOnAgent : Card
     private const int MAX_REPORT_CHARS = 20_000;
 
     public string  Task    { get; set; } = "";   // the agents' titles; named Task so the UI reads it like Delegating's
-    public int     Count   { get; set; } = 1;
-    public bool    Partial { get; set; }
+    public int Count { get; set; } = 1;
+    public bool Partial { get; set; }
     public string? Report  { get; set; }         // base64 UTF-8, like a diff card's patch
 
     protected override string Label => Task;
@@ -554,8 +572,10 @@ public sealed class WaitingOnAgent : Card
         {
             string p = parts[i];
             if      (p.StartsWith("n=", StringComparison.Ordinal) && int.TryParse(p[2..], out int n)) Count = n;
-            else if (p == "p") Partial = true;
-            else if (p.StartsWith("r=", StringComparison.Ordinal)) Report = p[2..];
+            else if (p == "p")
+                Partial = true;
+            else if (p.StartsWith("r=", StringComparison.Ordinal))
+                Report = p[2..];
         }
     }
 
@@ -563,7 +583,8 @@ public sealed class WaitingOnAgent : Card
     {
         string report = result.Trim();
         Partial = report.Contains(" is still running.", StringComparison.Ordinal);
-        if (report.Length > MAX_REPORT_CHARS) report = report[..MAX_REPORT_CHARS] + "\n…";
+        if (report.Length > MAX_REPORT_CHARS)
+            report = report[..MAX_REPORT_CHARS] + "\n…";
         Report = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(report));
         Flip();
     }
@@ -583,8 +604,8 @@ public sealed class MessagingUser : Card
 {
     public string Tool    { get; set; } = "";
     public string Name    { get; set; } = "";
-    public bool   Wait    { get; set; }
-    public bool   Replied { get; set; }
+    public bool Wait { get; set; }
+    public bool Replied { get; set; }
 
     protected override string Label => Name;
     protected override string ToolName => Tool;
@@ -683,9 +704,9 @@ public sealed class ModeSwitch : Card
 /// so the diff persists rather than collapsing to a plain label.</summary>
 public abstract class DiffCard : FileCard
 {
-    public int     Added   { get; set; }
-    public int     Removed { get; set; }
-    public string? Patch   { get; set; }
+    public int Added { get; set; }
+    public int Removed { get; set; }
+    public string? Patch { get; set; }
 
     public override string Render()
     {
@@ -700,7 +721,8 @@ public abstract class DiffCard : FileCard
     // the pairing re-forms and the card stays Complete instead of collapsing back to a live "Editing…".
     public override string ToString()
     {
-        if (State != State.Complete) return Render();
+        if (State != State.Complete)
+            return Render();
         string diff = "";
         if (Added   > 0) diff += $"|+{Added}";
         if (Removed > 0) diff += $"|-{Removed}";
@@ -717,7 +739,8 @@ public abstract class DiffCard : FileCard
         foreach (string part in parts.Skip(1))
         {
             if      (part.StartsWith('+') && int.TryParse(part[1..], out int add)) Added   = add;
-            else if (part.StartsWith('-') && int.TryParse(part[1..], out int del)) Removed = del;
+            else if (part.StartsWith('-') && int.TryParse(part[1..], out int del))
+                Removed = del;
             else if (part.Length > 0)                                             Patch   = part;
         }
     }

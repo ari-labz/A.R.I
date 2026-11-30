@@ -14,7 +14,8 @@ internal sealed class TalkingAgent : Dialogue
 
     internal override string? OnStreamingDelta(Thread thread, string delta)
     {
-        if (Steering is null || !Steering.UserStillTalking) return null;
+        if (Steering is null || !Steering.UserStillTalking)
+            return null;
         return Steering.ConsumeAll();
     }
 }

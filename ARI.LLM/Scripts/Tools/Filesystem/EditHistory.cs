@@ -31,7 +31,8 @@ internal sealed class EditHistory
     {
         lock (gate)
         {
-            if (!savedThisTurn.Add(absPath)) return;
+            if (!savedThisTurn.Add(absPath))
+                return;
             try
             {
                 Directory.CreateDirectory(dir);
@@ -50,7 +51,8 @@ internal sealed class EditHistory
     private List<Entry> Load()
     {
         List<Entry> list = new();
-        if (!File.Exists(Manifest)) return list;
+        if (!File.Exists(Manifest))
+            return list;
         foreach (string line in File.ReadAllLines(Manifest))
             try { if (JsonSerializer.Deserialize<Entry>(line) is { } e) list.Add(e); } catch { }
         return list;
@@ -64,14 +66,24 @@ internal sealed class EditHistory
         {
             List<Entry> all = Load();
             List<int> recent = all.Select(e => e.Turn).Where(t => !excludeCurrent || t != turn).Distinct().OrderByDescending(t => t).Take(Math.Max(1, turns)).ToList();
-            if (recent.Count == 0) return "There are no file changes to undo in this conversation.";
+            if (recent.Count == 0)
+                return "There are no file changes to undo in this conversation.";
             List<string> restored = new(), removed = new(), failed = new();
             foreach (Entry e in all.Where(e => recent.Contains(e.Turn)).OrderByDescending(e => e.Turn).ThenByDescending(e => e.At))
             {
                 try
                 {
-                    if (e.Backup is null) { if (File.Exists(e.Path)) File.Delete(e.Path); removed.Add(e.Path); }
-                    else { Directory.CreateDirectory(Path.GetDirectoryName(e.Path)!); File.Copy(e.Backup, e.Path, overwrite: true); restored.Add(e.Path); }
+                    if (e.Backup is null)
+                    {
+                        if (File.Exists(e.Path)) File.Delete(e.Path);
+                        removed.Add(e.Path);
+                    }
+                    else
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(e.Path)!);
+                        File.Copy(e.Backup, e.Path, overwrite: true);
+                        restored.Add(e.Path);
+                    }
                 }
                 catch (Exception ex) { failed.Add($"{e.Path} ({ex.Message})"); }
             }

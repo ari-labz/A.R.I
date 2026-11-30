@@ -11,7 +11,7 @@ namespace ARI.LLM;
 /// </summary>
 internal static class MoodAnchors
 {
-    private static readonly TimeSpan Fade = TimeSpan.FromMinutes(45);
+    private static readonly TimeSpan fade = TimeSpan.FromMinutes(45);
     private static readonly ConcurrentDictionary<string, ConcurrentDictionary<string, DateTime>> lit = new();
 
     /// <summary>The conversation a thread belongs to: the memory agent's thread for a chat lights the chat's moods.</summary>
@@ -27,7 +27,7 @@ internal static class MoodAnchors
 
     internal static HashSet<string> Lit(string threadKey) =>
         lit.TryGetValue(Conversation(threadKey), out ConcurrentDictionary<string, DateTime>? moods)
-            ? moods.Where(m => DateTime.UtcNow - m.Value < Fade).Select(m => m.Key).ToHashSet()
+            ? moods.Where(m => DateTime.UtcNow - m.Value < fade).Select(m => m.Key).ToHashSet()
             : new();
 
     /// <summary>Search hits in this conversation's mood order: sharing a lit anchor first, no anchors next, moods that aren't lit last. Stable otherwise.</summary>

@@ -7,12 +7,12 @@ namespace ARI.LLM;
 
 internal sealed class CodePipeline : Pipeline
 {
-    private readonly Coder?   coder;
-    private readonly Memory?  memory;
+    private readonly Coder? coder;
+    private readonly Memory? memory;
     private readonly Context? context;
-    private readonly Engram?  engram;
+    private readonly Engram? engram;
 
-    protected override Agent  PrimaryAgent => coder!;
+    protected override Agent PrimaryAgent => coder!;
     protected override string PipelineName => "Code";
 
     internal CodePipeline(
@@ -100,10 +100,12 @@ internal sealed class CodePipeline : Pipeline
         {
             thread.Phase        = approve ? CodePhase.Development : CodePhase.Planning;
             thread.PlanProposed = false;
-            if (approve) effectivePrompt = "Approved — build the plan from your payload now.";
+            if (approve)
+                effectivePrompt = "Approved — build the plan from your payload now.";
             // Approving a plan is the user saying "go" — safe mode has served its purpose, so lift the
             // edit block now that the build is authorised. (The client mirrors this off its next status read.)
-            if (approve) thread.SafeMode = false;
+            if (approve)
+                thread.SafeMode = false;
         }
         else thread.Phase = CodePhase.Planning;
 

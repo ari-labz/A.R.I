@@ -98,7 +98,8 @@ public class ListMyTools : Tool
     public override Task<string> Run()
     {
         List<CustomToolInfo> all = CustomTools.List();
-        if (all.Count == 0) return Task.FromResult("No custom tools yet. Read tool_docs, then write one with write_tool.");
+        if (all.Count == 0)
+            return Task.FromResult("No custom tools yet. Read tool_docs, then write one with write_tool.");
         return Task.FromResult(string.Join("\n", all.Select(t => t.Compiled
             ? $"- {t.File}: {t.Name} — {t.Description}{(t.Enabled ? "" : " (switched off)")}"
             : $"- {t.File}: does not compile ({t.Diagnostics.FirstOrDefault(d => d.Severity == "Error")?.Message})")));

@@ -26,7 +26,8 @@ public class Archive : Tool
     public override Task<string> Run()
     {
         string zip = Full(Path);
-        if (!zip.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return Task.FromResult("[Error: the file name must end in .zip.]");
+        if (!zip.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult("[Error: the file name must end in .zip.]");
         switch ((Action ?? "").Trim().ToLowerInvariant())
         {
             case "list":
@@ -42,15 +43,21 @@ public class Archive : Tool
             {
                 if (!File.Exists(zip)) return Task.FromResult($"[Error: {zip} doesn't exist.]");
                 string dest = Full(string.IsNullOrWhiteSpace(Dest) ? System.IO.Path.GetFileNameWithoutExtension(zip) : Dest);
-                if (!Inside(dest)) return Task.FromResult("[Error: unpack inside your working folder.]");
+                if (!Inside(dest))
+                    return Task.FromResult("[Error: unpack inside your working folder.]");
                 using ZipArchive z = ZipFile.OpenRead(zip);
-                if (z.Entries.Sum(e => e.Length) > 500L * 1024 * 1024) return Task.FromResult("[Error: that zip unpacks to over 500 MB, which is more than I'll extract.]");
+                if (z.Entries.Sum(e => e.Length) > 500L * 1024 * 1024)
+                    return Task.FromResult("[Error: that zip unpacks to over 500 MB, which is more than I'll extract.]");
                 int n = 0, skipped = 0;
                 foreach (ZipArchiveEntry e in z.Entries)
                 {
                     string target = System.IO.Path.GetFullPath(System.IO.Path.Combine(dest, e.FullName));
                     if (!target.StartsWith(System.IO.Path.GetFullPath(dest) + System.IO.Path.DirectorySeparatorChar)) { skipped++; continue; }   // a path trying to climb out
-                    if (e.FullName.EndsWith('/')) { Directory.CreateDirectory(target); continue; }
+                    if (e.FullName.EndsWith('/'))
+                    {
+                        Directory.CreateDirectory(target);
+                        continue;
+                    }
                     if (File.Exists(target) && CallThread is not null && !CallThread.CreatedFiles.Contains(target)) { skipped++; continue; }   // the user's own file
                     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
                     e.ExtractToFile(target, overwrite: true); SaveRules.Created(CallThread, target); n++;
@@ -60,12 +67,15 @@ public class Archive : Tool
             case "create":
             {
                 string? refusal = null; zip = SaveRules.Resolve(WorkingFolder, Path, ".zip", CallThread, out refusal);
-                if (refusal is not null) return Task.FromResult(refusal);
+                if (refusal is not null)
+                    return Task.FromResult(refusal);
                 List<string> items = (Files ?? "").Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-                if (items.Count == 0) return Task.FromResult("[Error: say which files or folders to put in the zip, one per line.]");
+                if (items.Count == 0)
+                    return Task.FromResult("[Error: say which files or folders to put in the zip, one per line.]");
                 string root = System.IO.Path.GetFullPath(WorkingFolder);
                 int count = 0; long bytes = 0;
-                if (File.Exists(zip)) File.Delete(zip);
+                if (File.Exists(zip))
+                    File.Delete(zip);
                 using (ZipArchive z = ZipFile.Open(zip, ZipArchiveMode.Create))
                     foreach (string item in items)
                     {
@@ -75,9 +85,11 @@ public class Archive : Tool
                         if (!found.Any()) return Task.FromResult($"[Error: nothing found at {item}.]");
                         foreach (string f in found)
                         {
-                            if (System.IO.Path.GetFullPath(f) == zip) continue;
+                            if (System.IO.Path.GetFullPath(f) == zip)
+                                continue;
                             bytes += new FileInfo(f).Length;
-                            if (bytes > 500L * 1024 * 1024) return Task.FromResult("[Error: that's over 500 MB, which is more than I'll zip.]");
+                            if (bytes > 500L * 1024 * 1024)
+                                return Task.FromResult("[Error: that's over 500 MB, which is more than I'll zip.]");
                             z.CreateEntryFromFile(f, System.IO.Path.GetRelativePath(root, f).Replace('\\', '/')); count++;
                         }
                     }

@@ -28,61 +28,61 @@ public class LLMModule : ILLMModule, IDisposable
     private readonly ConcurrentDictionary<string, PipelineGraph> graphs = new(StringComparer.OrdinalIgnoreCase);
     // Every pipeline that can run as a step inside another, which includes ones that couldn't answer a chat by themselves.
     private readonly ConcurrentDictionary<string, PipelineGraph> subGraphs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly CodePipeline?     codePipeline;
-    private readonly SpeechPipeline?   speechPipeline;
+    private readonly CodePipeline? codePipeline;
+    private readonly SpeechPipeline? speechPipeline;
     // Voice runs the same graph as chats (Recall in front, memory that adds up), with the talking agent replying.
-    private readonly GraphPipeline?    speechGraph;
-    private readonly GraphPipeline?    graphPipeline;
+    private readonly GraphPipeline? speechGraph;
+    private readonly GraphPipeline? graphPipeline;
     private readonly ConcurrentDictionary<string, CustomAgent> customAgents = new(StringComparer.OrdinalIgnoreCase);
-    private readonly string            pipelinesPath;
+    private readonly string pipelinesPath;
     
     //agents
-    private readonly TextingAgent?     textingAgent;
-    private readonly TalkingAgent?     talkingAgent;
-    private readonly Coder?            codeArchitect;
-    private readonly Memory?           memory;
-    private readonly Context?          context;
-    private readonly Engram?           engram;
-    private readonly Awareness?        awareness;
+    private readonly TextingAgent? textingAgent;
+    private readonly TalkingAgent? talkingAgent;
+    private readonly Coder? codeArchitect;
+    private readonly Memory? memory;
+    private readonly Context? context;
+    private readonly Engram? engram;
+    private readonly Awareness? awareness;
     
     
     //dreaming
-    private readonly Dreamer?           dreamer;
-    private readonly DreamPipeline?     dreamPipeline;
+    private readonly Dreamer? dreamer;
+    private readonly DreamPipeline? dreamPipeline;
     private readonly DreamOrchestrator? dreamOrchestrator;
-    private bool                        dreamingEnabled;
+    private bool dreamingEnabled;
 
     //refactor's own daily schedule (self-contained now that there is no generic Scheduler module)
 
-    private readonly CommandService    commands;
+    private readonly CommandService commands;
     // One queue per physical server — two servers can genuinely run at the same time; agents sharing
     // one server share its queue and take turns. Never acquire more than one queue at once per prompt,
     // and never hold a queue across a call that prompts the same server again (see LLMQueue's own doc).
-    private readonly Dictionary<Server, LLMQueue>                            queues             = new();
+    private readonly Dictionary<Server, LLMQueue> queues = new();
     private readonly LLMQueue                                                unboundQueue       = new();   // agents with no resolved server (shouldn't normally happen)
     private LLMQueue QueueFor(Server? server) => server is not null && queues.TryGetValue(server, out LLMQueue? q) ? q : unboundQueue;
-    private readonly ConcurrentDictionary<string, CancellationTokenSource>  processingThreads  = new();
-    private readonly ConcurrentDictionary<string, LiveCallInfo>            liveCalls           = new();
-    private readonly ConcurrentDictionary<Guid, Channel<AppEvent>>         globalSubscribers   = new();
-    private readonly ConcurrentDictionary<string, Agent>                       agentMap            = new();
-    private readonly ConcurrentDictionary<string, ThreadPipeline>          forcedPipelines     = new();
-    private readonly ConcurrentDictionary<string, ThreadPhase>             threadPhases        = new();
+    private readonly ConcurrentDictionary<string, CancellationTokenSource> processingThreads = new();
+    private readonly ConcurrentDictionary<string, LiveCallInfo> liveCalls = new();
+    private readonly ConcurrentDictionary<Guid, Channel<AppEvent>> globalSubscribers = new();
+    private readonly ConcurrentDictionary<string, Agent> agentMap = new();
+    private readonly ConcurrentDictionary<string, ThreadPipeline> forcedPipelines = new();
+    private readonly ConcurrentDictionary<string, ThreadPhase> threadPhases = new();
     // Live count of /watch connections per thread — a client only holds one open while that thread is
     // its active view (see ARI.UI's attachWatch), so a count of zero means nobody is currently looking.
     // Backs the "push if unwatched" rule: a completed response only rings the thread owner's phone when this is 0.
-    private readonly ConcurrentDictionary<string, int>                     threadWatchers      = new();
+    private readonly ConcurrentDictionary<string, int> threadWatchers = new();
     private UnreadNotifier? unreadNotifier;
-    private readonly ConcurrentDictionary<string, Thread>                                         threads           = new();
+    private readonly ConcurrentDictionary<string, Thread> threads = new();
 
-    private readonly List<Server>  _servers    = new();
-    private IReadOnlyList<Model>   _allModels  = Array.Empty<Model>();
+    private readonly List<Server> _servers = new();
+    private IReadOnlyList<Model> _allModels = Array.Empty<Model>();
     private string                    _modelsPath = "";
-    private ILogger                   logger;
+    private ILogger logger;
 
     /// <summary>All managed llama servers.</summary>
     private readonly ConcurrentDictionary<string, byte> nearFull = new(StringComparer.OrdinalIgnoreCase);   // chats whose context is close to compaction and already swept for it
-    public IReadOnlyList<Server> Servers    => _servers;
-    public string                   ModelsPath => _modelsPath;
+    public IReadOnlyList<Server> Servers => _servers;
+    public string ModelsPath => _modelsPath;
 
     /// <summary>All active agents, keyed by name. Navigate here to access threads and their data.</summary>
     public IReadOnlyDictionary<string, Agent> Agents => agentMap;
@@ -90,7 +90,7 @@ public class LLMModule : ILLMModule, IDisposable
     /// <summary>Every thread across all pipelines, keyed by thread key.</summary>
     public IReadOnlyDictionary<string, Thread> Threads => threads;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    private static readonly JsonSerializerOptions jsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip
@@ -155,7 +155,7 @@ public class LLMModule : ILLMModule, IDisposable
             if (TryGetPropCI(doc.RootElement, "Shared", out JsonElement sharedEl))
             {
                 if (TryGetPropCI(sharedEl, "ToolSystem", out JsonElement toolEl))
-                    sharedToolSystem = JsonSerializer.Deserialize<Dictionary<string, string>>(toolEl.GetRawText(), JsonOptions);
+                    sharedToolSystem = JsonSerializer.Deserialize<Dictionary<string, string>>(toolEl.GetRawText(), jsonOptions);
             }
             SharedPrompts.Load(sharedToolSystem);
             // Unlike Agents.json, ToolGroups.json has no control-panel edit UI yet — read straight from
@@ -179,10 +179,12 @@ public class LLMModule : ILLMModule, IDisposable
 
 
         realBrainConfig = brainConfig;
-        if (Shared.DevMode) ClearDevThreads();
+        if (Shared.DevMode)
+            ClearDevThreads();
         if (brainConfig is not null)
         {
-            if (Shared.DevMode) brainConfig.VaultPath = PrepareDevSandbox(brainConfig);
+            if (Shared.DevMode)
+                brainConfig.VaultPath = PrepareDevSandbox(brainConfig);
             IndexStats brainStats = Brain.Initialize(brainConfig);
             logger.LogInformation("Brain vault indexed: {Notes} notes, {Edges} edges, {Aliases} aliases, {Thoughts} thoughts.",
                 brainStats.Notes, brainStats.Edges, brainStats.Aliases, brainStats.Thoughts);
@@ -210,7 +212,7 @@ public class LLMModule : ILLMModule, IDisposable
         {
             context = Deserialize<Context>(contextEl);
             int memoryLimit = rawAgents.TryGetValue("Dialogue", out JsonElement dlgEl)
-                ? JsonSerializer.Deserialize<Dialogue>(dlgEl.GetRawText(), JsonOptions)!.ShortTermMemoryLimit ?? 25
+                ? JsonSerializer.Deserialize<Dialogue>(dlgEl.GetRawText(), jsonOptions)!.ShortTermMemoryLimit ?? 25
                 : 25;
             context.Init(memoryLimit);
             // Each context update yields a fresh short title — rename the thread and notify the UI.
@@ -274,7 +276,8 @@ public class LLMModule : ILLMModule, IDisposable
             string places = string.Join(", ", _servers.Select(sv => sv.Name));
             string[] parts = (where ?? "").Split('/', 2, StringSplitOptions.TrimEntries);
             Server? server = parts[0].Length == 0 ? SubagentManager.Agent?.Server : _servers.FirstOrDefault(sv => sv.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
-            if (server is null || (parts.Length > 1 && !server.Slots.Any(sl => sl.Name.Equals(parts[1], StringComparison.OrdinalIgnoreCase)))) return (null, places);
+            if (server is null || (parts.Length > 1 && !server.Slots.Any(sl => sl.Name.Equals(parts[1], StringComparison.OrdinalIgnoreCase))))
+                return (null, places);
             // The Subagent's own settings from Agents.json, placed on the chosen server (any free slot unless one was named),
             // and with Ari's own instructions for this worker in place of its usual prompt when she gave some.
             System.Text.Json.Nodes.JsonObject def = System.Text.Json.Nodes.JsonNode.Parse(subagentJson)!.AsObject();
@@ -462,7 +465,8 @@ public class LLMModule : ILLMModule, IDisposable
         agent.OnPhaseChange = (threadKey, phase) =>
         {
             Shared.Logger.LogDebug("[PhaseChange] {Agent} ({Thread}) → {Phase}", agent.Name, threadKey, phase);
-            if (phase == ThreadPhase.Idle) threadPhases.TryRemove(threadKey, out _);
+            if (phase == ThreadPhase.Idle)
+                threadPhases.TryRemove(threadKey, out _);
             else                           threadPhases[threadKey] = phase;
             NotifyWatchers(threadKey);
         };
@@ -473,7 +477,8 @@ public class LLMModule : ILLMModule, IDisposable
     public bool AddCustomAgent(JsonElement entry)
     {
         CustomAgent custom = Deserialize<CustomAgent>(entry);
-        if (agentMap.ContainsKey(custom.Name)) return false;
+        if (agentMap.ContainsKey(custom.Name))
+            return false;
         WirePhaseTracking(custom);
         customAgents[custom.Name] = custom;
         agentMap[custom.Name]     = custom;
@@ -485,7 +490,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// <summary>Takes a custom agent out of the running server. Any pipeline that still uses it stops being valid.</summary>
     public bool RemoveCustomAgent(string name)
     {
-        if (!customAgents.TryRemove(name, out _)) return false;
+        if (!customAgents.TryRemove(name, out _))
+            return false;
         agentMap.TryRemove(name, out _);
         logger.LogInformation("Custom agent '{Agent}' removed.", name);
         ReloadPipelines();
@@ -497,7 +503,8 @@ public class LLMModule : ILLMModule, IDisposable
     public bool ReplaceCustomAgent(JsonElement entry)
     {
         CustomAgent custom = Deserialize<CustomAgent>(entry);
-        if (!customAgents.ContainsKey(custom.Name)) return false;
+        if (!customAgents.ContainsKey(custom.Name))
+            return false;
         WirePhaseTracking(custom);
         customAgents[custom.Name] = custom;
         agentMap[custom.Name]     = custom;
@@ -509,12 +516,12 @@ public class LLMModule : ILLMModule, IDisposable
     /// server (and its first slot) when it names none that exists.</summary>
     private T Deserialize<T>(JsonElement el) where T : Agent
     {
-        T agent = JsonSerializer.Deserialize<T>(el.GetRawText(), JsonOptions)!;
+        T agent = JsonSerializer.Deserialize<T>(el.GetRawText(), jsonOptions)!;
 
         // The Agents page saves sampling flat on the entry (Temperature, TopK, ...), not as a nested
         // SamplerSettings block, so without this every agent silently ran on its server's defaults.
         if (agent.SamplerSettings is null)
-            agent.SamplerSettings = JsonSerializer.Deserialize<SamplerSettings>(el.GetRawText(), JsonOptions);
+            agent.SamplerSettings = JsonSerializer.Deserialize<SamplerSettings>(el.GetRawText(), jsonOptions);
 
         if (TryGetServer(agent.ServerName, out Server? bound))
         {
@@ -556,7 +563,8 @@ public class LLMModule : ILLMModule, IDisposable
             // No slot named (or it didn't resolve): the agent belongs to the server and each turn takes a free slot there,
             // so conversations run side by side on different slots instead of queueing for one.
             agent.Floating = agent.Slot is null;
-            if (agent.Slot is not null) lock (agent.Server.Held) agent.Server.Held.Add(agent.Slot.Id);
+            if (agent.Slot is not null) lock (agent.Server.Held)
+                agent.Server.Held.Add(agent.Slot.Id);
         }
         agent.Queue = QueueFor(agent.Server);
         return agent;
@@ -568,8 +576,9 @@ public class LLMModule : ILLMModule, IDisposable
         return server is not null;
     }
 
-    // ── Thread registry ──────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Thread registry
+    /// ##########################
     private Thread GetOrCreateThread(ThreadPipeline type, string threadKey, string? platformContext = null)
     {
         if (threads.TryGetValue(threadKey, out Thread? existing))
@@ -583,7 +592,8 @@ public class LLMModule : ILLMModule, IDisposable
         Thread thread = new Thread(type, threadKey, platformContext);
         Channels.StampPlace(thread);
         // A persona picked in the app before the conversation existed.
-        if (pendingPersonas.TryRemove(threadKey, out string? chosenPersona)) thread.PersonaId = chosenPersona;
+        if (pendingPersonas.TryRemove(threadKey, out string? chosenPersona))
+            thread.PersonaId = chosenPersona;
         threads[threadKey] = thread;
         // list_tools/request_tools are always warm (issue #126) and universal — no agent-identity gate.
         // What a group actually resolves to depends on ToolFactories reading this thread's bound context
@@ -623,7 +633,8 @@ public class LLMModule : ILLMModule, IDisposable
             // With Persistent Threads on, an expiring conversation is saved one last time and leaves memory; the sidebar
             // keeps it (greyed) rather than dropping it.
             bool kept = PersistedThreads.ShouldSave(thread);
-            if (kept) PersistedThreads.Save(thread);
+            if (kept)
+                PersistedThreads.Save(thread);
             threads.TryRemove(threadKey, out _);
             Broadcast(new AppEvent(kept ? "threadExpired" : "threadDeleted", threadKey) { OwnerId = thread.OwnerId });
         };
@@ -670,15 +681,19 @@ public class LLMModule : ILLMModule, IDisposable
             if (engram is not null)
                 thread.ExchangeCompleted += (_, _) =>
                 {
-                    if (!Engram.MaySweep(thread)) return;
+                    if (!Engram.MaySweep(thread))
+                        return;
                     bool nearCompaction = false;
                     if (textingAgent is { BudgetContext: > 0 } && thread.History.OfType<Response>().LastOrDefault()?.Data.PromptTokens is int used and > 0)
                     {
                         double share = used / (double)textingAgent.BudgetContext;
-                        if (share >= textingAgent.CompactHighPct / 100.0 - 0.1) nearCompaction = nearFull.TryAdd(threadKey, 0);
-                        else if (share < 0.5) nearFull.TryRemove(threadKey, out _);
+                        if (share >= textingAgent.CompactHighPct / 100.0 - 0.1)
+                            nearCompaction = nearFull.TryAdd(threadKey, 0);
+                        else if (share < 0.5)
+                            nearFull.TryRemove(threadKey, out _);
                     }
-                    if (!engram.ShouldIntervalSweep(threadKey) && !nearCompaction) return;
+                    if (!engram.ShouldIntervalSweep(threadKey) && !nearCompaction)
+                        return;
                     try { engram.TakeSnapshot(thread, nearCompaction ? "compaction" : "interval"); }
                     catch (Exception ex) { logger.LogWarning("[Engram] snapshot failed for {Key}: {Err}", threadKey, ex.Message); }
                 };
@@ -722,29 +737,35 @@ public class LLMModule : ILLMModule, IDisposable
         existing.Retire();
         return converted;
     }
+    /// ##########################
 
-    // ── Pipeline graphs ──────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Pipeline graphs
+    /// ##########################
     /// <summary>The pipelines a thread can be switched to: every graph that can run, Default first.</summary>
     public IReadOnlyList<(string Id, string Name)> ReplyPipelines() =>
-        graphs.Values.Where(g => !PipelineGraph.StepOnlyIds.Contains(g.Id, StringComparer.OrdinalIgnoreCase) && (!g.Hidden || g.Id == PipelineGraph.DefaultId)).OrderBy(g => g.Id == PipelineGraph.DefaultId ? 0 : 1).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
+        graphs.Values.Where(g => !PipelineGraph.StepOnlyIds.Contains(g.Id, StringComparer.OrdinalIgnoreCase) && (!g.Hidden || g.Id == PipelineGraph.DEFAULT_ID)).OrderBy(g => g.Id == PipelineGraph.DEFAULT_ID ? 0 : 1).ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
               .Select(g => (g.Id, g.Name)).ToList();
 
     /// <summary>The graph a thread runs on. An id that no longer exists (deleted, or broken by a deleted agent) answers
     /// with Default rather than failing the reply.</summary>
     private PipelineGraph GraphFor(string? id)
     {
-        if (!string.IsNullOrEmpty(id) && graphs.TryGetValue(id, out PipelineGraph? g)) return g;
+        if (!string.IsNullOrEmpty(id) && graphs.TryGetValue(id, out PipelineGraph? g))
+            return g;
         if (!string.IsNullOrEmpty(id)) logger.LogWarning("Pipeline '{Id}' can't run any more — answering with Default.", id);
-        return graphs.TryGetValue(PipelineGraph.DefaultId, out PipelineGraph? d) ? d : PipelineGraph.BuiltInDefault(memory is not null);
+        return graphs.TryGetValue(PipelineGraph.DEFAULT_ID, out PipelineGraph? d) ? d : PipelineGraph.BuiltInDefault(memory is not null);
     }
 
     /// <summary>Switches a thread to another pipeline for its next reply. False if there is no such pipeline.</summary>
     public bool SetThreadPipeline(string threadKey, string? id)
     {
-        if (!string.IsNullOrEmpty(id) && !id.Equals(PipelineGraph.DefaultId, StringComparison.OrdinalIgnoreCase) && !graphs.ContainsKey(id)) return false;
-        if (!threads.TryGetValue(threadKey, out Thread? t)) return false;
-        t.GraphId = string.IsNullOrEmpty(id) || id.Equals(PipelineGraph.DefaultId, StringComparison.OrdinalIgnoreCase) ? null : id;
+        if (!string.IsNullOrEmpty(id) && !id.Equals(PipelineGraph.DEFAULT_ID, StringComparison.OrdinalIgnoreCase) && !graphs.ContainsKey(id))
+            return false;
+        if (!threads.TryGetValue(threadKey, out Thread? t))
+            return false;
+        t.GraphId = string.IsNullOrEmpty(id) || id.Equals(PipelineGraph.DEFAULT_ID, StringComparison.OrdinalIgnoreCase) ? null : id;
         return true;
     }
 
@@ -772,7 +793,8 @@ public class LLMModule : ILLMModule, IDisposable
     public Dictionary<string, List<string>> ValidatePipelines(JsonElement root)
     {
         Dictionary<string, List<string>> result = new();
-        if (graphPipeline is null) return result;
+        if (graphPipeline is null)
+            return result;
         List<PipelineGraph> all = WithShipped(PipelineGraph.ParseAll(root), false);
         Dictionary<string, PipelineGraph> byId = all.GroupBy(g => g.Id).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         foreach (PipelineGraph g in all)
@@ -787,10 +809,11 @@ public class LLMModule : ILLMModule, IDisposable
     /// <summary>The pipelines in the file plus any of the ones ARI ships that the file doesn't have yet.</summary>
     private static List<PipelineGraph> WithShipped(List<PipelineGraph> fromFile, bool memoryAvailable)
     {
-        using JsonDocument shipped = JsonDocument.Parse(PipelineGraph.ShippedJson);
+        using JsonDocument shipped = JsonDocument.Parse(PipelineGraph.SHIPPED_JSON);
         List<PipelineGraph> all = fromFile.Concat(PipelineGraph.ParseAll(shipped.RootElement).Where(s => !fromFile.Any(f => f.Id.Equals(s.Id, StringComparison.OrdinalIgnoreCase)))).ToList();
         // No saved Default: use the shipped one, with Memory as a pipeline.
-        if (memoryAvailable && !all.Any(g => g.Id.Equals(PipelineGraph.DefaultId, StringComparison.OrdinalIgnoreCase))) all.Add(PipelineGraph.BuiltInDefault(true));
+        if (memoryAvailable && !all.Any(g => g.Id.Equals(PipelineGraph.DEFAULT_ID, StringComparison.OrdinalIgnoreCase)))
+            all.Add(PipelineGraph.BuiltInDefault(true));
         return all;
     }
 
@@ -809,7 +832,8 @@ public class LLMModule : ILLMModule, IDisposable
 
     public void ReloadPipelines()
     {
-        if (graphPipeline is null) return;
+        if (graphPipeline is null)
+            return;
         Dictionary<string, PipelineGraph> loaded = new(StringComparer.OrdinalIgnoreCase), loadedSub = new(StringComparer.OrdinalIgnoreCase);
         try
         {
@@ -823,7 +847,8 @@ public class LLMModule : ILLMModule, IDisposable
                 PipelineGraph.Env env = new(graphPipeline.PortsOf, id => byId.GetValueOrDefault(id));
                 List<string> asReply = graph.Validate(env);
                 List<string> asSub   = graph.Validate(env, asSub: true);
-                if (asReply.Count == 0) loaded[graph.Id] = graph;
+                if (asReply.Count == 0)
+                    loaded[graph.Id] = graph;
                 if (asSub.Count == 0)   loadedSub[graph.Id] = graph;
                 if (asReply.Count > 0 && asSub.Count > 0)
                     logger.LogWarning("Pipeline '{Name}' can't run and is not available: {Problems}", graph.Name, string.Join(" | ", asReply));
@@ -834,21 +859,26 @@ public class LLMModule : ILLMModule, IDisposable
             logger.LogError(ex, "Could not read Pipelines.json — only the built-in Default pipeline is available.");
         }
     
-        if (!loaded.ContainsKey(PipelineGraph.DefaultId)) loaded[PipelineGraph.DefaultId] = PipelineGraph.BuiltInDefault(graphPipeline.PortsOf("Memory") is not null);
+        if (!loaded.ContainsKey(PipelineGraph.DEFAULT_ID))
+            loaded[PipelineGraph.DEFAULT_ID] = PipelineGraph.BuiltInDefault(graphPipeline.PortsOf("Memory") is not null);
 
-        CodeGraph = loaded.GetValueOrDefault(PipelineGraph.CodeId);
+        CodeGraph = loaded.GetValueOrDefault(PipelineGraph.CODE_ID);
         foreach (string gone in graphs.Keys.Where(k => !loaded.ContainsKey(k)).ToList()) graphs.TryRemove(gone, out _);
         foreach ((string id, PipelineGraph g) in loaded) graphs[id] = g;
         foreach (string gone in subGraphs.Keys.Where(k => !loadedSub.ContainsKey(k)).ToList()) subGraphs.TryRemove(gone, out _);
         foreach ((string id, PipelineGraph g) in loadedSub) subGraphs[id] = g;
     }
+    /// ##########################
 
-    // ── Agent assignment ─────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Agent assignment
+    /// ##########################
     /// <summary>Applies an edited prompt, templates, thinking flag or tool-call cap to a live agent so a change takes effect on its next run without a restart.</summary>
     public void ApplyAgentPatch(string agentName, System.Text.Json.Nodes.JsonObject patch)
     {
-        if (!agentMap.TryGetValue(agentName, out Agent? agent)) return;
+        if (!agentMap.TryGetValue(agentName, out Agent? agent))
+            return;
         if (patch["agentPrompt"]?.GetValue<string>() is { } prompt) agent.AgentPrompt = prompt;
         if (patch["promptTemplates"] is System.Text.Json.Nodes.JsonObject tpl)
         {
@@ -866,9 +896,11 @@ public class LLMModule : ILLMModule, IDisposable
     /// </summary>
     public bool AssignAgentServer(string agentName, string serverName)
     {
-        if (!agentMap.TryGetValue(agentName, out Agent? agent)) return false;
+        if (!agentMap.TryGetValue(agentName, out Agent? agent))
+            return false;
         Server? server = _servers.FirstOrDefault(s => s.Name.Equals(serverName, StringComparison.OrdinalIgnoreCase));
-        if (server is null) return false;
+        if (server is null)
+            return false;
         agent.ServerName  = server.Name;
         agent.Endpoint    = server.FullEndpoint;
         agent.Server = server;
@@ -898,7 +930,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// </summary>
     public bool AssignAgentSlot(string agentName, string? slotName)
     {
-        if (!agentMap.TryGetValue(agentName, out Agent? agent)) return false;
+        if (!agentMap.TryGetValue(agentName, out Agent? agent))
+            return false;
         agent.SlotName = slotName;
         agent.Slot = agent.Server is not null && slotName is { Length: > 0 }
             ? agent.Server.Slots.FirstOrDefault(sl => sl.Name.Equals(slotName, StringComparison.OrdinalIgnoreCase))
@@ -907,9 +940,12 @@ public class LLMModule : ILLMModule, IDisposable
         RecomputeHeldSlots();
         return true;
     }
+    /// ##########################
 
-    // ── Server lifecycle ─────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Server lifecycle
+    /// ##########################
     /// <summary>
     /// Boot all servers that have BootStartup = true, loading their assigned model.
     /// Callers supply the models lookup (from PersistentData) and the path to model files.
@@ -956,7 +992,8 @@ public class LLMModule : ILLMModule, IDisposable
         _ = WarmDialogueAsync();
         _ = WarmRecallAsync();
         // Conversations ARI closed on before Engram reached them go into the memory queue.
-        if (engram is not null) _ = Task.Run(engram.QueueUnsweptSaved);
+        if (engram is not null)
+            _ = Task.Run(engram.QueueUnsweptSaved);
 
         async Task BootOne(Server server, Model? model)
         {
@@ -999,14 +1036,15 @@ public class LLMModule : ILLMModule, IDisposable
     public void UpdateServer(Server updated)
     {
         int idx = _servers.FindIndex(s => s.Id == updated.Id);
-        if (idx >= 0) _servers[idx] = updated;
+        if (idx >= 0)
+            _servers[idx] = updated;
     }
 
     /// <summary>Reads Dialogue's shared system prompt and tools into its slot right after boot, so the first message of
     /// the session (and every new conversation, which shares that prefix) doesn't spend ~50 s reading it.</summary>
     /// <summary>Threads whose key starts with this are the startup warm-ups: real chats as far as the model is concerned
     /// (so the cached prefix matches), but never listed.</summary>
-    internal const string WarmupKeyPrefix = "warmup-";
+    internal const string WARMUP_KEY_PREFIX = "warmup-";
 
     private async Task WarmDialogueAsync()
     {
@@ -1019,8 +1057,8 @@ public class LLMModule : ILLMModule, IDisposable
         for (int waited = 0; !ToolFactories.ImagesAvailable && waited < 120; waited += 2)
             await Task.Delay(2000);
         await Task.Delay(2000);   // let anything else that comes up with it settle
-        await Warm(textingAgent, ThreadPipeline.Dialogue, WarmupKeyPrefix + "chat");
-        if (talkingAgent is not null) await Warm(talkingAgent, ThreadPipeline.Speech, WarmupKeyPrefix + "voice");
+        await Warm(textingAgent, ThreadPipeline.Dialogue, WARMUP_KEY_PREFIX + "chat");
+        if (talkingAgent is not null) await Warm(talkingAgent, ThreadPipeline.Speech, WARMUP_KEY_PREFIX + "voice");
     }
 
     /// <summary>Reads Recall's opening (its prompt and its tools) into its slot, so the first message of the session doesn't wait for it. Recall runs on its own server, so this doesn't wait for Dialogue's warm-up.</summary>
@@ -1093,12 +1131,16 @@ public class LLMModule : ILLMModule, IDisposable
     {
         lock (devModeLock)
         {
-            if (Shared.DevMode == on) return;
+            if (Shared.DevMode == on)
+                return;
             Shared.SetDevMode(on);
-            if (on) ClearDevThreads();
-            if (realBrainConfig is null) return;
+            if (on)
+                ClearDevThreads();
+            if (realBrainConfig is null)
+                return;
             BrainConfig config = new() { Enabled = realBrainConfig.Enabled, VaultPath = realBrainConfig.VaultPath, BackupPath = realBrainConfig.BackupPath, MaxBackups = realBrainConfig.MaxBackups };
-            if (on) config.VaultPath = PrepareDevSandbox(config);
+            if (on)
+                config.VaultPath = PrepareDevSandbox(config);
             IndexStats stats = Brain.Initialize(config);
             logger.LogWarning("Dev Mode switched {State}: brain is now {Root} ({Notes} notes).", on ? "ON" : "OFF", Brain.VaultRoot, stats.Notes);
         }
@@ -1106,7 +1148,9 @@ public class LLMModule : ILLMModule, IDisposable
 
     private static void ClearDevThreads()
     {
-        if (Directory.Exists(Paths.PersistedThreadsDev)) Directory.Delete(Paths.PersistedThreadsDev, recursive: true);   // only ever our own ".devrun" folder
+        // only ever our own ".devrun" folder
+        if (Directory.Exists(Paths.PersistedThreadsDev))
+            Directory.Delete(Paths.PersistedThreadsDev, recursive: true);
     }
 
     private string PrepareDevSandbox(BrainConfig config)
@@ -1119,8 +1163,11 @@ public class LLMModule : ILLMModule, IDisposable
             logger.LogWarning("DevMode: keeping last run's throwaway brain at {Sandbox} (ARI_DEVRUN_KEEP=1); your real brain at {Real} is untouched.", sandbox, real);
             return sandbox;
         }
-        if (Directory.Exists(sandbox)) Directory.Delete(sandbox, recursive: true);   // only ever our own ".devrun" copy
-        if (Directory.Exists(real)) CopyDirectory(real, sandbox);
+        // only ever our own ".devrun" copy
+        if (Directory.Exists(sandbox))
+            Directory.Delete(sandbox, recursive: true);
+        if (Directory.Exists(real))
+            CopyDirectory(real, sandbox);
         logger.LogWarning("DevMode: the brain for this run is a throwaway copy at {Sandbox}. Engram runs in full and its notes are written there; your real brain at {Real} is untouched.", sandbox, real);
         return sandbox;
     }
@@ -1131,7 +1178,9 @@ public class LLMModule : ILLMModule, IDisposable
         foreach (string file in Directory.GetFiles(from))
             File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
         foreach (string dir in Directory.GetDirectories(from))
-            if (Path.GetFileName(dir) != ".ari") CopyDirectory(dir, Path.Combine(to, Path.GetFileName(dir)));   // the index is rebuilt
+            // the index is rebuilt
+            if (Path.GetFileName(dir) != ".ari")
+                CopyDirectory(dir, Path.Combine(to, Path.GetFileName(dir)));
     }
 
     public void Dispose()
@@ -1146,8 +1195,12 @@ public class LLMModule : ILLMModule, IDisposable
         foreach (Server server in _servers)
             server.Dispose();
     }
+    /// ##########################
 
-    // ── Brain backups ───────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Brain backups
+    /// ##########################
     public bool BrainAvailable => Brain.Ready;
     /// <summary>Queues a job for Engram to reshape the brain (all of it, or the named notes) the next time ARI is idle.</summary>
     public string QueueBrainRework(IReadOnlyList<string>? scope, string? instructions) =>
@@ -1157,11 +1210,14 @@ public class LLMModule : ILLMModule, IDisposable
     public int QueuedBrainReworks => Engram.QueuedReworks().Count;
 
     public string BackupBrain()                   => Brain.Ready ? BrainBackup.Backup()            : "Brain is not available.";
-    public List<BackupSummary> ListBrainBackups()    => Brain.Ready ? BrainBackup.ListBackups()       : new List<BackupSummary>();
+    public List<BackupSummary> ListBrainBackups() => Brain.Ready ? BrainBackup.ListBackups() : new List<BackupSummary>();
     public string RestoreBrainBackup(string file) => Brain.Ready ? BrainBackup.RestoreBackup(file) : "Brain is not available.";
+    /// ##########################
 
-    // ── Prompting ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Prompting
+    /// ##########################
     /// <summary>
     /// Pins a thread to a specific pipeline, overriding the default routing. Honoured by <see cref="Route"/>
     /// on every send — including threads that already have history — so re-pinning flips the thread to
@@ -1182,7 +1238,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// RemoteFs projects — their files aren't on this server's disk.</summary>
     public void BindProjectContext(string threadKey, string? rootPath, bool isVault, string? projectName = null)
     {
-        if (!Threads.TryGetValue(threadKey, out Thread? thread) || rootPath is null) return;
+        if (!Threads.TryGetValue(threadKey, out Thread? thread) || rootPath is null)
+            return;
 
         // The brain vault is accessed only through memory_tools — never via the generic filesystem.
         // If a project somehow points at the vault root, silently no-op the bind so write_file / edit_file
@@ -1201,7 +1258,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// <summary>Takes a thread off its project: no project folder, no project name. Its filesystem tools find no root and refuse.</summary>
     public void UnbindProjectContext(string threadKey)
     {
-        if (!Threads.TryGetValue(threadKey, out Thread? thread)) return;
+        if (!Threads.TryGetValue(threadKey, out Thread? thread))
+            return;
         thread.FilesystemRoot = null;
         thread.ProjectName    = null;
         thread.IsBrainVault   = false;
@@ -1213,7 +1271,12 @@ public class LLMModule : ILLMModule, IDisposable
     /// thread processed so its deletion timer may proceed. RunEngram sets EngramProcessed on success; if
     /// it can't run (disabled / a concurrent sweep holds the lock) the flag stays false and the thread's
     /// delete-retry poll tries again.</summary>
-    // ── Engram while idle ────────────────────────────────────────────────────────
+    /// ##########################
+
+
+    /// ##########################
+    ///     Engram while idle
+    /// ##########################
     // Memory never holds up a conversation: each sweep trigger only queues a snapshot (see Engram.TakeSnapshot), and the queue is
     // worked through here, oldest first, only while she is idle — nothing generating, and either no conversation active or ten
     // minutes with no prompts, replies or typing. A snapshot already being swept when she gets busy again is finished; the next waits.
@@ -1227,13 +1290,18 @@ public class LLMModule : ILLMModule, IDisposable
             try
             {
                 await Task.Delay(TimeSpan.FromMinutes(10));
-                if (!IsIdle) { lastBusy = DateTime.UtcNow; continue; }
+                if (!IsIdle)
+                {
+                    lastBusy = DateTime.UtcNow;
+                    continue;
+                }
                 if (DateTime.UtcNow - lastBusy < TimeSpan.FromMinutes(2) || Reflector.Current is not { } reflector) continue;
                 // The brain's own tidy-up suggestions, a few at a time.
                 try { int n = await BrainCuration.Suggest(reflector, 3, CancellationToken.None); if (n > 0) logger.LogInformation("[BrainCuration] left {N} suggestion(s) for the brain.", n); }
                 catch (Exception ex) { logger.LogWarning("[BrainCuration] suggestion pass failed: {Err}", ex.Message); }
                 List<string> lines = ReflectionProposals.Unanalysed(8, out int total);
-                if (lines.Count == 0) continue;
+                if (lines.Count == 0)
+                    continue;
                 List<ReflectionProposal> found = await reflector.Propose(lines, CancellationToken.None);
                 ReflectionProposals.Add(found);
                 ReflectionProposals.MarkAnalysed(total);
@@ -1243,15 +1311,19 @@ public class LLMModule : ILLMModule, IDisposable
         }
     }
 
-    private static readonly TimeSpan MemoryQueueIdle = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan memoryQueueIdle = TimeSpan.FromMinutes(10);
     private DateTime lastActivity = DateTime.UtcNow;
 
     /// <summary>Nothing generating, and no conversation active or none for <see cref="MemoryQueueIdle"/>.</summary>
     private bool IdleForMemory()
     {
-        if (!IsIdle) { lastActivity = DateTime.UtcNow; return false; }
+        if (!IsIdle)
+        {
+            lastActivity = DateTime.UtcNow;
+            return false;
+        }
         bool anyActive = threads.Values.Any(t => !t.Internal && t.State is ThreadState.Active or ThreadState.Streaming);
-        return !anyActive || DateTime.UtcNow - lastActivity >= MemoryQueueIdle;
+        return !anyActive || DateTime.UtcNow - lastActivity >= memoryQueueIdle;
     }
 
     private async Task MemoryQueueLoop()
@@ -1274,7 +1346,9 @@ public class LLMModule : ILLMModule, IDisposable
                 (string key, string trigger) = Engram.SnapshotInfo(file);
                 bool done = true;
                 await SweepOrHandOff(key, trigger, async () => done = await e.SweepSnapshot(file));
-                if (File.Exists(file) && done) Engram.DropSnapshot(file);   // a plugin took the sweep
+                // a plugin took the sweep
+                if (File.Exists(file) && done)
+                    Engram.DropSnapshot(file);
                 // A snapshot the model couldn't answer for stays first in line; give the server a minute before trying it again.
                 if (!done) await Task.Delay(TimeSpan.FromMinutes(1));
             }
@@ -1294,7 +1368,11 @@ public class LLMModule : ILLMModule, IDisposable
     private void OnThreadDormant(Thread thread)
     {
         bool canSweep = engram is not null && !thread.EngramProcessed && Engram.MaySweep(thread);
-        if (!canSweep) { thread.EngramProcessed = true; return; }
+        if (!canSweep)
+        {
+            thread.EngramProcessed = true;
+            return;
+        }
 
         if (thread.Pipeline is ThreadPipeline.Dialogue or ThreadPipeline.Speech or ThreadPipeline.Code)
         {
@@ -1311,7 +1389,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// seen yet (swept later, while she is idle), then delete it.</summary>
     public Task<bool> CloseThreadAsync(string threadKey)
     {
-        if (!threads.TryGetValue(threadKey, out Thread? thread)) return Task.FromResult(false);
+        if (!threads.TryGetValue(threadKey, out Thread? thread))
+            return Task.FromResult(false);
 
         Cancel(threadKey);   // stop any active send before we sweep + delete
 
@@ -1342,7 +1421,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// </summary>
     public async Task<bool> EvaluateAwareness(string transcript, string? context = null, CancellationToken ct = default)
     {
-        if (awareness is null || string.IsNullOrWhiteSpace(transcript)) return true;
+        if (awareness is null || string.IsNullOrWhiteSpace(transcript))
+            return true;
         try
         {
             // No outer acquire — awareness.IsAddressed -> Agent.Prompt already acquires this agent's
@@ -1359,7 +1439,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// </summary>
     public async Task<bool> EvaluateTextAwareness(string threadKey, string latestMessage, CancellationToken ct = default)
     {
-        if (awareness is null || string.IsNullOrWhiteSpace(latestMessage)) return true;
+        if (awareness is null || string.IsNullOrWhiteSpace(latestMessage))
+            return true;
         try
         {
             List<ThreadMessage> recent = threads.TryGetValue(threadKey, out Thread? thread)
@@ -1399,19 +1480,22 @@ public class LLMModule : ILLMModule, IDisposable
         try { return await Route(threadKey, prompt, username, platformContext, onDelta, externalCt, messageAttachments, localPath, priority, steering, onTextDelta); }
         finally { WakeIfPending(threadKey); }
     }
+    /// ##########################
 
-    // ── Waking a parent thread ──────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Waking a parent thread
+    /// ##########################
     /// <summary>A woken thread's reply, for its platform to deliver (the Discord module posts it in the channel or
     /// DM; the app already shows it). Args: thread key, reply.</summary>
     public event Action<string, string>? ThreadWoke;
 
     /// <summary>Author of the message a woken turn answers. The app draws these as a report chip, not a user message.</summary>
-    public const string ReportAuthor = "Report";
+    public const string REPORT_AUTHOR = "Report";
 
-    private const int MaxWakesWithoutUser = 5;
-    private readonly ConcurrentDictionary<string, int>  wakeStreak = new();
-    private readonly ConcurrentDictionary<string, byte> waking     = new();
+    private const int MAX_WAKES_WITHOUT_USER = 5;
+    private readonly ConcurrentDictionary<string, int> wakeStreak = new();
+    private readonly ConcurrentDictionary<string, byte> waking = new();
 
     /// <summary>Starts a turn on an idle thread that has reports from its sub-threads or subagent results waiting.
     /// Capped at <see cref="MaxWakesWithoutUser"/> woken turns in a row that start new background work without a user
@@ -1419,15 +1503,19 @@ public class LLMModule : ILLMModule, IDisposable
     /// starts nothing) doesn't count: one request for several pictures wakes her once per picture.</summary>
     internal void WakeIfPending(string threadKey)
     {
-        if (IsThreadProcessing(threadKey) || waking.ContainsKey(threadKey)) return;
-        if (!threads.TryGetValue(threadKey, out Thread? thread) || thread.State == ThreadState.Deleted) return;
-        if (!ParentReports.HasAny(threadKey) && !SubagentManager.HasUnwaited(thread)) return;
-        if (!waking.TryAdd(threadKey, 0)) return;
+        if (IsThreadProcessing(threadKey) || waking.ContainsKey(threadKey))
+            return;
+        if (!threads.TryGetValue(threadKey, out Thread? thread) || thread.State == ThreadState.Deleted)
+            return;
+        if (!ParentReports.HasAny(threadKey) && !SubagentManager.HasUnwaited(thread))
+            return;
+        if (!waking.TryAdd(threadKey, 0))
+            return;
 
-        if (wakeStreak.AddOrUpdate(threadKey, 1, (_, n) => n + 1) > MaxWakesWithoutUser)
+        if (wakeStreak.AddOrUpdate(threadKey, 1, (_, n) => n + 1) > MAX_WAKES_WITHOUT_USER)
         {
             waking.TryRemove(threadKey, out _);
-            logger.LogWarning("[Wake] ({Thread}) not woken: {Max} wakes in a row without a user message. Reports wait for the next one.", threadKey, MaxWakesWithoutUser);
+            logger.LogWarning("[Wake] ({Thread}) not woken: {Max} wakes in a row without a user message. Reports wait for the next one.", threadKey, MAX_WAKES_WITHOUT_USER);
             return;
         }
         _ = Task.Run(() => WakeAsync(threadKey, thread));
@@ -1440,11 +1528,12 @@ public class LLMModule : ILLMModule, IDisposable
         {
             string prompt = string.Join("\n\n", new[] { ParentReports.TakeAll(threadKey), SubagentManager.TakeUnwaitedResults(thread) }
                 .Where(s => s is not null));
-            if (prompt.Length == 0) return;
+            if (prompt.Length == 0)
+                return;
             logger.LogInformation("[Wake] ({Thread}) woken by sub-thread reports.", threadKey);
             int startedBefore = AsyncToolJobs.StartedCount(threadKey) + SubagentManager.StartedCount(threadKey);
             // The thread's own platform context keeps its privacy as it was (a non-Master DM stays guarded).
-            reply = await Route(threadKey, prompt, ReportAuthor, thread.PlatformContext, null, CancellationToken.None);
+            reply = await Route(threadKey, prompt, REPORT_AUTHOR, thread.PlatformContext, null, CancellationToken.None);
             if (AsyncToolJobs.StartedCount(threadKey) + SubagentManager.StartedCount(threadKey) == startedBefore)
                 wakeStreak.AddOrUpdate(threadKey, 0, (_, n) => Math.Max(0, n - 1));
         }
@@ -1547,7 +1636,8 @@ public class LLMModule : ILLMModule, IDisposable
         Func<string, Task>? onDelta, CancellationToken externalCt, string? localPath)
     {
         dlgThread.PendingCoderHandoff = null;
-        if (codePipeline is null) return null;
+        if (codePipeline is null)
+            return null;
 
         string threadKey = dlgThread.Key;
         logger.LogInformation("[Router] ({Thread}) → Code (handoff from Dialogue)", threadKey);
@@ -1568,18 +1658,21 @@ public class LLMModule : ILLMModule, IDisposable
         return await codePipeline.ExecuteAsync(codeThread, threadKey, task, username, platformContext, onDelta, cts,
             localPath: localPath, internalPrompt: true);
     }
+    /// ##########################
 
-    // ── Commands ────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Commands
+    /// ##########################
     /// <summary>Commands anyone signed in may run. Everything else reaches the Master's brain or the whole system
     /// (/purge notes, /engram, /refactor, /brain backup), so a command is Master-only unless it is listed here.</summary>
-    private static readonly string[] CommandsForAnyone = ["/code", "/uncode"];
+    private static readonly string[] commandsForAnyone = ["/code", "/uncode"];
 
     /// <param name="isMaster">Whether the caller is the Master. Callers decide that from their own login (the chat API)
     /// or identity (Discord); the gate is here so no entry point can forget it.</param>
     public async Task<string?> HandleCommand(string? threadKey, string input, bool isMaster)
     {
-        if (!isMaster && !CommandsForAnyone.Contains(input.Trim().ToLowerInvariant()))
+        if (!isMaster && !commandsForAnyone.Contains(input.Trim().ToLowerInvariant()))
             return "That command is only for the Master.";
 
         // Show the input straight away to acknowledge the command, then run it.
@@ -1608,9 +1701,12 @@ public class LLMModule : ILLMModule, IDisposable
         }
         return result;
     }
+    /// ##########################
 
-    // ── Global event bus ────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Global event bus
+    /// ##########################
     private void Broadcast(AppEvent evt)
     {
         foreach (Channel<AppEvent> ch in globalSubscribers.Values)
@@ -1648,9 +1744,12 @@ public class LLMModule : ILLMModule, IDisposable
             channel.Writer.TryComplete();
         }
     }
+    /// ##########################
 
-    // ── WEB INTEGRATION ─────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     WEB INTEGRATION
+    /// ##########################
     /// <summary>
     /// Real-time snapshot of every LLM call currently streaming across all agents.
     /// Used by the control panel to show a live token counter while a response is generating.
@@ -1692,7 +1791,8 @@ public class LLMModule : ILLMModule, IDisposable
         int released = 0;
         void Release()
         {
-            if (Interlocked.Exchange(ref released, 1) != 0) return;
+            if (Interlocked.Exchange(ref released, 1) != 0)
+                return;
             threadWatchers.AddOrUpdate(threadKey, 0, (_, n) => Math.Max(0, n - 1));
         }
 
@@ -1704,9 +1804,11 @@ public class LLMModule : ILLMModule, IDisposable
             {
                 await foreach (AppEvent evt in appCh.Reader.ReadAllAsync())
                 {
-                    if (evt.ThreadKey != threadKey) continue;
+                    if (evt.ThreadKey != threadKey)
+                        continue;
                     channel.Writer.TryWrite(evt.Type == "threadDeleted" ? null : true);
-                    if (evt.Type == "threadDeleted") break;
+                    if (evt.Type == "threadDeleted")
+                        break;
                 }
             }
             catch { /* channel completed */ }
@@ -1725,7 +1827,8 @@ public class LLMModule : ILLMModule, IDisposable
         private int disposed;
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref disposed, 1) == 0) onDispose();
+            if (Interlocked.Exchange(ref disposed, 1) == 0)
+                onDispose();
         }
     }
 
@@ -1735,7 +1838,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// a persona proposal being approved or rejected, which repaints its card without the model running.</summary>
     public void NotifyThreadUpdated(string threadKey)
     {
-        if (threads.TryGetValue(threadKey, out Thread? thread)) thread.RaiseUpdated();
+        if (threads.TryGetValue(threadKey, out Thread? thread))
+            thread.RaiseUpdated();
     }
 
     public bool IsEngramSweeping(string threadKey) => engram?.IsSaving(threadKey) ?? false;
@@ -1749,7 +1853,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// <summary>Live update, no restart needed — takes effect on the very next completed exchange.</summary>
     public void SetEngramTurnInterval(int turns)
     {
-        if (engram is not null) engram.TurnsBeforeSweep = Math.Max(0, turns);
+        if (engram is not null)
+            engram.TurnsBeforeSweep = Math.Max(0, turns);
     }
 
     // Test-only passthrough — see Engram.DebugExtractOnly.
@@ -1790,8 +1895,12 @@ public class LLMModule : ILLMModule, IDisposable
     // Canonical persistent-data location. Only needed by the manual /brainscan and /proactive commands
     // (which don't receive it from ARI.Core) and by the dreaming state below.
     private static string PersistentDataDir => Paths.PersistentData;
+    /// ##########################
 
-    // ── Dreaming on/off ──────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Dreaming on/off
+    /// ##########################
     // Runtime-editable from the control panel; persisted here now that there is no Scheduler module
     // to hold it. A null/missing file means "off" — dreaming is opt-in.
 
@@ -1870,7 +1979,8 @@ public class LLMModule : ILLMModule, IDisposable
         string threadKey = $"web-{Guid.NewGuid():N}";
         Thread thread = GetOrCreateThread(ThreadPipeline.Dialogue, threadKey,
             platformContext: string.IsNullOrWhiteSpace(dreamContext) ? null : dreamContext);
-        if (!string.IsNullOrWhiteSpace(title)) thread.Title = title;
+        if (!string.IsNullOrWhiteSpace(title))
+            thread.Title = title;
         // A dream or reminder is Ari reaching out to her Master, so the thread is theirs — and so is the push.
         thread.OwnerId = Shared.MasterUserId;
         thread.AddItem(new Response
@@ -1935,12 +2045,12 @@ public class LLMModule : ILLMModule, IDisposable
         "The note is about this message: don't carry out a task it describes (contacting someone, looking something up, " +
         "changing anything) unless it plainly tells you to do that now. Reply with the message itself, never a tool call written as text.";
 
-    private static readonly Regex ReminderThreadTag = new(@"\n?\[from thread: (?<key>[^\]\s]+)\]", RegexOptions.Compiled);
+    private static readonly Regex reminderThreadTag = new(@"\n?\[from thread: (?<key>[^\]\s]+)\]", RegexOptions.Compiled);
     internal static string TagReminderThread(string? context, string threadKey) => (context ?? "").TrimEnd() + $"\n[from thread: {threadKey}]";
     private static (string Context, string? ThreadKey) UntagReminderThread(string context)
     {
-        Match m = ReminderThreadTag.Match(context);
-        return m.Success ? (ReminderThreadTag.Replace(context, "").Trim(), m.Groups["key"].Value) : (context, null);
+        Match m = reminderThreadTag.Match(context);
+        return m.Success ? (reminderThreadTag.Replace(context, "").Trim(), m.Groups["key"].Value) : (context, null);
     }
 
     private async Task SendProactivePush(string body, string threadKey, string? ownerId)
@@ -1954,7 +2064,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// opens the thread. Voice, background and ownerless threads never ring the phone. See <see cref="UnreadNotifier"/>.</summary>
     private void PushIfUnwatched(Thread thread, string threadKey)
     {
-        if (thread.Internal || thread.OwnerId is null || thread.Pipeline is not (ThreadPipeline.Dialogue or ThreadPipeline.Code)) return;
+        if (thread.Internal || thread.OwnerId is null || thread.Pipeline is not (ThreadPipeline.Dialogue or ThreadPipeline.Code))
+            return;
         unreadNotifier ??= new UnreadNotifier(TimeSpan.FromMinutes(2), HasWatchers,
             key => threads.TryGetValue(key, out Thread? t)
                 ? (t.OwnerId, t.History.OfType<Response>().LastOrDefault(r => r.State == State.Complete)?.ContextText)
@@ -1966,20 +2077,26 @@ public class LLMModule : ILLMModule, IDisposable
     public void NotifyTyping(string threadKey)
     {
         lastActivity = DateTime.UtcNow;
-        if (threads.TryGetValue(threadKey, out Thread? t)) t.OnUserTyping();
+        if (threads.TryGetValue(threadKey, out Thread? t))
+            t.OnUserTyping();
     }
 
     /// <summary>Returns the Code thread for a given key, creating it if needed, for tool registration.</summary>
     public Thread GetOrCreateCodeThread(string threadKey)
     {
-        if (codeArchitect is null) throw new InvalidOperationException("Coder agent not loaded");
+        if (codeArchitect is null)
+            throw new InvalidOperationException("Coder agent not loaded");
         return GetOrCreateThread(ThreadPipeline.Code, threadKey);
     }
 
     public Thread GetOrCreateDialogueThread(string threadKey)
         => GetOrCreateThread(ThreadPipeline.Dialogue, threadKey);
+    /// ##########################
 
-    // ── Persistent Threads ────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Persistent Threads
+    /// ##########################
     // An expired conversation lives only in its saved file (see PersistedThreads); a live one lives only in memory.
 
     public sealed record PersistedThreadInfo(string Key, string? OwnerId, string? Title, string? CustomTitle, string Pipeline, DateTime LastMessageAt);
@@ -2002,7 +2119,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// <summary>A saved thread rebuilt for viewing only — never registered, so it has no timers and no hooks.</summary>
     public Thread? LoadPersistedForView(string key)
     {
-        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key)) return null;
+        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key))
+            return null;
         Thread view = new(ThreadPipeline.Dialogue, key);
         return PersistedThreads.Restore(key, view) ? view : null;
     }
@@ -2011,14 +2129,20 @@ public class LLMModule : ILLMModule, IDisposable
     /// restored. Engram is told how far it had swept when the thread was saved, so only the rest is swept.</summary>
     public Thread? ReopenPersisted(string key)
     {
-        if (threads.TryGetValue(key, out Thread? live)) return live;
-        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key)) return null;
+        if (threads.TryGetValue(key, out Thread? live))
+            return live;
+        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key))
+            return null;
 
         // Reopen on the pipeline it was saved on, so a coding conversation comes back to the Coder.
         ThreadPipeline pipeline = Enum.TryParse(PersistedThreads.ReadMeta(key)?.Pipeline, out ThreadPipeline saved)
                                   && saved is ThreadPipeline.Code && codeArchitect is not null ? ThreadPipeline.Code : ThreadPipeline.Dialogue;
         Thread thread = GetOrCreateThread(pipeline, key);
-        if (!PersistedThreads.Restore(key, thread)) { threads.TryRemove(key, out _); return null; }
+        if (!PersistedThreads.Restore(key, thread))
+        {
+            threads.TryRemove(key, out _);
+            return null;
+        }
         engram?.MarkHistoryRestored(key, PersistedThreads.ReadMeta(key)?.EngramSwept ?? Engram.ConversationCount(thread));
         Broadcast(new AppEvent("threadUpdated", key));
         return thread;
@@ -2027,7 +2151,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// <summary>Deletes a saved thread for good — its snapshot, attachments and scratchpad.</summary>
     public bool DeletePersisted(string key)
     {
-        if (!PersistedThreads.Exists(key)) return false;
+        if (!PersistedThreads.Exists(key))
+            return false;
         string? savedOwner = GetPersistedInfo(key)?.OwnerId;
         PersistedThreads.Delete(key);
         Broadcast(new AppEvent("threadDeleted", key) { OwnerId = savedOwner });
@@ -2046,10 +2171,12 @@ public class LLMModule : ILLMModule, IDisposable
             Broadcast(new AppEvent("threadUpdated", key));
             return true;
         }
-        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key)) return false;
+        if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key))
+            return false;
 
         bool ok = PersistedThreads.UpdateCustomTitle(key, customTitle);
-        if (ok) Broadcast(new AppEvent("threadUpdated", key));
+        if (ok)
+            Broadcast(new AppEvent("threadUpdated", key));
         return ok;
     }
     public int DeleteAllPersisted()
@@ -2058,8 +2185,12 @@ public class LLMModule : ILLMModule, IDisposable
         Broadcast(new AppEvent("threadDeleted", ""));
         return n;
     }
+    /// ##########################
 
-    // ── Engram eval harness (additive; not used by the live app) ──────────────────────
+
+    /// ##########################
+    ///     Engram eval harness (additive; not used by the live app)
+    /// ##########################
     // Seeds a dialogue thread with a scripted transcript so a sweep can be tested in isolation,
     // without driving the live Dialogue pipeline turn by turn. RunEngram rebuilds Context from the
     // transcript itself, so pronoun resolution still works.
@@ -2073,7 +2204,8 @@ public class LLMModule : ILLMModule, IDisposable
     // Triggers one Engram sweep directly and awaits it. Returns false if Engram isn't loaded.
     public async Task<bool> RunEngramSweepAsync(string threadKey)
     {
-        if (engram is null) return false;
+        if (engram is null)
+            return false;
         await engram.RunEngram(threadKey, "eval");
         return true;
     }
@@ -2102,7 +2234,8 @@ public class LLMModule : ILLMModule, IDisposable
         CancellationToken   ct        = default,
         string?             localPath = null)
     {
-        if (codeArchitect is null) throw new InvalidOperationException("Coder agent not loaded");
+        if (codeArchitect is null)
+            throw new InvalidOperationException("Coder agent not loaded");
         // No outer acquire — codePipeline.ExecuteAsync -> codeArchitect.Prompt already acquires
         // codeArchitect's own queue per step. Same deadlock risk as Route if held here too.
         CancellationTokenSource cts = ct.CanBeCanceled
@@ -2130,7 +2263,8 @@ public class LLMModule : ILLMModule, IDisposable
 
     public void Interrupt(string threadKey)
     {
-        if (threads.TryGetValue(threadKey, out Thread? thread)) thread.preserveOnCancel = true;
+        if (threads.TryGetValue(threadKey, out Thread? thread))
+            thread.preserveOnCancel = true;
         Cancel(threadKey);
     }
 
@@ -2139,7 +2273,8 @@ public class LLMModule : ILLMModule, IDisposable
     /// exist yet (the injected prompt still steers that first turn).</summary>
     public void SetSafeMode(string threadKey, bool on)
     {
-        if (threads.TryGetValue(threadKey, out Thread? thread)) thread.SafeMode = on;
+        if (threads.TryGetValue(threadKey, out Thread? thread))
+            thread.SafeMode = on;
     }
 
     /// <summary>The user jumped in mid-turn ("stop and read this, then continue"). Unlike Interrupt, the turn
@@ -2153,23 +2288,30 @@ public class LLMModule : ILLMModule, IDisposable
 
     public bool Interject(string threadKey, string username, string text, List<Attachment> attachments, string? clientId = null)
     {
-        if (string.IsNullOrWhiteSpace(text) && attachments.Count == 0) return false;
-        if (!threads.TryGetValue(threadKey, out Thread? thread)) return false;
+        if (string.IsNullOrWhiteSpace(text) && attachments.Count == 0)
+            return false;
+        if (!threads.TryGetValue(threadKey, out Thread? thread))
+            return false;
         // Busy counts from the moment the message is received, not only once she is writing: while she recalls memory or reads the
         // conversation the message waits in the queue and the agent folds it in at its first step.
-        if (thread.State != ThreadState.Streaming && !IsThreadProcessing(threadKey)) return false;
+        if (thread.State != ThreadState.Streaming && !IsThreadProcessing(threadKey))
+            return false;
 
         // The message reaches the chat when the agent folds it in, at the point in her reply where it landed.
         thread.Interject(username, text, attachments, clientId);
         return true;
     }
+    /// ##########################
 
-    // ── Helpers ───────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private void CleanScratchpads()
     {
         string scratchpadRoot = Paths.ServerDir("Scratchpad");
-        if (!Directory.Exists(scratchpadRoot)) return;
+        if (!Directory.Exists(scratchpadRoot))
+            return;
 
         int deleted = 0;
         foreach (string dir in Directory.GetDirectories(scratchpadRoot))
@@ -2181,9 +2323,12 @@ public class LLMModule : ILLMModule, IDisposable
         if (deleted > 0)
             logger.LogInformation("[LLM] Cleaned up {Count} stale scratchpad(s) from previous run.", deleted);
     }
+    /// ##########################
 
-// ── Data types ───────────────────────────────────────────────────────────────
 
+/// ##########################
+///     Data types
+/// ##########################
     public record InternalThreadInfo(string Key, string AgentName, DateTime LastMessageAt, int MessageCount);
 
     public record LlmCallStat(

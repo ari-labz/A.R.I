@@ -8,7 +8,7 @@ namespace ARI.LLM;
 
 internal sealed class FetchPage : Tool
 {
-    private static readonly HttpClient Http = new(new HttpClientHandler
+    private static readonly HttpClient http = new(new HttpClientHandler
     {
         AutomaticDecompression = DecompressionMethods.All,
         AllowAutoRedirect      = true,
@@ -62,7 +62,8 @@ internal sealed class FetchPage : Tool
         catch { return "Error: could not parse arguments."; }
 
         string url = args.TryGetProperty("url", out JsonElement urlElement) ? urlElement.GetString() ?? "" : "";
-        if (url.Length == 0) return "Error: 'url' is required.";
+        if (url.Length == 0)
+            return "Error: 'url' is required.";
 
         return IsRedditUrl(url)
             ? await FetchReddit(url)
@@ -81,16 +82,16 @@ internal sealed class FetchPage : Tool
             req.Headers.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
             req.Headers.Add("Accept-Language", "en-US,en;q=0.9");
 
-            using HttpResponseMessage resp = await Http.SendAsync(req);
+            using HttpResponseMessage resp = await http.SendAsync(req);
             if (!resp.IsSuccessStatusCode)
                 return $"Failed to fetch Reddit page (HTTP {(int)resp.StatusCode}).";
 
             string html = await resp.Content.ReadAsStringAsync();
             string text = RedditSummariser.Parse(html);
 
-            const int maxChars = 12000;
-            if (text.Length > maxChars)
-                text = text[..maxChars] + "\n\n[content truncated]";
+            const int MAX_CHARS = 12000;
+            if (text.Length > MAX_CHARS)
+                text = text[..MAX_CHARS] + "\n\n[content truncated]";
 
             return text.Trim().Length > 0 ? text.Trim() : "Page returned no readable content.";
         }
@@ -109,7 +110,7 @@ internal sealed class FetchPage : Tool
             req.Headers.Add("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36");
             req.Headers.Add("Accept-Language", "en-US,en;q=0.9");
 
-            using HttpResponseMessage resp = await Http.SendAsync(req);
+            using HttpResponseMessage resp = await http.SendAsync(req);
             if (!resp.IsSuccessStatusCode)
                 return $"Failed to fetch page (HTTP {(int)resp.StatusCode}).";
 
@@ -122,7 +123,8 @@ internal sealed class FetchPage : Tool
                 string plain = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(
                     System.Text.RegularExpressions.Regex.Replace(html, @"(?is)<(script|style|noscript|head)\b.*?</\1>|<!--.*?-->", " "), @"(?s)<[^>]+>", " "));
                 plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();
-                if (plain.Length >= 15) return plain.Length > 4000 ? plain[..4000] + "…" : plain;
+                if (plain.Length >= 15)
+                    return plain.Length > 4000 ? plain[..4000] + "…" : plain;
                 return $"Page returned very little text ({content.Length} chars) — it probably needs JavaScript to render. Open it with the browser tool instead.";
             }
 
@@ -143,7 +145,8 @@ internal sealed class FetchPage : Tool
 
     private static string ToOldReddit(string url)
     {
-        if (url.Contains("://old.reddit.com/", StringComparison.OrdinalIgnoreCase)) return url;
+        if (url.Contains("://old.reddit.com/", StringComparison.OrdinalIgnoreCase))
+            return url;
         if (url.Contains("://www.reddit.com/", StringComparison.OrdinalIgnoreCase))
             return url.Replace("://www.reddit.com/", "://old.reddit.com/", StringComparison.OrdinalIgnoreCase);
         if (url.Contains("://reddit.com/", StringComparison.OrdinalIgnoreCase))

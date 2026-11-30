@@ -29,13 +29,16 @@ internal static class RedditSummariser
                           ?? previewImg.GetAttributeValue("data-src", "");
                 if (!string.IsNullOrWhiteSpace(src))
                 {
-                    if (src.StartsWith("//")) src = "https:" + src;
+                    if (src.StartsWith("//"))
+                        src = "https:" + src;
                     output.AppendLine($"[image: {src}]");
                 }
             }
         }
 
-        // ── Post body (self-post text) ─────────────────────────────────────────
+        /// ##########################
+        ///     Post body (self-post text)
+        /// ##########################
         HtmlNode? selftext = htmlDoc.DocumentNode
             .SelectSingleNode("//div[contains(@class,'thing') and contains(@class,'link')]//div[contains(@class,'usertext-body')]//div[@class='md']");
         if (selftext is not null)
@@ -55,6 +58,7 @@ internal static class RedditSummariser
         }
 
         return output.ToString().Trim();
+        /// ##########################
     }
 
     private static void RenderComments(HtmlNode container, StringBuilder builder, int depth)
@@ -65,8 +69,10 @@ internal static class RedditSummariser
 
         foreach (HtmlNode thing in container.ChildNodes)
         {
-            if (thing.NodeType != HtmlNodeType.Element) continue;
-            if (!thing.GetAttributeValue("data-type", "").Equals("comment", StringComparison.Ordinal)) continue;
+            if (thing.NodeType != HtmlNodeType.Element)
+                continue;
+            if (!thing.GetAttributeValue("data-type", "").Equals("comment", StringComparison.Ordinal))
+                continue;
 
             string author = thing.GetAttributeValue("data-author", "[deleted]");
 

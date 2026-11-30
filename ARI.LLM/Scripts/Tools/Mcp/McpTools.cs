@@ -22,7 +22,7 @@ internal static class McpTools
     internal static string ConfigPath => Path.Combine(Paths.PersistentData, "McpServers.json");
     private static readonly ConcurrentDictionary<string, McpServer> servers = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, (McpServer Server, McpServer.ToolInfo Tool)> byName = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
+    private static readonly JsonSerializerOptions json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
     private static readonly SemaphoreSlim reloading = new(1, 1);
 
     internal static IEnumerable<string> Names => byName.Keys.ToList();
@@ -33,12 +33,12 @@ internal static class McpTools
     /// <summary>Each configured server and how it is doing, for the control panel.</summary>
     internal static List<object> Status() => servers.Values.Select(s => (object)new { name = s.Name, state = s.State, tools = s.Tools.Select(t => t.Name).ToList() }).ToList();
 
-    internal static string ReadConfig() => File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : JsonSerializer.Serialize(new Config(new()), Json);
+    internal static string ReadConfig() => File.Exists(ConfigPath) ? File.ReadAllText(ConfigPath) : JsonSerializer.Serialize(new Config(new()), json);
 
     /// <summary>Saves the config after checking it parses. Returns null on success, otherwise why not.</summary>
     internal static string? SaveConfig(string text)
     {
-        try { if (JsonSerializer.Deserialize<Config>(text, Json) is null) return "It's empty."; }
+        try { if (JsonSerializer.Deserialize<Config>(text, json) is null) return "It's empty."; }
         catch (JsonException e) { return "That isn't valid JSON: " + e.Message; }
         Directory.CreateDirectory(Paths.PersistentData);
         File.WriteAllText(ConfigPath, text);
@@ -53,13 +53,15 @@ internal static class McpTools
         {
             foreach (McpServer s in servers.Values) s.Dispose();
             servers.Clear(); byName.Clear();
-            if (!File.Exists(ConfigPath)) return;
+            if (!File.Exists(ConfigPath))
+                return;
             Config? config;
-            try { config = JsonSerializer.Deserialize<Config>(File.ReadAllText(ConfigPath), Json); }
+            try { config = JsonSerializer.Deserialize<Config>(File.ReadAllText(ConfigPath), json); }
             catch (JsonException e) { Shared.Logger.LogWarning("[MCP] McpServers.json isn't valid: {Err}", e.Message); return; }
             foreach (ServerConfig sc in config?.Servers ?? new())
             {
-                if (!sc.Enabled || string.IsNullOrWhiteSpace(sc.Name) || string.IsNullOrWhiteSpace(sc.Command)) continue;
+                if (!sc.Enabled || string.IsNullOrWhiteSpace(sc.Name) || string.IsNullOrWhiteSpace(sc.Command))
+                    continue;
                 McpServer server = new(sc);
                 servers[sc.Name] = server;
                 try
@@ -94,7 +96,7 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
     private int nextId;
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> pending = new();
     private readonly SemaphoreSlim writing = new(1, 1);
-    private static readonly TimeSpan CallTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan callTimeout = TimeSpan.FromMinutes(2);
 
     internal async Task StartAsync()
     {
@@ -118,7 +120,7 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
         State = "running";
     }
 
-    internal Task<JsonElement> Call(string tool, JsonElement arguments) => Request("tools/call", new { name = tool, arguments }, CallTimeout);
+    internal Task<JsonElement> Call(string tool, JsonElement arguments) => Request("tools/call", new { name = tool, arguments }, callTimeout);
 
     private async Task<JsonElement> Request(string method, object @params, TimeSpan timeout)
     {
@@ -144,14 +146,16 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
         {
             while (process is { HasExited: false } && await process.StandardOutput.ReadLineAsync() is { } line)
             {
-                if (line.Trim().Length == 0) continue;
+                if (line.Trim().Length == 0)
+                    continue;
                 JsonElement msg;
                 try { msg = JsonDocument.Parse(line).RootElement.Clone(); } catch { continue; }
                 bool hasId = msg.TryGetProperty("id", out JsonElement idEl);
                 if (msg.TryGetProperty("method", out JsonElement method))
                 {
                     // A request from the server (ping, roots/list, sampling…): answer what's harmless, refuse the rest.
-                    if (!hasId) continue;
+                    if (!hasId)
+                        continue;
                     object reply = method.GetString() switch
                     {
                         "ping"       => new { jsonrpc = "2.0", id = idEl, result = new { } },
@@ -161,8 +165,10 @@ internal sealed class McpServer(McpTools.ServerConfig config) : IDisposable
                     try { await Send(reply); } catch { }
                     continue;
                 }
-                if (!hasId || !idEl.TryGetInt32(out int id) || !pending.TryRemove(id, out TaskCompletionSource<JsonElement>? tcs)) continue;
-                if (msg.TryGetProperty("error", out JsonElement err)) tcs.TrySetException(new InvalidOperationException(err.TryGetProperty("message", out JsonElement m) ? m.GetString() : err.GetRawText()));
+                if (!hasId || !idEl.TryGetInt32(out int id) || !pending.TryRemove(id, out TaskCompletionSource<JsonElement>? tcs))
+                    continue;
+                if (msg.TryGetProperty("error", out JsonElement err))
+                    tcs.TrySetException(new InvalidOperationException(err.TryGetProperty("message", out JsonElement m) ? m.GetString() : err.GetRawText()));
                 else tcs.TrySetResult(msg.TryGetProperty("result", out JsonElement r) ? r : default);
             }
         }
@@ -203,17 +209,20 @@ internal sealed class McpTool(string name, McpServer server, McpServer.ToolInfo 
             foreach (JsonElement part in content.EnumerateArray())
             {
                 string type = part.TryGetProperty("type", out JsonElement t) ? t.GetString() ?? "" : "";
-                if (type == "text" && part.TryGetProperty("text", out JsonElement tx)) text.AppendLine(tx.GetString());
+                if (type == "text" && part.TryGetProperty("text", out JsonElement tx))
+                    text.AppendLine(tx.GetString());
                 else if (type == "image" && image is null && part.TryGetProperty("data", out JsonElement data))
                 {
                     try { image = Convert.FromBase64String(data.GetString() ?? ""); imageType = part.TryGetProperty("mimeType", out JsonElement mt) ? mt.GetString() ?? "image/png" : "image/png"; } catch { }
                 }
-                else if (type == "resource" && part.TryGetProperty("resource", out JsonElement res) && res.TryGetProperty("text", out JsonElement rt)) text.AppendLine(rt.GetString());
+                else if (type == "resource" && part.TryGetProperty("resource", out JsonElement res) && res.TryGetProperty("text", out JsonElement rt))
+                    text.AppendLine(rt.GetString());
             }
         bool isError = result.TryGetProperty("isError", out JsonElement ie) && ie.ValueKind == JsonValueKind.True;
         string body = text.ToString().Trim();
         if (isError) return (ToolResult)$"Error: {(body.Length > 0 ? body : "the tool reported an error")}";
-        if (image is not null) return ToolResult.AsImage(image, imageType, body);
+        if (image is not null)
+            return ToolResult.AsImage(image, imageType, body);
         return (ToolResult)(body.Length > 0 ? body : "Done (no output).");
     }
 }

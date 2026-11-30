@@ -16,7 +16,7 @@ internal sealed class PreviewAnimation : Tool
 
     private static string RulebookPath => Path.Combine(Paths.PersistentData, "AnimationRules.md");
 
-    private const string DefaultRules = """
+    private const string DEFAULT_RULES = """
         # Animation rulebook
         Check every animation against these before showing it. Lessons the owner taught are at the end; they win over the general rules.
 
@@ -73,7 +73,8 @@ internal sealed class PreviewAnimation : Tool
         if (Str("add_rule").Trim() is { Length: > 0 } lesson)
         {
             File.AppendAllText(RulebookPath, $"- {DateTime.Now:yyyy-MM-dd}: {lesson.ReplaceLineEndings(" ")}\n");
-            if (Str("file").Length == 0 && Str("html").Length == 0) return (ToolResult)"Saved to the animation rulebook. It's checked every time you preview an animation.";
+            if (Str("file").Length == 0 && Str("html").Length == 0)
+                return (ToolResult)"Saved to the animation rulebook. It's checked every time you preview an animation.";
             rules = Rulebook();
         }
 
@@ -87,7 +88,8 @@ internal sealed class PreviewAnimation : Tool
                 return (ToolResult)"[Error: preview_animation plays .html pages. Put the animation in an HTML page first.]";
             html = File.ReadAllText(full);
         }
-        if (html.Trim().Length < 10) return (ToolResult)"[Error: give file (an .html in your working folder) or html.]";
+        if (html.Trim().Length < 10)
+            return (ToolResult)"[Error: give file (an .html in your working folder) or html.]";
 
         List<int> times = Str("times").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(s => int.TryParse(s.TrimEnd('m', 's'), out int t) ? t : -1).Where(t => t >= 0).Distinct().Order().Take(24).ToList();
@@ -113,7 +115,11 @@ internal sealed class PreviewAnimation : Tool
 
     private static string Rulebook()
     {
-        if (!File.Exists(RulebookPath)) { Directory.CreateDirectory(Paths.PersistentData); File.WriteAllText(RulebookPath, DefaultRules); }
+        if (!File.Exists(RulebookPath))
+        {
+            Directory.CreateDirectory(Paths.PersistentData);
+            File.WriteAllText(RulebookPath, DEFAULT_RULES);
+        }
         return File.ReadAllText(RulebookPath);
     }
 }

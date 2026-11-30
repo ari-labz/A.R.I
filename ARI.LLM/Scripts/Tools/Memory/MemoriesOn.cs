@@ -50,16 +50,19 @@ internal sealed class MemoriesOn : Tool
         {
             if (Brain.GetNote(title) is not { } note) continue;
             string file = Path.Combine(Brain.VaultRoot, note.Path.EndsWith(".md") ? note.Path : note.Path + ".md");
-            if (!File.Exists(file)) continue;
+            if (!File.Exists(file))
+                continue;
             if (created.Match(File.ReadAllText(file)) is { Success: true } m && m.Groups[1].Value == iso) written.Add(note.Name);
         }
-        if (written.Count > 0) sb.AppendLine("\nNOTES WRITTEN THAT DAY:\n" + string.Join("\n", written.Select(n => "- " + n)));
+        if (written.Count > 0)
+            sb.AppendLine("\nNOTES WRITTEN THAT DAY:\n" + string.Join("\n", written.Select(n => "- " + n)));
 
         int dd = day.Day;
         string suffix = dd is >= 11 and <= 13 ? "th" : (dd % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
         string[] terms = [iso, $"{dd}{suffix} {day:MMMM yyyy}", $"{dd} {day:MMM yyyy}", $"{dd} {day:MMMM yyyy}"];
         List<string> mentioning = terms.SelectMany(t => Brain.Search([t], 6)).Select(r => r.Note.Name).Distinct().Except(written).Take(8).ToList();
-        if (mentioning.Count > 0) sb.AppendLine("\nNOTES THAT MENTION THE DATE:\n" + string.Join("\n", mentioning.Select(n => "- " + n)));
+        if (mentioning.Count > 0)
+            sb.AppendLine("\nNOTES THAT MENTION THE DATE:\n" + string.Join("\n", mentioning.Select(n => "- " + n)));
 
         if (written.Count == 0 && mentioning.Count == 0 && sb.ToString().Count(c => c == '\n') <= 1)
             sb.AppendLine("\nNothing is stored for that day.");

@@ -5,8 +5,8 @@ public sealed class LiveCallInfo
 {
     public readonly string AgentName;
     public readonly string ThreadKey;
-    public readonly int    ContextTokenLimit;
-    public readonly int    ImageTokenLimit;
+    public readonly int ContextTokenLimit;
+    public readonly int ImageTokenLimit;
 
     // Updated in place by SendPromptCore once messages are built.
     public volatile int EstimatedInputTokens;

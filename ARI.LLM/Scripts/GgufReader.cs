@@ -10,7 +10,7 @@ namespace ARI.LLM;
 /// </summary>
 public static class GgufReader
 {
-    private const uint MagicGGUF = 0x46554747; // "GGUF"
+    private const uint MAGIC_GGUF = 0x46554747; // "GGUF"
 
     public record KvArchParams(int NLayers, int NKvHeads, int HeadDim);
 
@@ -32,9 +32,11 @@ public static class GgufReader
         {
             using BinaryReader br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: true);
 
-            if (br.ReadUInt32() != MagicGGUF) return null;
+            if (br.ReadUInt32() != MAGIC_GGUF)
+                return null;
             uint version = br.ReadUInt32(); // 1, 2, or 3
-            if (version is < 1 or > 3) return null;
+            if (version is < 1 or > 3)
+                return null;
 
             long tensorCount  = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
             long metaKvCount  = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
@@ -52,7 +54,8 @@ public static class GgufReader
 
                 if      (bare == "block_count")              nLayers  = ToInt(value);
                 else if (bare == "attention.head_count_kv")  nKvHeads = ToInt(value);
-                else if (bare is "attention.key_length" or "rope.dimension_count") headDim = ToInt(value);
+                else if (bare is "attention.key_length" or "rope.dimension_count")
+                    headDim = ToInt(value);
 
                 if (nLayers.HasValue && nKvHeads.HasValue && headDim.HasValue)
                     return new(nLayers.Value, nKvHeads.Value, headDim.Value);
@@ -83,9 +86,11 @@ public static class GgufReader
         {
             using BinaryReader br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: true);
 
-            if (br.ReadUInt32() != MagicGGUF) return false;
+            if (br.ReadUInt32() != MAGIC_GGUF)
+                return false;
             uint version = br.ReadUInt32();
-            if (version is < 1 or > 3) return false;
+            if (version is < 1 or > 3)
+                return false;
 
             _ = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32(); // tensor count
             long metaKvCount = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
@@ -93,7 +98,8 @@ public static class GgufReader
             for (long i = 0; i < metaKvCount; i++)
             {
                 string key = ReadString(br);
-                if (key.StartsWith("tokenizer.", StringComparison.Ordinal)) return false;
+                if (key.StartsWith("tokenizer.", StringComparison.Ordinal))
+                    return false;
                 GgufValueType vtype = (GgufValueType)br.ReadUInt32();
                 object value = ReadValue(br, vtype);
 
@@ -115,9 +121,11 @@ public static class GgufReader
             using FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             using BinaryReader br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: true);
 
-            if (br.ReadUInt32() != MagicGGUF) return null;
+            if (br.ReadUInt32() != MAGIC_GGUF)
+                return null;
             uint version = br.ReadUInt32();
-            if (version is < 1 or > 3) return null;
+            if (version is < 1 or > 3)
+                return null;
 
             _ = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32(); // tensor count
             long metaKvCount = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
@@ -129,7 +137,8 @@ public static class GgufReader
                 object value = ReadValue(br, vtype);
 
                 string bare = key.Contains('.') ? key[(key.IndexOf('.') + 1)..] : key;
-                if (bare == "chat_template" && value is string tmpl) return tmpl;
+                if (bare == "chat_template" && value is string tmpl)
+                    return tmpl;
             }
         }
         catch { /* corrupt / truncated file */ }
@@ -152,8 +161,9 @@ public static class GgufReader
         return TryReadChatTemplate(ggufPath)?.Contains("reasoning_effort", StringComparison.Ordinal) ?? false;
     }
 
-    // ── private helpers ──────────────────────────────────────────────
-
+    /// ##########################
+    ///     private helpers
+    /// ##########################
     private enum GgufValueType : uint
     {
         Uint8 = 0, Int8 = 1, Uint16 = 2, Int16 = 3,
@@ -206,4 +216,5 @@ public static class GgufReader
         long l    => (int)l,
         _         => null,
     };
+    /// ##########################
 }

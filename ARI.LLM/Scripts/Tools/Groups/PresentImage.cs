@@ -62,7 +62,8 @@ internal sealed class PresentImage : Tool
         // On a chat service there's no app to raise an image event to — send the image as an attachment instead.
         if (boundThread.Medium == ThreadMedium.Channel)
         {
-            if (Modules.Llm is not LLMModule llm) return "Couldn't send the image — the language model module isn't running.";
+            if (Modules.Llm is not LLMModule llm)
+                return "Couldn't send the image — the language model module isn't running.";
             string? failure = await llm.Channels.SendFile(boundThread, path, null);
             return failure is null
                 ? $"'{filename}' has been sent to the user as an attachment."

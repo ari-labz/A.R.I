@@ -70,9 +70,12 @@ internal sealed class CreateEvent : Tool
         JsonElement root = ToolArgs.Parse(argsJson);
 
         string title = ToolArgs.Str(root, "title");
-        if (title.Length == 0) return Task.FromResult<ToolResult>("Error: 'title' is required.");
-        if (!ToolArgs.TryDateTime(root, "start", out DateTime start)) return Task.FromResult<ToolResult>("Error: 'start' must be a valid ISO date/time.");
-        if (!ToolArgs.TryDateTime(root, "end", out DateTime end)) return Task.FromResult<ToolResult>("Error: 'end' must be a valid ISO date/time.");
+        if (title.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'title' is required.");
+        if (!ToolArgs.TryDateTime(root, "start", out DateTime start))
+            return Task.FromResult<ToolResult>("Error: 'start' must be a valid ISO date/time.");
+        if (!ToolArgs.TryDateTime(root, "end", out DateTime end))
+            return Task.FromResult<ToolResult>("Error: 'end' must be a valid ISO date/time.");
         bool isWholeDay = root.TryGetProperty("is_whole_day", out JsonElement w) && w.ValueKind == JsonValueKind.True;
         string? notes = root.TryGetProperty("notes", out JsonElement n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
 
@@ -120,9 +123,12 @@ internal sealed class CreateReminder : Tool
 
         string title = ToolArgs.Str(root, "title");
         string prompt = ToolArgs.Str(root, "prompt");
-        if (title.Length == 0) return Task.FromResult<ToolResult>("Error: 'title' is required.");
-        if (prompt.Length == 0) return Task.FromResult<ToolResult>("Error: 'prompt' is required.");
-        if (!ToolArgs.TryDateTime(root, "trigger_time", out DateTime triggerTime)) return Task.FromResult<ToolResult>("Error: 'trigger_time' must be a valid ISO date/time.");
+        if (title.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'title' is required.");
+        if (prompt.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'prompt' is required.");
+        if (!ToolArgs.TryDateTime(root, "trigger_time", out DateTime triggerTime))
+            return Task.FromResult<ToolResult>("Error: 'trigger_time' must be a valid ISO date/time.");
         // A past trigger_time almost always means the date was miscalculated (wrong year, wrong
         // month) rather than a deliberate choice — reject it instead of silently firing the moment
         // it's created. Call get_time and recompute rather than retrying with the same value.
@@ -166,7 +172,8 @@ internal sealed class ListEvents : Tool
             return Task.FromResult<ToolResult>("Error: 'days' is required.");
 
         IReadOnlyList<CalendarEventSummary> events = calendar.ListEvents(d.GetInt32());
-        if (events.Count == 0) return Task.FromResult<ToolResult>("No events in that window.");
+        if (events.Count == 0)
+            return Task.FromResult<ToolResult>("No events in that window.");
 
         IEnumerable<string> lines = events.Select(e => e.IsWholeDay
             ? $"[{e.Id}] {e.Title} — {e.Start:d} (all day)"

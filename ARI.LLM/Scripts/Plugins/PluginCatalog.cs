@@ -22,10 +22,10 @@ public sealed record CatalogEntry(CatalogPlugin Plugin, string Source, bool Inst
 /// </summary>
 public static class PluginCatalog
 {
-    public const string DefaultUrl = "https://raw.githubusercontent.com/ari-labz/A.R.I-Plugins/main/catalog.json";
+    public const string DEFAULT_URL = "https://raw.githubusercontent.com/ari-labz/A.R.I-Plugins/main/catalog.json";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
+    private static readonly JsonSerializerOptions json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
     private static readonly SemaphoreSlim gate = new(1, 1);
     private static (DateTime At, List<CatalogEntry> Entries, List<string> Errors)? cache;
 
@@ -36,7 +36,7 @@ public static class PluginCatalog
     {
         List<string> extra = new();
         try { if (File.Exists(SourcesFile)) extra = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(SourcesFile)) ?? new(); } catch { }
-        return new[] { DefaultUrl }.Concat(extra.Where(s => !string.Equals(s, DefaultUrl, StringComparison.OrdinalIgnoreCase))).ToList();
+        return new[] { DEFAULT_URL }.Concat(extra.Where(s => !string.Equals(s, DEFAULT_URL, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
     /// <summary>Saves the owner's extra catalogs (the default one is always there). Returns why one was refused, or null.</summary>
@@ -47,9 +47,10 @@ public static class PluginCatalog
         {
             if (!(raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("http://localhost", StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(raw)))
                 return $"\"{raw}\" isn't an https address or a full file path.";
-            if (!clean.Contains(raw, StringComparer.OrdinalIgnoreCase)) clean.Add(raw);
+            if (!clean.Contains(raw, StringComparer.OrdinalIgnoreCase))
+                clean.Add(raw);
         }
-        File.WriteAllText(SourcesFile, JsonSerializer.Serialize(clean, Json));
+        File.WriteAllText(SourcesFile, JsonSerializer.Serialize(clean, json));
         cache = null;
         return null;
     }
@@ -71,11 +72,13 @@ public static class PluginCatalog
                 try
                 {
                     string text = await ReadTextAsync(source);
-                    CatalogFile? file = JsonSerializer.Deserialize<CatalogFile>(text, Json);
+                    CatalogFile? file = JsonSerializer.Deserialize<CatalogFile>(text, json);
                     foreach (CatalogPlugin p in file?.Plugins ?? new())
                     {
                         if (string.IsNullOrWhiteSpace(p.Id) || p.Versions is not { Count: > 0 }) continue;
-                        if (all.Any(e => e.Plugin.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase))) continue;   // the first catalog to list an id wins
+                        // the first catalog to list an id wins
+                        if (all.Any(e => e.Plugin.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)))
+                            continue;
                         all.Add(new CatalogEntry(p with { Icon = Resolve(source, p.Icon), Versions = p.Versions.Select(v => v with { Url = Resolve(source, v.Url) ?? v.Url }).ToList() }, source, false, null, false));
                     }
                 }
@@ -109,8 +112,10 @@ public static class PluginCatalog
         if (entry is null) return $"No catalog lists a plugin called {id}.";
         CatalogVersion? v = version is null ? entry.Plugin.Versions[0] : entry.Plugin.Versions.FirstOrDefault(x => x.Version == version);
         if (v is null) return $"{entry.Plugin.Name} has no version {version}.";
-        if (!v.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !Path.IsPathRooted(v.Url)) return "That download isn't an https address.";
-        if (string.IsNullOrWhiteSpace(v.Sha256)) return "That version has no checksum, so it can't be checked, and ARI won't install it.";
+        if (!v.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !Path.IsPathRooted(v.Url))
+            return "That download isn't an https address.";
+        if (string.IsNullOrWhiteSpace(v.Sha256))
+            return "That version has no checksum, so it can't be checked, and ARI won't install it.";
 
         string temp = Path.Combine(Path.GetTempPath(), "ari-download-" + Guid.NewGuid().ToString("N") + ".ari");
         try
@@ -125,11 +130,13 @@ public static class PluginCatalog
 
             string actual;
             await using (FileStream check = File.OpenRead(temp)) actual = Convert.ToHexString(await SHA256.HashDataAsync(check));
-            if (!actual.Equals(v.Sha256, StringComparison.OrdinalIgnoreCase)) return "The download doesn't match the checksum in the catalog, so it was thrown away.";
+            if (!actual.Equals(v.Sha256, StringComparison.OrdinalIgnoreCase))
+                return "The download doesn't match the checksum in the catalog, so it was thrown away.";
 
             await using FileStream package = File.OpenRead(temp);
             (string? installed, string? error) = await ScriptPlugins.InstallAsync(package);
-            if (error is not null) return error;
+            if (error is not null)
+                return error;
             if (!string.Equals(installed, entry.Plugin.Id, StringComparison.OrdinalIgnoreCase)) return $"The package is for \"{installed}\", not {entry.Plugin.Id}.";
             return null;
         }
@@ -142,8 +149,10 @@ public static class PluginCatalog
     /// <summary>A relative link in a catalog is relative to the catalog itself, which lets a catalog and its files sit together in one folder.</summary>
     private static string? Resolve(string source, string? link)
     {
-        if (string.IsNullOrWhiteSpace(link)) return null;
-        if (link.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(link)) return link;
+        if (string.IsNullOrWhiteSpace(link))
+            return null;
+        if (link.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || link.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || Path.IsPathRooted(link))
+            return link;
         return Path.IsPathRooted(source)
             ? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, link))
             : new Uri(new Uri(source), link).ToString();

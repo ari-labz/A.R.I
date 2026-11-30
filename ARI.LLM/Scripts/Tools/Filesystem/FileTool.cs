@@ -3,7 +3,7 @@ namespace ARI.LLM;
 /// <summary>Shared base for tools that operate on files within a project root.</summary>
 internal abstract class FileTool : Tool
 {
-    protected readonly string            root;
+    protected readonly string root;
     protected readonly CancellationToken ct;
 
     protected FileTool(string root, CancellationToken ct)

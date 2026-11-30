@@ -18,7 +18,8 @@ internal static class DocumentVenv
         await gate.WaitAsync();
         try
         {
-            if (File.Exists(Marker) && File.Exists(Python)) return Python;
+            if (File.Exists(Marker) && File.Exists(Python))
+                return Python;
             Shared.Logger.LogInformation("[Documents] Setting up ARI's document tools (one time: a small Python environment with python-pptx)…");
             // Any Python 3 will do here, so this uses ARI's own rather than asking for a version.
             await PythonRuntime.EnsureVenv(Folder, await PythonRuntime.Default());
@@ -34,11 +35,13 @@ internal static class DocumentVenv
     {
         string py = await Ensure();
         string marker = Path.Combine(Folder, $".ari-{package}");
-        if (File.Exists(marker)) return;
+        if (File.Exists(marker))
+            return;
         await gate.WaitAsync();
         try
         {
-            if (File.Exists(marker)) return;
+            if (File.Exists(marker))
+                return;
             Shared.Logger.LogInformation("[Documents] Adding {Package} to ARI's document tools (one time)…", package);
             await Run(py, $"-m pip install -q --disable-pip-version-check {package}");
             File.WriteAllText(marker, DateTime.UtcNow.ToString("O"));
@@ -86,19 +89,20 @@ public class WritePptx : Tool
     public override async Task<string> Run()
     {
         string full = SaveRules.Resolve(WorkingFolder, Path, ".pptx", CallThread, out string? refusal);
-        if (refusal is not null) return refusal;
+        if (refusal is not null)
+            return refusal;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         string payload = System.Text.Json.JsonSerializer.Serialize(new { output = full, markdown = Content, folder = WorkingFolder });
-        (int code, string output, string err) = await DocumentVenv.RunScript(PptxScript.Source, payload, WorkingFolder);
+        (int code, string output, string err) = await DocumentVenv.RunScript(PptxScript.SOURCE, payload, WorkingFolder);
         if (code != 0) return $"[Error: couldn't build the deck: {(err.Length > 0 ? err.Trim() : output.Trim())}]";
         SaveRules.Created(CallThread, full);
-        return $"Saved {full} ({output.Trim()}). Give it to the user with deliver_file." + AfterWriting.Check;
+        return $"Saved {full} ({output.Trim()}). Give it to the user with deliver_file." + AfterWriting.CHECK;
     }
 }
 
 internal static class PptxScript
 {
-    internal const string Source = """
+    internal const string SOURCE = """
 import sys, json, re, os
 from pptx import Presentation
 from pptx.util import Inches, Pt, Emu

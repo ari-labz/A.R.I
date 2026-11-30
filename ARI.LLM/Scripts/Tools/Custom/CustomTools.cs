@@ -38,16 +38,16 @@ public static class CustomTools
         internal required AssemblyLoadContext Alc;
     }
 
-    private static readonly object Gate = new();
+    private static readonly object gate = new();
     private static readonly ConcurrentDictionary<string, Loaded> byFile = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, List<ToolDiagnostic>> failed = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Regex FileRx = new(@"^[A-Za-z0-9_\-]{1,60}\.cs$", RegexOptions.Compiled);
-    private static readonly Regex NameRx = new(@"^[a-z][a-z0-9_]{1,40}$", RegexOptions.Compiled);
+    private static readonly Regex fileRx = new(@"^[A-Za-z0-9_\-]{1,60}\.cs$", RegexOptions.Compiled);
+    private static readonly Regex nameRx = new(@"^[a-z][a-z0-9_]{1,40}$", RegexOptions.Compiled);
     private static FileSystemWatcher? watcher;
     private static int generation;
 
     // Scripts need no using lines for the everyday namespaces.
-    internal const string GlobalUsings =
+    internal const string GLOBAL_USINGS =
         "global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; " +
         "global using System.Net.Http; global using System.Text; global using System.Text.Json; global using System.Text.RegularExpressions; " +
         "global using System.Threading; global using System.Threading.Tasks; global using ARI.LLM;";
@@ -56,7 +56,7 @@ public static class CustomTools
     // uses, and these are the owner's own tools. This declares the attribute the runtime honours and switches the compiler's
     // accessibility check off. (The compiler setting is an internal one, reached by reflection, so a Roslyn update could break it
     // and then the only effect is that copies of built-ins that use internals stop compiling.)
-    internal const string AccessShim =
+    internal const string ACCESS_SHIM =
         "[assembly: System.Runtime.CompilerServices.IgnoresAccessChecksTo(\"ARI.LLM\")] [assembly: System.Runtime.CompilerServices.IgnoresAccessChecksTo(\"ARI.Common\")] " +
         "namespace System.Runtime.CompilerServices { [System.AttributeUsage(System.AttributeTargets.Assembly, AllowMultiple = true)] " +
         "internal sealed class IgnoresAccessChecksToAttribute : System.Attribute { public IgnoresAccessChecksToAttribute(string assemblyName) { } } }";
@@ -75,8 +75,9 @@ public static class CustomTools
 
     public static string Folder => Path.Combine(Paths.PersistentData, "CustomTools");
 
-    // ── What the rest of the server asks ─────────────────────────────────────
-
+    /// ##########################
+    ///     What the rest of the server asks
+    /// ##########################
     internal static IEnumerable<string> Names => byFile.Values.Select(l => l.Name).ToList();
     internal static bool IsCustom(string name) => Find(name) is not null;
     private static Loaded? Find(string name) => byFile.Values.FirstOrDefault(l => l.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -86,9 +87,12 @@ public static class CustomTools
     internal static bool OverridesBuiltIn(string name) => Find(name)?.Overrides == true;
 
     internal static Tool Host(string name, Thread thread) => new CustomToolHost(name, thread);
+    /// ##########################
 
-    // ── Start-up and file watching ───────────────────────────────────────────
 
+    /// ##########################
+    ///     Start-up and file watching
+    /// ##########################
     public static void Start()
     {
         try
@@ -110,35 +114,41 @@ public static class CustomTools
     private static readonly ConcurrentDictionary<string, Timer> pending = new();
     private static void Debounce(string? file)
     {
-        if (file is null || !FileRx.IsMatch(file)) return;
+        if (file is null || !fileRx.IsMatch(file))
+            return;
         pending[file] = new Timer(_ =>
         {
             pending.TryRemove(file, out Timer? t); t?.Dispose();
             try
             {
                 string path = Path.Combine(Folder, file);
-                if (File.Exists(path)) Compile(file, File.ReadAllText(path), save: false);
+                if (File.Exists(path))
+                    Compile(file, File.ReadAllText(path), save: false);
                 else Remove(file);
                 ToolGroups.Rebuild();
             }
             catch (Exception e) { Shared.Logger.LogWarning(e, "[CustomTools] Couldn't reload {File}.", file); }
         }, null, 400, Timeout.Infinite);
     }
+    /// ##########################
 
-    // ── What the control panel does ──────────────────────────────────────────
 
+    /// ##########################
+    ///     What the control panel does
+    /// ##########################
     public static List<CustomToolInfo> List()
     {
         Directory.CreateDirectory(Folder);
         return Directory.GetFiles(Folder, "*.cs").Select(Path.GetFileName).OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Select(f => Info(f!)).ToList();
     }
 
-    public static string? ReadCode(string file) => FileRx.IsMatch(file) && File.Exists(Path.Combine(Folder, file)) ? File.ReadAllText(Path.Combine(Folder, file)) : null;
+    public static string? ReadCode(string file) => fileRx.IsMatch(file) && File.Exists(Path.Combine(Folder, file)) ? File.ReadAllText(Path.Combine(Folder, file)) : null;
 
     /// <summary>Writes the script, compiles it and, if it compiled, makes the tool live. Returns the result either way.</summary>
     public static CustomToolInfo Save(string file, string code)
     {
-        if (!FileRx.IsMatch(file)) throw new ArgumentException("A file name uses letters, numbers, - and _, and ends in .cs.");
+        if (!fileRx.IsMatch(file))
+            throw new ArgumentException("A file name uses letters, numbers, - and _, and ends in .cs.");
         Directory.CreateDirectory(Folder);
         File.WriteAllText(Path.Combine(Folder, file), code);
         Compile(file, code, save: true);
@@ -148,9 +158,11 @@ public static class CustomTools
 
     public static bool Delete(string file)
     {
-        if (!FileRx.IsMatch(file)) return false;
+        if (!fileRx.IsMatch(file))
+            return false;
         string path = Path.Combine(Folder, file);
-        if (!File.Exists(path)) return false;
+        if (!File.Exists(path))
+            return false;
         File.Delete(path);
         Remove(file);
         ToolGroups.Rebuild();
@@ -216,27 +228,36 @@ public static class CustomTools
     {
         if (ToolSources.For(name) is not { } src) return null;
         int attr = src.Code.IndexOf($"[Tool(\"{name}\"", StringComparison.Ordinal);
-        if (attr < 0) return null;
+        if (attr < 0)
+            return null;
         int cls = src.Code.IndexOf("class ", attr, StringComparison.Ordinal), open = cls < 0 ? -1 : src.Code.IndexOf('{', cls);
-        if (open < 0) return null;
+        if (open < 0)
+            return null;
         int depth = 0, end = -1;
         for (int i = open; i < src.Code.Length; i++)
         {
             if (src.Code[i] == '{') depth++;
-            else if (src.Code[i] == '}' && --depth == 0) { end = i; break; }
+            else if (src.Code[i] == '}' && --depth == 0)
+            {
+                end = i;
+                break;
+            }
         }
-        if (end < 0) return null;
+        if (end < 0)
+            return null;
 
         string attribute = src.Code[attr..cls];
         int close = attribute.LastIndexOf(")]", StringComparison.Ordinal);
-        if (close < 0) return null;
+        if (close < 0)
+            return null;
         attribute = attribute[..close] + (attribute[..close].Contains("Overrides") ? "" : ", Overrides = true") + attribute[close..];
 
         string usings = string.Join("\n", src.Code.Split('\n').Where(l => l.StartsWith("using ") && l.TrimEnd().EndsWith(";")).Select(l => l.TrimEnd()));
         StringBuilder sb = new();
         sb.AppendLine($"// A copy of the built-in \"{name}\" tool (from {src.File}). Saving it replaces the built-in until you delete this file,");
         sb.AppendLine("// and it works exactly as the original does, so edit it and Save. A script can use ARI's own internals.");
-        if (usings.Length > 0) sb.AppendLine(usings);
+        if (usings.Length > 0)
+            sb.AppendLine(usings);
         sb.AppendLine();
         sb.Append(attribute).Append(src.Code[cls..(end + 1)]).AppendLine();
         return (file, sb.ToString());
@@ -252,23 +273,32 @@ public static class CustomTools
             l is null || ToolRegistry.IsEnabled(l.Name), l is not null && ToolRegistry.IsAsync(l.Name),
             l is null ? "" : ToolRegistry.GroupOverride(l.Name) ?? ToolGroups.BaseGroupOf(l.Name) ?? "");
     }
+    /// ##########################
 
-    // ── Compile and load ─────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Compile and load
+    /// ##########################
     private static void Remove(string file)
     {
         failed.TryRemove(file, out _);
-        if (byFile.TryRemove(file, out Loaded? old)) { ToolRegistry.ForgetDescription(old.Name); Unload(old); }
+        if (byFile.TryRemove(file, out Loaded? old))
+        {
+            ToolRegistry.ForgetDescription(old.Name);
+            Unload(old);
+        }
     }
 
     private static void Unload(Loaded l) { try { l.Alc.Unload(); } catch { } }
 
     private static void Compile(string file, string code, bool save)
     {
-        lock (Gate)
+        lock (gate)
         {
             string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
-            if (!save && byFile.TryGetValue(file, out Loaded? same) && same.Hash == hash) return;   // the watcher noticing our own save
+            // the watcher noticing our own save
+            if (!save && byFile.TryGetValue(file, out Loaded? same) && same.Hash == hash)
+                return;
 
             (Loaded? loaded, List<ToolDiagnostic> diags) = Build(file, code, hash);
             if (loaded is null)
@@ -279,7 +309,11 @@ public static class CustomTools
             }
 
             failed.TryRemove(file, out _);
-            if (byFile.TryGetValue(file, out Loaded? old)) { ToolRegistry.ForgetDescription(old.Name); Unload(old); }
+            if (byFile.TryGetValue(file, out Loaded? old))
+            {
+                ToolRegistry.ForgetDescription(old.Name);
+                Unload(old);
+            }
             byFile[file] = loaded;
             ToolRegistry.ForgetDescription(loaded.Name);
             ToolRegistry.SeedIfNew(loaded.Name, loaded.Group, loaded.Async);
@@ -293,7 +327,7 @@ public static class CustomTools
         string assemblyName = $"CustomTool_{Path.GetFileNameWithoutExtension(file)}_{Interlocked.Increment(ref generation)}";
         CSharpParseOptions parse = new(LanguageVersion.Latest);
         CSharpCompilation compilation = CSharpCompilation.Create(assemblyName,
-            [CSharpSyntaxTree.ParseText(code, parse, file), CSharpSyntaxTree.ParseText(GlobalUsings, parse, "usings.cs"), CSharpSyntaxTree.ParseText(AccessShim, parse, "access.cs")],
+            [CSharpSyntaxTree.ParseText(code, parse, file), CSharpSyntaxTree.ParseText(GLOBAL_USINGS, parse, "usings.cs"), CSharpSyntaxTree.ParseText(ACCESS_SHIM, parse, "access.cs")],
             References(),
             IgnoreAccessibility(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Disable)));
 
@@ -307,7 +341,8 @@ public static class CustomTools
         }
         if (!result.Success)
         {
-            if (!diags.Any(d => d.Severity == "Error")) diags.Add(new ToolDiagnostic("Error", "CT0001", 1, 1, "The script didn't compile."));
+            if (!diags.Any(d => d.Severity == "Error"))
+                diags.Add(new ToolDiagnostic("Error", "CT0001", 1, 1, "The script didn't compile."));
             return (null, diags);
         }
 
@@ -323,7 +358,7 @@ public static class CustomTools
             _ => null
         };
         ToolAttribute? attr = tools.Count == 1 ? tools[0].GetCustomAttribute<ToolAttribute>() : null;
-        if (problem is null && !NameRx.IsMatch(attr!.Name)) problem = $"The tool name \"{attr.Name}\" should be lowercase letters, digits and underscores, starting with a letter (like \"weather\").";
+        if (problem is null && !nameRx.IsMatch(attr!.Name)) problem = $"The tool name \"{attr.Name}\" should be lowercase letters, digits and underscores, starting with a letter (like \"weather\").";
         if (problem is null && ToolFactories.IsBuiltIn(attr!.Name) && !attr.Overrides) problem = $"\"{attr.Name}\" is the name of a built-in tool. Pick another, or add Overrides = true to replace it.";
         if (problem is null && byFile.Values.Any(l => l.Name.Equals(attr!.Name, StringComparison.OrdinalIgnoreCase) && !l.File.Equals(file, StringComparison.OrdinalIgnoreCase)))
             problem = $"Another script already defines a tool called \"{attr!.Name}\".";
@@ -349,7 +384,8 @@ public static class CustomTools
     private static List<MetadataReference>? references;
     internal static List<MetadataReference> References()
     {
-        if (references is not null) return references;
+        if (references is not null)
+            return references;
         string tpa = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? "";
         List<string> paths = tpa.Split(Path.PathSeparator).Where(p =>
         {
@@ -361,9 +397,12 @@ public static class CustomTools
         paths.Add(typeof(BrainVault.Brain).Assembly.Location);   // ARI.Brain: reading notes (plugins could already read the files themselves)
         return references = paths.Where(p => p.Length > 0).Distinct().Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
     }
+    /// ##########################
 
-    // ── The tool Ari holds ───────────────────────────────────────────────────
 
+    /// ##########################
+    ///     The tool Ari holds
+    /// ##########################
     /// <summary>What gets registered on a thread. It holds only the tool's name: each call looks up the current
     /// compiled version, so an edit takes effect even in a conversation that loaded the tool earlier, and makes
     /// a fresh instance, so calls never share fields.</summary>
@@ -384,4 +423,5 @@ public static class CustomTools
             return prototype.RunGuarded(argsJson, l.TimeoutSeconds, name);
         }
     }
+    /// ##########################
 }

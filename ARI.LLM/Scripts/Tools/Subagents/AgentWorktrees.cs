@@ -15,7 +15,8 @@ internal static class AgentWorktrees
     internal static async Task<(string? Path, string? Branch, string? Error)> Create(string repoRoot, string parentKey, int id)
     {
         (int code, string top) = await Git(repoRoot, "rev-parse", "--show-toplevel");
-        if (code != 0) return (null, null, "isolated needs the bound folder to be a git repository");
+        if (code != 0)
+            return (null, null, "isolated needs the bound folder to be a git repository");
         top = top.Trim();
         string tag    = new string(parentKey.Where(char.IsLetterOrDigit).TakeLast(8).ToArray());
         string branch = $"ari/agent-{tag}-{id}";
@@ -23,7 +24,8 @@ internal static class AgentWorktrees
         if (Directory.Exists(path)) await Remove(top, path, branch);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         (code, string output) = await Git(top, "worktree", "add", "-b", branch, path, "HEAD");
-        if (code != 0) return (null, null, "couldn't make a worktree: " + output.Trim());
+        if (code != 0)
+            return (null, null, "couldn't make a worktree: " + output.Trim());
         // The agent sees the same subfolder of the repo the conversation is bound to.
         string sub = Path.GetRelativePath(top, repoRoot);
         return (sub == "." ? path : Path.Combine(path, sub), branch, null);
@@ -106,7 +108,8 @@ internal sealed class AgentWorkTool(Thread parent, bool merge) : Tool
         if (await ToolApprovals.DecideAsync(parent, $"Merge agent {id}'s work", summary) == ApprovalDecision.Deny)
             return "The owner didn't approve the merge, so nothing changed. Ask what they want done with it.";
         string result = await AgentWorktrees.Merge(root, wt, branch);
-        if (!result.StartsWith("[Error", StringComparison.Ordinal)) run.Worktree = null;
+        if (!result.StartsWith("[Error", StringComparison.Ordinal))
+            run.Worktree = null;
         return result;
     }
 }

@@ -9,14 +9,18 @@ namespace ARI.LLM;
 /// <summary>Runs a process and collects what it prints, with a time limit, for the shell and code tools.</summary>
 internal static class ProcessRunner
 {
-    private const int MaxChars = 40_000;
+    private const int MAX_CHARS = 40_000;
 
     internal sealed record Result(string Output, int ExitCode, bool TimedOut, bool Cancelled);
 
     internal static ProcessStartInfo ShellInfo(string command, string cwd)
     {
         ProcessStartInfo psi = OperatingSystem.IsWindows() ? new("cmd.exe") : new("/bin/bash");
-        if (OperatingSystem.IsWindows()) { psi.ArgumentList.Add("/c"); psi.ArgumentList.Add(command); }
+        if (OperatingSystem.IsWindows())
+        {
+            psi.ArgumentList.Add("/c");
+            psi.ArgumentList.Add(command);
+        }
         else { psi.ArgumentList.Add("-lc"); psi.ArgumentList.Add(command); }   // a login shell, so PATH matches the user's terminal
         return Prepare(psi, cwd);
     }
@@ -64,14 +68,16 @@ internal static class ProcessRunner
     internal static string Trim(string text)
     {
         text = text.TrimEnd();
-        if (text.Length <= MaxChars) return text;
+        if (text.Length <= MAX_CHARS)
+            return text;
         return text[..12_000] + $"\n… [{text.Length - 38_000:N0} characters omitted] …\n" + text[^26_000..];
     }
 
     internal static string Format(Result r)
     {
         string body = r.Output.Length == 0 ? "(no output)" : r.Output;
-        if (r.Cancelled) return body + "\n[stopped]";
+        if (r.Cancelled)
+            return body + "\n[stopped]";
         if (r.TimedOut)  return body + "\n[timed out and was stopped]";
         return body + $"\n[exit code {r.ExitCode}]";
     }
@@ -84,14 +90,15 @@ internal static class ProcessRunner
 internal static class ShellGate
 {
     private static string SettingsFile => Path.Combine(Paths.PersistentData, "shell_settings.json");
-    private static readonly object MigrateLock = new();
+    private static readonly object migrateLock = new();
     private static bool migrated;
 
     private static bool ReadAutoApprove()
     {
         try
         {
-            if (!File.Exists(SettingsFile)) return false;
+            if (!File.Exists(SettingsFile))
+                return false;
             using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(SettingsFile));
             return doc.RootElement.TryGetProperty("autoApprove", out JsonElement v) && v.ValueKind == JsonValueKind.True;
         }
@@ -101,15 +108,18 @@ internal static class ShellGate
     // The shell used to keep its own allow list in shell_settings.json; its entries join the shared list once, as keys.
     private static void MigrateOldAllowList()
     {
-        lock (MigrateLock)
+        lock (migrateLock)
         {
-            if (migrated) return;
+            if (migrated)
+                return;
             migrated = true;
             try
             {
-                if (!File.Exists(SettingsFile)) return;
+                if (!File.Exists(SettingsFile))
+                    return;
                 using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(SettingsFile));
-                if (!doc.RootElement.TryGetProperty("allow", out JsonElement a) || a.ValueKind != JsonValueKind.Array || a.GetArrayLength() == 0) return;
+                if (!doc.RootElement.TryGetProperty("allow", out JsonElement a) || a.ValueKind != JsonValueKind.Array || a.GetArrayLength() == 0)
+                    return;
                 List<string> keys = a.EnumerateArray()
                     .Select(e => CommandPolicy.Analyze(e.GetString() ?? "").FirstOrDefault())
                     .Where(seg => seg is { Tier: CommandTier.Allowable, Key: { } k } && CommandPolicy.StorableKey(k))
@@ -153,23 +163,28 @@ internal static class ShellGate
 
     private static async Task<string?> DecideCore(Thread? thread, string title, string command, bool allowListed, string? codeKey, Action onAsked)
     {
-        if (thread is null || !thread.IsAdminChat) return "Only the owner, chatting in the app, can run commands.";
-        if (AutoApprove) return null;
-        const string denied = "The owner didn't approve this, so it was not run. Treat that as a stop sign: ask them what they'd like instead. Do not try the same thing through another tool, a different command or smaller pieces.";
+        if (thread is null || !thread.IsAdminChat)
+            return "Only the owner, chatting in the app, can run commands.";
+        if (AutoApprove)
+            return null;
+        const string DENIED = "The owner didn't approve this, so it was not run. Treat that as a stop sign: ask them what they'd like instead. Do not try the same thing through another tool, a different command or smaller pieces.";
         if (!allowListed)
         {
             if (codeKey is not null)
             {
-                if (ThreadCommandAllowlist.Contains(thread.Key, codeKey)) return null;
+                if (ThreadCommandAllowlist.Contains(thread.Key, codeKey))
+                    return null;
                 CommandSegment segment = new(command, codeKey, CommandTier.Allowable, null, ThreadScoped: true);
                 ApprovalDecision decision = await ToolApprovals.DecideAsync(thread, title, command, segment);
-                if (decision == ApprovalDecision.Deny) return denied;
+                if (decision == ApprovalDecision.Deny)
+                    return DENIED;
                 onAsked();
                 if (decision == ApprovalDecision.Always)
                     ThreadCommandAllowlist.Add(thread.Key, codeKey);
                 return null;
             }
-            if (await ToolApprovals.DecideAsync(thread, title, command) == ApprovalDecision.Deny) return denied;
+            if (await ToolApprovals.DecideAsync(thread, title, command) == ApprovalDecision.Deny)
+                return DENIED;
             onAsked();
             return null;
         }
@@ -182,13 +197,17 @@ internal static class ShellGate
         {
             bool threadOnly = found.Tier is CommandTier.Dangerous or CommandTier.Opaque;
             string threadKey = "! " + found.Text;
-            if (threadOnly && ThreadCommandAllowlist.Contains(thread.Key, threadKey)) continue;
+            if (threadOnly && ThreadCommandAllowlist.Contains(thread.Key, threadKey))
+                continue;
             CommandSegment segment = threadOnly ? found with { ThreadScoped = true } : found;
             ApprovalDecision decision = await ToolApprovals.DecideAsync(thread, title, command, segment);
-            if (decision == ApprovalDecision.Deny) return denied;
+            if (decision == ApprovalDecision.Deny)
+                return DENIED;
             onAsked();
-            if (decision != ApprovalDecision.Always) continue;
-            if (threadOnly) ThreadCommandAllowlist.Add(thread.Key, threadKey);
+            if (decision != ApprovalDecision.Always)
+                continue;
+            if (threadOnly)
+                ThreadCommandAllowlist.Add(thread.Key, threadKey);
             else if (segment is { Tier: CommandTier.Allowable, Key: { } key } && CommandPolicy.StorableKey(key))
                 CommandAllowlistStore.Add(key);
         }
@@ -229,7 +248,8 @@ internal static class ShellJobs
         Job job = new() { Id = Interlocked.Increment(ref next), Command = command, Started = DateTime.Now, Process = p, ThreadKey = threadKey, NotifyWhen = string.IsNullOrWhiteSpace(notifyWhen) ? null : notifyWhen.Trim() };
         void Line(string? data)
         {
-            if (data is null) return;
+            if (data is null)
+                return;
             lock (job.Output) { job.Output.AppendLine(data); if (job.Output.Length > 200_000) job.Output.Remove(0, 50_000); }
             // An output watch fires once, on the first line that contains the text.
             if (job.ThreadKey is not null && job.NotifyWhen is not null && !job.Watched && data.Contains(job.NotifyWhen, StringComparison.OrdinalIgnoreCase))
@@ -244,7 +264,8 @@ internal static class ShellJobs
         p.EnableRaisingEvents = true;
         p.Exited += (_, _) =>
         {
-            if (job.ThreadKey is null || job.Stopped) return;
+            if (job.ThreadKey is null || job.Stopped)
+                return;
             System.Threading.Thread.Sleep(300);   // let the last lines of output arrive
             ParentReports.Send(job.ThreadKey, $"shell #{job.Id}", $"[Background job {job.Id} finished (exit {job.Process.ExitCode}): {(job.Command.Length > 80 ? job.Command[..80] + "…" : job.Command)}]\n{Tail(job, 3000)}");
         };

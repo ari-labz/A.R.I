@@ -88,7 +88,8 @@ internal sealed class LLMQueue
             {
                 (TaskCompletionSource<bool> tcs, CancellationTokenRegistration reg, int priority) = _waiting.Dequeue();
                 reg.Dispose();
-                if (tcs.Task.IsCompleted) continue;
+                if (tcs.Task.IsCompleted)
+                    continue;
                 Hold(priority);
                 if (tcs.TrySetResult(true))
                     return; // handed off; this server's turn remains "running"
@@ -111,7 +112,8 @@ internal sealed class LLMQueue
 
         public void Dispose()
         {
-            if (disposed) return;
+            if (disposed)
+                return;
             disposed = true;
             queue.Release();
         }

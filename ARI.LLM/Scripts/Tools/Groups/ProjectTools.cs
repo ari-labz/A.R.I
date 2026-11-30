@@ -25,7 +25,8 @@ internal sealed class ListProjects : Tool
     {
         if (Modules.Projects is not { } svc) return Task.FromResult<ToolResult>("Project management isn't available right now.");
         IReadOnlyList<ProjectSummary> list = svc.List();
-        if (list.Count == 0) return Task.FromResult<ToolResult>("No projects exist yet.");
+        if (list.Count == 0)
+            return Task.FromResult<ToolResult>("No projects exist yet.");
         return Task.FromResult<ToolResult>(string.Join("\n", list.Select(p =>
             $"- {p.Name} [{p.Id}] — category: {(p.Category.Length > 0 ? p.Category : "none")}, storage: {p.Backend}")));
     }
@@ -65,12 +66,14 @@ internal sealed class CreateProject : Tool
         string? category = root.TryGetProperty("category", out JsonElement c) ? c.GetString() : null;
         string? backend  = root.TryGetProperty("backend", out JsonElement b) ? b.GetString() : null;
         string? path     = root.TryGetProperty("path", out JsonElement p) ? p.GetString() : null;
-        if (name.Length == 0) return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (name.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'name' is required.");
 
         ProjectSummary? created;
         try { created = svc.Create(name, category, backend, path); }
         catch (Exception ex) { return Task.FromResult<ToolResult>($"Could not create the project at that path: {ex.Message}"); }
-        if (created is null) return Task.FromResult<ToolResult>("Failed to create the project.");
+        if (created is null)
+            return Task.FromResult<ToolResult>("Failed to create the project.");
         return Task.FromResult<ToolResult>($"Created '{created.Name}' [{created.Id}] — storage: {created.Backend}. Call bind_project with this id to start using it in this conversation.");
     }
 
@@ -112,7 +115,8 @@ internal sealed class RenameProject : Tool
         JsonElement root = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement;
         string id      = root.TryGetProperty("id", out JsonElement i) ? (i.GetString() ?? "").Trim() : "";
         string newName = root.TryGetProperty("newName", out JsonElement n) ? (n.GetString() ?? "").Trim() : "";
-        if (id.Length == 0 || newName.Length == 0) return Task.FromResult<ToolResult>("Error: 'id' and 'newName' are both required.");
+        if (id.Length == 0 || newName.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'id' and 'newName' are both required.");
         return Task.FromResult<ToolResult>(svc.Rename(id, newName) ? $"Renamed to '{newName}'." : "Could not find that project.");
     }
 }
@@ -146,7 +150,8 @@ internal sealed class BindProject : Tool
         string id;
         try { id = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement.GetProperty("id").GetString() ?? ""; }
         catch { id = ""; }
-        if (id.Length == 0) return Task.FromResult<ToolResult>("Error: 'id' is required.");
+        if (id.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'id' is required.");
         if (!svc.BindThread(thread.Key, id))
             return Task.FromResult<ToolResult>("Could not find that project.");
 
@@ -203,7 +208,8 @@ internal sealed class SetProjectPath : Tool
         catch { return Task.FromResult<ToolResult>("Error: arguments were not valid JSON."); }
         string id   = root.TryGetProperty("id", out JsonElement i) ? (i.GetString() ?? "").Trim() : "";
         string path = root.TryGetProperty("path", out JsonElement p) ? (p.GetString() ?? "").Trim() : "";
-        if (id.Length == 0 || path.Length == 0) return Task.FromResult<ToolResult>("Error: 'id' and 'path' are both required.");
+        if (id.Length == 0 || path.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'id' and 'path' are both required.");
         try
         {
             return Task.FromResult<ToolResult>(svc.SetPath(id, path)

@@ -113,7 +113,8 @@ internal static class BrowserHost
                 CookieParam[] cookies = await d.Page.GetCookiesAsync(d.Url);
                 if (cookies.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}")));
                 using HttpResponseMessage res = await Fetcher.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
-                if (!res.IsSuccessStatusCode) continue;
+                if (!res.IsSuccessStatusCode)
+                    continue;
                 string name = string.IsNullOrWhiteSpace(d.Name) ? Path.GetFileName(new Uri(d.Url).LocalPath) : d.Name;
                 name = Path.GetFileName(string.IsNullOrWhiteSpace(name) ? "download" : name);
                 string target = Path.Combine(folder, name);
@@ -133,9 +134,11 @@ internal static class BrowserHost
         {
             Session session = sessions.GetOrAdd(conversation, _ => new Session());
             session.Tabs.RemoveAll(t => t.IsClosed);
-            if (session.Active >= session.Tabs.Count) session.Active = Math.Max(0, session.Tabs.Count - 1);
+            if (session.Active >= session.Tabs.Count)
+                session.Active = Math.Max(0, session.Tabs.Count - 1);
             if (session.Page is { } existing) return existing;
-            if (!create) throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
+            if (!create)
+                throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
             return await NewTab(session);
         }
         finally { gate.Release(); }
@@ -150,7 +153,8 @@ internal static class BrowserHost
         try { await page.Client.SendAsync("Page.setDownloadBehavior", new { behavior = "deny" }); } catch { }
         page.Client.MessageReceived += (_, e) =>
         {
-            if (e.MessageID != "Page.downloadWillBegin") return;
+            if (e.MessageID != "Page.downloadWillBegin")
+                return;
             string url = e.MessageData.GetProperty("url").GetString() ?? "", name = e.MessageData.TryGetProperty("suggestedFilename", out JsonElement n) ? n.GetString() ?? "" : "";
             lock (session.Downloads) session.Downloads.Add((url, name, page));
         };
@@ -259,7 +263,7 @@ internal static class BrowserHost
     // A clock the page can't tell from the real one, which only moves when __ariSeek is called: requestAnimationFrame, timers,
     // performance.now and Date.now all follow it, and CSS animations and transitions are paused and set to the same moment. So a frame
     // at 400 ms is exactly what the page shows 400 ms in, however long the screenshot takes.
-    private const string VirtualClock = """
+    private const string VIRTUAL_CLOCK = """
         () => {
           let now = 0, ids = 0; const start = Date.now(), rafs = new Map(), timers = [], born = new WeakMap();
           performance.now = () => now; Date.now = () => start + now;
@@ -295,7 +299,7 @@ internal static class BrowserHost
             page.PageError += (_, e) => errors.Add(e.Message.Split('\n')[0]);
             await page.SetViewportAsync(new ViewPortOptions { Width = width, Height = height });
             // SetContent writes into the open document rather than loading a new one, so the clock goes in as the page's first script.
-            string clock = $"<script>({VirtualClock})()</script>";
+            string clock = $"<script>({VIRTUAL_CLOCK})()</script>";
             Match head = Regex.Match(html, @"<head[^>]*>|<html[^>]*>", RegexOptions.IgnoreCase);
             html = head.Success ? html.Insert(head.Index + head.Length, clock) : clock + html;
             await page.SetContentAsync(html, new NavigationOptions { WaitUntil = new[] { WaitUntilNavigation.Load }, Timeout = 15_000 });
@@ -325,7 +329,7 @@ internal static class BrowserHost
     }
 
     // A three.js viewer: __load(base64, kind) loads a model and frames the camera on it, __view(yaw, pitch, wire) draws it from there.
-    private const string ModelViewer = """
+    private const string MODEL_VIEWER = """
         <!doctype html><html><body style="margin:0;background:#2a3439">
         <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
         <script type="module">
@@ -343,9 +347,12 @@ internal static class BrowserHost
         let model, centre = new THREE.Vector3(), radius = 1, materials = [];
         window.__load = async (b64, kind) => {
           const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
-          if (kind === 'glb' || kind === 'gltf') model = (await new Promise((ok, no) => new GLTFLoader().parse(bytes, '', ok, no))).scene;
-          else if (kind === 'obj') model = new OBJLoader().parse(new TextDecoder().decode(bytes));
-          else if (kind === 'fbx') model = new FBXLoader().parse(bytes, '');
+          if (kind === 'glb' || kind === 'gltf')
+              model = (await new Promise((ok, no) => new GLTFLoader().parse(bytes, '', ok, no))).scene;
+          else if (kind === 'obj')
+              model = new OBJLoader().parse(new TextDecoder().decode(bytes));
+          else if (kind === 'fbx')
+              model = new FBXLoader().parse(bytes, '');
           else if (kind === 'stl') model = new THREE.Mesh(new STLLoader().parse(bytes), new THREE.MeshStandardMaterial({ color: 0xcadde2 }));
           scene.add(model);
           let triangles = 0, meshes = 0;
@@ -376,7 +383,7 @@ internal static class BrowserHost
         {
             page.PageError += (_, e) => errors.Add(e.Message.Split('\n')[0]);
             await page.SetViewportAsync(new ViewPortOptions { Width = size, Height = size });
-            await page.SetContentAsync(ModelViewer, new NavigationOptions { WaitUntil = new[] { WaitUntilNavigation.Networkidle0 }, Timeout = 30_000 });
+            await page.SetContentAsync(MODEL_VIEWER, new NavigationOptions { WaitUntil = new[] { WaitUntilNavigation.Networkidle0 }, Timeout = 30_000 });
             await page.WaitForFunctionAsync("() => window.__ready === true", new WaitForFunctionOptions { Timeout = 20_000 });
             JsonElement facts = await page.EvaluateFunctionAsync<JsonElement>("(b, k) => window.__load(b, k)", Convert.ToBase64String(model), kind);
             List<string> shots = new();
@@ -393,7 +400,8 @@ internal static class BrowserHost
 
     internal static async Task Close(string conversation)
     {
-        if (!sessions.TryRemove(conversation, out Session? s)) return;
+        if (!sessions.TryRemove(conversation, out Session? s))
+            return;
         s.Handover?.TrySetResult();
         foreach (IPage p in s.Tabs) try { await p.CloseAsync(); } catch { }
     }
@@ -445,8 +453,10 @@ internal sealed class BrowserTool : Tool
             string A(string k) => r.TryGetProperty(k, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
             string action = A("action").ToLowerInvariant();
             string target = A("text").Length > 0 ? A("text") : A("selector");
-            if (target.StartsWith("ref:", StringComparison.OrdinalIgnoreCase)) target = "an item";
-            if (target.Length > 40) target = target[..40] + "…";
+            if (target.StartsWith("ref:", StringComparison.OrdinalIgnoreCase))
+                target = "an item";
+            if (target.Length > 40)
+                target = target[..40] + "…";
             string label = action switch
             {
                 "close" => "",
@@ -471,7 +481,8 @@ internal sealed class BrowserTool : Tool
 
     internal override async Task<ToolResult> Execute(string argsJson)
     {
-        if (!thread.IsAdminChat) return "Only the owner, chatting in the app, can use the browser.";
+        if (!thread.IsAdminChat)
+            return "Only the owner, chatting in the app, can use the browser.";
         JsonElement root = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement;
         string Arg(string k) => root.TryGetProperty(k, out JsonElement v) && v.ValueKind != JsonValueKind.Null ? (v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.GetRawText()) : "";
         string action = Arg("action").ToLowerInvariant();
@@ -479,17 +490,26 @@ internal sealed class BrowserTool : Tool
 
         try
         {
-            if (action == "close") { await BrowserHost.Close(thread.Key); return "Browser closed."; }
+            if (action == "close")
+            {
+                await BrowserHost.Close(thread.Key);
+                return "Browser closed.";
+            }
             if (action == "new_tab")
             {
                 IPage tab = await BrowserHost.OpenTab(thread.Key);
-                if (Arg("url") is { Length: > 0 } nu) { if (!Uri.TryCreate(nu, UriKind.Absolute, out Uri? tu) || tu.Scheme is not ("http" or "https" or "file")) return "[Error: give a full address starting with http://, https:// or file://.]"; await tab.GoToAsync(nu, WaitUntilNavigation.Load); }
+                if (Arg("url") is { Length: > 0 } nu)
+                {
+                    if (!Uri.TryCreate(nu, UriKind.Absolute, out Uri? tu) || tu.Scheme is not ("http" or "https" or "file")) return "[Error: give a full address starting with http://, https:// or file://.]";
+                    await tab.GoToAsync(nu, WaitUntilNavigation.Load);
+                }
                 return $"Opened a new tab ({BrowserHost.SessionOf(thread.Key)!.Tabs.Count} open).";
             }
             if (action is "tabs" or "switch")
             {
                 BrowserHost.Session? ss = BrowserHost.SessionOf(thread.Key);
-                if (ss is null) return "No page is open.";
+                if (ss is null)
+                    return "No page is open.";
                 if (action == "switch")
                 {
                     if (!int.TryParse(Arg("text"), out int n) || n < 1 || n > ss.Tabs.Count) return $"[Error: give a tab number from 1 to {ss.Tabs.Count}.]";
@@ -514,7 +534,8 @@ internal sealed class BrowserTool : Tool
                 case "open":
                 {
                     string url = Arg("url");
-                    if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? u) || u.Scheme is not ("http" or "https" or "file")) return "[Error: give a full address starting with http://, https:// or file://.]";
+                    if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? u) || u.Scheme is not ("http" or "https" or "file"))
+                        return "[Error: give a full address starting with http://, https:// or file://.]";
                     if (u.Scheme == "file" && !File.Exists(u.LocalPath)) return $"[Error: there is no file at {u.LocalPath}.]";
                     IResponse? resp = await page.GoToAsync(url, WaitUntilNavigation.Load);
                     return $"Opened {page.Url} — \"{await page.GetTitleAsync()}\" (HTTP {(int?)resp?.Status}). Take a screenshot to see it, or use text to read it.";
@@ -522,7 +543,8 @@ internal sealed class BrowserTool : Tool
                 case "screenshot":
                 {
                     byte[] png = await page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Png, FullPage = Arg("full_page").Equals("true", StringComparison.OrdinalIgnoreCase) });
-                    if (png.Length > 18 * 1024 * 1024) return "[Error: that screenshot is too large. Try without full_page.]";
+                    if (png.Length > 18 * 1024 * 1024)
+                        return "[Error: that screenshot is too large. Try without full_page.]";
                     return ToolResult.AsImage(png, "image/png", $"Screenshot of {page.Url} (\"{await page.GetTitleAsync()}\").");
                 }
                 case "text":
@@ -546,7 +568,8 @@ internal sealed class BrowserTool : Tool
                             const els = [...document.querySelectorAll('a,button,input[type=button],input[type=submit],[role=button],[onclick],label,li,span,div')];
                             const m = els.filter(e => (e.innerText || e.value || '').trim().toLowerCase().includes(words.toLowerCase()) && e.offsetParent !== null)
                                          .sort((a, b) => (a.innerText||'').length - (b.innerText||'').length)[0];
-                            if (!m) return false; m.click(); return true; }", words);
+                            if (!m)
+                                return false; m.click(); return true; }", words);
                         if (!hit) return $"[Error: nothing on the page shows the text \"{words}\".]";
                     }
                     else await page.ClickAsync(sel);
@@ -561,7 +584,8 @@ internal sealed class BrowserTool : Tool
                     string file = Path.GetFullPath(Path.IsPathRooted(Arg("text")) ? Arg("text") : Path.Combine(folder, Arg("text")));
                     if (!file.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar) || !File.Exists(file)) return $"[Error: there is no file {Arg("text")} in your working folder.]";
                     IElementHandle? input = await page.QuerySelectorAsync(Sel());
-                    if (input is null) return "[Error: no file input matches that selector. Use elements to find it.]";
+                    if (input is null)
+                        return "[Error: no file input matches that selector. Use elements to find it.]";
                     await input.UploadFileAsync(file);
                     return $"Attached {Path.GetFileName(file)}.";
                 }
@@ -578,13 +602,15 @@ internal sealed class BrowserTool : Tool
                         const out = []; let n = 0;
                         for (const e of document.querySelectorAll(sel)) {
                             const r = e.getBoundingClientRect(); const st = getComputedStyle(e);
-                            if (r.width < 2 || r.height < 2 || st.visibility === 'hidden' || st.display === 'none' || e.disabled) continue;
+                            if (r.width < 2 || r.height < 2 || st.visibility === 'hidden' || st.display === 'none' || e.disabled)
+                                continue;
                             n++; e.setAttribute('data-ari-ref', n);
                             const tag = e.tagName.toLowerCase(), type = e.getAttribute('type') || '';
                             const label = (e.innerText || e.value || e.getAttribute('aria-label') || e.placeholder || e.title || e.name || e.alt || '').trim().replace(/\s+/g, ' ').slice(0, 70);
                             const kind = tag === 'a' ? 'link' : tag === 'input' ? (type || 'text') + ' field' : tag === 'textarea' ? 'text area' : tag === 'select' ? 'dropdown' : tag;
                             out.push(n + ' [' + kind + '] ' + label + (tag === 'a' && e.href ? ' → ' + e.href.slice(0, 80) : '') + (e.checked ? ' (checked)' : '') + (tag === 'input' && type !== 'password' && e.value && type !== 'submit' && type !== 'button' ? ' = ' + e.value.slice(0, 40) : ''));
-                            if (n >= 80) break;
+                            if (n >= 80)
+                                break;
                         }
                         return JSON.stringify(out); })()");
                     string[] items = JsonSerializer.Deserialize<string[]>(json) ?? Array.Empty<string>();
@@ -616,7 +642,8 @@ internal sealed class BrowserTool : Tool
                 case "handover": case "ask_user":
                 {
                     string ask = Arg("text").Trim();
-                    if (ask.Length == 0) return "[Error: say what the person should do in text.]";
+                    if (ask.Length == 0)
+                        return "[Error: say what the person should do in text.]";
                     bool done = await BrowserHost.WaitForPerson(thread.Key, ask, thread.Ct);
                     return done ? $"The person has finished. The page is now at {page.Url} — \"{await page.GetTitleAsync()}\". Take a screenshot or read the text to continue."
                                 : "[The person didn't respond in 15 minutes. Tell them you're ready when they are, and stop.]";

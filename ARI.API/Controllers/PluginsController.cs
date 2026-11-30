@@ -62,7 +62,7 @@ public class PluginsController : ControllerBase
 
     // It arrives switched off.
     [HttpPost("install")]
-    [RequestSizeLimit(LLM.CompiledPlugins.MaxCompiledBytes)]
+    [RequestSizeLimit(LLM.CompiledPlugins.MAX_COMPILED_BYTES)]
     public async Task<IActionResult> Install()
     {
         (string? installed, string? error) = await LLM.ScriptPlugins.InstallAsync(Request.Body);

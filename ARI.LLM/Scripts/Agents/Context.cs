@@ -9,11 +9,11 @@ namespace ARI.LLM;
 
 internal class Context : Agent
 {
-    private const int    CONTEXT_MAX_TOKENS = 400;
+    private const int CONTEXT_MAX_TOKENS = 400;
     private const double CONTEXT_TEMPERATURE = 0.3;
-    private const double CONTEXT_TOP_P       = 0.95;
-    private const int    CONTEXT_TOP_K       = 20;
-    private const double CONTEXT_REPEAT      = 1.0;
+    private const double CONTEXT_TOP_P = 0.95;
+    private const int CONTEXT_TOP_K = 20;
+    private const double CONTEXT_REPEAT = 1.0;
 
     private readonly HttpClient httpClient;
     private readonly Dictionary<string, string> contexts = new();
@@ -45,14 +45,18 @@ internal class Context : Agent
         for (int i = lines.Length - 1; i >= 0; i--)
         {
             string line = lines[i].Trim();
-            if (line.Length == 0) continue;
+            if (line.Length == 0)
+                continue;
             int idx = line.IndexOf("TITLE:", StringComparison.OrdinalIgnoreCase);
-            if (idx < 0) break;   // last non-empty line isn't a title line — give up
+            // last non-empty line isn't a title line — give up
+            if (idx < 0)
+                break;
 
             string title = line[(idx + "TITLE:".Length)..].Trim().Trim('"', '\'', '.', '*', '#').Trim();
             summary = string.Join("\n", lines.Take(i)).TrimEnd();
             // Guard against a runaway/empty title; cap to a sane length.
-            if (title.Length == 0 || title.Length > 60) return null;
+            if (title.Length == 0 || title.Length > 60)
+                return null;
             return title;
         }
         return null;

@@ -36,7 +36,8 @@ internal sealed class SearchVault : Tool
         string query;
         try { query = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement.GetProperty("query").GetString() ?? ""; }
         catch { query = ""; }
-        if (query.Length == 0) return Task.FromResult<ToolResult>("Error: 'query' is required.");
+        if (query.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'query' is required.");
 
         string forwardedArgs = JsonSerializer.Serialize(new { pattern = query, glob = "*.md", ignore_case = true });
         return fs.Search(forwardedArgs).AsToolResult();

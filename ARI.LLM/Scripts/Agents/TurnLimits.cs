@@ -5,7 +5,7 @@ namespace ARI.LLM;
 internal static class TurnLimits
 {
     // Ceilings sit where only a runaway loop reaches them. A user asking for 10 pictures stays well under 20.
-    private static readonly Dictionary<string, int> PerTurn = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, int> perTurn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["propose_persona_edit"] = 1,
         ["generate_image"]       = 20,
@@ -15,18 +15,19 @@ internal static class TurnLimits
     private const int IDENTICAL_LIMIT = 2;
 
     // Tools where repeating the exact same call is normal: waiting on a job, re-running a build or test after an edit.
-    private static readonly HashSet<string> RepeatsAllowed = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> repeatsAllowed = new(StringComparer.OrdinalIgnoreCase)
         { "jobs", "shell", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff" };
 
     /// <summary>Counts the call and returns a refusal when it is over a limit, or null when it may run.</summary>
     internal static string? Check(Dictionary<string, int> counts, string tool, string argsJson)
     {
         int made = counts.TryGetValue(tool, out int n) ? n : 0;
-        if (PerTurn.TryGetValue(tool, out int cap) && made >= cap)
+        if (perTurn.TryGetValue(tool, out int cap) && made >= cap)
             return $"[System: {tool} can be used {cap} time{(cap == 1 ? "" : "s")} per reply and that is used up. Don't call it again in this reply; carry on with the rest, or reply to the user.]";
         counts[tool] = made + 1;
 
-        if (RepeatsAllowed.Contains(tool)) return null;
+        if (repeatsAllowed.Contains(tool))
+            return null;
         string key = tool + "\u0000" + argsJson.Trim();
         int same = counts.TryGetValue(key, out int s) ? s : 0;
         if (same >= IDENTICAL_LIMIT)

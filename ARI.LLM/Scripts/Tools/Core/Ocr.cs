@@ -19,12 +19,13 @@ public class Ocr : Tool
         string full = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Path) ? Path : System.IO.Path.Combine(WorkingFolder, Path));
         if (!File.Exists(full)) return $"[Error: {full} doesn't exist.]";
         string ext = System.IO.Path.GetExtension(full).TrimStart('.').ToLowerInvariant();
-        if (ext is not ("png" or "jpg" or "jpeg" or "webp" or "bmp" or "gif" or "pdf")) return "[Error: ocr reads pictures (png, jpg, webp, bmp, gif) and PDFs.]";
+        if (ext is not ("png" or "jpg" or "jpeg" or "webp" or "bmp" or "gif" or "pdf"))
+            return "[Error: ocr reads pictures (png, jpg, webp, bmp, gif) and PDFs.]";
 
         await DocumentVenv.EnsurePackage("rapidocr-onnxruntime");
         await DocumentVenv.EnsurePackage("pypdfium2");
         string payload = JsonSerializer.Serialize(new { path = full, pages = Pages ?? "" });
-        (int code, string output, string err) = await DocumentVenv.RunScript(Source, payload, WorkingFolder, "ocr_run.py");
+        (int code, string output, string err) = await DocumentVenv.RunScript(SOURCE, payload, WorkingFolder, "ocr_run.py");
         if (code != 0) return $"[Error: couldn't read that: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
 
         using JsonDocument doc = JsonDocument.Parse(output.Trim().Split('\n').Last());
@@ -42,7 +43,7 @@ public class Ocr : Tool
         return result.Length > 14_000 ? result[..14_000] + "\n… (cut: ask for fewer pages at a time)" : result;
     }
 
-    private const string Source = """
+    private const string SOURCE = """
 import sys, json
 from rapidocr_onnxruntime import RapidOCR
 

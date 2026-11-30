@@ -26,7 +26,8 @@ internal static class PromptBudget
             {
                 using JsonDocument d = JsonDocument.Parse(File.ReadAllText(file));
                 foreach (JsonProperty p in d.RootElement.EnumerateObject())
-                    if (p.Name.Equals(agent, StringComparison.OrdinalIgnoreCase) && p.Value.TryGetInt32(out int n)) return n;
+                    if (p.Name.Equals(agent, StringComparison.OrdinalIgnoreCase) && p.Value.TryGetInt32(out int n))
+                        return n;
             }
         }
         catch { }
@@ -38,7 +39,8 @@ internal static class PromptBudget
         int tokens = (systemChars + toolChars) / 4;
         int budget = BudgetFor(agent);
         // Log when the size moves by more than ~5%, so the log shows growth without a line per request.
-        if (lastLogged.TryGetValue(agent, out int prev) && Math.Abs(prev - tokens) < Math.Max(200, prev / 20)) return;
+        if (lastLogged.TryGetValue(agent, out int prev) && Math.Abs(prev - tokens) < Math.Max(200, prev / 20))
+            return;
         lastLogged[agent] = tokens;
         if (budget > 0 && tokens > budget)
             Shared.Logger.LogWarning("[PromptBudget] {Agent} prompt is ~{Tokens} tokens (system ~{Sys}, {Count} tools ~{Tools}), over its budget of {Budget}.",

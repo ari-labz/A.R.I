@@ -39,8 +39,11 @@ internal sealed class GitClone : Tool
     {
         JsonElement a = Parse(argsJson);
         string source = Str(a, "source").Trim();
-        if (source.Length == 0) source = Str(a, "repo").Trim();   // older calls named it 'repo'
-        if (source.Length == 0) return "Give a 'source': a clone URL, or 'owner/name' for GitHub.";
+        // older calls named it 'repo'
+        if (source.Length == 0)
+            source = Str(a, "repo").Trim();
+        if (source.Length == 0)
+            return "Give a 'source': a clone URL, or 'owner/name' for GitHub.";
 
         bool isUrl = source.Contains("://") || source.Contains('@');
         if (!isUrl && source.Split('/') is not [{ Length: > 0 }, { Length: > 0 }])

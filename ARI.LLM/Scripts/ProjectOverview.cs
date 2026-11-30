@@ -34,12 +34,18 @@ internal static class ProjectOverview
         foreach (string entry in entries.Where(Directory.Exists).Concat(entries.Where(File.Exists)))
         {
             string name = Path.GetFileName(entry);
-            if (Skipped.Contains(name)) continue;
-            if (count >= MAX_ENTRIES) { truncated = true; return; }
+            if (Skipped.Contains(name))
+                continue;
+            if (count >= MAX_ENTRIES)
+            {
+                truncated = true;
+                return;
+            }
             count++;
             bool isDir = Directory.Exists(entry);
             sb.AppendLine($"{indent}{name}{(isDir ? "/" : "")}");
-            if (isDir && depth < 2) Walk(entry, depth + 1, indent + "  ", sb, ref count, ref truncated);
+            if (isDir && depth < 2)
+                Walk(entry, depth + 1, indent + "  ", sb, ref count, ref truncated);
         }
     }
 }

@@ -43,7 +43,8 @@ internal sealed class EditFiles : Tool
     {
         using JsonDocument doc = JsonDocument.Parse(argsJson);
         List<(string, string)> files = new();
-        if (!doc.RootElement.TryGetProperty("files", out JsonElement arr) || arr.ValueKind != JsonValueKind.Array) return files;
+        if (!doc.RootElement.TryGetProperty("files", out JsonElement arr) || arr.ValueKind != JsonValueKind.Array)
+            return files;
         foreach (JsonElement f in arr.EnumerateArray())
             if (f.TryGetProperty("path", out JsonElement p) && p.GetString() is { Length: > 0 } path && f.TryGetProperty("edits", out JsonElement e))
                 files.Add((path, JsonSerializer.Serialize(new { path, edits = e })));
@@ -56,7 +57,8 @@ internal sealed class EditFiles : Tool
         {
             List<(string Path, string)> files = Parse(argsJson);
             if (files.Count == 0) return "[Blocked] Give files: an array of {path, edits}.";
-            if (files.Select(f => PathScope.Norm(f.Path)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count) return "[Blocked] Each file appears once; put all of a file's edits in its one item.";
+            if (files.Select(f => PathScope.Norm(f.Path)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != files.Count)
+                return "[Blocked] Each file appears once; put all of a file's edits in its one item.";
             string[] unread = files.Where(f => !fs.WasRead(f.Path)).Select(f => f.Path).ToArray();
             if (unread.Length > 0) return $"[Blocked] Read these first so you have their current line numbers: {string.Join(", ", unread)}.";
         }
@@ -80,13 +82,18 @@ internal sealed class EditFiles : Tool
         foreach ((string path, string editArgs) in files)
         {
             string result = await fs.Edit(editArgs);
-            if (result.StartsWith("Successfully", StringComparison.Ordinal)) { done.Add(path); continue; }
+            if (result.StartsWith("Successfully", StringComparison.Ordinal))
+            {
+                done.Add(path);
+                continue;
+            }
 
             List<string> notRestored = new();
             foreach (string changed in done)
             {
                 string put = await fs.Write(JsonSerializer.Serialize(new { path = changed, content = before[changed] }));
-                if (!put.StartsWith("Successfully", StringComparison.Ordinal)) notRestored.Add(changed);
+                if (!put.StartsWith("Successfully", StringComparison.Ordinal))
+                    notRestored.Add(changed);
             }
             return (ToolResult)($"Error: the edits to {path} failed, so nothing was changed: {result}" +
                                 (done.Count > 0 ? $" ({string.Join(", ", done)} {(done.Count == 1 ? "was" : "were")} put back as {(done.Count == 1 ? "it was" : "they were")}.)" : "") +

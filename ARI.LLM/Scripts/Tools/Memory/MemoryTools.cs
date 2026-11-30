@@ -26,8 +26,9 @@ file static class Args
             : new();
 }
 
-// ── neighbours ─────────────────────────────────────────────────────────────────────────
-
+/// ##########################
+///     neighbours
+/// ##########################
 // The adjacency skeleton BFS-reachable from a seed. Reindexes first so it always reflects edits the
 // agent just made through the file tools.
 internal sealed class Neighbours : Tool
@@ -59,16 +60,20 @@ internal sealed class Neighbours : Tool
     {
         JsonElement a = Args.Parse(argsJson);
         string seed = a.Str("seed");
-        if (seed.Length == 0) return Task.FromResult<ToolResult>("Error: 'seed' is required.");
+        if (seed.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'seed' is required.");
         Brain.Index();
         string? skeleton = Brain.Skeleton(seed, a.Int("depth", 2), a.Int("cap", 50));
         return Task.FromResult<ToolResult>(skeleton is null ? $"No note found for seed '{seed}'." :
             skeleton.Length == 0 ? $"'{seed}' has no connections." : skeleton);
     }
 }
+/// ##########################
 
-// ── search_brain ─────────────────────────────────────────────────────────────────────
 
+/// ##########################
+///     search_brain
+/// ##########################
 // Alias-aware lookup over the memory index. Where a raw file search sees only filenames (find_files) or
 // literal text (search_files), this resolves by note title, alias, AND content — so an entity referred to
 // by an alias (e.g. "[Nickname]" → the "Person A" note) is still found. Reindexes first so results reflect edits
@@ -103,7 +108,8 @@ internal sealed class SearchBrain(Thread? thread = null) : Tool
     {
         JsonElement a = Args.Parse(argsJson);
         string query = a.Str("query").Trim();
-        if (query.Length == 0) return Task.FromResult<ToolResult>("Error: 'query' is required.");
+        if (query.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'query' is required.");
         int limit = Math.Clamp(a.Int("limit", DEFAULT_LIMIT), 1, 50);
 
         Brain.Index();
@@ -114,14 +120,18 @@ internal sealed class SearchBrain(Thread? thread = null) : Tool
             .ToList();
         List<SearchResult> hits = Brain.Search(terms, limit);
         if (hits.Count == 0) return Task.FromResult<ToolResult>($"No notes found for '{query}'. It likely has no note yet.");
-        if (thread is not null) hits = MoodAnchors.Rank(thread.Key, hits);
+        if (thread is not null)
+            hits = MoodAnchors.Rank(thread.Key, hits);
 
         return Task.FromResult<ToolResult>(string.Join('\n', hits.Select(h => $"{h.Note.Title} — {h.Note.Name}")));
     }
 }
+/// ##########################
 
-// ── merge_notes ────────────────────────────────────────────────────────────────────────
 
+/// ##########################
+///     merge_notes
+/// ##########################
 // Fold one note into another: the loser's title + aliases become aliases on the winner, every
 // [[loser]] reference is repointed, and the loser file is deleted. This is a structural graph op that
 // file edits can't express cleanly (the reference repoint is graph-wide).
@@ -152,7 +162,8 @@ internal sealed class MergeNotesTool : Tool
     {
         JsonElement a = Args.Parse(argsJson);
         string from = a.Str("from"), into = a.Str("into");
-        if (from.Length == 0 || into.Length == 0) return Task.FromResult<ToolResult>("Error: both 'from' and 'into' are required.");
+        if (from.Length == 0 || into.Length == 0)
+            return Task.FromResult<ToolResult>("Error: both 'from' and 'into' are required.");
         try
         {
             bool ok = Brain.MergeNotes(from, into);
@@ -162,9 +173,12 @@ internal sealed class MergeNotesTool : Tool
         catch (Exception ex) { return Task.FromResult<ToolResult>($"Merge failed: {ex.Message}"); }
     }
 }
+/// ##########################
 
-// ── recall_memory ──────────────────────────────────────────────────────────────────────
 
+/// ##########################
+///     recall_memory
+/// ##########################
 // Reads a brain note's full content. Sensitive content is fine to read in any conversation — the
 // restriction is on repeating it to someone other than the master, not on reading it. Given the thread it runs on, a note that is
 // already in front of the model comes back as a one-line reminder instead of being read (and paid for) again.
@@ -194,7 +208,8 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
     internal override Task<ToolResult> Execute(string argsJson)
     {
         string name = Args.Parse(argsJson).Str("name").Trim();
-        if (name.Length == 0) return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (name.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'name' is required.");
 
         Brain.Index();
         Note? note = Brain.GetNote(name);
@@ -202,7 +217,8 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
 
         string content = note.Content;
         if (content.Trim().Length == 0) return Task.FromResult<ToolResult>($"'{note.Title}' exists but has no content yet.");
-        if (thread is not null) MoodAnchors.Light(thread.Key, note);
+        if (thread is not null)
+            MoodAnchors.Light(thread.Key, note);
         if (thread?.HasInView(content) == true) return Task.FromResult<ToolResult>($"{note.Title} is already open above, unchanged.");
         return Task.FromResult<ToolResult>($"# {note.Title}\n\n{note.SensitivityNotice}{content}");
     }
@@ -228,8 +244,10 @@ internal sealed class AskMemory(Thread thread) : Tool
     internal override async Task<ToolResult> Execute(string argsJson)
     {
         string question = Args.Parse(argsJson).Str("question").Trim();
-        if (question.Length == 0) return "Error: 'question' is required.";
-        if (!thread.HasMemoryAccess) return "Memory is not available in this conversation.";
+        if (question.Length == 0)
+            return "Error: 'question' is required.";
+        if (!thread.HasMemoryAccess)
+            return "Memory is not available in this conversation.";
         if (Memory.Current is not { } memory) return "Memory is not running right now.";
         string? notes = await memory.GetNotes(new List<ThreadMessage>(), question, null, thread.Ct, thread.IsGuarded ? PrivacyMode.Guarded : PrivacyMode.Unrestricted);
         return string.IsNullOrWhiteSpace(notes) || Agent.IsNothingNew(notes) ? "No relevant memories." : notes.Trim();

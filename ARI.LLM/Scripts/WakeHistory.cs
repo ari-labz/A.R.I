@@ -12,8 +12,8 @@ namespace ARI.LLM;
 /// </summary>
 internal static class WakeHistory
 {
-    private const int    MAX_ENTRIES = 20;
-    private const int    MAX_AGE_DAYS = 14;
+    private const int MAX_ENTRIES = 20;
+    private const int MAX_AGE_DAYS = 14;
     private static readonly object Lock = new();
     private static string FilePath => Path.Combine(Paths.PersistentData, "WakeHistory.json");
 
@@ -21,7 +21,8 @@ internal static class WakeHistory
 
     internal static void Record(string topic, string title)
     {
-        if (string.IsNullOrWhiteSpace(topic)) return;
+        if (string.IsNullOrWhiteSpace(topic))
+            return;
 
         lock (Lock)
         {
@@ -37,7 +38,8 @@ internal static class WakeHistory
     {
         List<Entry> entries;
         lock (Lock) { entries = Prune(Load()); }
-        if (entries.Count == 0) return "";
+        if (entries.Count == 0)
+            return "";
 
         IEnumerable<string> lines = entries
             .OrderByDescending(e => e.Timestamp)
@@ -69,7 +71,8 @@ internal static class WakeHistory
     {
         try
         {
-            if (!File.Exists(FilePath)) return [];
+            if (!File.Exists(FilePath))
+                return [];
             return JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(FilePath)) ?? [];
         }
         catch { return []; }   // corrupt/missing file — start fresh rather than block dreaming

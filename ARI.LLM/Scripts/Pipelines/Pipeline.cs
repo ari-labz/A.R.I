@@ -4,12 +4,12 @@ namespace ARI.LLM;
 
 internal abstract class Pipeline
 {
-    protected abstract Agent   PrimaryAgent { get; }
-    protected abstract string  PipelineName { get; }
+    protected abstract Agent PrimaryAgent { get; }
+    protected abstract string PipelineName { get; }
 
     private readonly ConcurrentDictionary<string, CancellationTokenSource> processingThreads;
-    private readonly ConcurrentDictionary<string, LiveCallInfo>             liveCalls;
-    protected readonly Action<string>                                        notifyWatchers;
+    private readonly ConcurrentDictionary<string, LiveCallInfo> liveCalls;
+    protected readonly Action<string> notifyWatchers;
 
     protected Pipeline(
         ConcurrentDictionary<string, CancellationTokenSource> processingThreads,

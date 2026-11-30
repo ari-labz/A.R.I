@@ -17,7 +17,7 @@ internal sealed class FileSnapshots
     // session so read_file can refuse a blind read. Shared across the architect and its Coders.
     private readonly HashSet<string> previewed = new(StringComparer.OrdinalIgnoreCase);
     internal void MarkPreviewed(string absPath) => previewed.Add(absPath);
-    internal bool WasPreviewed(string absPath)  => previewed.Contains(absPath);
+    internal bool WasPreviewed(string absPath) => previewed.Contains(absPath);
 
     // Ranges already read per file. Re-reading a range the model already has in context re-injects
     // thousands of UNCACHED tokens (a big re-read measured ~150s of prompt processing) and adds nothing —
@@ -33,7 +33,8 @@ internal sealed class FileSnapshots
     /// <summary>Record a range that was actually returned to the model, for later dedup.</summary>
     internal void RecordRead(string absPath, int start, int end)
     {
-        if (!readRanges.TryGetValue(absPath, out List<(int, int)>? r)) readRanges[absPath] = r = new();
+        if (!readRanges.TryGetValue(absPath, out List<(int, int)>? r))
+            readRanges[absPath] = r = new();
         r.Add((start, end));
     }
 
@@ -60,7 +61,8 @@ internal sealed class FileSnapshots
             int reqLen = reqEnd - reqStart + 1;
             foreach ((int s, int e) in prior)
             {
-                if (e == int.MaxValue) continue;
+                if (e == int.MaxValue)
+                    continue;
                 int overlap = Math.Min(e, reqEnd) - Math.Max(s, reqStart) + 1;
                 if (overlap > 0 && overlap >= 0.6 * reqLen)
                     return $"[Already read] Lines {reqStart}-{reqEnd} of '{path}' mostly overlap lines {s}-{e} you already read this session — scroll up rather than re-reading a nudged window. You have enough of this file; move on and plan.";
@@ -73,8 +75,8 @@ internal sealed class FileSnapshots
     // Stored here rather than on FileSystem so it survives across tool calls (FileSystem is recreated each call).
     // Keyed on a normalised path so "./Kraken/X.cs", "Kraken\X.cs" and "Kraken/X.cs" count as the same file.
     private readonly HashSet<string> readLedger = new(StringComparer.OrdinalIgnoreCase);
-    internal void MarkRead(string path)  => readLedger.Add(LedgerKey(path));
-    internal bool WasRead(string path)   => readLedger.Contains(LedgerKey(path));
+    internal void MarkRead(string path) => readLedger.Add(LedgerKey(path));
+    internal bool WasRead(string path) => readLedger.Contains(LedgerKey(path));
 
     private static string LedgerKey(string path)
     {

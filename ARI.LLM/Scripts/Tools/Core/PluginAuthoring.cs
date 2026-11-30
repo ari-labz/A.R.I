@@ -124,7 +124,8 @@ public class ListMyPlugins : Tool
     public override Task<string> Run()
     {
         List<ScriptPluginInfo> all = ScriptPlugins.List();
-        if (all.Count == 0) return Task.FromResult("No plugins written yet. Read plugin_docs, then write one with write_plugin.");
+        if (all.Count == 0)
+            return Task.FromResult("No plugins written yet. Read plugin_docs, then write one with write_plugin.");
         return Task.FromResult(string.Join("\n", all.Select(p => p.Compiled
             ? $"- {p.Id}: {p.Name} ({(p.Enabled ? "on" : "off")}; files: {string.Join(", ", p.Files)}; tools: {(p.Tools.Count == 0 ? "none" : string.Join(", ", p.Tools))})"
             : $"- {p.Id}: does not compile ({p.Diagnostics.FirstOrDefault(d => d.Severity == "Error")?.Message})")));

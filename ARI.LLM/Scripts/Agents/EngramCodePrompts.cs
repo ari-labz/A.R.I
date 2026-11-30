@@ -9,14 +9,14 @@ namespace ARI.LLM;
 /// </summary>
 internal static class CodePrompts
 {
-    internal const string ClassifierTask =
+    internal const string CLASSIFIER_TASK =
         "Does the following coding conversation contain anything worth remembering long-term — something that was built, changed or fixed; " +
         "a decision and the reasoning behind it; a change in the project's direction or status; an open question or follow-up; or a preference " +
         "or correction the user expressed about how they like to work?\n\n" +
         "A purely mechanical exchange with none of that (a typo, a one-line tweak with no reasoning, a question answered and dropped) does NOT qualify.\n\n" +
         "CONVERSATION:\n{transcript}\n\nRespond with only 'yes' or 'no'.";
 
-    internal const string ExtractSystem =
+    internal const string EXTRACT_SYSTEM =
         "You read a coding conversation and list what is worth remembering from it. You record what was DONE and DECIDED — never the code. " +
         "The repository and git already hold the code; the memory only needs to know what the work was, why it went the way it did, and where it stands.\n\n" +
         "There are at most two kinds of entity:\n" +
@@ -33,10 +33,10 @@ internal static class CodePrompts
         "Reply with ONLY a JSON array, no prose before or after: [{\"entity\": \"name\", \"is_new\": true, \"excerpt\": \"the actual lines\", \"sensitive\": false}, ...]. " +
         "Empty array [] if nothing qualifies.";
 
-    internal const string ExtractTask =
+    internal const string EXTRACT_TASK =
         "{context}CONVERSATION:\n{transcript}\n\nList what is worth remembering, per your instructions. JSON array only.";
 
-    internal const string SaveTask =
+    internal const string SAVE_TASK =
         "This coding conversation happened on {date}. Use that date for anything you write — never guess or invent a date.\n\n" +
         "Everything worth storing from it, each already telling you which tool applies, its exact name, and what was actually said:\n\n{entities}\n\n" +
         "Go entity by entity. For each one, decide what changes, if anything:\n" +
@@ -55,7 +55,7 @@ internal static class CodePrompts
         "One tool call per entity that actually changes. Prose per the PROSE STYLE rule: dense and linked, not a bullet dump or a restated transcript. " +
         "Keep each note under 100 lines. Give every call a commit_message explaining what changed and why. Act through the tools; don't narrate.";
 
-    internal const string LogSummarySystem =
+    internal const string LOG_SUMMARY_SYSTEM =
         "You write one entry in a daily conversation log, for a coding session. In 1-3 sentences, past tense, third person (refer to the user by name), say what was worked on in {project}, " +
         "what was done or decided and why, and where it was left. Wrap every named person, project and tool in [[wikilinks]]. " +
         "Never include code, file names, function names or bullet points, and never mention the assistant. No preamble.";

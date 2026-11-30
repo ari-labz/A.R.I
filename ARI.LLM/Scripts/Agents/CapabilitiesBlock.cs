@@ -8,7 +8,7 @@ namespace ARI.LLM;
 /// has loaded so far, so it stays the same through a conversation and the prompt stays cached.</summary>
 internal static class CapabilitiesBlock
 {
-    private const int BlurbLength = 100;
+    private const int BLURB_LENGTH = 100;
 
     internal static string For(Thread thread)
     {
@@ -20,7 +20,8 @@ internal static class CapabilitiesBlock
         if (ready.Count > 0)
             sb.AppendLine($"You already have these tools in hand, no loading needed: {string.Join(", ", ready)}.");
 
-        if (conversation) AppendMap(sb, thread, owner);
+        if (conversation)
+            AppendMap(sb, thread, owner);
         else
         {
             int others = ToolFactories.AllNames().Count(n => !thread.tools.ContainsKey(n) && ToolRegistry.IsEnabled(n));
@@ -77,7 +78,8 @@ internal static class CapabilitiesBlock
         List<string> lines = new();
         foreach (string group in ToolGroups.AllNames().OrderBy(g => g, StringComparer.OrdinalIgnoreCase))
         {
-            if (!ToolGroups.TryGet(group, out ToolGroupDef def)) continue;
+            if (!ToolGroups.TryGet(group, out ToolGroupDef def))
+                continue;
             List<string> names = def.Tools.Where(n => !ToolRegistry.IsPinned(n) && !ToolFactories.Withheld(n, thread) && ToolFactories.TryBuild(n, thread, out _)).ToList();
             if (names.Count > 0) lines.Add($"- {group}: {Blurb(def.Description)} [{string.Join(", ", names)}]");
         }
@@ -93,15 +95,23 @@ internal static class CapabilitiesBlock
             foreach (string l in lines) sb.AppendLine(l);
         }
 
-        if (!owner) return;
+        if (!owner)
+            return;
         Dictionary<string, List<string>> off = new(); List<string> disabled = new();
         foreach (string n in ToolFactories.AllNames().OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
         {
-            if (ToolFactories.Withheld(n, thread)) continue;
-            if (!ToolRegistry.IsEnabled(n)) { disabled.Add(n); continue; }
-            if (ToolFactories.TryBuild(n, thread, out _)) continue;
+            if (ToolFactories.Withheld(n, thread))
+                continue;
+            if (!ToolRegistry.IsEnabled(n))
+            {
+                disabled.Add(n);
+                continue;
+            }
+            if (ToolFactories.TryBuild(n, thread, out _))
+                continue;
             string reason = ToolFactories.UnavailableReason(n, thread);
-            if (!off.TryGetValue(reason, out List<string>? list)) off[reason] = list = new();
+            if (!off.TryGetValue(reason, out List<string>? list))
+                off[reason] = list = new();
             list.Add(n);
         }
         if (off.Count > 0)
@@ -115,9 +125,10 @@ internal static class CapabilitiesBlock
     private static string Blurb(string description)
     {
         string first = description.Split(". ", 2)[0].Trim().TrimEnd('.');
-        if (first.Length <= BlurbLength) return first;
-        int cut = first.LastIndexOf(' ', BlurbLength);
-        return first[..(cut > 40 ? cut : BlurbLength)] + "…";
+        if (first.Length <= BLURB_LENGTH)
+            return first;
+        int cut = first.LastIndexOf(' ', BLURB_LENGTH);
+        return first[..(cut > 40 ? cut : BLURB_LENGTH)] + "…";
     }
 }
 

@@ -39,15 +39,15 @@ public static class SessionRecorder
     private static RecordingConfig config = new() { Enabled = false };
     private static string          processId = "";
 
-    private static readonly ConcurrentDictionary<string, object> FileGates = new();
-    private static readonly AsyncLocal<string?>                  AmbientExchange = new();
+    private static readonly ConcurrentDictionary<string, object> fileGates = new();
+    private static readonly AsyncLocal<string?> ambientExchange = new();
 
     // Most recent run per thread key, so a note written after the agent's Prompt() has returned still
     // lands in that run's file with a continuous sequence. Bounded — internal worker threads use a fresh
     // GUID key per call, so this would otherwise grow without limit for the life of the process.
     private const int RUN_CACHE_LIMIT = 512;
-    private static readonly ConcurrentDictionary<string, Run> RunsByThread = new();
-    private static readonly ConcurrentQueue<string>           RunCacheOrder = new();
+    private static readonly ConcurrentDictionary<string, Run> runsByThread = new();
+    private static readonly ConcurrentQueue<string> runCacheOrder = new();
 
     private static bool Off => !config.Enabled;
 
@@ -56,12 +56,12 @@ public static class SessionRecorder
     /// to the user prompt that triggered them.</summary>
     internal sealed class Run
     {
-        internal required string Id         { get; init; }
+        internal required string Id { get; init; }
         internal required string ExchangeId { get; init; }
         internal required string RootThread { get; init; }
-        internal required string Agent      { get; init; }
-        internal required string ThreadKey  { get; init; }
-        internal required string File       { get; init; }
+        internal required string Agent { get; init; }
+        internal required string ThreadKey { get; init; }
+        internal required string File { get; init; }
 
         private int seq;
         internal int NextSeq() => Interlocked.Increment(ref seq);
@@ -73,14 +73,19 @@ public static class SessionRecorder
         internal string[]? PreviousDigests;
     }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Lifecycle
+    /// ##########################
     public static void Configure(RecordingConfig cfg)
     {
         config    = cfg;
         processId = Guid.NewGuid().ToString("N")[..8];
 
-        if (Off) { Shared.Logger.LogInformation("[SessionRecorder] disabled."); return; }
+        if (Off)
+        {
+            Shared.Logger.LogInformation("[SessionRecorder] disabled.");
+            return;
+        }
 
         try
         {
@@ -109,7 +114,8 @@ public static class SessionRecorder
     /// <summary>Deletes date folders older than the retention window under the given log root.</summary>
     private static void Prune(string logRoot)
     {
-        if (config.RetentionDays <= 0) return;
+        if (config.RetentionDays <= 0)
+            return;
 
         DateTime cutoff = DateTime.Today.AddDays(-config.RetentionDays);
         foreach (string dir in Directory.GetDirectories(logRoot))
@@ -118,19 +124,23 @@ public static class SessionRecorder
                 try { Directory.Delete(dir, recursive: true); } catch { /* best effort */ }
         }
     }
+    /// ##########################
 
-    // ── Exchange scope ────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Exchange scope
+    /// ##########################
     /// <summary>Opens the correlation scope for one user prompt. Every agent run started underneath it —
     /// Memory's recall, Context's summary, the dialogue agent itself — inherits the same exchange id, so
     /// the whole fan-out can be reassembled from separate files later. Returns null when recording is off.</summary>
     internal static IDisposable? BeginExchange(string threadKey, string username, string prompt)
     {
-        if (Off) return null;
+        if (Off)
+            return null;
 
         string  id       = Guid.NewGuid().ToString("N")[..12];
-        string? previous = AmbientExchange.Value;
-        AmbientExchange.Value = id;
+        string? previous = ambientExchange.Value;
+        ambientExchange.Value = id;
 
         AppendIndex(new Dictionary<string, object?>
         {
@@ -148,11 +158,14 @@ public static class SessionRecorder
 
     private sealed class Scope(string? previous) : IDisposable
     {
-        public void Dispose() => AmbientExchange.Value = previous;
+        public void Dispose() => ambientExchange.Value = previous;
     }
+    /// ##########################
 
-    // ── Chat transcript ───────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Chat transcript
+    /// ##########################
     /// <summary>Appends one message to the human-readable "who said what when" script for a user-facing
     /// thread — a plain-text script, not the DTI trace. One file per thread under Logs/ChatLogs/&lt;date&gt;.
     /// The chat window's markers become readable lines ("[tool call: read_file notes.txt]"), attachments are
@@ -161,23 +174,26 @@ public static class SessionRecorder
     /// their whole record.</summary>
     internal static void ChatLine(Thread thread, string threadKey, string speaker, string text, IEnumerable<Attachment>? attachments = null, string? note = null)
     {
-        if (Off || thread.Pipeline == ThreadPipeline.Dream) return;
+        if (Off || thread.Pipeline == ThreadPipeline.Dream)
+            return;
 
         try
         {
             string   body  = ChatLogText.Readable(text ?? "", speaker);
             string[] files = attachments?.Select(a => $"[attachment: {a.Name}]").ToArray() ?? [];
-            if (body.Length == 0 && files.Length == 0) return;
+            if (body.Length == 0 && files.Length == 0)
+                return;
 
             string who  = note is null ? speaker : $"{speaker} ({note})";
             string head = $"[{DateTime.Now:HH:mm:ss}] {who}:";
             StringBuilder entry = new(head);
-            if (body.Length > 0) entry.Append(body.Contains('\n') ? "\n" : " ").Append(body);
+            if (body.Length > 0)
+                entry.Append(body.Contains('\n') ? "\n" : " ").Append(body);
             foreach (string f in files) entry.Append('\n').Append(f);
             entry.Append("\n\n");
 
             string file = Path.Combine(DayDir(Paths.ChatLogs), $"{Sanitize(threadKey)}.md");
-            lock (FileGates.GetOrAdd(file, _ => new object()))
+            lock (fileGates.GetOrAdd(file, _ => new object()))
                 File.AppendAllText(file, entry.ToString());
         }
         catch (Exception ex)
@@ -185,18 +201,22 @@ public static class SessionRecorder
             Shared.Logger.LogWarning("[SessionRecorder] failed to write chat log for {Thread}: {Error}", threadKey, ex.Message);
         }
     }
+    /// ##########################
 
-    // ── Run lifecycle ─────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Run lifecycle
+    /// ##########################
     /// <summary>Starts recording one agent run. An agent invoked outside any exchange (Engram sweeping a
     /// dormant thread, the scheduler) opens an exchange of its own so it still lands in the index.</summary>
     internal static Run? BeginRun(string agent, Thread thread, string prompt, int maxTokens, int thinkBudget, string? reasoningEffort = null)
     {
-        if (Off) return null;
+        if (Off)
+            return null;
 
         try
         {
-            string exchangeId = AmbientExchange.Value ?? "solo-" + Guid.NewGuid().ToString("N")[..8];
+            string exchangeId = ambientExchange.Value ?? "solo-" + Guid.NewGuid().ToString("N")[..8];
             string rootThread = RootOf(thread);
 
             // Internal worker threads carry a per-call GUID key, so prefixing the agent keeps their files
@@ -216,7 +236,7 @@ public static class SessionRecorder
                 Agent      = agent,
                 ThreadKey  = thread.Key,
                 File       = file,
-                PreviousDigests = RunsByThread.TryGetValue(thread.Key, out Run? prior) ? prior.PreviousDigests : null,
+                PreviousDigests = runsByThread.TryGetValue(thread.Key, out Run? prior) ? prior.PreviousDigests : null,
             };
 
             AppendIndex(new Dictionary<string, object?>
@@ -261,9 +281,12 @@ public static class SessionRecorder
         ["error"]    = error?.Message,
         ["error_type"] = error?.GetType().Name,
     });
+    /// ##########################
 
-    // ── Events ────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Events
+    /// ##########################
     /// <summary>One request body sent to /v1/chat/completions. <paramref name="messages"/> is digested
     /// message-by-message so a later diff can point at the first index that changed — the cache break.</summary>
     internal static void Request(
@@ -275,7 +298,8 @@ public static class SessionRecorder
         bool          dynamicInjected,
         int           maxTokens)
     {
-        if (run is null || Off) return;
+        if (run is null || Off)
+            return;
 
         try
         {
@@ -295,7 +319,9 @@ public static class SessionRecorder
             // list changes, so this is the number to keep down (see PromptBudget).
             int systemChars = roles.Length > 0 && roles[0] == "system" ? sizes[0] : 0;
             int toolChars   = toolSchemas is null ? 0 : JsonSerializer.Serialize(toolSchemas).Length;
-            if (run.PreviousDigests is null) PromptBudget.Check(run.Agent, systemChars, toolChars, toolSchemas?.Length ?? 0);   // first request of the run
+            // first request of the run
+            if (run.PreviousDigests is null)
+                PromptBudget.Check(run.Agent, systemChars, toolChars, toolSchemas?.Length ?? 0);
 
             int? divergedAt = FirstDifference(run.PreviousDigests, digests);
             run.PreviousDigests = digests;
@@ -393,7 +419,8 @@ public static class SessionRecorder
     /// as queryable fields rather than prose.</summary>
     internal static void Note(Run? run, string label, Dictionary<string, object?> facts)
     {
-        if (run is null || Off) return;
+        if (run is null || Off)
+            return;
 
         Dictionary<string, object?> payload = new(facts) { ["label"] = label };
         Write(run, "note", payload);
@@ -404,11 +431,12 @@ public static class SessionRecorder
     /// file of its own, which is what records the bail-outs that never reach the model at all.</summary>
     internal static void StandaloneNote(string agent, string threadKey, string label, Dictionary<string, object?> facts)
     {
-        if (Off) return;
+        if (Off)
+            return;
 
         try
         {
-            if (RunsByThread.TryGetValue(threadKey, out Run? existing))
+            if (runsByThread.TryGetValue(threadKey, out Run? existing))
             {
                 Note(existing, label, facts);
                 return;
@@ -418,7 +446,7 @@ public static class SessionRecorder
             Run scratch = new()
             {
                 Id         = Guid.NewGuid().ToString("N")[..8],
-                ExchangeId = AmbientExchange.Value ?? "solo-" + Guid.NewGuid().ToString("N")[..8],
+                ExchangeId = ambientExchange.Value ?? "solo-" + Guid.NewGuid().ToString("N")[..8],
                 RootThread = threadKey,
                 Agent      = agent,
                 ThreadKey  = threadKey,
@@ -434,18 +462,23 @@ public static class SessionRecorder
 
     private static void Remember(Run run)
     {
-        RunsByThread[run.ThreadKey] = run;
-        RunCacheOrder.Enqueue(run.ThreadKey);
+        runsByThread[run.ThreadKey] = run;
+        runCacheOrder.Enqueue(run.ThreadKey);
 
-        while (RunCacheOrder.Count > RUN_CACHE_LIMIT && RunCacheOrder.TryDequeue(out string? stale))
-            if (!RunCacheOrder.Contains(stale)) RunsByThread.TryRemove(stale, out _);
+        while (runCacheOrder.Count > RUN_CACHE_LIMIT && runCacheOrder.TryDequeue(out string? stale))
+            if (!runCacheOrder.Contains(stale))
+                runsByThread.TryRemove(stale, out _);
     }
+    /// ##########################
 
-    // ── Writing ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Writing
+    /// ##########################
     private static void Write(Run? run, string eventName, Dictionary<string, object?> payload)
     {
-        if (run is null || Off) return;
+        if (run is null || Off)
+            return;
 
         try
         {
@@ -480,19 +513,22 @@ public static class SessionRecorder
     // and an unbuffered file survives a crash — which is the whole point of recording a session.
     private static void Append(string file, Dictionary<string, object?> line)
     {
-        string json = JsonSerializer.Serialize(line, SerializerOptions);
-        lock (FileGates.GetOrAdd(file, _ => new object()))
+        string json = JsonSerializer.Serialize(line, serializerOptions);
+        lock (fileGates.GetOrAdd(file, _ => new object()))
             File.AppendAllText(file, json + "\n");
     }
 
-    private static readonly JsonSerializerOptions SerializerOptions = new()
+    private static readonly JsonSerializerOptions serializerOptions = new()
     {
         WriteIndented = false,
         Encoder       = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
+    /// ##########################
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private static string DayDir(string logRoot)
     {
         string dir = Path.Combine(logRoot, DateTime.Now.ToString("yyyy-MM-dd"));
@@ -532,10 +568,12 @@ public static class SessionRecorder
     /// that index on had to be re-prefilled.</summary>
     private static int? FirstDifference(string[]? previous, string[] current)
     {
-        if (previous is null) return null;
+        if (previous is null)
+            return null;
         int shared = Math.Min(previous.Length, current.Length);
         for (int i = 0; i < shared; i++)
-            if (previous[i] != current[i]) return i;
+            if (previous[i] != current[i])
+                return i;
         return current.Length > previous.Length ? previous.Length : -1;
     }
 
@@ -544,36 +582,41 @@ public static class SessionRecorder
     /// on every message of every step.</summary>
     private static string Digest(string text)
     {
-        const ulong offset = 14695981039346656037;
-        const ulong prime  = 1099511628211;
+        const ulong OFFSET = 14695981039346656037;
+        const ulong PRIME  = 1099511628211;
 
-        ulong hash = offset;
+        ulong hash = OFFSET;
         foreach (byte b in Encoding.UTF8.GetBytes(text))
         {
             hash ^= b;
-            hash *= prime;
+            hash *= PRIME;
         }
         return hash.ToString("x16");
     }
+    /// ##########################
 
-    // ── Disk session listing ──────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Disk session listing
+    /// ##########################
     /// <summary>Returns the .jsonl files recorded today, one entry per file. Used by the DTI to list
     /// completed/ephemeral threads (e.g. Engram sweeps) that are no longer in the live thread registry.</summary>
     // Both roots hold the same DTI-format JSONL — DreamLogs is just the Dream-pipeline slice of it — so
     // anything that lists or reads "today's sessions" has to look in both to see the whole picture.
-    private static readonly string[] DTIRoots = [Paths.DTILogs, Paths.DreamLogs];
+    private static readonly string[] dTIRoots = [Paths.DTILogs, Paths.DreamLogs];
 
     public static List<DiskSession> ListTodaysSessions()
     {
-        if (Off) return [];
+        if (Off)
+            return [];
         try
         {
             List<DiskSession> sessions = new();
-            foreach (string root in DTIRoots)
+            foreach (string root in dTIRoots)
             {
                 string dir = Path.Combine(root, DateTime.Now.ToString("yyyy-MM-dd"));
-                if (!Directory.Exists(dir)) continue;
+                if (!Directory.Exists(dir))
+                    continue;
                 sessions.AddRange(Directory.GetFiles(dir, "*.jsonl")
                     .Where(f => !Path.GetFileName(f).Equals("index.jsonl", StringComparison.OrdinalIgnoreCase))
                     .Select(f =>
@@ -592,21 +635,25 @@ public static class SessionRecorder
     /// as a JsonDocument, newest-first. Returns null if the file does not exist or Off.</summary>
     public static List<Dictionary<string, object?>>? ReadSessionFile(string stem)
     {
-        if (Off) return null;
+        if (Off)
+            return null;
         try
         {
-            string? path = DTIRoots
+            string? path = dTIRoots
                 .Select(root => Path.Combine(root, DateTime.Now.ToString("yyyy-MM-dd"), $"{Sanitize(stem)}.jsonl"))
                 .FirstOrDefault(File.Exists);
-            if (path is null) return null;
+            if (path is null)
+                return null;
             List<Dictionary<string, object?>> lines = new List<Dictionary<string, object?>>();
             foreach (string line in File.ReadLines(path))
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
                 try
                 {
-                    Dictionary<string, object?>? d = JsonSerializer.Deserialize<Dictionary<string, object?>>(line, SerializerOptions);
-                    if (d is not null) lines.Add(d);
+                    Dictionary<string, object?>? d = JsonSerializer.Deserialize<Dictionary<string, object?>>(line, serializerOptions);
+                    if (d is not null)
+                        lines.Add(d);
                 }
                 catch { /* malformed line — skip */ }
             }
@@ -627,4 +674,5 @@ public static class SessionRecorder
         string s = sb.ToString();
         return s.Length <= 120 ? s : s[..120];
     }
+    /// ##########################
 }

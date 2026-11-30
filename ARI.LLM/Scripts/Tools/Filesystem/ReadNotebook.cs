@@ -33,9 +33,12 @@ internal sealed class ReadNotebook : Read
     /// <summary>A cell's "source" is a JSON string or an array of line strings; join either into one block.</summary>
     private static string Source(JsonElement cell)
     {
-        if (!cell.TryGetProperty("source", out JsonElement src)) return "";
-        if (src.ValueKind == JsonValueKind.String) return src.GetString() ?? "";
-        if (src.ValueKind != JsonValueKind.Array) return "";
+        if (!cell.TryGetProperty("source", out JsonElement src))
+            return "";
+        if (src.ValueKind == JsonValueKind.String)
+            return src.GetString() ?? "";
+        if (src.ValueKind != JsonValueKind.Array)
+            return "";
 
         StringBuilder sb = new();
         foreach (JsonElement line in src.EnumerateArray())

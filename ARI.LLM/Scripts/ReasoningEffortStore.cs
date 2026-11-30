@@ -22,7 +22,7 @@ public static class ReasoningEffortStore
     /// the reasoning_effort tagged run logs so the cap only ever catches runaways.</summary>
     public static readonly double[] Multipliers = [1.0, 2.5, 5.0];
 
-    private static readonly string FilePath = Path.Combine(Paths.PersistentData, "reasoning-effort.txt");
+    private static readonly string filePath = Path.Combine(Paths.PersistentData, "reasoning-effort.txt");
     private static readonly object Lock = new();
 
     /// <summary>Current step, clamped to a valid index. Defaults to 0 (low) on first run / unreadable file.</summary>
@@ -34,7 +34,7 @@ public static class ReasoningEffortStore
             {
                 try
                 {
-                    if (File.Exists(FilePath) && int.TryParse(File.ReadAllText(FilePath).Trim(), out int s))
+                    if (File.Exists(filePath) && int.TryParse(File.ReadAllText(filePath).Trim(), out int s))
                         return Math.Clamp(s, 0, Levels.Length - 1);
                 }
                 catch { /* fall through to default */ }
@@ -46,8 +46,8 @@ public static class ReasoningEffortStore
             lock (Lock)
             {
                 int s = Math.Clamp(value, 0, Levels.Length - 1);
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-                File.WriteAllText(FilePath, s.ToString());
+                Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+                File.WriteAllText(filePath, s.ToString());
             }
         }
     }

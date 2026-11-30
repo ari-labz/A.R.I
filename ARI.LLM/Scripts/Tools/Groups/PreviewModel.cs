@@ -12,7 +12,7 @@ internal sealed class PreviewModel : Tool
 
     internal override string Name => "preview_model";
 
-    private static readonly string[] Kinds = ["glb", "gltf", "obj", "stl", "fbx"];
+    private static readonly string[] kinds = ["glb", "gltf", "obj", "stl", "fbx"];
     private const long MAX_BYTES = 40 * 1024 * 1024;
 
     internal override object Schema => new
@@ -49,11 +49,13 @@ internal sealed class PreviewModel : Tool
         string full = Path.GetFullPath(Path.IsPathRooted(file) ? file : Path.Combine(folder, file));
         if (!File.Exists(full)) return (ToolResult)$"[Error: {file} isn't in your working folder.]";
         string kind = Path.GetExtension(full).TrimStart('.').ToLowerInvariant();
-        if (!Kinds.Contains(kind)) return (ToolResult)$"[Error: preview_model draws {string.Join(", ", Kinds.Select(k => "." + k))} files.]";
-        if (new FileInfo(full).Length > MAX_BYTES) return (ToolResult)"[Error: that model is over 40 MB. Decimate it or export a lighter copy to look at.]";
+        if (!kinds.Contains(kind)) return (ToolResult)$"[Error: preview_model draws {string.Join(", ", kinds.Select(k => "." + k))} files.]";
+        if (new FileInfo(full).Length > MAX_BYTES)
+            return (ToolResult)"[Error: that model is over 40 MB. Decimate it or export a lighter copy to look at.]";
 
         List<(int, int, string)> views = Views(Str("views"));
-        if (views.Count == 0) return (ToolResult)"[Error: views is turnaround, six, or yaw:pitch pairs like 0:0,90:20.]";
+        if (views.Count == 0)
+            return (ToolResult)"[Error: views is turnaround, six, or yaw:pitch pairs like 0:0,90:20.]";
         bool wire = Str("wireframe").Equals("true", StringComparison.OrdinalIgnoreCase);
         int size = int.TryParse(Str("size"), out int sz) ? Math.Clamp(sz, 160, 900) : 400;
 
@@ -75,7 +77,8 @@ internal sealed class PreviewModel : Tool
         foreach (string part in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(12))
         {
             string[] yp = part.Split(':');
-            if (yp.Length != 2 || !int.TryParse(yp[0], out int yaw) || !int.TryParse(yp[1], out int pitch)) return new();
+            if (yp.Length != 2 || !int.TryParse(yp[0], out int yaw) || !int.TryParse(yp[1], out int pitch))
+                return new();
             own.Add((yaw, Math.Clamp(pitch, -89, 89), $"yaw {yaw}°, pitch {pitch}°"));
         }
         return own;

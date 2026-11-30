@@ -30,17 +30,17 @@ internal sealed class ThreadFileSystem : FileSystem
         return dir;
     }
 
-    internal override bool    GuardsOverwrites        => Inner().GuardsOverwrites;
+    internal override bool GuardsOverwrites => Inner().GuardsOverwrites;
     internal override string? WriteTarget(string path) => Inner().WriteTarget(path);
 
-    public override Task<string> Read(string argsJson)    => Inner().Read(argsJson);
-    public override Task<byte[]> ReadBytes(string path)   => Inner().ReadBytes(path);
+    public override Task<string> Read(string argsJson) => Inner().Read(argsJson);
+    public override Task<byte[]> ReadBytes(string path) => Inner().ReadBytes(path);
     public override Task<string> Preview(string argsJson) => Inner().Preview(argsJson);
-    public override Task<string> Edit(string argsJson)    => Inner().Edit(argsJson);
-    public override Task<string> Write(string argsJson)   => Inner().Write(argsJson);
-    public override Task<string> Search(string argsJson)  => Inner().Search(argsJson);
-    public override Task<string> Find(string argsJson)    => Inner().Find(argsJson);
-    public override Task<string> List(string argsJson)    => Inner().List(argsJson);
-    public override Task<string> Delete(string argsJson)  => Inner().Delete(argsJson);
-    public override Task<string> Move(string argsJson)    => Inner().Move(argsJson);
+    public override Task<string> Edit(string argsJson) => Inner().Edit(argsJson);
+    public override Task<string> Write(string argsJson) => Inner().Write(argsJson);
+    public override Task<string> Search(string argsJson) => Inner().Search(argsJson);
+    public override Task<string> Find(string argsJson) => Inner().Find(argsJson);
+    public override Task<string> List(string argsJson) => Inner().List(argsJson);
+    public override Task<string> Delete(string argsJson) => Inner().Delete(argsJson);
+    public override Task<string> Move(string argsJson) => Inner().Move(argsJson);
 }

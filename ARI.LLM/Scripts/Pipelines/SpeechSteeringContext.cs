@@ -10,26 +10,27 @@ namespace ARI.LLM;
 /// </summary>
 public sealed class SpeechSteeringContext
 {
-    private readonly ConcurrentQueue<string> _partials = new();
-    private volatile bool _finished;
+    private readonly ConcurrentQueue<string> pendingPartials = new();
+    private volatile bool isFinished;
 
     /// <summary>Feed the next Whisper partial into the context. Ignored once Finish() is called.</summary>
     public void AddPartial(string text)
     {
-        if (!_finished) _partials.Enqueue(text);
+        if (!isFinished)
+            pendingPartials.Enqueue(text);
     }
 
     /// <summary>Signal that the Whisper final transcript has arrived — no more partials are expected.</summary>
-    public void Finish() => _finished = true;
+    public void Finish() => isFinished = true;
 
     /// <summary>True while the user is still speaking (not finished, or partials still queued for injection).</summary>
-    internal bool UserStillTalking => !_finished || !_partials.IsEmpty;
+    internal bool UserStillTalking => !isFinished || !pendingPartials.IsEmpty;
 
     /// <summary>Dequeue the next pending partial for injection, joining all queued ones into one message.</summary>
     internal string? ConsumeAll()
     {
         List<string> parts = new();
-        while (_partials.TryDequeue(out string? p)) parts.Add(p);
+        while (pendingPartials.TryDequeue(out string? p)) parts.Add(p);
         return parts.Count > 0 ? string.Join(" ", parts) : null;
     }
 }

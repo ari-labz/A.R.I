@@ -12,14 +12,15 @@ namespace ARI.LLM;
 /// macOS only for now; elsewhere commands run as they did.</summary>
 internal static class ShellSandbox
 {
-    private const string SandboxExec = "/usr/bin/sandbox-exec";
+    private const string SANDBOX_EXEC = "/usr/bin/sandbox-exec";
     private static string SettingsFile => Path.Combine(Paths.PersistentData, "sandbox_settings.json");
 
     private static (bool Enabled, bool Network) Settings()
     {
         try
         {
-            if (!File.Exists(SettingsFile)) return (true, true);
+            if (!File.Exists(SettingsFile))
+                return (true, true);
             using JsonDocument d = JsonDocument.Parse(File.ReadAllText(SettingsFile));
             bool on  = !d.RootElement.TryGetProperty("enabled", out JsonElement e) || e.ValueKind != JsonValueKind.False;
             bool net = !d.RootElement.TryGetProperty("network", out JsonElement n) || n.ValueKind != JsonValueKind.False;
@@ -28,7 +29,7 @@ internal static class ShellSandbox
         catch { return (true, true); }
     }
 
-    internal static bool Available => OperatingSystem.IsMacOS() && File.Exists(SandboxExec) && Settings().Enabled;
+    internal static bool Available => OperatingSystem.IsMacOS() && File.Exists(SANDBOX_EXEC) && Settings().Enabled;
 
     /// <summary>Folders a fenced command may write to, besides its own working folder.</summary>
     private static IEnumerable<string> Writable(string cwd, Thread? thread)
@@ -66,11 +67,12 @@ internal static class ShellSandbox
     /// <summary>Wraps a prepared process start so it runs fenced in. Returns it unchanged when the sandbox is off or not available.</summary>
     internal static ProcessStartInfo Wrap(ProcessStartInfo psi, Thread? thread)
     {
-        if (!Available) return psi;
+        if (!Available)
+            return psi;
         (_, bool network) = Settings();
         string inner = psi.FileName;
         List<string> args = psi.ArgumentList.ToList();
-        psi.FileName = SandboxExec;
+        psi.FileName = SANDBOX_EXEC;
         psi.ArgumentList.Clear();
         psi.ArgumentList.Add("-p");
         psi.ArgumentList.Add(Profile(psi.WorkingDirectory, thread, network));
@@ -80,6 +82,6 @@ internal static class ShellSandbox
     }
 
     /// <summary>Appended to a fenced command's output when it was refused a write, so Ari knows why and asks rather than working around it.</summary>
-    internal const string RefusedNote = "\n[System: this command ran in the sandbox, which only lets it write in this conversation's folder, its scratchpad and temp folders. " +
+    internal const string REFUSED_NOTE = "\n[System: this command ran in the sandbox, which only lets it write in this conversation's folder, its scratchpad and temp folders. " +
                                         "If it needs to write somewhere else, tell the owner and ask; approving the command when asked runs it outside the sandbox.]";
 }

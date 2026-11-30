@@ -50,10 +50,13 @@ internal sealed class ShowVisual : Tool
 
     internal override async Task<ToolResult> Execute(string argsJson)
     {
-        if (thread.Medium == ThreadMedium.Channel) return (ToolResult)("This conversation is on a chat service, which can't show a live visual. Describe it in words, or save it with write_file and send it with deliver_file.");
+        if (thread.Medium == ThreadMedium.Channel)
+            return (ToolResult)("This conversation is on a chat service, which can't show a live visual. Describe it in words, or save it with write_file and send it with deliver_file.");
         (string title, string html) = Parse(argsJson);
-        if (html.Trim().Length < 10) return (ToolResult)("[Error: give the HTML to show in html.]");
-        if (Encoding.UTF8.GetByteCount(html) > 600_000) return (ToolResult)("[Error: that page is over 600 KB. Make it smaller.]");
+        if (html.Trim().Length < 10)
+            return (ToolResult)("[Error: give the HTML to show in html.]");
+        if (Encoding.UTF8.GetByteCount(html) > 600_000)
+            return (ToolResult)("[Error: that page is over 600 KB. Make it smaller.]");
         List<string> problems = new();
         try { problems = await BrowserHost.CheckHtml(html); } catch { /* no browser available: show it unchecked */ }
         if (problems.Count > 0)

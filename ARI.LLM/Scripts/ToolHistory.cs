@@ -14,8 +14,8 @@ namespace ARI.LLM;
 internal static class ToolHistory
 {
     private const int RESULT_FIRST_LINE_CHARS = 160;
-    private const int ARG_VALUE_CHARS         = 160;
-    private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private const int ARG_VALUE_CHARS = 160;
+    private static readonly JsonSerializerOptions relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>The trace's tool calls, batched as they ran (calls issued together, before their results). <paramref name="keepResults"/>
     /// replays each call exactly as it was sent, result and all, for a thread whose reading is the point of keeping it.</summary>
@@ -38,7 +38,11 @@ internal static class ToolHistory
         {
             if (step.Kind == "tool_call" && step.Name is { } name)
             {
-                if (resultsSeen) { Flush(); resultsSeen = false; }
+                if (resultsSeen)
+                {
+                    Flush();
+                    resultsSeen = false;
+                }
                 current.Add((name, step.Args ?? "{}", null));
             }
             else if (step.Kind == "tool_result")
@@ -58,8 +62,10 @@ internal static class ToolHistory
         string trimmed = result.Trim();
         string[] lines = trimmed.Split('\n');
         string first   = lines[0].Trim();
-        if (lines.Length == 1 && first.Length <= RESULT_FIRST_LINE_CHARS) return first;
-        if (first.Length > RESULT_FIRST_LINE_CHARS) first = first[..RESULT_FIRST_LINE_CHARS] + "…";
+        if (lines.Length == 1 && first.Length <= RESULT_FIRST_LINE_CHARS)
+            return first;
+        if (first.Length > RESULT_FIRST_LINE_CHARS)
+            first = first[..RESULT_FIRST_LINE_CHARS] + "…";
         return $"{first} … [earlier output, {lines.Length} lines — not kept; re-run the tool if you need it]";
     }
 
@@ -71,13 +77,14 @@ internal static class ToolHistory
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);   // tolerates repeated keys, unlike JsonNode
-            if (doc.RootElement.ValueKind != JsonValueKind.Object) return argsJson;
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return argsJson;
             JsonObject obj = new();
             foreach (JsonProperty p in doc.RootElement.EnumerateObject())
                 obj[p.Name] = p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > ARG_VALUE_CHARS } s
                     ? $"{s[..ARG_VALUE_CHARS]}… ({s.Length} chars)"
                     : JsonNode.Parse(p.Value.GetRawText());
-            return obj.ToJsonString(Relaxed);
+            return obj.ToJsonString(relaxed);
         }
         catch (Exception) { return argsJson.Length > ARG_VALUE_CHARS ? argsJson[..ARG_VALUE_CHARS] + "…" : argsJson; }
     }

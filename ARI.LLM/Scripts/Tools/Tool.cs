@@ -16,11 +16,11 @@ public abstract partial class Tool
 {
     private ToolAttribute? Meta => GetType().GetCustomAttribute<ToolAttribute>();
 
-    internal virtual string      Name   => Meta?.Name ?? GetType().Name;
-    internal virtual object      Schema => Meta is { } m
+    internal virtual string Name => Meta?.Name ?? GetType().Name;
+    internal virtual object Schema => Meta is { } m
         ? ToolParams.Schema(m.Name, m.Description, ToolParams.Describe(GetType()))
         : throw new NotSupportedException($"{GetType().Name} doesn't describe itself; mark it with [Tool] and [Param].");
-    internal virtual ToolAccess  Access => Meta?.Access ?? ToolAccess.ReadWrite;
+    internal virtual ToolAccess Access => Meta?.Access ?? ToolAccess.ReadWrite;
 
     /// <summary>One-line description extracted from the schema's function.description field.</summary>
     internal string SchemaDescription
@@ -46,9 +46,9 @@ public abstract partial class Tool
     internal int TimeoutSeconds => Meta?.TimeoutSeconds ?? 120;
 
     /// <summary>Marker emitted when the call is made. Null = no marker.</summary>
-    internal virtual Func<string, string>?  Display          => null;
+    internal virtual Func<string, string>? Display => null;
     /// <summary>Marker emitted after a successful call. Null = none.</summary>
-    internal virtual Func<string, string>?  DisplayAfter     => null;
+    internal virtual Func<string, string>? DisplayAfter => null;
     /// <summary>Live marker updated as the call's arguments stream in. Null = none.</summary>
     internal virtual Func<string, string?>? StreamingDisplay => null;
 
@@ -85,7 +85,8 @@ public abstract partial class Tool
     {
         if (!ToolRegistry.IsEnabled(Name))
             return Task.FromResult<ToolResult>($"[Error: the {Name} tool has been switched off in the control panel.]");
-        if (!ToolRegistry.IsAsync(Name) || thread.Internal) return Execute(argsJson);
+        if (!ToolRegistry.IsAsync(Name) || thread.Internal)
+            return Execute(argsJson);
         return Task.FromResult(AsyncToolJobs.Start(thread, this, argsJson));
     }
 

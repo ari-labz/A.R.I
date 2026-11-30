@@ -18,25 +18,25 @@ internal sealed class PipelineGraph
     internal sealed record Env(Func<string, string[]?> PortsOf, Func<string, PipelineGraph?> PipelineById);
     /// <param name="FromPort">Which output of the source the wire leaves from. Only START has more than one: "history" and "message".</param>
     /// <param name="MaxRounds">On a pathway wire (one leaving an agent's pathway tool, such as Fail): how many times it may be taken in one turn.</param>
-    internal sealed record Edge(string From, string To, string Port, bool Stream, string FromPort = StartHistory, int MaxRounds = 2);
+    internal sealed record Edge(string From, string To, string Port, bool Stream, string FromPort = START_HISTORY, int MaxRounds = 2);
 
     /// <summary>A wire leaving one of an agent's pathway tools (Pass, Fail…) rather than its plain output. These may point back
     /// to an earlier agent, so they are not part of the run order: the review loop takes them inside the reply's turn.</summary>
     internal bool IsPathway(Edge e) =>
         Nodes.FirstOrDefault(n => n.Id == e.From)?.Type == "agent"
-        && !(e.FromPort is StartHistory or StartMessage or "output" or "");
+        && !(e.FromPort is START_HISTORY or StartMessage or "output" or "");
 
     internal string       Id    { get; init; } = "";
     internal string       Name  { get; init; } = "";
     /// <summary>Left out of the new-thread selector. Default is never hidden, since every thread starts on it.</summary>
-    internal bool         Hidden { get; init; }
-    internal List<Node>   Nodes { get; init; } = new();
-    internal List<Edge>   Edges { get; init; } = new();
+    internal bool Hidden { get; init; }
+    internal List<Node> Nodes { get; init; } = new();
+    internal List<Edge> Edges { get; init; } = new();
 
-    internal const string StartId = "start", EndId = "end";
+    internal const string START_ID = "start", EndId = "end";
 
     /// <summary>The two things every pipeline starts with: the conversation so far, and (separately) the user's latest message.</summary>
-    internal const string StartHistory = "history", StartMessage = "message";
+    internal const string START_HISTORY = "history", StartMessage = "message";
 
     /// <summary>The built-in agents that can sit in a graph, and the input ports each one has. "history" is the START output.</summary>
     internal static readonly IReadOnlyDictionary<string, string[]> BuiltInPorts = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
@@ -64,52 +64,55 @@ internal sealed class PipelineGraph
     /// gives the same without the recall step, for an install that has no Memory agent.</summary>
     internal static PipelineGraph BuiltInDefault(bool withMemory)
     {
-        List<Node> nodes = [new(StartId, "start", null), new("dia", "agent", "Dialogue"), new(EndId, "end", null)];
-        List<Edge> edges = [new(StartId, "dia", "history", false), new("dia", EndId, "stream", true)];
+        List<Node> nodes = [new(START_ID, "start", null), new("dia", "agent", "Dialogue"), new(EndId, "end", null)];
+        List<Edge> edges = [new(START_ID, "dia", "history", false), new("dia", EndId, "stream", true)];
         if (withMemory)
         {
             // Recall: if it fails, Dialogue still answers, and says it couldn't remember.
-            nodes.Insert(1, new Node("mem", "agent", "Memory", OnError: MemoryUnavailableText, ThreadCode: "memory"));
-            edges.Insert(0, new Edge(StartId, "mem", "history", false));
+            nodes.Insert(1, new Node("mem", "agent", "Memory", OnError: MEMORY_UNAVAILABLE_TEXT, ThreadCode: "memory"));
+            edges.Insert(0, new Edge(START_ID, "mem", "history", false));
             edges.Insert(2, new Edge("mem", "dia", "memories", false));
         }
-        return new PipelineGraph { Id = DefaultId, Name = "Default", Nodes = nodes, Edges = edges };
+        return new PipelineGraph { Id = DEFAULT_ID, Name = "Default", Nodes = nodes, Edges = edges };
     }
 
-    internal const string DefaultId = "default", MemoryId = "memory";
+    internal const string DEFAULT_ID = "default", MemoryId = "memory";
 
     /// <summary>What Dialogue is told when memory recall fails, so it can say so instead of answering as if it had remembered.</summary>
-    internal const string MemoryUnavailableText = "Memory recall is unavailable right now — the memory server appears to be offline. Tell the user at the start of your response that you cannot access your memories at the moment and that your answer may be inaccurate or incomplete as a result. Then respond as best you can.";
+    internal const string MEMORY_UNAVAILABLE_TEXT = "Memory recall is unavailable right now — the memory server appears to be offline. Tell the user at the start of your response that you cannot access your memories at the moment and that your answer may be inaccurate or incomplete as a result. Then respond as best you can.";
 
     /// <summary>A saved Default whose Memory step is the sub-pipeline from earlier builds goes back to the plain Memory step (shown as
     /// Recall), with the history wired in and a fallback if it fails. Returns true if it changed anything.</summary>
     internal static bool UpgradeLegacyDefault(JsonObject root)
     {
-        if (root["pipelines"] is not JsonArray list) return false;
-        JsonObject? def = list.OfType<JsonObject>().FirstOrDefault(p => p["id"]?.GetValue<string>() == DefaultId);
-        if (def?["nodes"] is not JsonArray nodes || def["edges"] is not JsonArray edges) return false;
+        if (root["pipelines"] is not JsonArray list)
+            return false;
+        JsonObject? def = list.OfType<JsonObject>().FirstOrDefault(p => p["id"]?.GetValue<string>() == DEFAULT_ID);
+        if (def?["nodes"] is not JsonArray nodes || def["edges"] is not JsonArray edges)
+            return false;
         JsonObject? mem = nodes.OfType<JsonObject>().FirstOrDefault(n => n["type"]?.GetValue<string>() == "pipeline" && n["pipeline"]?.GetValue<string>() == MemoryId);
-        if (mem is null) return false;
+        if (mem is null)
+            return false;
         string memId = mem["id"]!.GetValue<string>();
         mem.Remove("pipeline");
         mem["type"] = "agent";
         mem["agent"] = "Memory";
         mem["thread"] = "memory";
-        mem["onError"] = MemoryUnavailableText;
+        mem["onError"] = MEMORY_UNAVAILABLE_TEXT;
         foreach (JsonNode? e in edges.Where(e => e?["to"]?.GetValue<string>() == memId).ToList()) edges.Remove(e);
-        edges.Add(new JsonObject { ["from"] = StartId, ["to"] = memId, ["port"] = "history", ["mode"] = "complete", ["fromPort"] = StartHistory });
+        edges.Add(new JsonObject { ["from"] = START_ID, ["to"] = memId, ["port"] = "history", ["mode"] = "complete", ["fromPort"] = START_HISTORY });
         return true;
     }
 
     /// <summary>Shipped pipelines other than Default, which can be edited but never deleted.</summary>
     /// <summary>Pipelines ARI ships besides Default: none. Memory is the Recall step inside Default.</summary>
-    internal const string WalkId = "memory-walk", WalkChatId = "walker-chat";
+    internal const string WALK_ID = "memory-walk", WalkChatId = "walker-chat";
     /// <summary>Code and Talk are graphs too, so they show in the editor like any pipeline. Their core agent (Coder, Talking) can't be
     /// swapped; Code can take a reviewer (a code review loop), Talk can't (a spoken reply can't be revised once said).</summary>
-    internal const string CodeId = "code", TalkId = "talk";
-    internal static readonly string[] ShippedIds = [CodeId, TalkId];
+    internal const string CODE_ID = "code", TalkId = "talk";
+    internal static readonly string[] ShippedIds = [CODE_ID, TalkId];
     internal static readonly string[] StepOnlyIds = [];
-    internal const string ShippedJson = """
+    internal const string SHIPPED_JSON = """
         { "pipelines": [
           { "id": "code", "name": "Code", "hidden": true,
             "nodes": [ { "id": "start", "type": "start", "x": 20, "y": 143 }, { "id": "coder", "type": "agent", "agent": "Coder", "x": 300, "y": 110 }, { "id": "end", "type": "end", "x": 700, "y": 143 } ],
@@ -123,10 +126,10 @@ internal sealed class PipelineGraph
     /// <summary>Tokens a custom agent's prompt can use without wiring: the user's latest message.</summary>
     internal static readonly string[] ImplicitTokens = ["message", "since", "starting", "audience", "attempt", "max_attempts", "attempt_log", "seconds_since_reply", "changes", "conventions"];
 
-    private static readonly Regex TokenRx = new(@"\{(\w+)\}", RegexOptions.Compiled);
+    private static readonly Regex tokenRx = new(@"\{(\w+)\}", RegexOptions.Compiled);
 
     internal static IReadOnlyList<string> PromptTokens(string prompt) =>
-        TokenRx.Matches(prompt).Select(m => m.Groups[1].Value)
+        tokenRx.Matches(prompt).Select(m => m.Groups[1].Value)
             .Where(t => !ImplicitTokens.Contains(t, StringComparer.OrdinalIgnoreCase)).Distinct().ToList();
 
     /// <summary>Takes every step that names an agent <paramref name="exists"/> says is gone out of saved pipelines JSON, with the wires touching it,
@@ -134,14 +137,17 @@ internal sealed class PipelineGraph
     internal static bool RemoveMissingAgents(JsonObject data, Func<string, bool> exists)
     {
         bool changed = false;
-        if (data["pipelines"] is not JsonArray list) return false;
+        if (data["pipelines"] is not JsonArray list)
+            return false;
         foreach (JsonObject pipeline in list.OfType<JsonObject>())
         {
-            if (pipeline["nodes"] is not JsonArray nodes || pipeline["edges"] is not JsonArray edges) continue;
+            if (pipeline["nodes"] is not JsonArray nodes || pipeline["edges"] is not JsonArray edges)
+                continue;
             HashSet<string> gone = nodes.OfType<JsonObject>()
                 .Where(n => n["type"]?.GetValue<string>() == "agent" && n["agent"]?.GetValue<string>() is { Length: > 0 } a && !exists(a))
                 .Select(n => n["id"]!.GetValue<string>()).ToHashSet();
-            if (gone.Count == 0) continue;
+            if (gone.Count == 0)
+                continue;
             foreach (JsonNode? n in nodes.ToList()) if (gone.Contains(n!["id"]!.GetValue<string>())) nodes.Remove(n);
             foreach (JsonNode? e in edges.ToList()) if (gone.Contains(e!["from"]!.GetValue<string>()) || gone.Contains(e["to"]!.GetValue<string>())) edges.Remove(e);
             changed = true;
@@ -150,12 +156,13 @@ internal sealed class PipelineGraph
     }
 
     internal static string Fill(string prompt, IReadOnlyDictionary<string, string> values) =>
-        TokenRx.Replace(prompt, m => values.TryGetValue(m.Groups[1].Value, out string? v) ? v : m.Value);
+        tokenRx.Replace(prompt, m => values.TryGetValue(m.Groups[1].Value, out string? v) ? v : m.Value);
 
     internal static List<PipelineGraph> ParseAll(JsonElement root)
     {
         List<PipelineGraph> result = new();
-        if (!root.TryGetProperty("pipelines", out JsonElement arr) && !root.TryGetProperty("Pipelines", out arr)) return result;
+        if (!root.TryGetProperty("pipelines", out JsonElement arr) && !root.TryGetProperty("Pipelines", out arr))
+            return result;
         foreach (JsonElement p in arr.EnumerateArray())
         {
             List<Node> nodes = new(); List<Edge> edges = new();
@@ -163,12 +170,12 @@ internal sealed class PipelineGraph
                 foreach (JsonElement n in ns.EnumerateArray())
                     nodes.Add(new Node(Str(n, "id"), Str(n, "type"), n.TryGetProperty("agent", out JsonElement a) ? a.GetString() : null,
                         n.TryGetProperty("pipeline", out JsonElement sp) ? sp.GetString() : null,
-                        n.TryGetProperty("onError", out JsonElement oe) && oe.ValueKind == JsonValueKind.String ? (oe.GetString() == "@memory-unavailable" ? MemoryUnavailableText : oe.GetString()) : null,
+                        n.TryGetProperty("onError", out JsonElement oe) && oe.ValueKind == JsonValueKind.String ? (oe.GetString() == "@memory-unavailable" ? MEMORY_UNAVAILABLE_TEXT : oe.GetString()) : null,
                         n.TryGetProperty("thread", out JsonElement tc) && tc.ValueKind == JsonValueKind.String && tc.GetString() is { Length: > 0 } code ? code : null));
             if (p.TryGetProperty("edges", out JsonElement es))
                 foreach (JsonElement e in es.EnumerateArray())
                     edges.Add(new Edge(Str(e, "from"), Str(e, "to"), Str(e, "port"), e.TryGetProperty("mode", out JsonElement m) && m.GetString() == "stream",
-                        Str(e, "fromPort") is { Length: > 0 } fp ? fp : StartHistory,
+                        Str(e, "fromPort") is { Length: > 0 } fp ? fp : START_HISTORY,
                         e.TryGetProperty("maxRounds", out JsonElement mr) && mr.TryGetInt32(out int mri) ? Math.Clamp(mri, 1, 10) : 2));
             result.Add(new PipelineGraph { Id = Str(p, "id"), Name = Str(p, "name"), Nodes = nodes, Edges = edges,
                 Hidden = p.TryGetProperty("hidden", out JsonElement hid) && hid.ValueKind == JsonValueKind.True });
@@ -185,15 +192,21 @@ internal sealed class PipelineGraph
         List<string> problems = new();
         chain = new HashSet<string>(chain ?? [], StringComparer.OrdinalIgnoreCase) { Id };
         Node? end = Nodes.FirstOrDefault(n => n.Type == "end");
-        if (Nodes.FirstOrDefault(n => n.Type == "start") is null) problems.Add("There is no START node.");
-        if (end is null) { problems.Add("There is no END node."); return problems; }
+        if (Nodes.FirstOrDefault(n => n.Type == "start") is null)
+            problems.Add("There is no START node.");
+        if (end is null)
+        {
+            problems.Add("There is no END node.");
+            return problems;
+        }
 
         foreach (Edge e in Edges.Where(e => Nodes.Any(n => n.Id == e.From && n.Type == "start")))
-            if (!e.FromPort.Equals(StartHistory, StringComparison.OrdinalIgnoreCase) && !e.FromPort.Equals(StartMessage, StringComparison.OrdinalIgnoreCase))
-                problems.Add($"START has no '{e.FromPort}' output (it has {StartHistory} and {StartMessage}).");
+            if (!e.FromPort.Equals(START_HISTORY, StringComparison.OrdinalIgnoreCase) && !e.FromPort.Equals(StartMessage, StringComparison.OrdinalIgnoreCase))
+                problems.Add($"START has no '{e.FromPort}' output (it has {START_HISTORY} and {StartMessage}).");
 
         IEnumerable<Edge> intoEnd = Edges.Where(e => e.To == end.Id && !IsPathway(e));
-        if (intoEnd.Count() != 1) problems.Add(intoEnd.Any() ? "END can only take one source." : "Nothing is connected to END.");
+        if (intoEnd.Count() != 1)
+            problems.Add(intoEnd.Any() ? "END can only take one source." : "Nothing is connected to END.");
 
         foreach (Node n in Nodes.Where(n => n.Type == "agent"))
         {
@@ -247,16 +260,22 @@ internal sealed class PipelineGraph
             if (to?.Type != "agent") problems.Add($"{from?.Agent}: its {e.FromPort} pathway has to lead to an agent.");
         }
         // The Code and Talk pipelines keep their own core agent; Coder and Talking only work there.
-        bool isCode = Id.Equals(CodeId, StringComparison.OrdinalIgnoreCase), isTalk = Id.Equals(TalkId, StringComparison.OrdinalIgnoreCase);
+        bool isCode = Id.Equals(CODE_ID, StringComparison.OrdinalIgnoreCase), isTalk = Id.Equals(TalkId, StringComparison.OrdinalIgnoreCase);
         foreach (Node n in Nodes.Where(n => n.Type == "agent"))
         {
-            if (n.Agent!.Equals("Coder", StringComparison.OrdinalIgnoreCase) && !isCode) problems.Add("The Coder agent only works in the Code pipeline.");
-            if (n.Agent!.Equals("Talking", StringComparison.OrdinalIgnoreCase) && !isTalk) problems.Add("The Talking agent only works in the Talk pipeline.");
+            if (n.Agent!.Equals("Coder", StringComparison.OrdinalIgnoreCase) && !isCode)
+                problems.Add("The Coder agent only works in the Code pipeline.");
+            if (n.Agent!.Equals("Talking", StringComparison.OrdinalIgnoreCase) && !isTalk)
+                problems.Add("The Talking agent only works in the Talk pipeline.");
         }
-        if (isCode && !Nodes.Any(n => n.Agent?.Equals("Coder", StringComparison.OrdinalIgnoreCase) == true)) problems.Add("The Code pipeline needs its Coder.");
-        if (isTalk && !Nodes.Any(n => n.Agent?.Equals("Talking", StringComparison.OrdinalIgnoreCase) == true)) problems.Add("The Talk pipeline needs its Talking agent.");
-        if (isTalk && Edges.Any(IsPathway)) problems.Add("Talk replies are spoken as they are written, so they can't loop back for review.");
-        if (Order() is null) problems.Add("The pipeline loops back on itself without going through a pathway tool (only a reviewer's pathway, such as Fail, may lead back).");
+        if (isCode && !Nodes.Any(n => n.Agent?.Equals("Coder", StringComparison.OrdinalIgnoreCase) == true))
+            problems.Add("The Code pipeline needs its Coder.");
+        if (isTalk && !Nodes.Any(n => n.Agent?.Equals("Talking", StringComparison.OrdinalIgnoreCase) == true))
+            problems.Add("The Talk pipeline needs its Talking agent.");
+        if (isTalk && Edges.Any(IsPathway))
+            problems.Add("Talk replies are spoken as they are written, so they can't loop back for review.");
+        if (Order() is null)
+            problems.Add("The pipeline loops back on itself without going through a pathway tool (only a reviewer's pathway, such as Fail, may lead back).");
         return problems;
     }
 
@@ -264,14 +283,15 @@ internal sealed class PipelineGraph
     /// in parallel. Null if there is a cycle.</summary>
     internal List<List<Node>>? Order()
     {
-        HashSet<string> done = new() { StartId };
+        HashSet<string> done = new() { START_ID };
         foreach (Node n in Nodes.Where(n => n.Type == "start")) done.Add(n.Id);
         List<Node> left = Nodes.Where(n => n.Type is "agent" or "pipeline").ToList();
         List<List<Node>> waves = new();
         while (left.Count > 0)
         {
             List<Node> wave = left.Where(n => Edges.Where(e => e.To == n.Id && !IsPathway(e)).All(e => done.Contains(e.From))).ToList();
-            if (wave.Count == 0) return null;
+            if (wave.Count == 0)
+                return null;
             wave.ForEach(n => done.Add(n.Id));
             left.RemoveAll(wave.Contains);
             waves.Add(wave);

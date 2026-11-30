@@ -40,8 +40,11 @@ internal sealed class Dreamer : Agent
     // with nothing looked at in between means she has nothing left, and the dream ends.
     internal override string? OnStepComplete(Thread thread, string stepText, bool hadTools)
     {
-        if (!thread.Key.StartsWith("dream-", StringComparison.Ordinal)) return null;   // a compaction summary, not the dream itself
-        if (WakeRequest is not null || Sleep.Requested is not null || toolCalls == toolCallsAtLastFinish) return null;
+        // a compaction summary, not the dream itself
+        if (!thread.Key.StartsWith("dream-", StringComparison.Ordinal))
+            return null;
+        if (WakeRequest is not null || Sleep.Requested is not null || toolCalls == toolCallsAtLastFinish)
+            return null;
         toolCallsAtLastFinish = toolCalls;
         covered.Add(SubjectOf(stepText));
         return "That subject is finished. Subjects already covered: " + string.Join("; ", covered) + ".\n" +
@@ -53,7 +56,8 @@ internal sealed class Dreamer : Agent
         foreach (string line in text.Split('\n'))
         {
             string l = line.Trim();
-            if (l.StartsWith("topic:", StringComparison.OrdinalIgnoreCase)) return Short(l[6..].Trim());
+            if (l.StartsWith("topic:", StringComparison.OrdinalIgnoreCase))
+                return Short(l[6..].Trim());
         }
         string first = text.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
         return first.Length > 0 ? Short(first) : "(unnamed subject)";
@@ -62,5 +66,5 @@ internal sealed class Dreamer : Agent
     }
 
     internal void RecordWake(ToolResult result) => WakeRequest = result;
-    internal void ResetWake()                   => WakeRequest = null;
+    internal void ResetWake() => WakeRequest = null;
 }

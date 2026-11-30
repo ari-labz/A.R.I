@@ -12,9 +12,9 @@ internal static class AriGit
 {
     private const string REJECTED_TOKEN = "Invalid username or token";
 
-    internal const string Name  = "A.R.I";
-    internal const string Email = "ari@xywren.net";
-    internal static string Identity => $"{Name} <{Email}>";
+    internal const string NAME  = "A.R.I";
+    internal const string EMAIL = "ari@xywren.net";
+    internal static string Identity => $"{NAME} <{EMAIL}>";
 
     /// <summary>Commits whatever is staged in <paramref name="workDir"/>. Author mode makes ARI the commit's
     /// author (the machine's git user stays committer); co-author mode appends a Co-Authored-By trailer.</summary>
@@ -25,14 +25,15 @@ internal static class AriGit
         // as committer there rather than fail.
         (int _, string configuredEmail, string _) = Run(workDir, ["config", "user.email"]);
         if (string.IsNullOrWhiteSpace(configuredEmail))
-            args.AddRange(["-c", $"user.name={Name}", "-c", $"user.email={Email}"]);
+            args.AddRange(["-c", $"user.name={NAME}", "-c", $"user.email={EMAIL}"]);
 
         args.AddRange(["commit", "-F", "-"]);
         if (GitHubStore.Get().CommitAs == CommitIdentity.Author)
             args.Add($"--author={Identity}");
         else if (!message.Contains($"Co-Authored-By: {Identity}", StringComparison.OrdinalIgnoreCase))
             message = $"{message.TrimEnd()}\n\nCo-Authored-By: {Identity}";
-        if (extraArgs is not null) args.AddRange(extraArgs);
+        if (extraArgs is not null)
+            args.AddRange(extraArgs);
 
         return Run(workDir, args.ToArray(), message);
     }
@@ -55,7 +56,8 @@ internal static class AriGit
         // GitHub turns away a revoked or expired token even for a public repo, so try again without it: public
         // repos still work, and a private one fails with a message that says what to do.
         (int retryCode, string retryOutput, string retryError) = Start(workDir, args, stdin);
-        if (retryCode == 0) return (retryCode, retryOutput, retryError);
+        if (retryCode == 0)
+            return (retryCode, retryOutput, retryError);
         return (code, output, $"{error}\nThe GitHub token ARI has was rejected (it may have been revoked or have expired). Reconnect GitHub on the control panel's GitHub page.");
     }
 

@@ -11,30 +11,30 @@ namespace ARI.LLM;
 internal sealed class DreamOrchestrator : IDisposable
 {
     private const int IDLE_GRACE_SECONDS  = 120;  // wait this long after last activity before dreaming
-    private const int POLL_INTERVAL_MS    = 10_000;
+    private const int POLL_INTERVAL_MS = 10_000;
     private const int MAX_BACKOFF_SECONDS = 300;   // cap the retry delay after repeated failures (e.g. LLM servers down)
 
-    private readonly DreamPipeline                                         pipeline;
-    private readonly Dreamer                                               dreamer;
-    private readonly LLMQueue                                              queue;
-    private readonly Func<bool>                                            isDreamingEnabled;
-    private readonly Func<Thread>                                          createDreamThread;
-    private readonly Action<Thread>                                        destroyDreamThread;
-    private readonly DreamLog                                              log;
+    private readonly DreamPipeline pipeline;
+    private readonly Dreamer dreamer;
+    private readonly LLMQueue queue;
+    private readonly Func<bool> isDreamingEnabled;
+    private readonly Func<Thread> createDreamThread;
+    private readonly Action<Thread> destroyDreamThread;
+    private readonly DreamLog log;
 
-    private Thread?                   dreamThread;
-    private CancellationTokenSource?  dreamCts;
-    private Task?                     dreamTask;
-    private DateTime                  lastUserActivity = DateTime.MinValue;
-    private int                       consecutiveFailures = 0;
-    private DateTime                  nextRetryAt = DateTime.MinValue;
+    private Thread? dreamThread;
+    private CancellationTokenSource? dreamCts;
+    private Task? dreamTask;
+    private DateTime lastUserActivity = DateTime.MinValue;
+    private int consecutiveFailures = 0;
+    private DateTime nextRetryAt = DateTime.MinValue;
     // Set when a dream ends with nothing left to look at: the next waits until someone has talked to her again. After a wake, another
     // dream can follow straight on, and it is told which subjects this quiet stretch has already covered.
-    private bool                      dreamedSinceActivity;
-    private DateTime                  restUntil;
-    private static readonly TimeSpan  REST_AFTER_QUIET_DREAM = TimeSpan.FromHours(3);
+    private bool dreamedSinceActivity;
+    private DateTime restUntil;
+    private static readonly TimeSpan restAfterQuietDream = TimeSpan.FromHours(3);
     // She asked to sleep: no dream until then, and the next one starts with her note.
-    private DateTime?                 sleepUntil;
+    private DateTime? sleepUntil;
     private string                    sleepNote = "";
     private readonly CancellationTokenSource shutdownCts = new();
 
@@ -85,7 +85,8 @@ internal sealed class DreamOrchestrator : IDisposable
                 continue;
             }
 
-            if (!isDreamingEnabled()) continue;
+            if (!isDreamingEnabled())
+                continue;
 
             // If the last turn ended because Wake was called, close the session and reset
             // so the next idle period starts a fresh dream rather than continuing the same thread.
@@ -96,20 +97,29 @@ internal sealed class DreamOrchestrator : IDisposable
             }
 
             if (dreamTask is { IsCompleted: false }) continue;
-            if (dreamedSinceActivity && DateTime.Now < restUntil) continue;   // resting after a quiet dream, but only for a while
-            if (dreamedSinceActivity) { dreamedSinceActivity = false; Shared.Logger.LogInformation("[Dream] Rest over — dreaming again."); }
+            // resting after a quiet dream, but only for a while
+            if (dreamedSinceActivity && DateTime.Now < restUntil)
+                continue;
+            if (dreamedSinceActivity)
+            {
+                dreamedSinceActivity = false;
+                Shared.Logger.LogInformation("[Dream] Rest over — dreaming again.");
+            }
             if (sleepUntil is { } until)
             {
-                if (DateTime.Now < until) continue;
+                if (DateTime.Now < until)
+                    continue;
                 sleepUntil = null;   // time to carry on: the note goes into this dream's opening, then is cleared
             }
 
             // Back off after repeated failures (e.g. the LLM servers are stopped) instead of
             // retrying every poll tick forever, spamming the log with the same connection error.
-            if (DateTime.Now < nextRetryAt) continue;
+            if (DateTime.Now < nextRetryAt)
+                continue;
 
             TimeSpan idleFor = DateTime.Now - lastUserActivity;
-            if (idleFor.TotalSeconds < IDLE_GRACE_SECONDS) continue;
+            if (idleFor.TotalSeconds < IDLE_GRACE_SECONDS)
+                continue;
 
             await RunDreamTurnAsync().ConfigureAwait(false);
         }
@@ -188,7 +198,8 @@ internal sealed class DreamOrchestrator : IDisposable
         {
             // Pipeline.ExecuteAsync disposes the CTS in its own finally block. Null it here so
             // InterruptDream/NotifyUserActivity never calls Cancel() on an already-disposed CTS.
-            if (ReferenceEquals(dreamCts, cts)) dreamCts = null;
+            if (ReferenceEquals(dreamCts, cts))
+                dreamCts = null;
         }
     }
 
@@ -213,7 +224,7 @@ internal sealed class DreamOrchestrator : IDisposable
             // A dream that found nothing worth a message rests for a few hours, not until someone speaks: one quiet dream must not end
             // the whole night, or she never gets the chance to wake anyone.
             dreamedSinceActivity = true;
-            restUntil            = DateTime.Now.Add(REST_AFTER_QUIET_DREAM);
+            restUntil            = DateTime.Now.Add(restAfterQuietDream);
             Shared.Logger.LogInformation("[Dream] Ended without waking anyone; resting until {At:HH:mm}.", restUntil);
         }
         dreamTask            = null;

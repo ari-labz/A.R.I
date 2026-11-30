@@ -8,15 +8,15 @@ namespace ARI.LLM;
 internal sealed class SpeechPipeline : Pipeline
 {
     private readonly TalkingAgent talkingAgent;
-    private readonly Memory?      memory;
-    private readonly Context?     context;
-    private readonly Engram?      engram;
+    private readonly Memory? memory;
+    private readonly Context? context;
+    private readonly Engram? engram;
 
     // Pending speech steering contexts, keyed by thread key.
     // Set by LLMModule before ExecuteAsync, consumed and cleared in RunAsync.
     private readonly ConcurrentDictionary<string, SpeechSteeringContext?> pendingSteering = new();
 
-    protected override Agent  PrimaryAgent => talkingAgent;
+    protected override Agent PrimaryAgent => talkingAgent;
     protected override string PipelineName => "Speech";
 
     internal event Action<string>? ThreadBufferFull;

@@ -20,13 +20,14 @@ public class WritePdf : Tool
     public override async Task<string> Run()
     {
         string full = SaveRules.Resolve(WorkingFolder, Path, ".pdf", CallThread, out string? refusal);
-        if (refusal is not null) return refusal;
+        if (refusal is not null)
+            return refusal;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         byte[] pdf = await BrowserHost.PdfFromHtml(MarkdownDoc.Html(Content, string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileNameWithoutExtension(full) : Title, WorkingFolder));
         await File.WriteAllBytesAsync(full, pdf);
         SaveRules.Created(CallThread, full);
         using PdfDocument check = PdfDocument.Open(pdf);
-        return $"Saved {full} ({check.NumberOfPages} page{(check.NumberOfPages == 1 ? "" : "s")}). Give it to the user with deliver_file." + AfterWriting.Check;
+        return $"Saved {full} ({check.NumberOfPages} page{(check.NumberOfPages == 1 ? "" : "s")}). Give it to the user with deliver_file." + AfterWriting.CHECK;
     }
 }
 
@@ -42,7 +43,8 @@ public class PdfMerge : Tool
     public override Task<string> Run()
     {
         string full = SaveRules.Resolve(WorkingFolder, Path, ".pdf", CallThread, out string? refusal);
-        if (refusal is not null) return Task.FromResult(refusal);
+        if (refusal is not null)
+            return Task.FromResult(refusal);
         List<byte[]> inputs = new();
         foreach (string f in Files.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -50,7 +52,8 @@ public class PdfMerge : Tool
             if (!File.Exists(p)) return Task.FromResult($"[Error: {f} doesn't exist.]");
             inputs.Add(File.ReadAllBytes(p));
         }
-        if (inputs.Count < 2) return Task.FromResult("[Error: give at least two PDFs to join.]");
+        if (inputs.Count < 2)
+            return Task.FromResult("[Error: give at least two PDFs to join.]");
         File.WriteAllBytes(full, PdfMerger.Merge(inputs));
         SaveRules.Created(CallThread, full);
         return Task.FromResult($"Joined {inputs.Count} PDFs into {full}. Give it to the user with deliver_file.");
@@ -72,7 +75,8 @@ public class PdfExtractPages : Tool
     public override Task<string> Run()
     {
         string full = SaveRules.Resolve(WorkingFolder, Path, ".pdf", CallThread, out string? refusal);
-        if (refusal is not null) return Task.FromResult(refusal);
+        if (refusal is not null)
+            return Task.FromResult(refusal);
         string src = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(Source) ? Source : System.IO.Path.Combine(WorkingFolder, Source));
         if (!File.Exists(src)) return Task.FromResult($"[Error: {Source} doesn't exist.]");
         byte[] bytes = File.ReadAllBytes(src);
@@ -85,7 +89,8 @@ public class PdfExtractPages : Tool
             int b = ends.Length > 1 ? int.Parse(ends[1]) : a;
             for (int p = Math.Min(a, b); p <= Math.Max(a, b); p++) { if (p < 1 || p > total) return Task.FromResult($"[Error: page {p} doesn't exist; the PDF has {total} pages.]"); keep.Add(p); }
         }
-        if (keep.Count == 0) return Task.FromResult("[Error: no pages chosen.]");
+        if (keep.Count == 0)
+            return Task.FromResult("[Error: no pages chosen.]");
         File.WriteAllBytes(full, PdfMerger.Merge(new List<byte[]> { bytes }, new List<IReadOnlyList<int>> { keep }));
         SaveRules.Created(CallThread, full);
         return Task.FromResult($"Saved {keep.Count} page{(keep.Count == 1 ? "" : "s")} of {total} to {full}. Give it to the user with deliver_file.");

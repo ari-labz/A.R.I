@@ -9,7 +9,7 @@ public readonly struct ToolResult
 {
     internal enum ContentKind { Text, Image, Wake }
 
-    internal ContentKind Kind      { get; }
+    internal ContentKind Kind { get; }
     internal string      Text      { get; }   // set when Kind is Text
     internal byte[]      Bytes     { get; }   // set when Kind is Image
     internal string      MediaType { get; }   // e.g. "image/png"; empty for text

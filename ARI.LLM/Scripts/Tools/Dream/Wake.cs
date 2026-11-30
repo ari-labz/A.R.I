@@ -68,9 +68,11 @@ internal sealed class Wake : Tool
         if (TimeOnly.TryParse(when, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly time))
         {
             at = now.Date + time.ToTimeSpan();
-            if (at <= now) at = at.AddDays(1);
+            if (at <= now)
+                at = at.AddDays(1);
         }
-        else if (!DateTime.TryParse(when, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out at)) return null;
+        else if (!DateTime.TryParse(when, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeLocal, out at))
+            return null;
         return at > now && at <= now.AddDays(1) ? at : null;
     }
 }

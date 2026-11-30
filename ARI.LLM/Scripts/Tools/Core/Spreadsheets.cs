@@ -11,7 +11,8 @@ internal static class Xlsx
     internal static string Resolve(string workingFolder, string path)
     {
         string full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(workingFolder, path));
-        if (!full.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("The file name must end in .xlsx.");
+        if (!full.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("The file name must end in .xlsx.");
         return full;
     }
 
@@ -24,7 +25,11 @@ internal static class Xlsx
             char c = line[i];
             if (quoted) { if (c == '"' && i + 1 < line.Length && line[i + 1] == '"') { cur.Append('"'); i++; } else if (c == '"') quoted = false; else cur.Append(c); }
             else if (c == '"' && cur.Length == 0) quoted = true;
-            else if (c == ',') { cells.Add(cur.ToString()); cur.Clear(); }
+            else if (c == ',')
+            {
+                cells.Add(cur.ToString());
+                cur.Clear();
+            }
             else cur.Append(c);
         }
         cells.Add(cur.ToString());
@@ -35,12 +40,22 @@ internal static class Xlsx
     internal static void SetValue(IXLCell cell, string raw)
     {
         string v = raw.Trim();
-        if (v.Length == 0) { cell.Clear(); return; }
-        if (v.StartsWith('=') && v.Length > 1) cell.FormulaA1 = v[1..];
+        if (v.Length == 0)
+        {
+            cell.Clear();
+            return;
+        }
+        if (v.StartsWith('=') && v.Length > 1)
+            cell.FormulaA1 = v[1..];
         else if (double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double d) && !v.StartsWith('0') || v == "0" || (v.StartsWith("0.") && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)))
             cell.Value = double.Parse(v, CultureInfo.InvariantCulture);
-        else if (bool.TryParse(v, out bool b)) cell.Value = b;
-        else if (v.Length >= 8 && DateTime.TryParseExact(v, new[] { "yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt)) { cell.Value = dt; cell.Style.DateFormat.Format = v.Length == 10 ? "yyyy-mm-dd" : "yyyy-mm-dd hh:mm"; }
+        else if (bool.TryParse(v, out bool b))
+            cell.Value = b;
+        else if (v.Length >= 8 && DateTime.TryParseExact(v, new[] { "yyyy-MM-dd", "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime dt))
+        {
+            cell.Value = dt;
+            cell.Style.DateFormat.Format = v.Length == 10 ? "yyyy-mm-dd" : "yyyy-mm-dd hh:mm";
+        }
         else cell.Value = raw;
     }
 }
@@ -62,25 +77,40 @@ public class WriteXlsx : Tool
     public override Task<string> Run()
     {
         string full = SaveRules.Resolve(WorkingFolder, Path, ".xlsx", CallThread, out string? refusal);
-        if (refusal is not null) return Task.FromResult(refusal);
+        if (refusal is not null)
+            return Task.FromResult(refusal);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         using XLWorkbook wb = new();
         IXLWorksheet? ws = null; int row = 0, sheets = 0, cells = 0;
         foreach (string line in Content.Replace("\r", "").Split('\n'))
         {
             if (line.StartsWith("##")) { ws = wb.AddWorksheet(line.TrimStart('#').Trim() is { Length: > 0 } n ? n[..Math.Min(n.Length, 31)] : $"Sheet{sheets + 1}"); row = 0; sheets++; continue; }
-            if (line.Trim().Length == 0 && ws is null) continue;
-            if (ws is null) { ws = wb.AddWorksheet("Sheet1"); sheets++; }
+            if (line.Trim().Length == 0 && ws is null)
+                continue;
+            if (ws is null)
+            {
+                ws = wb.AddWorksheet("Sheet1");
+                sheets++;
+            }
             row++;
             List<string> values = Xlsx.SplitCsv(line);
-            for (int c = 0; c < values.Count; c++) { Xlsx.SetValue(ws.Cell(row, c + 1), values[c]); cells++; }
+            for (int c = 0; c < values.Count; c++)
+            {
+                Xlsx.SetValue(ws.Cell(row, c + 1), values[c]);
+                cells++;
+            }
         }
         foreach (IXLWorksheet s in wb.Worksheets)
         {
-            if (Header && s.RangeUsed() is { } used) { used.FirstRow().Style.Font.Bold = true; used.SetAutoFilter(); }
+            if (Header && s.RangeUsed() is { } used)
+            {
+                used.FirstRow().Style.Font.Bold = true;
+                used.SetAutoFilter();
+            }
             s.Columns().AdjustToContents(1, 60);
         }
-        if (sheets == 0) return Task.FromResult("[Error: there was nothing to write.]");
+        if (sheets == 0)
+            return Task.FromResult("[Error: there was nothing to write.]");
         wb.SaveAs(full);
         SaveRules.Created(CallThread, full);
         return Task.FromResult($"Saved {full} ({sheets} sheet{(sheets == 1 ? "" : "s")}, {cells} cells). Give it to the user with deliver_file.");
@@ -110,7 +140,8 @@ public class EditXlsx : Tool
         {
             string name = string.IsNullOrWhiteSpace(SaveAs) ? System.IO.Path.GetFileNameWithoutExtension(full) + " - edited.xlsx" : SaveAs;
             string copy = SaveRules.Resolve(WorkingFolder, name, ".xlsx", CallThread, out string? refusal);
-            if (refusal is not null) return Task.FromResult(refusal);
+            if (refusal is not null)
+                return Task.FromResult(refusal);
             File.Copy(full, copy, overwrite: true); full = copy;
         }
         SaveRules.Created(CallThread, full);
@@ -119,10 +150,16 @@ public class EditXlsx : Tool
         foreach (string raw in Edits.Replace("\r", "").Split('\n'))
         {
             string line = raw.Trim();
-            if (line.Length == 0) continue;
+            if (line.Length == 0)
+                continue;
             try
             {
-                if (line.StartsWith("sheet ", StringComparison.OrdinalIgnoreCase)) { wb.AddWorksheet(line[6..].Trim()); done++; continue; }
+                if (line.StartsWith("sheet ", StringComparison.OrdinalIgnoreCase))
+                {
+                    wb.AddWorksheet(line[6..].Trim());
+                    done++;
+                    continue;
+                }
                 if (line.StartsWith("append ", StringComparison.OrdinalIgnoreCase))
                 {
                     int colon = line.IndexOf(':');

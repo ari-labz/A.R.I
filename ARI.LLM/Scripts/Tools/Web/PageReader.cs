@@ -12,12 +12,14 @@ internal static class PageReader
         Reader reader = new Reader(sourceUrl, html);
         Article article = reader.GetArticle();
 
-        if (!article.IsReadable) return "";
+        if (!article.IsReadable)
+            return "";
 
         string body  = article.TextContent?.Trim() ?? "";
         string title = article.Title?.Trim() ?? "";
 
-        if (body.Length == 0) return "";
+        if (body.Length == 0)
+            return "";
         return title.Length > 0 ? $"Title: {title}\n\n{body}" : body;
     }
 }

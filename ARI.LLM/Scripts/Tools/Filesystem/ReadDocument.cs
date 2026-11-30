@@ -22,7 +22,7 @@ internal sealed class ReadDocument : Tool
     internal ReadDocument(FileSystem fs, string name, string? only, string description, params string[] extras)
     { this.fs = fs; this.name = name; this.only = only; this.description = description; this.extras = extras; }
 
-    internal override string     Name   => name;
+    internal override string Name => name;
     internal override ToolAccess Access => ToolAccess.Read;
     internal override object Schema
     {
@@ -47,23 +47,28 @@ internal sealed class ReadDocument : Tool
             path = Get("path").Trim('"', '\'', ' '); pages = Get("pages"); find = Get("find"); sheet = Get("sheet"); range = Get("range");
         }
         catch (JsonException) { return "[Error: the arguments weren't valid JSON.]"; }
-        if (path.Length == 0) return "[Error: give the path of the document.]";
+        if (path.Length == 0)
+            return "[Error: give the path of the document.]";
 
         string ext = Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         byte[] raw;
         try { raw = await fs.ReadBytes(path); }
         catch (Exception e) { return $"[Error: couldn't read {path}: {e.Message}]"; }
         // Judged by what the file starts with when its name doesn't say (an attachment saved without its extension).
-        if (!DocumentReader.Extensions.Contains(ext)) ext = Read.DocumentKind(raw) ?? ext;
+        if (!DocumentReader.Extensions.Contains(ext))
+            ext = Read.DocumentKind(raw) ?? ext;
         if (!DocumentReader.Extensions.Contains(ext)) return $"[Error: that isn't a PDF, Word, PowerPoint or Excel file; use read_file for .{ext}.]";
         if (only is not null && ext != only) return $"[Error: {name} opens .{only} files; this is .{ext}. Use read_{ext} (or read_file) instead.]";
 
         try
         {
-            if (ext == "xlsx" && sheet.Length > 0) return ReadCells(raw, sheet, range);
+            if (ext == "xlsx" && sheet.Length > 0)
+                return ReadCells(raw, sheet, range);
             Doc d = DocumentReader.Open(raw, ext);
-            if (find.Length > 0) return DocumentReader.Find(d, find);
-            if (pages.Length == 0) return DocumentReader.Overview(d, path);
+            if (find.Length > 0)
+                return DocumentReader.Find(d, find);
+            if (pages.Length == 0)
+                return DocumentReader.Overview(d, path);
 
             List<int> wanted = DocumentReader.ParsePages(pages, d.Parts.Count);
             if (wanted.Count == 0) return $"[Error: {Path.GetFileName(path)} has {d.Parts.Count} parts; \"{pages}\" names none of them.]";
@@ -78,7 +83,8 @@ internal sealed class ReadDocument : Tool
                 if (sb.Length + block.Length > 14_000 && sb.Length > 0) { sb.AppendLine($"… stopped before {p.Label} to keep this readable. Continue with pages=\"{n}-{Math.Min(d.Parts.Count, n + 5)}\"."); break; }
                 sb.AppendLine(block.Length > 14_000 ? block[..14_000] + "\n… (cut)" : block);
             }
-            if (d.Note.Length > 0) sb.AppendLine(d.Note);
+            if (d.Note.Length > 0)
+                sb.AppendLine(d.Note);
             return sb.ToString().TrimEnd();
         }
         catch (Exception e) { return $"[Error: couldn't open {Path.GetFileName(path)}: {e.Message}]"; }
@@ -90,7 +96,8 @@ internal sealed class ReadDocument : Tool
         {
             using UglyToad.PdfPig.PdfDocument pdf = UglyToad.PdfPig.PdfDocument.Open(raw);
             IPdfImage? biggest = pdf.GetPage(page).GetImages().OrderByDescending(i => (long)i.WidthInSamples * i.HeightInSamples).FirstOrDefault();
-            if (biggest is null) return null;
+            if (biggest is null)
+                return null;
             if (biggest.TryGetPng(out byte[]? png) && png is { Length: > 0 }) return (png, "image/png");
             byte[] bytes = biggest.RawBytes.ToArray();
             return bytes.Length > 2 && bytes[0] == 0xFF && bytes[1] == 0xD8 ? (bytes, "image/jpeg") : null;

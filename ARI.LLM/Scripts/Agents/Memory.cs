@@ -16,19 +16,19 @@ internal class Memory : Agent
 
     [JsonPropertyName("hopLimit")] public int HopLimit { get; init; }
 
-    private const int TRANSCRIPT_LIMIT  = 5;
-    private const int SEED_NEAR_LIMIT   = 25;
-    private const int TOP_CANDIDATES    = 25;
-    private const int THINKING_BUDGET   = 400;
-    private const int EXTRACT_BUDGET    = 300;
-    private const int SNIPPET_LENGTH    = 160;
-    private const int MAX_SEARCH_TERMS  = 15;
+    private const int TRANSCRIPT_LIMIT = 5;
+    private const int SEED_NEAR_LIMIT = 25;
+    private const int TOP_CANDIDATES = 25;
+    private const int THINKING_BUDGET = 400;
+    private const int EXTRACT_BUDGET = 300;
+    private const int SNIPPET_LENGTH = 160;
+    private const int MAX_SEARCH_TERMS = 15;
 
     internal override bool SuppressLog => true;
 
     public Memory() { }
 
-    private static readonly HashSet<string> Stopwords = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> stopwords = new(StringComparer.OrdinalIgnoreCase)
     {
         "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of",
         "with", "by", "from", "up", "about", "into", "through", "is", "are", "was",
@@ -53,7 +53,7 @@ internal class Memory : Agent
 
     // The Context agent's summary is structured (TODAY/ENTITIES/PRONOUN MAP/...); its labels and
     // date words are scaffolding, not searchable entities.
-    private static readonly HashSet<string> SummaryLabels = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> summaryLabels = new(StringComparer.OrdinalIgnoreCase)
     {
         "TODAY", "ENTITIES", "PRONOUN", "MAP", "PRIMARY", "TOPIC", "TOPICS", "SECONDARY",
         "HISTORY", "User", "Assistant", "None", "Started", "shifted", "updated",
@@ -63,11 +63,11 @@ internal class Memory : Agent
     };
 
     // Whole-word self-reference — the speaker is talking about themselves, so seed their own note.
-    private static readonly Regex SelfReference = new(@"\b(i|me|my|myself|mine|i'?m)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex selfReference = new(@"\b(i|me|my|myself|mine|i'?m)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static List<string> Tokenize(string text) => Regex.Split(text, @"[^a-zA-Z0-9']+")
         .Select(t => t.Trim('\''))
-        .Where(t => t.Length >= 3 && !Stopwords.Contains(t))
+        .Where(t => t.Length >= 3 && !stopwords.Contains(t))
         .ToList();
 
     /// <summary>Everything Memory works out before it asks a model anything: the pinned note about the speaker, the search, the
@@ -109,9 +109,10 @@ internal class Memory : Agent
         // token, so on turn 1 — before any context summary exists — the speaker's own note never seeds.
         // When the message talks about the speaker, seed their username so recall can find that note.
         List<string> selfSeed = new();
-        if (SelfReference.IsMatch(incomingPrompt))
+        if (selfReference.IsMatch(incomingPrompt))
         {
-            if (!string.IsNullOrWhiteSpace(speakerName)) selfSeed.Add(speakerName);
+            if (!string.IsNullOrWhiteSpace(speakerName))
+                selfSeed.Add(speakerName);
         }
 
         // Not the full transcript — avoids noisy seeds from ARI's own words. Self-seed and prompt terms
@@ -119,7 +120,7 @@ internal class Memory : Agent
         // labels and date words are excluded — tokenising them once turned 51 terms into a 12.6s recall.
         List<string> terms = selfSeed
             .Concat(Tokenize(incomingPrompt))
-            .Concat(Tokenize(contextSummary ?? string.Empty).Where(t => !SummaryLabels.Contains(t)))
+            .Concat(Tokenize(contextSummary ?? string.Empty).Where(t => !summaryLabels.Contains(t)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MAX_SEARCH_TERMS)
             .ToList();
@@ -188,7 +189,8 @@ internal class Memory : Agent
             readable.Add(candidate);
         }
         candidates = readable;
-        if (missingNote) ReindexAfterMissing();
+        if (missingNote)
+            ReindexAfterMissing();
         if (candidates.Count == 0)
             return Finished(pinnedOnly(), terms);
 
@@ -252,8 +254,13 @@ internal class Memory : Agent
         foreach (string title in selected)
         {
             Note? note = Resolve(title, offered, out bool viaFuzzy);
-            if (note is null) { unresolved.Add(title); continue; }
-            if (!seen.Add(note.Name)) continue;
+            if (note is null)
+            {
+                unresolved.Add(title);
+                continue;
+            }
+            if (!seen.Add(note.Name))
+                continue;
             try { _ = note.Content; }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -261,7 +268,8 @@ internal class Memory : Agent
                 ReindexAfterMissing();
                 continue;
             }
-            if (viaFuzzy) fuzzy.Add(title);
+            if (viaFuzzy)
+                fuzzy.Add(title);
             fetched.Add(note.Title);
             resolved.Add((note, viaFuzzy));
         }
@@ -316,10 +324,12 @@ internal class Memory : Agent
 
     internal async Task<string?> GetNotes(List<ThreadMessage> chatHistory, string incomingPrompt, string? contextSummary = null, CancellationToken ct = default, PrivacyMode privacyMode = PrivacyMode.Unrestricted)
     {
-        if (HopLimit <= 0) return null;
+        if (HopLimit <= 0)
+            return null;
 
         MemoryPrep prep = Prepare(chatHistory, incomingPrompt, contextSummary, privacyMode);
-        if (prep.Done) return prep.Early;
+        if (prep.Done)
+            return prep.Early;
 
         Thread memThread = new Thread(ThreadPipeline.Dialogue, prep.ThreadKey) { Internal = true };
         Stopwatch timer = Stopwatch.StartNew();
@@ -343,16 +353,18 @@ internal class Memory : Agent
             if (run is not null)
             {
                 string viaStep = await run(recallBlock, transcript);
-                if (string.IsNullOrWhiteSpace(viaStep)) return recallBlock;
+                if (string.IsNullOrWhiteSpace(viaStep))
+                    return recallBlock;
                 Shared.Logger.LogInformation("[Memory] privacy filter applied.");
                 return viaStep.Trim();
             }
             Thread filterThread = new Thread(ThreadPipeline.Dialogue, $"privacy-filter:{Guid.NewGuid()}") { Internal = true };
-            string prompt = ResolveTemplate("PrivacyFilter", PrivacyFilterFallback,
+            string prompt = ResolveTemplate("PrivacyFilter", PRIVACY_FILTER_FALLBACK,
                 ("memories", recallBlock),
                 ("transcript", transcript));
             string filtered = await Prompt(filterThread, prompt, new PromptOptions { Ct = ct, ThinkingBudget = PRIVACY_BUDGET });
-            if (string.IsNullOrWhiteSpace(filtered)) return recallBlock;
+            if (string.IsNullOrWhiteSpace(filtered))
+                return recallBlock;
             Shared.Logger.LogInformation("[Memory] privacy filter applied.");
             return filtered.Trim();
         }
@@ -363,7 +375,7 @@ internal class Memory : Agent
         }
     }
 
-    internal const string PrivacyFilterFallback =
+    internal const string PRIVACY_FILTER_FALLBACK =
         "You are ARI's privacy filter. You are in a GUARDED context — the person you are talking to is NOT your master.\n\n" +
         "Below are memories recalled for this conversation. Review each one and decide:\n" +
         "- KEEP: the memory is safe to share (general knowledge, shared projects, non-sensitive facts)\n" +
@@ -382,14 +394,17 @@ internal class Memory : Agent
     {
         viaFuzzy = false;
         Note? note = Brain.GetNote(pick);
-        if (note is not null) return note;
+        if (note is not null)
+            return note;
 
         List<string> tokens = Tokenize(pick);
-        if (tokens.Count == 0) return null;
+        if (tokens.Count == 0)
+            return null;
 
         SearchResult? best = Brain.Search(tokens, TOP_CANDIDATES)
             .FirstOrDefault(r => offered.Contains(r.Note.Name));
-        if (best is null) return null;
+        if (best is null)
+            return null;
 
         viaFuzzy = true;
         return best.Note;
@@ -407,7 +422,8 @@ internal class Memory : Agent
     {
         try
         {
-            if (run is not null) return await run(request, transcript, note.ToPrompt());
+            if (run is not null)
+                return await run(request, transcript, note.ToPrompt());
             Thread extractThread = new Thread(ThreadPipeline.Dialogue, $"extract:{Guid.NewGuid()}") { Internal = true };
             string prompt = ResolveTemplate("ExtractPrompt", "",
                 ("request", request),
@@ -430,7 +446,8 @@ internal class Memory : Agent
     // Runs once at a time in the background so the recall carries on without waiting for the rebuild.
     private static void ReindexAfterMissing()
     {
-        if (Interlocked.Exchange(ref reindexing, 1) == 1) return;
+        if (Interlocked.Exchange(ref reindexing, 1) == 1)
+            return;
         _ = Task.Run(() =>
         {
             try { Brain.Index(); }
@@ -445,7 +462,8 @@ internal class Memory : Agent
         {
             raw = raw.Trim();
             int start = raw.IndexOf('{');
-            if (start >= 0) raw = raw[start..];
+            if (start >= 0)
+                raw = raw[start..];
             using JsonDocument doc = JsonDocument.Parse(raw);
             if (doc.RootElement.TryGetProperty("select", out JsonElement arr) && arr.ValueKind == JsonValueKind.Array)
                 return arr.EnumerateArray()

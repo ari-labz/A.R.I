@@ -26,7 +26,8 @@ internal abstract class FileSystem
 
     internal void MarkRead(string argsJson)
     {
-        if (Snapshots is null) return;
+        if (Snapshots is null)
+            return;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);

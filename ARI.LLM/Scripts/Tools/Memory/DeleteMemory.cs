@@ -30,7 +30,8 @@ internal sealed class DeleteMemory : Tool
 
     internal override string? PreCheck(Thread thread, string argsJson)
     {
-        if (!Brain.Ready) return "Brain is not available right now.";
+        if (!Brain.Ready)
+            return "Brain is not available right now.";
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -56,7 +57,8 @@ internal sealed class DeleteMemory : Tool
         string commitMessage  = root.TryGetProperty("commit_message", out JsonElement cm) ? cm.GetString() ?? "" : "";
 
         if (name.Length == 0)          return Task.FromResult<ToolResult>("Error: 'name' is required.");
-        if (commitMessage.Length == 0) return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
+        if (commitMessage.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
 
         Note? note = Brain.GetNote(name);
         if (note is null) return Task.FromResult<ToolResult>($"No note found for '{name}'.");

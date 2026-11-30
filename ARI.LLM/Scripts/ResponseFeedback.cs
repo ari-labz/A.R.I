@@ -37,10 +37,10 @@ public sealed record ResponseFeedback
     public string? Excerpt { get; init; }
 
     public required DateTime CreatedAt { get; init; }
-    public DateTime          UpdatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
 
-    public required string ThreadKey   { get; init; }
-    public string?         ThreadTitle { get; init; }
+    public required string ThreadKey { get; init; }
+    public string? ThreadTitle { get; init; }
     public string          Pipeline    { get; init; } = "";
 
     /// <summary>Identifies the rated response within its thread, so a re-vote updates rather than duplicates.</summary>
@@ -63,7 +63,7 @@ public static class FeedbackStore
 {
     private static readonly object Lock = new();
 
-    private static readonly JsonSerializerOptions Json = new()
+    private static readonly JsonSerializerOptions json = new()
     {
         PropertyNamingPolicy    = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition  = JsonIgnoreCondition.WhenWritingNull,
@@ -84,13 +84,15 @@ public static class FeedbackStore
         List<ResponseFeedback> list = new();
         try
         {
-            if (!File.Exists(FilePath)) return list;
+            if (!File.Exists(FilePath))
+                return list;
             foreach (string line in File.ReadAllLines(FilePath))
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
                 try
                 {
-                    if (JsonSerializer.Deserialize<ResponseFeedback>(line, Json) is { } fb) list.Add(fb);
+                    if (JsonSerializer.Deserialize<ResponseFeedback>(line, json) is { } fb) list.Add(fb);
                 }
                 catch { }
             }
@@ -102,7 +104,7 @@ public static class FeedbackStore
     private static void SaveUnlocked(List<ResponseFeedback> list)
     {
         Directory.CreateDirectory(Paths.Feedback);
-        File.WriteAllLines(FilePath, list.Select(fb => JsonSerializer.Serialize(fb, Json)));
+        File.WriteAllLines(FilePath, list.Select(fb => JsonSerializer.Serialize(fb, json)));
     }
 
     /// <summary>Records a rating. Re-rating the same response replaces the existing record rather than
@@ -119,7 +121,7 @@ public static class FeedbackStore
             if (existing < 0)
             {
                 Directory.CreateDirectory(Paths.Feedback);
-                File.AppendAllText(FilePath, JsonSerializer.Serialize(feedback, Json) + Environment.NewLine);
+                File.AppendAllText(FilePath, JsonSerializer.Serialize(feedback, json) + Environment.NewLine);
                 return feedback;
             }
 
@@ -145,11 +147,13 @@ public static class FeedbackStore
         {
             List<ResponseFeedback> all = LoadUnlocked();
             int i = all.FindIndex(f => f.Id == id);
-            if (i < 0) return null;
+            if (i < 0)
+                return null;
 
             if (vote is { } newVote)
                 all[i].Vote = newVote;
-            if (note is not null) all[i].Note = note;
+            if (note is not null)
+                all[i].Note = note;
             all[i].UpdatedAt = DateTime.Now;
 
             SaveUnlocked(all);
@@ -162,7 +166,8 @@ public static class FeedbackStore
         lock (Lock)
         {
             List<ResponseFeedback> all = LoadUnlocked();
-            if (all.RemoveAll(f => f.Id == id) == 0) return false;
+            if (all.RemoveAll(f => f.Id == id) == 0)
+                return false;
             SaveUnlocked(all);
             return true;
         }

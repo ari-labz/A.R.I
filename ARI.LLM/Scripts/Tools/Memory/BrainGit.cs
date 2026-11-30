@@ -12,7 +12,8 @@ internal static class BrainGit
     internal static string Commit(string vaultRoot, string message, params string[] relativePaths)
     {
         (int _, string status, string _) = AriGit.Run(vaultRoot, ["status", "--porcelain"]);
-        if (string.IsNullOrWhiteSpace(status)) return "(No git changes detected.)";
+        if (string.IsNullOrWhiteSpace(status))
+            return "(No git changes detected.)";
 
         foreach (string path in relativePaths) AriGit.Run(vaultRoot, ["add", "--", path]);
         (int code, string _, string err) = AriGit.Commit(vaultRoot, message);

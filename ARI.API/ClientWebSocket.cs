@@ -549,7 +549,7 @@ public static class ClientWebSocket
     }
 
     // A full read of a small file is cheaper than the preview-then-read round trip.
-    private const int DIRECT_READ_LINES = Read.WindowLines;
+    private const int DIRECT_READ_LINES = Read.WINDOW_LINES;
 
     // Large files only: the model sees the length and outline and picks a range before pulling content.
     private static async Task<string?> PreviewBeforeRead(string argsJson, WebSocket ws, ILogger log, FileToolState fileState)
@@ -581,7 +581,7 @@ public static class ClientWebSocket
 
         return $"{outline}\n\n[Note: you called read_file on {path} before previewing it, so the preview " +
                $"is shown above. Now call read_file on {path} with start_line/end_line (at most " +
-               $"{Read.WindowLines} lines per call) to read only the section you need; consecutive windows " +
+               $"{Read.WINDOW_LINES} lines per call) to read only the section you need; consecutive windows " +
                $"stack in your context as one continuous view.]";
     }
 

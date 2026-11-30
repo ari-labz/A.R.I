@@ -41,7 +41,8 @@ internal sealed class RequestTools : Tool
         try { name = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement.GetProperty("name").GetString() ?? ""; }
         catch { name = ""; }
 
-        if (name.Length == 0) return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (name.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'name' is required.");
 
         if (ToolGroups.TryGet(name, out ToolGroupDef groupDef))
         {

@@ -20,7 +20,9 @@ namespace ARI.LLM;
 // Internal thread — invisible in chat, but its full reasoning/tool trace flows to the DTI.
 internal abstract class MemoryAgent : Agent
 {
-    // ── Walk knobs (const so they're easy to tune; raise as the vault grows) ──────────────
+    /// ##########################
+    ///     Walk knobs (const so they're easy to tune; raise as the vault grows)
+    /// ##########################
     protected const int SEED_COUNT           = 50;   // how many top-degree nodes are candidate seeds
     protected const int WALK_DEPTH            = 2;    // BFS hops out from a seed
     protected const int WALK_CAP              = 50;   // max nodes in a neighbourhood skeleton
@@ -34,8 +36,12 @@ internal abstract class MemoryAgent : Agent
     // as the only tool, so the guard's premise doesn't hold there. Refactor (and Curiosity, inert by
     // default) keep the protection they actually need; only Engram opts out.
     internal virtual bool BlocksWriteOverExisting => true;
+    /// ##########################
 
-    // ── Per-turn guard state ──────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Per-turn guard state
+    /// ##########################
     // Distinct notes the model may read in one epoch before it's pushed to act. The model fills its whole
     // thinking budget on EVERY step, so each extra read is another full-budget think — reads are the main
     // time sink. Bounding them (and blocking re-reads) is what actually shortens an epoch.
@@ -63,7 +69,8 @@ internal abstract class MemoryAgent : Agent
 
     internal override bool ShouldBreak(Thread thread, ToolTurnState state, bool productiveBatch)
     {
-        if (state is not MemoryTurnState m) return false;
+        if (state is not MemoryTurnState m)
+            return false;
         // Commit landed — the epoch's work is DONE. End immediately instead of doing one more LLM turn: with
         // tools withdrawn that turn just burns the full thinking budget (~4 min) reasoning about nothing before
         // producing a throwaway final message. Breaking here is the single biggest per-epoch time saving.
@@ -94,7 +101,8 @@ internal abstract class MemoryAgent : Agent
     /// <summary>The git subcommand of a `git` tool call (status/diff/log/commit/…), or null for any other tool.</summary>
     protected static string? GitCommand(string toolName, string argsJson)
     {
-        if (toolName != "git") return null;
+        if (toolName != "git")
+            return null;
         try { using JsonDocument d = JsonDocument.Parse(argsJson);
               return d.RootElement.TryGetProperty("command", out JsonElement c) ? c.GetString()?.Trim() : null; }
         catch { return null; }
@@ -124,7 +132,8 @@ internal abstract class MemoryAgent : Agent
     // Always review the diff before committing; end the epoch as soon as one change is committed.
     internal override string? OnToolCall(Thread thread, ToolTurnState state, string toolName, string callId, string argsJson)
     {
-        if (state is not MemoryTurnState m) return null;
+        if (state is not MemoryTurnState m)
+            return null;
 
         if (GitCommand(toolName, argsJson) == "commit" && !m.DiffViewedSinceWrite)
             return "[System: review the change with git diff before committing so you commit exactly what you intended.]";
@@ -175,7 +184,8 @@ internal abstract class MemoryAgent : Agent
             // read→edit→git diff→git commit epoch gets killed before it can commit (throwing away good work).
             string? gitCommand = GitCommand(toolName, argsJson);
             bool gitRitual = gitCommand is "status" or "diff" or "log" or "commit";
-            if (!gitRitual) m.WorkCalls++;
+            if (!gitRitual)
+                m.WorkCalls++;
             string snip = result.Length > 90 ? result[..90].Replace("\n", " ") : result.Replace("\n", " ");
             Shared.Logger.LogInformation("[{Agent}] tool #{N} {Tool} → {Result}", Name, m.ToolCalls, toolName, snip);
             if (toolName is "write_file" or "edit_file" or "move_file" or "delete_file" or "merge_notes")
@@ -184,7 +194,8 @@ internal abstract class MemoryAgent : Agent
                 // The file's line numbers just shifted, so ONE refresh read of it is legitimate again (the Coder
                 // rule). The edit result already hands back the updated numbered content, so this is a safety net.
                 string? edited = ArgPath(argsJson);
-                if (edited is not null) m.ReadPaths.Remove(edited);
+                if (edited is not null)
+                    m.ReadPaths.Remove(edited);
             }
             else if (toolName == "read_file")
             {
@@ -202,13 +213,18 @@ internal abstract class MemoryAgent : Agent
             else if (gitCommand == "commit" && result.StartsWith("Committed", StringComparison.Ordinal))
             {
                 m.Committed = true;
-                if (StopAfterCommit) m.Cancelled = true;
+                if (StopAfterCommit)
+                    m.Cancelled = true;
             }
         }
         return result;
     }
+    /// ##########################
 
-    // ── Tool registration ─────────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Tool registration
+    /// ##########################
     // Filesystem + git tools rooted at the vault, plus the graph/curiosity tools. No memory-specific
     // file tools — the vault is edited through the same file tools the coding agent uses.
     // Virtual so a read-only walker (Curiosity) can register a navigation + curiosity subset instead.
@@ -245,8 +261,12 @@ internal abstract class MemoryAgent : Agent
         new Neighbours().Register(thread);
         new MergeNotesTool().Register(thread);
     }
+    /// ##########################
 
-    // ── The walk ──────────────────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     The walk
+    /// ##########################
     protected enum EpochOutcome { Committed, NoChange, Stalled }
 
     // Classify how an epoch ended: a successful git commit ⇒ Committed; an explicit "no change" reply ⇒
@@ -259,7 +279,8 @@ internal abstract class MemoryAgent : Agent
             .SelectMany(r => r.Trace ?? Enumerable.Empty<TraceStep>())
             .Any(s => s.Kind == "tool_result" && s.Name == "git"
                       && (s.Text?.StartsWith("Committed", StringComparison.Ordinal) ?? false));   // only a commit returns this
-        if (committed) return EpochOutcome.Committed;
+        if (committed)
+            return EpochOutcome.Committed;
 
         string finalText = thread.History.OfType<Response>().LastOrDefault()?.ContentText ?? string.Empty;
         return System.Text.RegularExpressions.Regex.IsMatch(finalText, @"\bno\s+change(s)?\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
@@ -272,4 +293,5 @@ internal abstract class MemoryAgent : Agent
         thread.History.OfType<Response>()
             .SelectMany(r => r.Trace ?? Enumerable.Empty<TraceStep>())
             .Any(s => s.Kind == "tool_result" && s.Name == tool);
+    /// ##########################
 }

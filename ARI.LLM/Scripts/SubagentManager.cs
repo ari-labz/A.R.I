@@ -13,11 +13,11 @@ namespace ARI.LLM;
 /// </summary>
 internal static class SubagentManager
 {
-    internal const int      MaxRunningPerThread = 2;
-    internal const int      DefaultWaitSeconds  = 300;
-    internal const int      MaxWaitSeconds      = 600;
+    internal const int MAX_RUNNING_PER_THREAD = 2;
+    internal const int DEFAULT_WAIT_SECONDS = 300;
+    internal const int MAX_WAIT_SECONDS = 600;
     internal static readonly TimeSpan MaxRunTime = TimeSpan.FromMinutes(10);
-    private  static readonly TimeSpan WaitPoll   = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan waitPoll = TimeSpan.FromMilliseconds(250);
 
     /// <summary>The agent that runs subagent tasks. Null when not configured, which hides the tools.</summary>
     internal static Subagent? Agent { get; set; }
@@ -32,32 +32,32 @@ internal static class SubagentManager
     // Tools a subagent may never get, whatever the parent has: control flow that belongs to the parent's own
     // turn, and anything that could widen its toolset (request_tools would let it load groups its parent
     // never had, sidestepping the subset rule).
-    private static readonly HashSet<string> NeverInherited = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> neverInherited = new(StringComparer.Ordinal)
     {
         "spawn_agent", "wait_for_agent", "cancel_agent", "list_tools", "request_tools", "tool_search",
         "plan_proposed", "start_build", "replan", "wake",
     };
 
     // Given when spawn_agent names no tools: look, don't touch. Plus any web search tool a plugin provides (see DefaultToolsNow).
-    private static readonly string[] DefaultTools =
+    private static readonly string[] defaultTools =
     {
         "read_file", "preview_file", "list_directory", "search_files", "find_files",
         "fetch_page", "search_brain", "recall_memory", "get_time",
     };
 
-    private static string[] DefaultToolsNow => DefaultTools.Concat(WebRoles.SearchTools()).ToArray();
+    private static string[] DefaultToolsNow => defaultTools.Concat(WebRoles.SearchTools()).ToArray();
 
     internal sealed class Run
     {
-        internal required int                     Id;
-        internal required string                  Title;
-        internal required Task<string>            Task;
+        internal required int Id;
+        internal required string Title;
+        internal required Task<string> Task;
         internal required CancellationTokenSource Cts;
-        internal required DateTime                Started;
-        internal bool                             Delivered;
-        internal bool                             Cancelled;
+        internal required DateTime Started;
+        internal bool Delivered;
+        internal bool Cancelled;
         internal string?                          Worktree;   // isolated: its own git worktree, until merged or discarded
-        internal string?                          Branch;
+        internal string? Branch;
 
         internal bool Finished => Task.IsCompleted;
 
@@ -93,7 +93,8 @@ internal static class SubagentManager
     /// or an error message.</summary>
     internal static Run? Find(Thread parent, int id)
     {
-        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state)) return null;
+        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
+            return null;
         lock (state) return state.Runs.FirstOrDefault(r => r.Id == id);
     }
 
@@ -106,15 +107,16 @@ internal static class SubagentManager
                 return (null, $"There's no server called \"{where}\". Servers: {AgentOn?.Invoke("", null).Places}.");
             agent = placed;
         }
-        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(task)) return (null, "Give the subagent a title and a prompt.");
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(task))
+            return (null, "Give the subagent a title and a prompt.");
 
         ThreadRuns state = byThread.GetOrAdd(parent.Key, _ => new ThreadRuns());
         int id;
         lock (state)
         {
             int running = state.Runs.Count(r => !r.Finished);
-            if (running >= MaxRunningPerThread)
-                return (null, $"{running} agents are already running here (limit {MaxRunningPerThread}). Wait for one, or cancel one.");
+            if (running >= MAX_RUNNING_PER_THREAD)
+                return (null, $"{running} agents are already running here (limit {MAX_RUNNING_PER_THREAD}). Wait for one, or cancel one.");
             id = state.NextId++;
         }
 
@@ -125,7 +127,8 @@ internal static class SubagentManager
         {
             if (parent.FilesystemRoot is not { } root) return (null, "isolated needs a project bound to this conversation.");
             (worktree, branch, string? error) = AgentWorktrees.Create(root, parent.Key, id).GetAwaiter().GetResult();
-            if (error is not null) return (null, error);
+            if (error is not null)
+                return (null, error);
             child.FilesystemRoot = worktree;
             (given, refused) = InheritTools(parent, child, toolNames, rebuildIn: child);
         }
@@ -169,19 +172,30 @@ internal static class SubagentManager
         List<string> given = new(), refused = new();
         foreach (string name in wanted.Distinct(StringComparer.Ordinal))
         {
-            if (rebuildIn is not null && AgentWorktrees.NotInWorktree.Contains(name)) { refused.Add(name + " (runs in the main folder, not the agent's copy)"); continue; }
-            if (rebuildIn is not null && AgentWorktrees.Rebuilt.Contains(name) && !NeverInherited.Contains(name))
+            if (rebuildIn is not null && AgentWorktrees.NotInWorktree.Contains(name))
             {
-                if (ToolFactories.TryBuild(name, rebuildIn, out Tool built)) { built.Register(child); given.Add(name); }
-                else if (explicitList) refused.Add(name);
+                refused.Add(name + " (runs in the main folder, not the agent's copy)");
                 continue;
             }
-            if (!NeverInherited.Contains(name) && parent.tools.TryGetValue(name, out (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun) entry))
+            if (rebuildIn is not null && AgentWorktrees.Rebuilt.Contains(name) && !neverInherited.Contains(name))
+            {
+                if (ToolFactories.TryBuild(name, rebuildIn, out Tool built))
+                {
+                    built.Register(child);
+                    given.Add(name);
+                }
+                else if (explicitList)
+                    refused.Add(name);
+                continue;
+            }
+            if (!neverInherited.Contains(name) && parent.tools.TryGetValue(name, out (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun) entry))
             {
                 child.tools[name] = entry;
                 given.Add(name);
             }
-            else if (explicitList) refused.Add(name);   // defaults the parent lacks are skipped quietly
+            // defaults the parent lacks are skipped quietly
+            else if (explicitList)
+                refused.Add(name);
         }
         return (given, refused);
     }
@@ -190,37 +204,53 @@ internal static class SubagentManager
     /// wait times out, or the parent turn is cancelled. Reports each agent's state either way.</summary>
     internal static async Task<string> Wait(Thread parent, IReadOnlyList<int>? ids, int maxSeconds, CancellationToken ct)
     {
-        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state)) return "No agents have been started here.";
+        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
+            return "No agents have been started here.";
         List<Run> targets;
         lock (state)
             targets = ids is { Count: > 0 }
                 ? state.Runs.Where(r => ids.Contains(r.Id)).ToList()
                 : state.Runs.Where(r => !r.Delivered).ToList();
-        if (targets.Count == 0) return "No matching agents to wait for.";
+        if (targets.Count == 0)
+            return "No matching agents to wait for.";
 
-        int seconds = maxSeconds <= 0 ? DefaultWaitSeconds : Math.Min(maxSeconds, MaxWaitSeconds);
+        int seconds = maxSeconds <= 0 ? DEFAULT_WAIT_SECONDS : Math.Min(maxSeconds, MAX_WAIT_SECONDS);
         DateTime until = DateTime.Now.AddSeconds(seconds);
         string? stoppedBecause = null;
         Task all = Task.WhenAll(targets.Select(r => (Task)r.Task));
 
         while (!all.IsCompleted)
         {
-            if (parent.HasInterjections) { stoppedBecause = "The user sent a message while you were waiting. Read it; you can wait again afterwards."; break; }
-            if (ParentReports.HasAny(parent.Key)) { stoppedBecause = "A conversation you opened reported back while you were waiting. Read it; you can wait again afterwards."; break; }
+            if (parent.HasInterjections)
+            {
+                stoppedBecause = "The user sent a message while you were waiting. Read it; you can wait again afterwards.";
+                break;
+            }
+            if (ParentReports.HasAny(parent.Key))
+            {
+                stoppedBecause = "A conversation you opened reported back while you were waiting. Read it; you can wait again afterwards.";
+                break;
+            }
             if (DateTime.Now >= until)   { stoppedBecause = $"Stopped waiting after {seconds}s. Wait again, or carry on and the results will reach you when they're ready."; break; }
-            if (ct.IsCancellationRequested) { stoppedBecause = "Your turn was stopped."; break; }
-            try { await Task.WhenAny(all, Task.Delay(WaitPoll, ct)); }
+            if (ct.IsCancellationRequested)
+            {
+                stoppedBecause = "Your turn was stopped.";
+                break;
+            }
+            try { await Task.WhenAny(all, Task.Delay(waitPoll, ct)); }
             catch (OperationCanceledException) { }
         }
 
         StringBuilder sb = new();
-        if (stoppedBecause is not null) sb.AppendLine(stoppedBecause).AppendLine();
+        if (stoppedBecause is not null)
+            sb.AppendLine(stoppedBecause).AppendLine();
         lock (state)
         {
             foreach (Run r in targets)
             {
                 sb.AppendLine(r.Report()).AppendLine();
-                if (r.Finished) r.Delivered = true;
+                if (r.Finished)
+                    r.Delivered = true;
             }
             Prune(state);
         }
@@ -230,7 +260,8 @@ internal static class SubagentManager
     /// <summary>Titles of the agents a wait with these ids would cover (all undelivered when ids is empty).</summary>
     internal static List<string> Titles(Thread parent, IReadOnlyList<int>? ids)
     {
-        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state)) return new();
+        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
+            return new();
         lock (state)
             return (ids is { Count: > 0 } ? state.Runs.Where(r => ids.Contains(r.Id)) : state.Runs.Where(r => !r.Delivered))
                 .Select(r => r.Title).ToList();
@@ -253,7 +284,8 @@ internal static class SubagentManager
 
     internal static bool HasUnwaited(Thread parent)
     {
-        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state)) return false;
+        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
+            return false;
         lock (state) return state.Runs.Any(r => r.Finished && !r.Delivered);
     }
 
@@ -261,7 +293,8 @@ internal static class SubagentManager
     /// the parent at its next step boundary. Null when there's nothing new.</summary>
     internal static string? TakeUnwaitedResults(Thread parent)
     {
-        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state)) return null;
+        if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
+            return null;
         List<string> reports = new();
         lock (state)
         {

@@ -36,7 +36,8 @@ internal sealed class CreateMemory : Tool
 
     internal override string? PreCheck(Thread thread, string argsJson)
     {
-        if (!Brain.Ready) return "Brain is not available right now.";
+        if (!Brain.Ready)
+            return "Brain is not available right now.";
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -53,7 +54,7 @@ internal sealed class CreateMemory : Tool
         return null;
     }
 
-    private static readonly HashSet<string> Filler = new(StringComparer.OrdinalIgnoreCase) { "the", "a", "an", "and", "of", "to", "in", "on", "at", "for", "with", "from", "his", "her", "their", "up" };
+    private static readonly HashSet<string> filler = new(StringComparer.OrdinalIgnoreCase) { "the", "a", "an", "and", "of", "to", "in", "on", "at", "for", "with", "from", "his", "her", "their", "up" };
 
     /// <summary>For a new event note: the name of an existing event whose title shares most of its words, or null.</summary>
     private static string? LooksLikeExistingEvent(JsonElement root)
@@ -61,21 +62,25 @@ internal sealed class CreateMemory : Tool
         string name = root.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "" : "";
         string type = root.TryGetProperty("type", out JsonElement t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
         bool isEvent = type.Equals("event", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Events/", StringComparison.OrdinalIgnoreCase);
-        if (!isEvent || (root.TryGetProperty("different_event", out JsonElement d) && d.ValueKind == JsonValueKind.True)) return null;
+        if (!isEvent || (root.TryGetProperty("different_event", out JsonElement d) && d.ValueKind == JsonValueKind.True))
+            return null;
 
         static HashSet<string> Words(string title) => System.Text.RegularExpressions.Regex.Split(title.ToLowerInvariant(), @"[^a-z0-9']+")
-            .Select(w => w.TrimEnd('s')).Where(w => w.Length > 1 && !Filler.Contains(w)).ToHashSet();
+            .Select(w => w.TrimEnd('s')).Where(w => w.Length > 1 && !filler.Contains(w)).ToHashSet();
         string title = name.Contains('/') ? name[(name.LastIndexOf('/') + 1)..] : name;
         HashSet<string> mine = Words(title);
-        if (mine.Count < 2) return null;
+        if (mine.Count < 2)
+            return null;
         foreach (SearchResult hit in Brain.Search(mine.ToList(), 15))
         {
             Note other = hit.Note;
             bool otherIsEvent = other.Name.StartsWith("Events/", StringComparison.OrdinalIgnoreCase) || string.Equals(other.Type, "event", StringComparison.OrdinalIgnoreCase);
-            if (!otherIsEvent) continue;
+            if (!otherIsEvent)
+                continue;
             HashSet<string> theirs = Words(other.Title);
             int shared = mine.Count(theirs.Contains);
-            if (shared >= 2 && shared >= 0.6 * Math.Min(mine.Count, theirs.Count)) return other.Name;
+            if (shared >= 2 && shared >= 0.6 * Math.Min(mine.Count, theirs.Count))
+                return other.Name;
         }
         return null;
     }
@@ -98,11 +103,14 @@ internal sealed class CreateMemory : Tool
 
         if (name.Length == 0)          return Task.FromResult<ToolResult>("Error: 'name' is required.");
         if (content.Length == 0)       return Task.FromResult<ToolResult>("Error: 'content' is required.");
-        if (commitMessage.Length == 0) return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
+        if (commitMessage.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
 
         content = Brain.StripAccidentalFrontmatter(content, name);
-        if (content.Length == 0) return Task.FromResult<ToolResult>("Error: 'content' is required.");
-        if (string.IsNullOrWhiteSpace(type)) type = FolderType(name);
+        if (content.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'content' is required.");
+        if (string.IsNullOrWhiteSpace(type))
+            type = FolderType(name);
 
         Note note;
         try { note = Brain.AddNote(name, content, aliases, type, keywords.Count > 0 ? keywords : null, isSensitive); }

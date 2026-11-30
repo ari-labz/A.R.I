@@ -18,7 +18,7 @@ internal static class ReflectSettings
     private static string FilePath => Path.Combine(Paths.PersistentData, "Reflect.json");
 
     // Phrases her persona says never to use. Finding one is reason enough to look at a reply even if it is short.
-    private static readonly string[] DefaultBanned =
+    private static readonly string[] defaultBanned =
     {
         "isn't going anywhere", "i'll be here", "heavy lifting", "the part where", "that's not nothing", "that tracks", "makes sense",
         "hang in there", "you've got this", "future-you will thank you",
@@ -34,14 +34,15 @@ internal static class ReflectSettings
         public bool VerifyWork { get; set; } = true;
         /// <summary>While she writes, a paragraph is sent for review once it is at least this long.</summary>
         public int LiveMinChars { get; set; } = 140;
-        public List<string> BannedPhrases { get; set; } = DefaultBanned.ToList();
+        public List<string> BannedPhrases { get; set; } = defaultBanned.ToList();
     }
 
     internal static readonly string[] EditStyles = { "cursor", "retype", "select", "suggest" };
 
     internal static void Save(Values v)
     {
-        if (!EditStyles.Contains(v.EditStyle)) v.EditStyle = "cursor";
+        if (!EditStyles.Contains(v.EditStyle))
+            v.EditStyle = "cursor";
         File.WriteAllText(FilePath, JsonSerializer.Serialize(v, new JsonSerializerOptions { WriteIndented = true }));
     }
 
@@ -64,10 +65,10 @@ internal class Reflector : Agent
     internal static Reflector? Current { get; set; }
     internal override bool SuppressLog => true;
 
-    private const int MaxEdits = 3;
+    private const int MAX_EDITS = 3;
     // Checking a work report against the evidence is real work: room to think it through, not a quick proofread.
     private const int WORK_REVIEW_TOKENS = 6000;
-    private static readonly Regex EditBlock = new(@"EDIT\s*\r?\nold:(?<old>.*?)\r?\nnew:(?<new>.*?)\r?\nEND", RegexOptions.Singleline | RegexOptions.Compiled);
+    private static readonly Regex editBlock = new(@"EDIT\s*\r?\nold:(?<old>.*?)\r?\nnew:(?<new>.*?)\r?\nEND", RegexOptions.Singleline | RegexOptions.Compiled);
 
     /// <summary>Edits to make, or none when the reply is fine (or the reflector couldn't be reached: a reply is never held up by it failing).</summary>
     internal async Task<List<ReplyEdit>> Review(ReflectMode mode, string aiName, string userMessage, string reply, string evidence, IEnumerable<string> bannedHits, CancellationToken ct, string earlier = "")
@@ -100,12 +101,14 @@ internal class Reflector : Agent
         prompt.AppendLine("Every edit must leave whole, natural sentences in her voice: lowercase and casual like the rest of the reply. To drop a phrase, rewrite the sentence around it rather than leaving a fragment. Never add a tag or note such as \"(not verified)\" or \"(verified)\".");
         prompt.AppendLine();
         prompt.AppendLine("If there is nothing to fix, answer with only: OK");
-        prompt.AppendLine($"Otherwise give at most {MaxEdits} edits, each in exactly this form, with old copied exactly from the reply and new empty to delete it:");
+        prompt.AppendLine($"Otherwise give at most {MAX_EDITS} edits, each in exactly this form, with old copied exactly from the reply and new empty to delete it:");
         prompt.AppendLine("EDIT\nold: <exact text from the reply>\nnew: <replacement>\nEND");
         prompt.AppendLine();
-        if (mode == ReflectMode.Work && earlier.Length > 0) prompt.AppendLine("Earlier in the conversation:\n" + earlier + "\n");
+        if (mode == ReflectMode.Work && earlier.Length > 0)
+            prompt.AppendLine("Earlier in the conversation:\n" + earlier + "\n");
         prompt.AppendLine("User's message:\n" + Clip(userMessage, 700));
-        if (mode == ReflectMode.Work) prompt.AppendLine("\nEVIDENCE:\n" + (evidence.Length == 0 ? "(no tools were used this turn)" : evidence));
+        if (mode == ReflectMode.Work)
+            prompt.AppendLine("\nEVIDENCE:\n" + (evidence.Length == 0 ? "(no tools were used this turn)" : evidence));
         prompt.AppendLine("\nReply:\n" + reply);
 
         try
@@ -122,21 +125,32 @@ internal class Reflector : Agent
     internal static List<ReplyEdit> Parse(string answer, string reply, string userMessage = "")
     {
         List<ReplyEdit> edits = new();
-        if (answer.TrimStart().StartsWith("OK", StringComparison.OrdinalIgnoreCase) && !answer.Contains("EDIT")) return edits;
-        foreach (Match m in EditBlock.Matches(answer))
+        if (answer.TrimStart().StartsWith("OK", StringComparison.OrdinalIgnoreCase) && !answer.Contains("EDIT"))
+            return edits;
+        foreach (Match m in editBlock.Matches(answer))
         {
             string old = m.Groups["old"].Value.Trim(), repl = m.Groups["new"].Value.Trim();
-            if (old.Length == 0 || old == repl) continue;
-            if (repl.StartsWith(old, StringComparison.Ordinal)) continue;   // only tacks something on, like "(not verified)": never a fix
+            if (old.Length == 0 || old == repl)
+                continue;
+            // only tacks something on, like "(not verified)": never a fix
+            if (repl.StartsWith(old, StringComparison.Ordinal))
+                continue;
             int first = reply.IndexOf(old, StringComparison.Ordinal);
-            if (first < 0 || reply.IndexOf(old, first + 1, StringComparison.Ordinal) >= 0) continue;   // missing, or ambiguous
-            if (edits.Any(e => e.Old.Contains(old) || old.Contains(e.Old))) continue;                   // overlapping edits would fight
+            // missing, or ambiguous
+            if (first < 0 || reply.IndexOf(old, first + 1, StringComparison.Ordinal) >= 0)
+                continue;
+            // overlapping edits would fight
+            if (edits.Any(e => e.Old.Contains(old) || old.Contains(e.Old)))
+                continue;
             // A fix never pastes the user's own words over hers (a message that says "repeat this back" once turned whole paragraphs into
             // "i'm tired."), and never gives several different passages the same replacement.
-            if (repl.Length > 5 && userMessage.Contains(repl, StringComparison.OrdinalIgnoreCase) && !old.Contains(repl, StringComparison.OrdinalIgnoreCase)) continue;
-            if (repl.Length > 0 && edits.Any(e => e.New == repl)) continue;
+            if (repl.Length > 5 && userMessage.Contains(repl, StringComparison.OrdinalIgnoreCase) && !old.Contains(repl, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (repl.Length > 0 && edits.Any(e => e.New == repl))
+                continue;
             edits.Add(new ReplyEdit(old, repl));
-            if (edits.Count == MaxEdits) break;
+            if (edits.Count == MAX_EDITS)
+                break;
         }
         return edits;
     }
@@ -161,9 +175,11 @@ internal class Reflector : Agent
             {
                 string kind = m.Groups["k"].Value.ToLowerInvariant() == "banned_phrase" ? "banned_phrase" : "note";
                 string text = m.Groups["t"].Value.Trim().Trim('"');
-                if (text.Length == 0) continue;
+                if (text.Length == 0)
+                    continue;
                 found.Add(new ReflectionProposal { Kind = kind, Text = text, Why = m.Groups["w"].Value.Trim() });
-                if (found.Count == 3) break;
+                if (found.Count == 3)
+                    break;
             }
             return found;
         }
@@ -201,33 +217,35 @@ internal sealed class ReflectionProposal
 
 internal static class ReflectionProposals
 {
-    private static readonly object Gate = new();
+    private static readonly object gate = new();
     private static string ProposalsPath => Path.Combine(Paths.PersistentData, "ReflectionProposals.json");
     private static string LogPath       => Path.Combine(Paths.PersistentData, "Reflections.jsonl");
     private static string MarkPath      => Path.Combine(Paths.PersistentData, "ReflectionsAnalysed.txt");
 
     internal static List<ReflectionProposal> List()
     {
-        lock (Gate)
+        lock (gate)
         {
             try { if (File.Exists(ProposalsPath)) return JsonSerializer.Deserialize<List<ReflectionProposal>>(File.ReadAllText(ProposalsPath)) ?? new(); } catch { }
             return new();
         }
     }
 
-    private static void Save(List<ReflectionProposal> all) { lock (Gate) File.WriteAllText(ProposalsPath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true })); }
+    private static void Save(List<ReflectionProposal> all) { lock (gate) File.WriteAllText(ProposalsPath, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true })); }
 
     /// <summary>Approves or dismisses a proposal. Approving a banned phrase adds it to the reflector's never-say list.</summary>
     internal static bool Decide(string id, bool approve)
     {
         List<ReflectionProposal> all = List();
         ReflectionProposal? p = all.FirstOrDefault(x => x.Id == id && x.Status == "pending");
-        if (p is null) return false;
+        if (p is null)
+            return false;
         p.Status = approve ? "approved" : "dismissed";
         if (approve && p.Kind == "banned_phrase" && p.Text.Trim().Length is > 2 and < 80)
         {
             ReflectSettings.Values v = ReflectSettings.Load();
-            if (!v.BannedPhrases.Contains(p.Text.Trim(), StringComparer.OrdinalIgnoreCase)) v.BannedPhrases.Add(p.Text.Trim());
+            if (!v.BannedPhrases.Contains(p.Text.Trim(), StringComparer.OrdinalIgnoreCase))
+                v.BannedPhrases.Add(p.Text.Trim());
             ReflectSettings.Save(v);
         }
         Save(all);
@@ -238,7 +256,8 @@ internal static class ReflectionProposals
     internal static List<string> Unanalysed(int min, out int total)
     {
         total = 0;
-        if (!File.Exists(LogPath)) return new();
+        if (!File.Exists(LogPath))
+            return new();
         string[] lines = File.ReadAllLines(LogPath);
         total = lines.Length;
         int done = int.TryParse(File.Exists(MarkPath) ? File.ReadAllText(MarkPath).Trim() : "0", out int d) ? d : 0;
@@ -251,7 +270,8 @@ internal static class ReflectionProposals
     {
         List<ReflectionProposal> all = List();
         foreach (ReflectionProposal p in fresh)
-            if (!all.Any(x => x.Kind == p.Kind && string.Equals(x.Text, p.Text, StringComparison.OrdinalIgnoreCase))) all.Add(p);
+            if (!all.Any(x => x.Kind == p.Kind && string.Equals(x.Text, p.Text, StringComparison.OrdinalIgnoreCase)))
+                all.Add(p);
         Save(all);
     }
 }

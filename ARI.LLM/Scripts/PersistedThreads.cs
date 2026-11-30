@@ -18,16 +18,17 @@ namespace ARI.LLM;
 /// </summary>
 internal static class PersistedThreads
 {
-    private const int SchemaVersion = 1;
-    private static readonly object WriteGate = new();
-    private static readonly JsonSerializerOptions Json = new()
+    private const int SCHEMA_VERSION = 1;
+    private static readonly object writeGate = new();
+    private static readonly JsonSerializerOptions json = new()
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         PropertyNamingPolicy   = JsonNamingPolicy.CamelCase,
     };
 
-    // ── What gets saved ───────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     What gets saved
+    /// ##########################
     /// <summary>A user-facing Dialogue or Code conversation that belongs to somebody. Discord chats, internal worker threads and
     /// threads nobody owns are never saved.</summary>
     internal static bool IsEligible(Thread t) =>
@@ -35,84 +36,90 @@ internal static class PersistedThreads
         && t.HasUserMessages && t.Medium != ThreadMedium.Channel;
 
     internal static bool ShouldSave(Thread t) => UserSettings.PersistedThreads.Enabled && IsEligible(t);
+    /// ##########################
 
-    // ── Records ───────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Records
+    /// ##########################
     internal sealed class Meta
     {
-        public int      V               { get; set; } = SchemaVersion;
+        public int V { get; set; } = SCHEMA_VERSION;
         public string   Key             { get; set; } = "";
         public string   Pipeline        { get; set; } = "Dialogue";
-        public string?  OwnerId         { get; set; }
-        public string?  Title           { get; set; }
-        public string?  CustomTitle     { get; set; }
+        public string? OwnerId { get; set; }
+        public string? Title { get; set; }
+        public string? CustomTitle { get; set; }
         public string   Medium          { get; set; } = "Web";
         public ulong    DiscordChannelId { get; set; }   // before chat services were plugins; read so old threads still reply
-        public string?  ChannelService { get; set; }
-        public string?  ChannelTarget { get; set; }
-        public string?  PlatformContext { get; set; }
-        public string?  ApiContext      { get; set; }
-        public string?  FilesystemRoot  { get; set; }
-        public bool     IsBrainVault    { get; set; }
-        public bool     IsRemoteProject { get; set; }
-        public bool     IsAdminChat     { get; set; }
-        public bool     HasMemoryAccess { get; set; } = true;
-        public bool     SafeMode        { get; set; }
-        public DateTime LastMessageAt   { get; set; }
-        public int      ContextStart    { get; set; }
-        public int      TurnSerial      { get; set; }
-        public int      ItemCount       { get; set; }
+        public string? ChannelService { get; set; }
+        public string? ChannelTarget { get; set; }
+        public string? PlatformContext { get; set; }
+        public string? ApiContext { get; set; }
+        public string? FilesystemRoot { get; set; }
+        public bool IsBrainVault { get; set; }
+        public bool IsRemoteProject { get; set; }
+        public bool IsAdminChat { get; set; }
+        public bool HasMemoryAccess { get; set; } = true;
+        public bool SafeMode { get; set; }
+        public DateTime LastMessageAt { get; set; }
+        public int ContextStart { get; set; }
+        public int TurnSerial { get; set; }
+        public int ItemCount { get; set; }
         // Messages Engram had swept, out of the snapshot's messages (the user's and ARI's replies). Older snapshots have
         // neither and count as fully swept.
-        public int?     EngramSwept     { get; set; }
-        public int?     Messages        { get; set; }
-        public DateTime SavedAt         { get; set; }
+        public int? EngramSwept { get; set; }
+        public int? Messages { get; set; }
+        public DateTime SavedAt { get; set; }
     }
 
     private sealed class AttachmentRec
     {
         public string  Id       { get; set; } = "";
         public string  Name     { get; set; } = "";
-        public bool    IsImage  { get; set; }
+        public bool IsImage { get; set; }
         public string? MimeType { get; set; }
     }
 
     private sealed class ItemRec
     {
         public string   T       { get; set; } = "";          // prompt | internalPrompt | response | commandInput | commandResponse | engramEvent
-        public DateTime Ts      { get; set; }
-        public bool     Visible { get; set; } = true;
-        public string?  Author  { get; set; }
+        public DateTime Ts { get; set; }
+        public bool Visible { get; set; } = true;
+        public string? Author { get; set; }
         public string?  Text    { get; set; }                // prompt / internalPrompt / commandInput(Input) / commandResponse(Response)
         public List<AttachmentRec>? Attachments { get; set; }
 
         // Response
-        public string?  State           { get; set; }
+        public string? State { get; set; }
         public string?  Content         { get; set; }        // the reply as markup; ContentBlock.Parse turns it back into blocks
-        public bool     Continued       { get; set; }
-        public bool     Truncated       { get; set; }
-        public bool     UiOnly          { get; set; }
-        public double?  ThinkingSeconds { get; set; }
-        public double?  PrefillSeconds  { get; set; }
-        public double?  TypingSeconds   { get; set; }
-        public double?  TotalSeconds    { get; set; }
-        public double?  RecallSeconds   { get; set; }
-        public int?     ToolCallCount   { get; set; }
-        public string?  RecallNotes     { get; set; }
-        public string?  ContextSummary  { get; set; }
+        public bool Continued { get; set; }
+        public bool Truncated { get; set; }
+        public bool UiOnly { get; set; }
+        public double? ThinkingSeconds { get; set; }
+        public double? PrefillSeconds { get; set; }
+        public double? TypingSeconds { get; set; }
+        public double? TotalSeconds { get; set; }
+        public double? RecallSeconds { get; set; }
+        public int? ToolCallCount { get; set; }
+        public string? RecallNotes { get; set; }
+        public string? ContextSummary { get; set; }
         public List<WebSource>? WebSources { get; set; }
-        public int?     AppraisalGrade   { get; set; }
-        public int?     AppraisalSeconds { get; set; }
-        public ResponseData? Data       { get; set; }
-        public string?  Reasoning       { get; set; }
-        public List<TraceStep>? Trace   { get; set; }
+        public int? AppraisalGrade { get; set; }
+        public int? AppraisalSeconds { get; set; }
+        public ResponseData? Data { get; set; }
+        public string? Reasoning { get; set; }
+        public List<TraceStep>? Trace { get; set; }
 
         // EngramEvent
         public List<NoteChange>? Changes { get; set; }
     }
+    /// ##########################
 
-    // ── Paths ─────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Paths
+    /// ##########################
     private static string FileFor(string key)  => Path.Combine(Paths.PersistedThreads, $"{Safe(key)}.jsonl");
     private static string FilesDir(string key) => Path.Combine(Paths.PersistedThreads, $"{Safe(key)}.files");
 
@@ -123,12 +130,16 @@ internal static class PersistedThreads
             sb.Append(char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_');
         return sb.ToString();
     }
+    /// ##########################
 
-    // ── Save ──────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Save
+    /// ##########################
     internal static void Save(Thread thread)
     {
-        if (!ShouldSave(thread)) return;
+        if (!ShouldSave(thread))
+            return;
         try
         {
             Directory.CreateDirectory(Paths.PersistedThreads);
@@ -177,12 +188,12 @@ internal static class PersistedThreads
     private static void WriteFile(string file, Meta meta, List<ThreadItem> items, string key, bool attachments)
     {
         StringBuilder sb = new();
-        sb.AppendLine(JsonSerializer.Serialize(meta, Json));
+        sb.AppendLine(JsonSerializer.Serialize(meta, json));
         foreach (ThreadItem item in items)
             if (ToRecord(key, item, attachments) is { } rec)
-                sb.AppendLine(JsonSerializer.Serialize(rec, Json));
+                sb.AppendLine(JsonSerializer.Serialize(rec, json));
 
-        lock (WriteGate)
+        lock (writeGate)
         {
             string tmp = file + ".tmp";
             File.WriteAllText(tmp, sb.ToString());
@@ -230,13 +241,17 @@ internal static class PersistedThreads
         foreach (Attachment a in attachments)
         {
             string path = Path.Combine(dir, Safe(a.Id));
-            if (!File.Exists(path)) File.WriteAllText(path, a.Content);
+            if (!File.Exists(path))
+                File.WriteAllText(path, a.Content);
         }
         return attachments.Select(a => new AttachmentRec { Id = a.Id, Name = a.Name, IsImage = a.IsImage, MimeType = a.MimeType }).ToList();
     }
+    /// ##########################
 
-    // ── Read ──────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Read
+    /// ##########################
     internal static bool Exists(string key) => File.Exists(FileFor(key));
 
     /// <summary>Records how far Engram has swept a saved thread, rewriting only its metadata line. A no-op when the thread isn't saved.</summary>
@@ -244,15 +259,17 @@ internal static class PersistedThreads
     {
         try
         {
-            lock (WriteGate)
+            lock (writeGate)
             {
                 string file = FileFor(key);
-                if (!File.Exists(file)) return;
+                if (!File.Exists(file))
+                    return;
                 string[] lines = File.ReadAllLines(file);
-                Meta? meta = lines.Length > 0 ? JsonSerializer.Deserialize<Meta>(lines[0], Json) : null;
-                if (meta is null || meta.EngramSwept == swept) return;
+                Meta? meta = lines.Length > 0 ? JsonSerializer.Deserialize<Meta>(lines[0], json) : null;
+                if (meta is null || meta.EngramSwept == swept)
+                    return;
                 meta.EngramSwept = swept;
-                lines[0] = JsonSerializer.Serialize(meta, Json);
+                lines[0] = JsonSerializer.Serialize(meta, json);
                 string tmp = file + ".tmp";
                 File.WriteAllLines(tmp, lines);
                 File.Move(tmp, file, overwrite: true);
@@ -276,12 +293,13 @@ internal static class PersistedThreads
             if (ReadMeta(key) is not { } meta) return false;
             string file = FileFor(key);
             string[] lines = File.ReadAllLines(file);
-            if (lines.Length == 0) return false;
+            if (lines.Length == 0)
+                return false;
 
             meta.CustomTitle = customTitle;
-            lines[0] = JsonSerializer.Serialize(meta, Json);
+            lines[0] = JsonSerializer.Serialize(meta, json);
 
-            lock (WriteGate)
+            lock (writeGate)
             {
                 string tmp = file + ".tmp";
                 File.WriteAllLines(tmp, lines);
@@ -299,7 +317,8 @@ internal static class PersistedThreads
     /// <summary>Every saved thread's metadata, newest first.</summary>
     internal static List<Meta> ListMeta()
     {
-        if (!Directory.Exists(Paths.PersistedThreads)) return new();
+        if (!Directory.Exists(Paths.PersistedThreads))
+            return new();
         List<Meta> all = new();
         foreach (string file in Directory.EnumerateFiles(Paths.PersistedThreads, "*.jsonl"))
             if (ReadMetaFile(file) is { } m) all.Add(m);
@@ -310,10 +329,11 @@ internal static class PersistedThreads
     {
         try
         {
-            if (!File.Exists(file)) return null;
+            if (!File.Exists(file))
+                return null;
             using StreamReader reader = new(file);
             string? first = reader.ReadLine();
-            return first is null ? null : JsonSerializer.Deserialize<Meta>(first, Json);
+            return first is null ? null : JsonSerializer.Deserialize<Meta>(first, json);
         }
         catch { return null; }
     }
@@ -327,12 +347,14 @@ internal static class PersistedThreads
     /// <summary>Fills <paramref name="thread"/> from any file in the saved-thread format, such as one of Engram's queued snapshots.</summary>
     internal static bool RestoreFile(string key, string file, Thread thread)
     {
-        if (!File.Exists(file)) return false;
+        if (!File.Exists(file))
+            return false;
         try
         {
             string[] lines = File.ReadAllLines(file);
-            Meta? meta = JsonSerializer.Deserialize<Meta>(lines[0], Json);
-            if (meta is null) return false;
+            Meta? meta = JsonSerializer.Deserialize<Meta>(lines[0], json);
+            if (meta is null)
+                return false;
 
             thread.OwnerId         = meta.OwnerId;
             thread.Title           = meta.Title;
@@ -352,8 +374,9 @@ internal static class PersistedThreads
 
             foreach (string line in lines.Skip(1))
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
-                ItemRec? rec = JsonSerializer.Deserialize<ItemRec>(line, Json);
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+                ItemRec? rec = JsonSerializer.Deserialize<ItemRec>(line, json);
                 if (rec is not null && FromRecord(key, rec) is { } item) thread.History.Add(item);
             }
 
@@ -421,19 +444,23 @@ internal static class PersistedThreads
             };
         }).ToList();
     }
+    /// ##########################
 
-    // ── Delete ────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Delete
+    /// ##########################
     /// <summary>Removes one saved thread for good: its snapshot, its attachments and its scratchpad.</summary>
     internal static void Delete(string key)
     {
         try
         {
             Meta? meta = ReadMeta(key);
-            lock (WriteGate)
+            lock (writeGate)
             {
                 File.Delete(FileFor(key));
-                if (Directory.Exists(FilesDir(key))) Directory.Delete(FilesDir(key), recursive: true);
+                if (Directory.Exists(FilesDir(key)))
+                    Directory.Delete(FilesDir(key), recursive: true);
             }
             if (meta?.FilesystemRoot is { } root && root.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase)
                 && Directory.Exists(root))
@@ -449,15 +476,21 @@ internal static class PersistedThreads
     internal static int DeleteAll()
     {
         int count = 0;
-        foreach (Meta m in ListMeta()) { Delete(m.Key); count++; }
+        foreach (Meta m in ListMeta())
+        {
+            Delete(m.Key);
+            count++;
+        }
         return count;
     }
 
     internal static (int Count, long Bytes) Stats()
     {
-        if (!Directory.Exists(Paths.PersistedThreads)) return (0, 0);
+        if (!Directory.Exists(Paths.PersistedThreads))
+            return (0, 0);
         int count = Directory.EnumerateFiles(Paths.PersistedThreads, "*.jsonl").Count();
         long bytes = Directory.EnumerateFiles(Paths.PersistedThreads, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
         return (count, bytes);
     }
+    /// ##########################
 }

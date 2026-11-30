@@ -14,7 +14,7 @@ namespace ARI.LLM;
 /// </summary>
 internal static class ChatHistoryLogger
 {
-    private static readonly object WriteGate = new();
+    private static readonly object writeGate = new();
 
     /// <summary>Rewrites the transcript file for <paramref name="thread"/> from its full history.</summary>
     internal static void Write(Thread thread)
@@ -33,12 +33,13 @@ internal static class ChatHistoryLogger
             foreach (ThreadItem item in thread.History)
             {
                 string? line = Render(item);
-                if (line is null) continue;
+                if (line is null)
+                    continue;
                 sb.AppendLine(line);
                 sb.AppendLine();
             }
 
-            lock (WriteGate)
+            lock (writeGate)
                 File.WriteAllText(file, sb.ToString());
         }
         catch (Exception ex)

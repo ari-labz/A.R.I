@@ -15,18 +15,18 @@ internal sealed class ServerFileSystem : FileSystem
     private const int MAX_ENTRIES        = 200;   // list_directory recursive cap
     private const int MAX_RESULTS        = 200;   // find_files / search_files result cap
     private const int READ_MAX_LINES     = 800;   // whole-file read cap (legacy backstop behind Read.CheckWindow)
-    private const int READ_MAX_CHARS     = 48000;
-    private const int SEARCH_MAX_CHARS   = 8000;
+    private const int READ_MAX_CHARS = 48000;
+    private const int SEARCH_MAX_CHARS = 8000;
     private const int MAX_REPLACE_SPAN   = 15;    // edit_file: max lines a content replacement may span
 
-    private static readonly HashSet<string> IgnoredDirs = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> ignoredDirs = new(StringComparer.OrdinalIgnoreCase)
     {
         "node_modules", ".git", "bin", "obj", "dist", "build", ".next", ".nuxt",
         ".idea", ".vs", ".vscode", "coverage", "out", "target", "vendor", "packages",
         ".gradle", "Pods", "__pycache__", "Models", "Voices", "External"
     };
 
-    private readonly string            root;
+    private readonly string root;
     private readonly CancellationToken ct;
     private FileSnapshots? gate => Snapshots;   // preview-before-read + edit/revert snapshots, looked up per use
     private readonly bool              brainVault; // vault root: redirect content/name search to search_brain
@@ -34,7 +34,7 @@ internal sealed class ServerFileSystem : FileSystem
     // Redirect returned when a memory agent reaches for a raw-file search over the vault. The filesystem
     // search (regex over text / glob over filenames) can't see a note's aliases; search_brain resolves by
     // title, alias, and content through the index. Told, not blocked — so the model self-corrects.
-    private const string BrainSearchRedirect =
+    private const string BRAIN_SEARCH_REDIRECT =
         "To search the brain, use the search_brain tool instead — it searches note titles, aliases, and " +
         "content through the memory index. Give it plain words (a name or phrase), not a regex or glob.";
 
@@ -47,11 +47,12 @@ internal sealed class ServerFileSystem : FileSystem
         this.root       = root;
         this.ct         = ct;
         this.brainVault = brainVault;
-        if (snapshotSource is not null) SnapshotSource = snapshotSource;
+        if (snapshotSource is not null)
+            SnapshotSource = snapshotSource;
         else                            Snapshots      = gate;
     }
 
-    internal override bool    GuardsOverwrites        => !brainVault;
+    internal override bool GuardsOverwrites => !brainVault;
     internal override string? WriteTarget(string path) => Resolve(path.Trim('"', '\'', ' '));
 
     /// <summary>Raw bytes off the server's disk, path-traversal checked. The Read tool decodes them.</summary>
@@ -89,13 +90,17 @@ internal sealed class ServerFileSystem : FileSystem
     // on a String element. Cast tolerantly — accept a number or a numeric string, error only if neither.
     private static bool TryGetLineArg(JsonElement el, out int value)
     {
-        if (el.ValueKind == JsonValueKind.Number) return el.TryGetInt32(out value);
-        if (el.ValueKind == JsonValueKind.String) return int.TryParse(el.GetString()?.Trim('"', '\'', ' '), out value);
+        if (el.ValueKind == JsonValueKind.Number)
+            return el.TryGetInt32(out value);
+        if (el.ValueKind == JsonValueKind.String)
+            return int.TryParse(el.GetString()?.Trim('"', '\'', ' '), out value);
         value = 0;
         return false;
     }
 
-    // ── read_file (from Read.cs) ───────────────────────────────────────────────────────────────
+    /// ##########################
+    ///     read_file (from Read.cs)
+    /// ##########################
     public override async Task<string> Read(string argsJson)
     {
         try
@@ -158,9 +163,17 @@ internal sealed class ServerFileSystem : FileSystem
                 for (int i = 0; i < totalLines; i++)
                 {
                     chars += lines[i].Length + 1;
-                    if (i + 1 >= READ_MAX_LINES || chars >= READ_MAX_CHARS) { lim = i + 1; break; }
+                    if (i + 1 >= READ_MAX_LINES || chars >= READ_MAX_CHARS)
+                    {
+                        lim = i + 1;
+                        break;
+                    }
                 }
-                if (lim < totalLines) { endLine = lim; capped = true; }
+                if (lim < totalLines)
+                {
+                    endLine = lim;
+                    capped = true;
+                }
             }
 
             bool   fullFile = startLine == 1 && endLine == totalLines;
@@ -188,8 +201,12 @@ internal sealed class ServerFileSystem : FileSystem
             return $"Error reading file: {ex.Message}";
         }
     }
+    /// ##########################
 
-    // ── preview_file (from PreviewFile.cs) ─────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     preview_file (from PreviewFile.cs)
+    /// ##########################
     public override async Task<string> Preview(string argsJson)
     {
         try
@@ -213,11 +230,16 @@ internal sealed class ServerFileSystem : FileSystem
             return $"Error previewing file: {ex.Message}";
         }
     }
+    /// ##########################
 
-    // ── search_files (from SearchFiles.cs) ─────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     search_files (from SearchFiles.cs)
+    /// ##########################
     public override async Task<string> Search(string argsJson)
     {
-        if (brainVault) return BrainSearchRedirect;
+        if (brainVault)
+            return BRAIN_SEARCH_REDIRECT;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -247,8 +269,10 @@ internal sealed class ServerFileSystem : FileSystem
             int          totalChars = 0;
             foreach (string file in Directory.EnumerateFiles(absDir, glob, SearchOption.AllDirectories))
             {
-                if (!file.StartsWith(absDir, StringComparison.OrdinalIgnoreCase)) continue;
-                if (IsIgnored(file, absDir)) continue;
+                if (!file.StartsWith(absDir, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (IsIgnored(file, absDir))
+                    continue;
                 try
                 {
                     string[] lines = await File.ReadAllLinesAsync(file, ct);
@@ -258,16 +282,23 @@ internal sealed class ServerFileSystem : FileSystem
                         {
                             string rel  = DisplayPath(file);
                             string text = lines[i].Trim();
-                            if (text.Length > 300) text = text[..300] + " …";   // one minified line can be megabytes
+                            // one minified line can be megabytes
+                            if (text.Length > 300)
+                                text = text[..300] + " …";
                             string line = $"{rel}:{i + 1}: {text}";
                             results.Add(line);
                             totalChars += line.Length + 1;
-                            if (results.Count >= MAX_RESULTS || totalChars >= SEARCH_MAX_CHARS) { truncated = true; break; }
+                            if (results.Count >= MAX_RESULTS || totalChars >= SEARCH_MAX_CHARS)
+                            {
+                                truncated = true;
+                                break;
+                            }
                         }
                     }
                 }
                 catch { /* skip unreadable / binary files */ }
-                if (truncated) break;
+                if (truncated)
+                    break;
             }
             if (results.Count == 0) return $"No matches found for /{pattern}/.";
             string tail = truncated ? $"\n... (truncated — narrow with path or glob to see more)" : "";
@@ -281,7 +312,8 @@ internal sealed class ServerFileSystem : FileSystem
     {
         string rel = Path.GetRelativePath(baseDir, absFile);
         foreach (string seg in rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-            if (IgnoredDirs.Contains(seg)) return true;
+            if (ignoredDirs.Contains(seg))
+                return true;
         return false;
     }
 
@@ -290,17 +322,23 @@ internal sealed class ServerFileSystem : FileSystem
     /// straight back into read_file, and "relative to a root it isn't under" wouldn't resolve.</summary>
     private string DisplayPath(string absFile) =>
         absFile.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? Path.GetRelativePath(root, absFile) : absFile;
+    /// ##########################
 
-    // ── find_files (from FindFiles.cs) ─────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     find_files (from FindFiles.cs)
+    /// ##########################
     public override Task<string> Find(string argsJson)
     {
-        if (brainVault) return Task.FromResult(BrainSearchRedirect);
+        if (brainVault)
+            return Task.FromResult(BRAIN_SEARCH_REDIRECT);
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             string pattern = (doc.RootElement.GetProperty("pattern").GetString() ?? "").Trim();
             string relDir  = doc.RootElement.TryGetProperty("path", out JsonElement pe) ? (pe.GetString() ?? ".").Trim('"', '\'', ' ') : ".";
-            if (pattern.Length == 0) return Task.FromResult("No pattern provided.");
+            if (pattern.Length == 0)
+                return Task.FromResult("No pattern provided.");
             string? absDir = Resolve(relDir);
             if (absDir is null)            return Task.FromResult("Access denied: path traversal is not allowed.");
             if (!Directory.Exists(absDir)) return Task.FromResult($"Directory not found: {relDir}");
@@ -310,13 +348,19 @@ internal sealed class ServerFileSystem : FileSystem
             bool truncated = false;
             foreach (string file in Directory.EnumerateFiles(absDir, "*", SearchOption.AllDirectories))
             {
-                if (!file.StartsWith(absDir, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!file.StartsWith(absDir, StringComparison.OrdinalIgnoreCase))
+                    continue;
                 string matchRel = Path.GetRelativePath(absDir, file).Replace(Path.DirectorySeparatorChar, '/');
-                if (matchRel.Split('/').Any(seg => IgnoredDirs.Contains(seg))) continue;
+                if (matchRel.Split('/').Any(seg => ignoredDirs.Contains(seg)))
+                    continue;
                 if (rx.IsMatch(matchRel) || rx.IsMatch(Path.GetFileName(matchRel)))
                 {
                     results.Add(DisplayPath(file).Replace(Path.DirectorySeparatorChar, '/'));
-                    if (results.Count >= MAX_RESULTS) { truncated = true; break; }
+                    if (results.Count >= MAX_RESULTS)
+                    {
+                        truncated = true;
+                        break;
+                    }
                 }
             }
             if (results.Count == 0) return Task.FromResult($"No files found matching \"{pattern}\".");
@@ -337,7 +381,11 @@ internal sealed class ServerFileSystem : FileSystem
             switch (c)
             {
                 case '*':
-                    if (i + 1 < glob.Length && glob[i + 1] == '*') { sb.Append(".*"); i++; }
+                    if (i + 1 < glob.Length && glob[i + 1] == '*')
+                    {
+                        sb.Append(".*");
+                        i++;
+                    }
                     else sb.Append("[^/]*");
                     break;
                 case '?': sb.Append("[^/]"); break;
@@ -349,31 +397,41 @@ internal sealed class ServerFileSystem : FileSystem
         sb.Append('$');
         return new Regex(sb.ToString(), RegexOptions.IgnoreCase | RegexOptions.Compiled);
     }
+    /// ##########################
 
-    // ── edit_file (from EditFile.cs) ───────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     edit_file (from EditFile.cs)
+    /// ##########################
     private readonly record struct EditSpec(string New, int StartLine, int EndLine, int InsertAfter);
     private readonly record struct Span(int Start, int Len, string Rep);
 
     private static int ReadEditLine(JsonElement parent, string name)
     {
-        if (!parent.TryGetProperty(name, out JsonElement el)) return 0;
-        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v)) return v;
+        if (!parent.TryGetProperty(name, out JsonElement el))
+            return 0;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v))
+            return v;
         if (el.ValueKind == JsonValueKind.String)
         {
             string digits = new(((el.GetString() ?? "").Where(c => char.IsDigit(c) || c == '-')).ToArray());
-            if (int.TryParse(digits, out int sv)) return sv;
+            if (int.TryParse(digits, out int sv))
+                return sv;
         }
         return 0;
     }
 
     private static int ReadInsertAfter(JsonElement parent)
     {
-        if (!parent.TryGetProperty("insert_after", out JsonElement el)) return -1;
-        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v)) return v;
+        if (!parent.TryGetProperty("insert_after", out JsonElement el))
+            return -1;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v))
+            return v;
         if (el.ValueKind == JsonValueKind.String)
         {
             string digits = new(((el.GetString() ?? "").Where(c => char.IsDigit(c) || c == '-')).ToArray());
-            if (int.TryParse(digits, out int sv)) return sv;
+            if (int.TryParse(digits, out int sv))
+                return sv;
         }
         return -1;
     }
@@ -437,8 +495,10 @@ internal sealed class ServerFileSystem : FileSystem
                     int    anchorLineIdx= after >= 1 ? after - 1 : 0;
                     string anchorIndent = LeadingWhitespace(buf0, lineStarts[anchorLineIdx]);
                     string insRep       = ed.New;
-                    if (insRep.Length > 0) insRep = MatchIndent(insRep, anchorIndent);
-                    if (insRep.Length > 0 && !insRep.EndsWith('\n')) insRep += "\n";
+                    if (insRep.Length > 0)
+                        insRep = MatchIndent(insRep, anchorIndent);
+                    if (insRep.Length > 0 && !insRep.EndsWith('\n'))
+                        insRep += "\n";
                     if (insOff == buf0.Length && buf0.Length > 0 && !buf0.EndsWith('\n') && insRep.Length > 0)
                         insRep = "\n" + insRep;
                     spans.Add(new Span(insOff, 0, insRep));
@@ -477,8 +537,10 @@ internal sealed class ServerFileSystem : FileSystem
                 int offEnd; bool hadNL;
                 if (en < totalLines) { offEnd = lineStarts[en]; hadNL = true; } else { offEnd = buf0.Length; hadNL = false; }
                 string rep = ed.New;
-                if (rep.Length > 0) rep = MatchIndent(rep, LeadingWhitespace(buf0, offStart));
-                if (rep.Length > 0 && hadNL && !rep.EndsWith('\n')) rep += "\n";
+                if (rep.Length > 0)
+                    rep = MatchIndent(rep, LeadingWhitespace(buf0, offStart));
+                if (rep.Length > 0 && hadNL && !rep.EndsWith('\n'))
+                    rep += "\n";
                 spans.Add(new Span(offStart, offEnd - offStart, rep));
             }
 
@@ -534,8 +596,16 @@ internal sealed class ServerFileSystem : FileSystem
     {
         string[] lines = content.Replace("\r", "").Split('\n');
         int from, to;
-        if (lines.Length <= 140) { from = 0; to = lines.Length - 1; }
-        else { from = Math.Max(0, targetLine - 15); to = Math.Min(lines.Length - 1, targetLine + 15); }
+        if (lines.Length <= 140)
+        {
+            from = 0;
+            to = lines.Length - 1;
+        }
+        else
+        {
+            from = Math.Max(0, targetLine - 15);
+            to = Math.Min(lines.Length - 1, targetLine + 15);
+        }
         string body = string.Join("\n", lines[from..(to + 1)].Select((l, i) => $"{from + i + 1,6}: {l}"));
         string tag  = (from == 0 && to == lines.Length - 1) ? "whole file" : $"lines {from + 1}–{to + 1}";
         return $"[Current content — {tag}]\n```\n{body}\n```";
@@ -572,11 +642,13 @@ internal sealed class ServerFileSystem : FileSystem
 
     private static string MatchIndent(string rep, string targetIndent)
     {
-        if (targetIndent.Length == 0 || rep.Length == 0 || rep[0] == '\n') return rep;
+        if (targetIndent.Length == 0 || rep.Length == 0 || rep[0] == '\n')
+            return rep;
 
         int firstIndent = 0;
         while (firstIndent < rep.Length && (rep[firstIndent] == ' ' || rep[firstIndent] == '\t')) firstIndent++;
-        if (firstIndent >= targetIndent.Length) return rep;
+        if (firstIndent >= targetIndent.Length)
+            return rep;
 
         return targetIndent[firstIndent..] + rep;
     }
@@ -587,17 +659,23 @@ internal sealed class ServerFileSystem : FileSystem
         List<string> rl = rep.Replace("\r", "").Split('\n').Select(l => l.Trim()).ToList();
         while (rl.Count > 0 && rl[0].Length == 0)        rl.RemoveAt(0);
         while (rl.Count > 0 && rl[^1].Length == 0)       rl.RemoveAt(rl.Count - 1);
-        if (rl.Count(l => l.Length > 0) < 3) return false;
+        if (rl.Count(l => l.Length > 0) < 3)
+            return false;
 
         string needle = string.Join("\n", rl);
         string hay    = string.Join("\n", buf0.Replace("\r", "").Split('\n').Select(l => l.Trim()));
         int idx = hay.IndexOf(needle, StringComparison.Ordinal);
-        if (idx < 0) return false;
+        if (idx < 0)
+            return false;
         atLine = hay[..idx].Count(c => c == '\n') + 1;
         return true;
     }
+    /// ##########################
 
-    // ── delete_file (from DeleteFile.cs) ───────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     delete_file (from DeleteFile.cs)
+    /// ##########################
     public override Task<string> Delete(string argsJson)
     {
         try
@@ -613,8 +691,12 @@ internal sealed class ServerFileSystem : FileSystem
         }
         catch (Exception ex) { return Task.FromResult($"Error deleting file: {ex.Message}"); }
     }
+    /// ##########################
 
-    // ── move_file (from MoveFile.cs) ───────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     move_file (from MoveFile.cs)
+    /// ##########################
     public override Task<string> Move(string argsJson)
     {
         try
@@ -624,11 +706,13 @@ internal sealed class ServerFileSystem : FileSystem
             string dst = (doc.RootElement.GetProperty("destination").GetString() ?? "").Trim('"', '\'', ' ');
             string? absSrc = Resolve(src);
             string? absDst = Resolve(dst);
-            if (absSrc is null || absDst is null) return Task.FromResult("Access denied: path traversal is not allowed.");
+            if (absSrc is null || absDst is null)
+                return Task.FromResult("Access denied: path traversal is not allowed.");
             if (!File.Exists(absSrc))             return Task.FromResult($"Source not found: {src}");
             if (File.Exists(absDst))              return Task.FromResult($"Destination already exists: {dst}. Choose a different name or delete it first.");
             string? dir = Path.GetDirectoryName(absDst);
-            if (dir is not null) Directory.CreateDirectory(dir);
+            if (dir is not null)
+                Directory.CreateDirectory(dir);
             gate?.History?.Before(absSrc);
             gate?.History?.Before(absDst);
             File.Move(absSrc, absDst);
@@ -636,8 +720,12 @@ internal sealed class ServerFileSystem : FileSystem
         }
         catch (Exception ex) { return Task.FromResult($"Error moving file: {ex.Message}"); }
     }
+    /// ##########################
 
-    // ── write_file (create a new file, or fully replace an existing one) ────────────────────────────
+
+    /// ##########################
+    ///     write_file (create a new file, or fully replace an existing one)
+    /// ##########################
     public override async Task<string> Write(string argsJson)
     {
         try
@@ -647,11 +735,13 @@ internal sealed class ServerFileSystem : FileSystem
             string relPath = (root.GetProperty("path").GetString() ?? "").Trim('"', '\'', ' ');
             string content = root.TryGetProperty("content", out JsonElement c) ? c.GetString() ?? "" : "";
             string? abs = Resolve(relPath);
-            if (abs is null) return "Access denied: path traversal is not allowed.";
+            if (abs is null)
+                return "Access denied: path traversal is not allowed.";
             if (IsRedactionPlaceholder(content))
                 return $"Refused: content was a placeholder (\"[omitted]\"), not real text — re-send the literal content for {relPath}.";
             string? dir = Path.GetDirectoryName(abs);
-            if (dir is not null) Directory.CreateDirectory(dir);
+            if (dir is not null)
+                Directory.CreateDirectory(dir);
             bool existed = File.Exists(abs);
             // Snapshot the pre-write content so RevertFile can undo it (parity with Edit) — matters for the
             // coding pipeline; the memory agents revert via git instead.
@@ -664,8 +754,12 @@ internal sealed class ServerFileSystem : FileSystem
         }
         catch (Exception ex) { return $"Error writing file: {ex.Message}"; }
     }
+    /// ##########################
 
-    // ── list_directory (from ListDirectory.cs) ─────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     list_directory (from ListDirectory.cs)
+    /// ##########################
     public override Task<string> List(string argsJson)
     {
         try
@@ -679,8 +773,10 @@ internal sealed class ServerFileSystem : FileSystem
             int depth = 1;
             if (doc.RootElement.TryGetProperty("depth", out JsonElement depthEl))
             {
-                if (depthEl.ValueKind == JsonValueKind.Number) depth = depthEl.GetInt32();
-                else if (depthEl.ValueKind == JsonValueKind.String && int.TryParse(depthEl.GetString(), out int dp)) depth = dp;
+                if (depthEl.ValueKind == JsonValueKind.Number)
+                    depth = depthEl.GetInt32();
+                else if (depthEl.ValueKind == JsonValueKind.String && int.TryParse(depthEl.GetString(), out int dp))
+                    depth = dp;
             }
             else if (doc.RootElement.TryGetProperty("recursive", out JsonElement recEl)
                 && (recEl.ValueKind == JsonValueKind.True
@@ -710,7 +806,8 @@ internal sealed class ServerFileSystem : FileSystem
 
     private void BuildTree(StringBuilder sb, string absDir, string baseDir, string indent, int currentDepth, int maxDepth, ref int count, ref bool truncated)
     {
-        if (truncated) return;
+        if (truncated)
+            return;
 
         IOrderedEnumerable<string> entries = Directory.GetFileSystemEntries(absDir).OrderBy(Path.GetFileName);
 
@@ -719,8 +816,10 @@ internal sealed class ServerFileSystem : FileSystem
         List<string> files = new();
         foreach (string entry in entries)
         {
-            if (!entry.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase)) continue;
-            if (Directory.Exists(entry)) dirs.Add(entry);
+            if (!entry.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (Directory.Exists(entry))
+                dirs.Add(entry);
             else files.Add(entry);
         }
 
@@ -728,7 +827,11 @@ internal sealed class ServerFileSystem : FileSystem
         // At the deepest level (currentDepth == maxDepth) show everything flat
         foreach (string entry in dirs)
         {
-            if (count >= MAX_ENTRIES) { truncated = true; return; }
+            if (count >= MAX_ENTRIES)
+            {
+                truncated = true;
+                return;
+            }
             string name = Path.GetFileName(entry);
             if (currentDepth < maxDepth)
             {
@@ -749,11 +852,16 @@ internal sealed class ServerFileSystem : FileSystem
 
         foreach (string entry in files)
         {
-            if (count >= MAX_ENTRIES) { truncated = true; return; }
+            if (count >= MAX_ENTRIES)
+            {
+                truncated = true;
+                return;
+            }
             sb.AppendLine($"{indent}{Path.GetFileName(entry)}");
             count++;
         }
     }
 
     // Preview outline building moved to PreviewFormatter (shared with the client-disk path).
+    /// ##########################
 }

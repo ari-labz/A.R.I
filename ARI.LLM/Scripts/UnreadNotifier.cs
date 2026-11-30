@@ -28,14 +28,20 @@ internal sealed class UnreadNotifier
     /// <summary>A reply has just finished on this thread.</summary>
     internal void ReplyFinished(string threadKey, string? ownerId)
     {
-        if (ownerId is null) return;                                              // nobody to ring
+        // nobody to ring
+        if (ownerId is null)
+            return;
         if (hasWatchers(threadKey)) { unreadSince.TryRemove(threadKey, out _); return; }   // they watched it arrive
         DateTime started = DateTime.UtcNow;
-        if (!unreadSince.TryAdd(threadKey, started)) return;                      // already counting from an earlier unread reply
+        // already counting from an earlier unread reply
+        if (!unreadSince.TryAdd(threadKey, started))
+            return;
         _ = Task.Run(async () =>
         {
             await Task.Delay(delay);
-            if (!unreadSince.TryGetValue(threadKey, out DateTime since) || since != started) return;   // read in the meantime
+            // read in the meantime
+            if (!unreadSince.TryGetValue(threadKey, out DateTime since) || since != started)
+                return;
             unreadSince.TryRemove(threadKey, out _);
             if (hasWatchers(threadKey) || latest(threadKey) is not { } now || string.IsNullOrWhiteSpace(now.Text)) return;
             string snippet = Snippet(now.Text);

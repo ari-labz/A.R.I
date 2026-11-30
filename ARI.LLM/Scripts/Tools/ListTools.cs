@@ -34,7 +34,8 @@ internal sealed class ListTools : Tool
         }
 
         string groupsText = ToolGroups.ManifestText();
-        if (ungroupedLines.Count == 0) return Task.FromResult<ToolResult>(groupsText);
+        if (ungroupedLines.Count == 0)
+            return Task.FromResult<ToolResult>(groupsText);
 
         return Task.FromResult<ToolResult>(
             $"{groupsText}\n\nUngrouped tools (request by name, same as a group):\n{string.Join("\n", ungroupedLines)}");

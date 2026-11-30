@@ -8,15 +8,15 @@ namespace ARI.LLM;
 internal static class WebRoles
 {
     /// <summary>The card name a plugin gives its search tool.</summary>
-    internal const string SearchCard = "web_search";
+    internal const string SEARCH_CARD = "web_search";
 
     /// <summary>How a search tool says it found nothing relevant: a result starting with this doesn't use up the search budget.</summary>
-    internal const string NoRelevantPrefix = "No relevant results for";
+    internal const string NO_RELEVANT_PREFIX = "No relevant results for";
 
-    internal const string ReadTool = "fetch_page";
+    internal const string READ_TOOL = "fetch_page";
 
-    internal static bool IsSearch(string name) => PluginTools.Find(name)?.Tool.Card == SearchCard;
-    internal static bool IsRead(string name) => name == ReadTool;
+    internal static bool IsSearch(string name) => PluginTools.Find(name)?.Tool.Card == SEARCH_CARD;
+    internal static bool IsRead(string name) => name == READ_TOOL;
     internal static bool IsWeb(string name) => IsRead(name) || IsSearch(name);
 
     /// <summary>The search tools available right now (from plugins that are switched on and running).</summary>

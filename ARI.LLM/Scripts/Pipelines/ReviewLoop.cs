@@ -12,7 +12,7 @@ namespace ARI.LLM;
 public sealed class PathwayTool
 {
     public string       Name        { get; set; } = "";
-    public List<string> Args        { get; set; } = new();
+    public List<string> Args { get; set; } = new();
     public string       Description { get; set; } = "";
 
     internal string Signature => $"{Name}({string.Join(", ", Args)})";
@@ -30,18 +30,18 @@ internal sealed class ReviewLoop
     /// <summary>The loop for the reply being written in this async flow, if its pipeline has one.</summary>
     internal static readonly AsyncLocal<ReviewLoop?> Active = new();
 
-    internal required Thread      Chat;
+    internal required Thread Chat;
     internal required CustomAgent Reviewer;
-    internal required Agent       Writer;
-    internal required string      ReviewerReplyPort;
+    internal required Agent Writer;
+    internal required string ReviewerReplyPort;
     internal required Func<Dictionary<string, string>> ReviewerInputs;   // its other inputs, read when it runs
-    internal required string      Message;
+    internal required string Message;
     internal string?              LoopPathway;      // the pathway wired back to the writer (e.g. Fail)
     internal string               CritiquePort = "critique";
-    internal int                  MaxRounds = 2;
-    internal DateTime             UserSentAt = DateTime.Now;
-    internal List<Step>           Steps = new();
-    internal Stopwatch            Total = Stopwatch.StartNew();
+    internal int MaxRounds = 2;
+    internal DateTime UserSentAt = DateTime.Now;
+    internal List<Step> Steps = new();
+    internal Stopwatch Total = Stopwatch.StartNew();
 
     internal sealed record Step(string Who, string What, double Seconds, string Kind = "");
 
@@ -72,12 +72,17 @@ internal sealed class ReviewLoop
             Steps.Add(new Step(Reviewer.Name, call, sw.Elapsed.TotalSeconds, loops ? "fail" : name.Equals("Settle", StringComparison.OrdinalIgnoreCase) ? "settle" : "pass"));
             log.Add($"Attempt {attempt}: you called {call}.");
             Shared.Logger.LogInformation("[Review] ({Thread}) attempt {N}: {Call}", Chat.Key, attempt, call);
-            if (!loops) break;
+            if (!loops)
+                break;
 
             fails++;
             Stopwatch rw = Stopwatch.StartNew();
             string revised = await Rewrite(reply, reason, ct);
-            if (revised.Length == 0 || revised == reply) { Steps.Add(new Step(WriterLabel, "could not improve it", rw.Elapsed.TotalSeconds)); continue; }
+            if (revised.Length == 0 || revised == reply)
+            {
+                Steps.Add(new Step(WriterLabel, "could not improve it", rw.Elapsed.TotalSeconds));
+                continue;
+            }
             await apply(ReplyDiff.Edits(reply, revised));
             if (currentReply().Trim() != revised.Trim()) await apply(new() { new ReplyEdit(currentReply().Trim(), revised.Trim()) });
             Steps.Add(new Step(WriterLabel, $"rewrote ({Words(revised)} words) · round {fails + 1}", rw.Elapsed.TotalSeconds));
@@ -138,8 +143,10 @@ internal sealed class ReviewLoop
         StringBuilder added = new();
         added.AppendLine().AppendLine().AppendLine("— added by ARI —");
         added.AppendLine($"Attempt {attempt} of {MaxRounds + 1}. The user has been waiting {filled["seconds_since_reply"]} seconds.");
-        if (log.Count > 0) added.AppendLine(string.Join("\n", log));
-        if (outOfRounds) added.AppendLine("You are out of attempts: the reply can't be sent back again.");
+        if (log.Count > 0)
+            added.AppendLine(string.Join("\n", log));
+        if (outOfRounds)
+            added.AppendLine("You are out of attempts: the reply can't be sent back again.");
         added.AppendLine("Finish by calling exactly one of your tools:");
         foreach (PathwayTool p in offered) added.AppendLine($"  {p.Signature}  {p.Description}");
 
@@ -194,11 +201,17 @@ internal static class ReplyDiff
         int x = 0, y = 0;
         while (x < a.Length || y < b.Length)
         {
-            if (x < a.Length && y < b.Length && a[x] == b[y]) { x++; y++; continue; }
+            if (x < a.Length && y < b.Length && a[x] == b[y])
+            {
+                x++;
+                y++;
+                continue;
+            }
             int ax = x, by = y;
             while ((x < a.Length || y < b.Length) && !(x < a.Length && y < b.Length && a[x] == b[y]))
             {
-                if (y >= b.Length || (x < a.Length && lcs[x + 1, y] >= lcs[x, y + 1])) x++; else y++;
+                if (y >= b.Length || (x < a.Length && lcs[x + 1, y] >= lcs[x, y + 1]))
+                    x++; else y++;
             }
             hunks.Add((ax, x, by, y));
         }
@@ -211,8 +224,10 @@ internal static class ReplyDiff
             string Old() => string.Concat(a[l..r]);
             for (int grow = 0; grow < 12 && (Old().Trim().Length == 0 || Count(before, Old()) != 1); grow++)
             {
-                if (l > 0) l--;
-                if (r < a.Length && (Old().Trim().Length == 0 || Count(before, Old()) != 1)) r++;
+                if (l > 0)
+                    l--;
+                if (r < a.Length && (Old().Trim().Length == 0 || Count(before, Old()) != 1))
+                    r++;
             }
             string oldText = Old();
             if (oldText.Length == 0 || Count(before, oldText) != 1) return new() { new ReplyEdit(before, after) };
@@ -225,7 +240,11 @@ internal static class ReplyDiff
     private static int Count(string s, string part)
     {
         int n = 0, at = 0;
-        while ((at = s.IndexOf(part, at, StringComparison.Ordinal)) >= 0) { n++; at += Math.Max(1, part.Length); }
+        while ((at = s.IndexOf(part, at, StringComparison.Ordinal)) >= 0)
+        {
+            n++;
+            at += Math.Max(1, part.Length);
+        }
         return n;
     }
 }
@@ -240,7 +259,7 @@ internal static class CodeReview
 {
     internal sealed record Rule(string Pattern, string Why);
 
-    private static readonly Rule[] DefaultRules =
+    private static readonly Rule[] defaultRules =
     [
         new(@"Co-Authored-By", "attribution lines are never added to code or commits"),
         new(@"Generated with \[?Claude", "attribution lines are never added to code or commits"),
@@ -252,17 +271,18 @@ internal static class CodeReview
         string path = Path.Combine(Paths.PersistentData, "CodeRules.json");
         try
         {
-            if (!File.Exists(path)) File.WriteAllText(path, JsonSerializer.Serialize(DefaultRules, new JsonSerializerOptions { WriteIndented = true }));
-            return JsonSerializer.Deserialize<List<Rule>>(File.ReadAllText(path), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? DefaultRules.ToList();
+            if (!File.Exists(path)) File.WriteAllText(path, JsonSerializer.Serialize(defaultRules, new JsonSerializerOptions { WriteIndented = true }));
+            return JsonSerializer.Deserialize<List<Rule>>(File.ReadAllText(path), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? defaultRules.ToList();
         }
-        catch { return DefaultRules.ToList(); }
+        catch { return defaultRules.ToList(); }
     }
 
     /// <summary>The changes to the files the Coder touched this turn: a git diff where the project is a repository on this disk, else the list of files.</summary>
     internal static string Changes(string? root, IEnumerable<string> touched)
     {
         List<string> files = touched.Distinct().ToList();
-        if (files.Count == 0) return "";
+        if (files.Count == 0)
+            return "";
         if (root is { Length: > 0 } && Directory.Exists(Path.Combine(root, ".git")))
         {
             try
@@ -294,7 +314,8 @@ internal static class CodeReview
     {
         PipelineGraph? graph = LLMModule.CodeGraph;
         PipelineGraph.Node? coder = graph?.Nodes.FirstOrDefault(n => n.Agent?.Equals("Coder", StringComparison.OrdinalIgnoreCase) == true);
-        if (graph is null || coder is null) return;
+        if (graph is null || coder is null)
+            return;
         PipelineGraph.Node? revNode = graph.Nodes.FirstOrDefault(n => n.Type == "agent" && graph.Edges.Any(e => e.From == coder.Id && e.To == n.Id) && agentByName(n.Agent!)?.Pathways is { Count: > 0 });
         if (revNode is null || agentByName(revNode.Agent!) is not { } reviewer) return;
         PipelineGraph.Edge? back = graph.Edges.FirstOrDefault(e => e.From == revNode.Id && graph.IsPathway(e) && e.To == coder.Id);
@@ -305,10 +326,15 @@ internal static class CodeReview
         for (int round = 1; round <= max + 1 && !ct.IsCancellationRequested; round++)
         {
             string changes = Changes(root, filesThisTurn());
-            if (changes.Length == 0) return;
+            if (changes.Length == 0)
+                return;
             string? hard = HardRuleBroken(changes);
             string choice; string reason = "";
-            if (hard is not null) { choice = back?.FromPort ?? "Fail"; reason = hard; }
+            if (hard is not null)
+            {
+                choice = back?.FromPort ?? "Fail";
+                reason = hard;
+            }
             else
             {
                 ReviewLoop ask = new()
@@ -321,7 +347,8 @@ internal static class CodeReview
             }
             Shared.Logger.LogInformation("[CodeReview] ({Thread}) round {N}: {Choice} {Reason}", thread.Key, round, choice, reason);
             bool loops = back is not null && choice.Equals(back.FromPort, StringComparison.OrdinalIgnoreCase) && fails < max;
-            if (!loops) return;
+            if (!loops)
+                return;
             Reflector.Record(thread.Key, ReflectMode.Work, [new ReplyEdit("code review", reason)]);
             fails++;
             report = await again($"[Code review] {reason}\nFix this in the code. If you think the review is wrong, say why instead of changing anything.");
@@ -334,7 +361,7 @@ internal static class CodeReview
 /// the reviewer weighs. This is how the rules are refined over time from what the owner likes and doesn't.</summary>
 internal sealed class CodeRuleTool : Tool
 {
-    private const string LearnedHeading = "## Learned from corrections";
+    private const string LEARNED_HEADING = "## Learned from corrections";
 
     internal override string Name => "code_rule";
 
@@ -371,16 +398,18 @@ internal sealed class CodeRuleTool : Tool
         if (kind == "list")
         {
             string hard = string.Join("\n", CodeReview.Rules().Select(r => $"- /{r.Pattern}/ — {r.Why}"));
-            int at = conventions.IndexOf(LearnedHeading, StringComparison.Ordinal);
-            return Task.FromResult<ToolResult>($"Hard rules:\n{hard}\n\nSoft preferences learned from corrections:\n{(at >= 0 ? conventions[(at + LearnedHeading.Length)..].Trim() : "(none yet)")}");
+            int at = conventions.IndexOf(LEARNED_HEADING, StringComparison.Ordinal);
+            return Task.FromResult<ToolResult>($"Hard rules:\n{hard}\n\nSoft preferences learned from corrections:\n{(at >= 0 ? conventions[(at + LEARNED_HEADING.Length)..].Trim() : "(none yet)")}");
         }
-        if (rule.Length == 0) return Task.FromResult<ToolResult>("[Error: give the rule.]");
+        if (rule.Length == 0)
+            return Task.FromResult<ToolResult>("[Error: give the rule.]");
 
         if (kind == "hard")
         {
             try { _ = new Regex(rule); } catch (ArgumentException e) { return Task.FromResult<ToolResult>($"[Error: that isn't a valid regular expression: {e.Message}]"); }
             List<CodeReview.Rule> rules = CodeReview.Rules();
-            if (rules.Any(r => r.Pattern == rule)) return Task.FromResult<ToolResult>("That hard rule is already there.");
+            if (rules.Any(r => r.Pattern == rule))
+                return Task.FromResult<ToolResult>("That hard rule is already there.");
             rules.Add(new CodeReview.Rule(rule, why.Length > 0 ? why : rule));
             File.WriteAllText(Path.Combine(Paths.PersistentData, "CodeRules.json"), JsonSerializer.Serialize(rules, new JsonSerializerOptions { WriteIndented = true }));
             return Task.FromResult<ToolResult>($"Saved hard rule /{rule}/ ({why}). Every review from now on fails an added line that matches it.");
@@ -388,8 +417,9 @@ internal sealed class CodeRuleTool : Tool
         if (kind == "soft")
         {
             if (LLMModule.ConventionsSaver is not { } save) return Task.FromResult<ToolResult>("[Error: the coding conventions can't be saved on this server.]");
-            if (conventions.Contains(rule, StringComparison.OrdinalIgnoreCase)) return Task.FromResult<ToolResult>("That preference is already in the conventions.");
-            string updated = conventions.Contains(LearnedHeading) ? conventions.TrimEnd() + $"\n- {rule}\n" : conventions.TrimEnd() + $"\n\n{LearnedHeading}\n- {rule}\n";
+            if (conventions.Contains(rule, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult<ToolResult>("That preference is already in the conventions.");
+            string updated = conventions.Contains(LEARNED_HEADING) ? conventions.TrimEnd() + $"\n- {rule}\n" : conventions.TrimEnd() + $"\n\n{LEARNED_HEADING}\n- {rule}\n";
             save(updated.TrimStart());
             return Task.FromResult<ToolResult>($"Saved to the coding conventions: {rule} The reviewer weighs it from the next change on.");
         }

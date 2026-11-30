@@ -149,14 +149,14 @@ internal static class ToolFactories
 
     private static Tool With<T>(Thread t) where T : Tool, new() => new T { CallThread = t };
 
-    private static readonly HashSet<string> AdminChatOnly = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> adminChatOnly = new(StringComparer.OrdinalIgnoreCase)
     {
         "shell", "shell_job", "run_code", "http_request", "download_file", "ssh", "browser", "tool_docs", "write_tool", "test_tool", "read_tool", "list_my_tools", "delete_tool",
         "plugin_docs", "write_plugin", "test_plugin", "read_plugin", "list_my_plugins", "delete_plugin",
     };
 
     /// <summary>True when this conversation is never given the tool at all (owner-only tools on a guest's or Discord thread), so there is nothing to tell her about it.</summary>
-    internal static bool Withheld(string name, Thread t) => (t.IsGuarded && MASTER_ONLY_TOOLS.Contains(name)) || (AdminChatOnly.Contains(name) && !t.IsAdminChat);
+    internal static bool Withheld(string name, Thread t) => (t.IsGuarded && masterOnlyTools.Contains(name)) || (adminChatOnly.Contains(name) && !t.IsAdminChat);
 
     private static bool IsVault(Thread t, string root) => t.IsBrainVault || Directory.Exists(Path.Combine(root, ".obsidian"));
 
@@ -173,13 +173,19 @@ internal static class ToolFactories
     /// it only adds what's missing, so it runs when the conversation is made and again on each message, when we know who is talking.</summary>
     internal static void SyncPinned(Thread t)
     {
-        if (t.Internal) return;
+        if (t.Internal)
+            return;
         foreach (string name in ToolRegistry.PinnedNames())
         {
             // Tools that act on this machine are only ever given to the owner chatting in the app, never a Discord or guest thread.
-            bool withheld = (t.IsGuarded && MASTER_ONLY_TOOLS.Contains(name)) || (AdminChatOnly.Contains(name) && !t.IsAdminChat);
-            if (t.tools.ContainsKey(name)) { if (withheld) t.UnregisterTool(name); continue; }
-            if (!withheld && TryBuild(name, t, out Tool tool)) tool.Register(t);
+            bool withheld = (t.IsGuarded && masterOnlyTools.Contains(name)) || (adminChatOnly.Contains(name) && !t.IsAdminChat);
+            if (t.tools.ContainsKey(name))
+            {
+                if (withheld) t.UnregisterTool(name);
+                continue;
+            }
+            if (!withheld && TryBuild(name, t, out Tool tool))
+                tool.Register(t);
         }
         foreach (string name in t.tools.Keys.ToList())
             if (PluginTools.Find(name) is { } owned && !PluginTools.IsAvailable(owned.Plugin)) t.UnregisterTool(name);
@@ -187,8 +193,8 @@ internal static class ToolFactories
 
     // Filesystem tool names that unlock when a FilesystemRoot is set.
     // Read-only subset registered for dream/read-only agents; full set for normal agents.
-    private static readonly string[] FilesystemReadToolNames  = ["preview_file", "read_file", "read_document", "read_docx", "read_xlsx", "read_pdf", "read_pptx", "list_directory", "search_files", "find_files", "search_vault"];
-    private static readonly string[] FilesystemWriteToolNames = ["edit_file", "edit_files", "write_file", "write_xlsx", "edit_xlsx", "write_docx", "edit_docx", "write_pptx", "write_pdf", "make_chart", "ocr", "edit_image", "convert_document", "archive", "pdf_merge", "pdf_extract_pages", "deliver_file", "create_scratchpad", "build_project"];
+    private static readonly string[] filesystemReadToolNames  = ["preview_file", "read_file", "read_document", "read_docx", "read_xlsx", "read_pdf", "read_pptx", "list_directory", "search_files", "find_files", "search_vault"];
+    private static readonly string[] filesystemWriteToolNames = ["edit_file", "edit_files", "write_file", "write_xlsx", "edit_xlsx", "write_docx", "edit_docx", "write_pptx", "write_pdf", "make_chart", "ocr", "edit_image", "convert_document", "archive", "pdf_merge", "pdf_extract_pages", "deliver_file", "create_scratchpad", "build_project"];
 
     /// <summary>
     /// Registers all filesystem tools that now resolve for the thread. Call this immediately after
@@ -199,8 +205,8 @@ internal static class ToolFactories
     internal static void RegisterFilesystemTools(Thread thread, bool readOnly = false)
     {
         IEnumerable<string> names = readOnly
-            ? FilesystemReadToolNames
-            : FilesystemReadToolNames.Concat(FilesystemWriteToolNames);
+            ? filesystemReadToolNames
+            : filesystemReadToolNames.Concat(filesystemWriteToolNames);
 
         foreach (string name in names)
             if (TryBuild(name, thread, out Tool tool))
@@ -210,11 +216,11 @@ internal static class ToolFactories
     internal static IEnumerable<string> AllNames() => factories.Keys.Concat(CustomTools.Names).Concat(PluginTools.Names).Concat(McpTools.Names).Distinct(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>True for a tool ARI itself ships, not one a plugin brought.</summary>
-    internal static bool IsCoreBuiltIn(string name) => factories.ContainsKey(name) && !PluginReplaceable.Contains(name);
+    internal static bool IsCoreBuiltIn(string name) => factories.ContainsKey(name) && !pluginReplaceable.Contains(name);
 
     /// <summary>Built-in tools a plugin may bring its own version of. While that plugin runs, its version is the one Ari gets
     /// (TryBuild asks plugins first). generate_image: the ComfyUI plugin replaces the ImageGen module's.</summary>
-    private static readonly HashSet<string> PluginReplaceable = new(StringComparer.OrdinalIgnoreCase) { "generate_image" };
+    private static readonly HashSet<string> pluginReplaceable = new(StringComparer.OrdinalIgnoreCase) { "generate_image" };
 
     internal static bool IsBuiltIn(string name) => factories.ContainsKey(name) || PluginTools.IsProvided(name);
 
@@ -223,7 +229,7 @@ internal static class ToolFactories
     internal static string UnavailableReason(string toolName, Thread thread) => toolName.ToLowerInvariant() switch
     {
         _ when !ToolRegistry.IsEnabled(toolName) => "it has been switched off in the control panel",
-        _ when thread.IsGuarded && MASTER_ONLY_TOOLS.Contains(toolName) => "it isn't available in this conversation",
+        _ when thread.IsGuarded && masterOnlyTools.Contains(toolName) => "it isn't available in this conversation",
         _ when PluginTools.Find(toolName) is { } owned => PluginTools.WhyUnavailable(owned.Plugin),
         "spawn_agent" or "wait_for_agent" or "cancel_agent" when SubagentManager.Agent is null
                                                          => "subagents aren't configured on this server",
@@ -237,16 +243,16 @@ internal static class ToolFactories
 
     private static string FilesystemReason(string toolName, Thread thread) => thread.FilesystemRoot switch
     {
-        null when !FilesystemToolNames.Contains(toolName) => "it needs a module or connection that isn't available right now",
+        null when !filesystemToolNames.Contains(toolName) => "it needs a module or connection that isn't available right now",
         null => "this conversation has no project bound on the server — call bind_project first",
         { } root when toolName.Equals("git", StringComparison.OrdinalIgnoreCase) => $"no git repositories were found in {root}",
         _ => "it needs a module or connection that isn't available right now",
     };
 
-    private static readonly HashSet<string> FilesystemToolNames = new(FilesystemReadToolNames.Concat(FilesystemWriteToolNames).Append("git").Append("git_clone").Append("build_project"), StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> filesystemToolNames = new(filesystemReadToolNames.Concat(filesystemWriteToolNames).Append("git").Append("git_clone").Append("build_project"), StringComparer.OrdinalIgnoreCase);
 
     // Tools that reach the Master's own life, so anyone else she talks to never gets them.
-    private static readonly HashSet<string> MASTER_ONLY_TOOLS = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> masterOnlyTools = new(StringComparer.OrdinalIgnoreCase)
     {
         "search_brain", "recall_memory", "ask_memory", "memories_on", "create_memory", "edit_memory", "delete_memory", "neighbours",
         "create_event", "create_reminder", "list_events", "delete_entry", "propose_persona_edit",
@@ -264,8 +270,10 @@ internal static class ToolFactories
     internal static bool TryBuild(string toolName, Thread thread, out Tool tool, bool ignoreSettings = false)
     {
         tool = null!;
-        if (!ignoreSettings && !ToolRegistry.IsEnabled(toolName)) return false;
-        if (thread.IsGuarded && MASTER_ONLY_TOOLS.Contains(toolName)) return false;
+        if (!ignoreSettings && !ToolRegistry.IsEnabled(toolName))
+            return false;
+        if (thread.IsGuarded && masterOnlyTools.Contains(toolName))
+            return false;
         // A plugin's tools exist only while the plugin is switched on and running.
         if (PluginTools.Find(toolName) is { } owned)
         {
@@ -286,7 +294,8 @@ internal static class ToolFactories
             tool = CustomTools.Host(toolName, thread);
             return true;
         }
-        if (!factories.TryGetValue(toolName, out Func<Thread, Tool?>? factory)) return false;
+        if (!factories.TryGetValue(toolName, out Func<Thread, Tool?>? factory))
+            return false;
         if (factory(thread) is not { } built) return false;
         tool = built;
         return true;
@@ -299,7 +308,11 @@ internal static class ToolFactories
         List<Tool> loaded = new(); List<string> unavailable = new();
         if (ToolGroups.TryGet(group, out ToolGroupDef def))
             foreach (string name in def.Tools)
-                if (TryBuild(name, thread, out Tool tool)) { tool.Register(thread); loaded.Add(tool); }
+                if (TryBuild(name, thread, out Tool tool))
+                {
+                    tool.Register(thread);
+                    loaded.Add(tool);
+                }
                 else unavailable.Add(name);
         return (loaded, unavailable);
     }

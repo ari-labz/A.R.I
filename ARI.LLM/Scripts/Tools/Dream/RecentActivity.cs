@@ -48,7 +48,8 @@ internal sealed partial class RecentActivity : Tool
         foreach (string dayName in dayDirs)
         {
             DateOnly day = DateOnly.Parse(dayName);
-            if (day.ToDateTime(TimeOnly.MinValue) < cutoff.Date && lastMessage is not null) break;
+            if (day.ToDateTime(TimeOnly.MinValue) < cutoff.Date && lastMessage is not null)
+                break;
 
             string dir = Path.Combine(Paths.ChatLogs, dayName);
             foreach (string file in Directory.GetFiles(dir, "*.md"))
@@ -57,16 +58,20 @@ internal sealed partial class RecentActivity : Tool
                 try { text = File.ReadAllText(file); } catch { continue; }
 
                 MatchCollection matches = MasterLine().Matches(text);
-                if (matches.Count == 0) continue;
+                if (matches.Count == 0)
+                    continue;
 
                 DateTime dayStart = day.ToDateTime(TimeOnly.MinValue);
-                if (dayStart >= cutoff.Date) activeDays.Add(day);
+                if (dayStart >= cutoff.Date)
+                    activeDays.Add(day);
 
                 foreach (Match m in matches)
                 {
-                    if (!TimeOnly.TryParse(m.Groups[1].Value, out TimeOnly time)) continue;
+                    if (!TimeOnly.TryParse(m.Groups[1].Value, out TimeOnly time))
+                        continue;
                     DateTime ts = day.ToDateTime(time);
-                    if (lastMessage is null || ts > lastMessage) lastMessage = ts;
+                    if (lastMessage is null || ts > lastMessage)
+                        lastMessage = ts;
                 }
             }
         }

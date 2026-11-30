@@ -23,7 +23,8 @@ public class HttpRequest : Tool
 
     public override string OnValidate()
     {
-        if (!IsAdmin) return "Only the owner, chatting in the app, can make arbitrary web requests.";
+        if (!IsAdmin)
+            return "Only the owner, chatting in the app, can make arbitrary web requests.";
         return Uri.TryCreate(Url, UriKind.Absolute, out Uri u) && u.Scheme is "http" or "https" ? null : "The address must start with http:// or https://.";
     }
 
@@ -33,9 +34,12 @@ public class HttpRequest : Tool
         foreach (string line in (Headers ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             int i = line.IndexOf(':');
-            if (i <= 0) continue;
+            if (i <= 0)
+                continue;
             string name = line[..i].Trim(), value = line[(i + 1)..].Trim();
-            if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)) continue;   // belongs to the body
+            // belongs to the body
+            if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+                continue;
             req.Headers.TryAddWithoutValidation(name, value);
         }
         if (!string.IsNullOrEmpty(Body))

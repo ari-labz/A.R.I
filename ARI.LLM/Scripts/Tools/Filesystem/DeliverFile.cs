@@ -38,7 +38,8 @@ internal sealed class DeliverFile : Tool
     internal override Task<ToolResult> Execute(string argsJson)
     {
         string path = ExtractPath(argsJson);
-        if (path.Length == 0) return Task.FromResult<ToolResult>("No path given — pass the path of the file to deliver.");
+        if (path.Length == 0)
+            return Task.FromResult<ToolResult>("No path given — pass the path of the file to deliver.");
         return Task.FromResult<ToolResult>($"Delivered {Path.GetFileName(path)} to the user as a download. They can see it now: if you have already said what is in it, stop here and do not say it again.");
     }
 

@@ -83,24 +83,24 @@ public class Response : ThreadItem
     /// receiving reasoning deltas; PrefillSeconds is the server reading the prompt (request sent → first
     /// delta, summed per request); TypingSeconds is time receiving answer/tool-call deltas. TotalSeconds is
     /// the whole turn — anything above the three buckets' sum is tool execution or stream stalls.</summary>
-    public double?          ThinkingSeconds { get; set; }
-    public double?          PrefillSeconds  { get; set; }
-    public double?          TypingSeconds   { get; set; }
-    public double?          TotalSeconds    { get; set; }
-    public double?          RecallSeconds   { get; set; }
-    public int?             ToolCallCount   { get; set; }
-    public string?          RecallNotes     { get; set; }
-    public string?          ContextSummary  { get; set; }
+    public double? ThinkingSeconds { get; set; }
+    public double? PrefillSeconds { get; set; }
+    public double? TypingSeconds { get; set; }
+    public double? TotalSeconds { get; set; }
+    public double? RecallSeconds { get; set; }
+    public int? ToolCallCount { get; set; }
+    public string? RecallNotes { get; set; }
+    public string? ContextSummary { get; set; }
     /// <summary>URLs (and their fetched content) visited by web tools during this turn, shown as Sources in the DTI block.</summary>
-    public List<WebSource>? WebSources      { get; set; }
+    public List<WebSource>? WebSources { get; set; }
 
     /// <summary>Prompt-appraisal telemetry (DTI only): the grade the Appraisal agent gave this turn's prompt
     /// and the wall-clock thinking budget (seconds) it mapped to. Null when the turn was not appraised.</summary>
-    public int?             AppraisalGrade   { get; set; }
-    public int?             AppraisalSeconds { get; set; }
+    public int? AppraisalGrade { get; set; }
+    public int? AppraisalSeconds { get; set; }
 
     /// <summary>Grouped telemetry + debug-dump fields (token stats, request/response dumps).</summary>
-    public ResponseData     Data { get; set; } = new();
+    public ResponseData Data { get; set; } = new();
 
     /// <summary>A response shown to the user but never re-entered into the model's context — e.g. a Coder
     /// sub-agent's work mirrored into the orchestrator's thread for live display. The orchestrator (architect)

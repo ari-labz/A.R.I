@@ -96,14 +96,18 @@ public class Thread
     /// tool results, or (for a thread that keeps its tool results) in an earlier turn's still inside the window.</summary>
     internal bool HasInView(string text)
     {
-        if (text.Trim().Length == 0) return false;
-        if (OpeningContext?.Contains(text, StringComparison.Ordinal) == true) return true;
+        if (text.Trim().Length == 0)
+            return false;
+        if (OpeningContext?.Contains(text, StringComparison.Ordinal) == true)
+            return true;
         for (int i = Math.Min(contextStartIndex, History.Count); i < History.Count; i++)
         {
             if (History[i] is not Response { Trace: { } trace } response) continue;
-            if (!KeepToolResults && response != streamingResponse) continue;
+            if (!KeepToolResults && response != streamingResponse)
+                continue;
             foreach (TraceStep step in trace.ToList())
-                if (step.Kind == "tool_result" && step.Text?.Contains(text, StringComparison.Ordinal) == true) return true;
+                if (step.Kind == "tool_result" && step.Text?.Contains(text, StringComparison.Ordinal) == true)
+                    return true;
         }
         return false;
     }
@@ -205,22 +209,22 @@ public class Thread
     /// the thread has no filesystem yet, so the file tools (read/write/edit/git/build) don't resolve — a
     /// scratchpad or project gives it one. ToolFactories reads this for ANY agent's request_tools call;
     /// availability depends on this state, not on which agent is asking (no per-agent allowlist).</summary>
-    internal string? FilesystemRoot   { get; set; }
+    internal string? FilesystemRoot { get; set; }
     // Created on first use: a chat that isn't a Code thread had none, so its reads were never recorded and edit_file
     // refused every file with "read it first", however often she had.
     private FileSnapshots? snapshots;
-    internal FileSnapshots? Snapshots     { get => snapshots ??= new FileSnapshots { History = Internal ? null : Edits }; set => snapshots = value; }
+    internal FileSnapshots? Snapshots { get => snapshots ??= new FileSnapshots { History = Internal ? null : Edits }; set => snapshots = value; }
     private EditHistory? edits;
     /// <summary>Undo for this conversation's file changes, grouped by reply (revert_edits).</summary>
     internal EditHistory Edits => edits ??= new EditHistory(Path.Combine(Paths.ServerDir("EditHistory"), threadKey));
-    internal bool     IsBrainVault { get; set; }
-    internal bool     IsRemoteProject { get; set; }
+    internal bool IsBrainVault { get; set; }
+    internal bool IsRemoteProject { get; set; }
     /// <summary>A desktop app has joined this conversation at some point. From then on its commands belong on that machine,
     /// even while the conversation is open on the web or a phone.</summary>
-    internal bool     DesktopBound { get; set; }
+    internal bool DesktopBound { get; set; }
     /// <summary>The desktop app is connected to this conversation right now (its run_command and file tools are registered).</summary>
-    internal bool     DesktopConnected { get; set; }
-    internal CancellationToken Ct  { get; set; }
+    internal bool DesktopConnected { get; set; }
+    internal CancellationToken Ct { get; set; }
 
     /// <summary>Monotonic user-turn counter, incremented by the pipeline at the start of each user request.
     /// Client-side tool guardrails (e.g. the read-dedup "already read" short-circuit) scope their state to the
@@ -276,12 +280,14 @@ public class Thread
 
     internal readonly Dictionary<string, (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun)> tools = new();
 
-    // ── Lifecycle ──────────────────────────────────────────────────────────────
-    public ThreadState               State           = ThreadState.Active;
+    /// ##########################
+    ///     Lifecycle
+    /// ##########################
+    public ThreadState State = ThreadState.Active;
     internal readonly List<TimeSpan> responseSamples = new();
-    internal DateTime                ariRepliedAt    = DateTime.MinValue;
-    internal Timer?                  inactivityTimer;
-    internal Timer?                  dormantTimer;
+    internal DateTime ariRepliedAt = DateTime.MinValue;
+    internal Timer? inactivityTimer;
+    internal Timer? dormantTimer;
 
     public DateTime LastMessageAt { get; internal set; } = DateTime.MinValue;
 
@@ -327,18 +333,23 @@ public class Thread
         get
         {
             TimeSpan floor = TimeSpan.FromMinutes(RESPONSE_WINDOW_FLOOR_MIN);
-            if (responseSamples.Count == 0) return floor;
+            if (responseSamples.Count == 0)
+                return floor;
             double avgSec   = responseSamples.Average(s => s.TotalSeconds);
             TimeSpan window = TimeSpan.FromSeconds(avgSec) + TimeSpan.FromMinutes(RESPONSE_WINDOW_BUFFER_MIN);
             return window > floor ? window : floor;
         }
     }
+    /// ##########################
 
-    // ── Send-loop state ────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Send-loop state
+    /// ##########################
     // These are accessed by Agent.Prompt / Agent.Send during request processing.
     // preserveOnCancel is also set by Pipeline.cs on cancel.
-    internal readonly SemaphoreSlim sendLock         = new(1, 1);
-    internal bool                   preserveOnCancel = false;
+    internal readonly SemaphoreSlim sendLock = new(1, 1);
+    internal bool preserveOnCancel = false;
 
     internal volatile LiveCallInfo? liveCallInfo;
     public LiveCallInfo? LiveCall => liveCallInfo;
@@ -378,9 +389,13 @@ public class Thread
     public string? StreamingText => streamingResponse?.StreamText;
 
     internal void SetLiveCall(LiveCallInfo liveCall) => liveCallInfo = liveCall;
-    internal void ClearLiveCall()                    => liveCallInfo = null;
+    internal void ClearLiveCall() => liveCallInfo = null;
+    /// ##########################
 
-    // ── Attachments ────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Attachments
+    /// ##########################
     private readonly List<Attachment> pendingMessageAtts = new();
 
     internal string? PlatformContext { get; set; }
@@ -428,7 +443,7 @@ public class Thread
     /// <summary>The lane this conversation uses in each slot pool (pool name → slot id), chosen the first time it needs one
     /// and kept, so its prompt cache stays on one llama-server slot. See <see cref="NamedSlot.Pool"/>.</summary>
     internal ConcurrentDictionary<string, Guid> PoolLanes { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public   string  Key             => threadKey;
+    public string Key => threadKey;
 
     internal event Action? Updated;
     internal event Action? BufferFull;
@@ -443,32 +458,41 @@ public class Thread
     /// the API-relative URL path the client can fetch immediately.</summary>
     internal event Action<string>? ScratchpadFileReady;
 
-    internal void RaiseUpdated()                              => Updated?.Invoke();
-    internal void RaiseExchangeCompleted(string p, string r)  => ExchangeCompleted?.Invoke(p, r);
-    internal void RaiseBufferFull()                           => BufferFull?.Invoke();
-    internal void RaiseStreaming(string text)                 => Streaming?.Invoke(text);
-    internal void RaiseStreamingFinished()                    => StreamingFinished?.Invoke();
-    internal void RaiseScratchpadFileReady(string url)        => ScratchpadFileReady?.Invoke(url);
+    internal void RaiseUpdated() => Updated?.Invoke();
+    internal void RaiseExchangeCompleted(string p, string r) => ExchangeCompleted?.Invoke(p, r);
+    internal void RaiseBufferFull() => BufferFull?.Invoke();
+    internal void RaiseStreaming(string text) => Streaming?.Invoke(text);
+    internal void RaiseStreamingFinished() => StreamingFinished?.Invoke();
+    internal void RaiseScratchpadFileReady(string url) => ScratchpadFileReady?.Invoke(url);
+    /// ##########################
 
-    // ── Constructor ─────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Constructor
+    /// ##########################
     internal Thread(ThreadPipeline pipeline, string threadKey, string? platformContext = null)
     {
         Pipeline        = pipeline;
         this.threadKey  = threadKey;
         PlatformContext = platformContext;
     }
+    /// ##########################
 
-    // ── Tools ───────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Tools
+    /// ##########################
     public void RegisterTool(string name, object schema, Func<string, Task<ToolResult>> executor, Func<string, string>? displayFormatter = null, Func<string, string>? displayAfterFormatter = null, Func<string, string?>? streamingDisplayFormatter = null, Func<string, string?>? streamingPreCheck = null, Func<string, string?>? preCheck = null, Func<string, ToolResult, ToolResult>? postRun = null)
         => tools[name] = (schema, executor, displayFormatter, displayAfterFormatter, streamingDisplayFormatter, streamingPreCheck, preCheck, postRun);
 
     public void UnregisterTool(string name)
         => tools.Remove(name);
+    /// ##########################
 
-    // ── History ─────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     History
+    /// ##########################
     /// <summary>When the history exceeds maxChars, whole turns are evicted from the front until
     /// it fits within this fraction of the budget. Evicting past the trigger point (hysteresis)
     /// keeps the window start — and therefore the llama-server prompt prefix — stable for many
@@ -496,7 +520,8 @@ public class Thread
 
     internal List<ThreadMessage> GetChatHistory(int maxMessages = 0, int maxChars = 0)
     {
-        if (contextStartIndex > History.Count) contextStartIndex = 0;
+        if (contextStartIndex > History.Count)
+            contextStartIndex = 0;
 
         List<(ThreadMessage Msg, int HistoryIndex, int Chars, bool EndsTurn)> kept = new();
         int charCount = 0;
@@ -507,7 +532,8 @@ public class Thread
         {
             ThreadItem item = History[i];
             string? content = item.ContextText;
-            if (string.IsNullOrEmpty(content)) continue;
+            if (string.IsNullOrEmpty(content))
+                continue;
 
             string author  = item.AuthorName ?? string.Empty;
             int    itemLen = author.Length + 2 + content.Length;
@@ -549,7 +575,9 @@ public class Thread
                 int next = firstKept;
                 while (next < kept.Count && !kept[next].EndsTurn) next++;
                 next++;
-                if (next >= kept.Count) break; // never evict the final (possibly still-open) turn
+                // never evict the final (possibly still-open) turn
+                if (next >= kept.Count)
+                    break;
 
                 for (int j = firstKept; j < next; j++) charCount -= kept[j].Chars;
                 firstKept = next;
@@ -579,7 +607,9 @@ public class Thread
                 int next = firstKept;
                 while (next < kept.Count && !kept[next].EndsTurn) next++;
                 next++;
-                if (next >= kept.Count) break;   // never evict the final (possibly still-open) turn
+                // never evict the final (possibly still-open) turn
+                if (next >= kept.Count)
+                    break;
 
                 firstKept = next;
             }
@@ -595,9 +625,12 @@ public class Thread
         foreach ((ThreadMessage msg, _, _, _) in kept) result.Add(msg);
         return result;
     }
+    /// ##########################
 
-    // ── Lifecycle ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Lifecycle
+    /// ##########################
     // State machine: active ─window─▶ inactive ─1h─▶ dormant ─1h(+Engram)─▶ deleted; unread ─3h─▶ dormant.
     // Timers are single-shot; each transition disposes the previous and arms the next. inactivityTimer
     // carries the active→inactive (and unread→dormant) countdown; dormantTimer carries inactive→dormant,
@@ -618,7 +651,8 @@ public class Thread
     /// the response is in flight and <see cref="OnResponseComplete"/> arms it when generation ends.</summary>
     internal void OnUserSend()
     {
-        if (State == ThreadState.Deleted) return;
+        if (State == ThreadState.Deleted)
+            return;
         DisposeTimers();
         State               = ThreadState.Streaming;
         EngramProcessed     = false;
@@ -629,7 +663,8 @@ public class Thread
     /// Return to active and arm the response window so the thread doesn't strand in Streaming.</summary>
     internal void OnGenerationAborted()
     {
-        if (State != ThreadState.Streaming) return;
+        if (State != ThreadState.Streaming)
+            return;
         State = ThreadState.Active;
         ArmResponseWindow();
     }
@@ -641,7 +676,8 @@ public class Thread
     /// (and run Engram) while Ari is still generating.</summary>
     internal void OnUserTyping()
     {
-        if (State is ThreadState.Deleted or ThreadState.Streaming) return;
+        if (State is ThreadState.Deleted or ThreadState.Streaming)
+            return;
         DisposeTimers();
         State = ThreadState.Active;
         ArmResponseWindow();
@@ -650,7 +686,8 @@ public class Thread
     /// <summary>Ari has finished a response — start the response-window countdown toward inactive.</summary>
     internal void OnResponseComplete()
     {
-        if (State == ThreadState.Deleted) return;
+        if (State == ThreadState.Deleted)
+            return;
         ariRepliedAt = DateTime.UtcNow;
         State        = ThreadState.Active;
         ArmResponseWindow();
@@ -660,7 +697,8 @@ public class Thread
     /// dormant (Engram is skipped there since there are no user messages).</summary>
     internal void StartUnread()
     {
-        if (State == ThreadState.Deleted) return;
+        if (State == ThreadState.Deleted)
+            return;
         DisposeTimers();
         State = ThreadState.Unread;
         Shared.Logger.LogInformation("[Thread] ({ThreadKey}) unread — awaiting reply for {Hours}h.", threadKey, UNREAD_GRACE_HOURS);
@@ -675,7 +713,8 @@ public class Thread
 
     private void ToInactive()
     {
-        if (State != ThreadState.Active) return;
+        if (State != ThreadState.Active)
+            return;
         State = ThreadState.Inactive;
         Shared.Logger.LogInformation("[Thread] ({ThreadKey}) inactive — dormant in {Min}m.", threadKey, INACTIVE_TO_DORMANT_MIN);
         BecameInactive?.Invoke();
@@ -685,7 +724,8 @@ public class Thread
 
     private void ToDormant()
     {
-        if (State is not (ThreadState.Inactive or ThreadState.Unread)) return;
+        if (State is not (ThreadState.Inactive or ThreadState.Unread))
+            return;
         State = ThreadState.Dormant;
         Shared.Logger.LogInformation("[Thread] ({ThreadKey}) dormant; deletion in {Min}m.", threadKey, DORMANT_TO_DELETE_MIN);
         BecameDormant?.Invoke();   // Engram runs here; handler marks EngramProcessed when there's nothing to save
@@ -701,7 +741,8 @@ public class Thread
     internal void Delete()
     {
         edits?.Delete();
-        if (State == ThreadState.Deleted) return;
+        if (State == ThreadState.Deleted)
+            return;
 
         if (!EngramProcessed && HasUserMessages && !Internal)
         {
@@ -709,7 +750,8 @@ public class Thread
             TimeSpan gated = DateTime.UtcNow - engramGateStartedAt.Value;
             if (gated < TimeSpan.FromMinutes(DELETE_GATE_MAX_MIN))
             {
-                if (State != ThreadState.Dormant) State = ThreadState.Dormant;
+                if (State != ThreadState.Dormant)
+                    State = ThreadState.Dormant;
                 Shared.Logger.LogInformation("[Thread] ({ThreadKey}) delete gated — running Engram first; retrying in {Sec}s.", threadKey, DELETE_RETRY_SEC);
                 BecameDormant?.Invoke();   // (re)trigger the sweep; handler no-ops if one is already running
                 dormantTimer?.Dispose();
@@ -764,9 +806,12 @@ public class Thread
                 History.Add(new Prompt { AuthorName = m.Username, Text = m.Content, Timestamp = DateTime.MinValue });
         }
     }
+    /// ##########################
 
-    // ── Attachments ────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Attachments
+    /// ##########################
     public void AddMessageAttachment(Attachment attachment)
     {
         lock (pendingMessageAtts) { pendingMessageAtts.RemoveAll(a => a.Name == attachment.Name); pendingMessageAtts.Add(attachment); }
@@ -796,4 +841,5 @@ public class Thread
         }
         lock (pendingMessageAtts) { return pendingMessageAtts.ToList(); }
     }
+    /// ##########################
 }

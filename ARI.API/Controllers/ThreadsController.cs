@@ -180,7 +180,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             .Where(kvp => kvp.Value.Pipeline is ThreadPipeline.Dialogue or ThreadPipeline.Code or ThreadPipeline.Speech
                           && !kvp.Value.Internal
                           // Startup cache warm-ups, not conversations.
-                          && !kvp.Key.StartsWith(LLMModule.WarmupKeyPrefix)
+                          && !kvp.Key.StartsWith(LLMModule.WARMUP_KEY_PREFIX)
                           && (callerIsAdmin || kvp.Value.OwnerId == callerId)
                           && !hidden.Contains(kvp.Key))
             .Select(kvp =>

@@ -7,7 +7,7 @@ internal class Dialogue : Agent
     [JsonPropertyName("shortTermMemoryLimit")] public int? ShortTermMemoryLimit { get; init; }
     [JsonPropertyName("budgetImage")]       public int BudgetImage        { get; init; }
 
-    internal override int  MemoryLimit   => ShortTermMemoryLimit ?? 0;
+    internal override int MemoryLimit => ShortTermMemoryLimit ?? 0;
     internal override bool SuppressLog => true;
 
     internal override string OnResponse(Thread thread, string response)
@@ -25,7 +25,7 @@ internal class Dialogue : Agent
     internal event Action<string>? ThreadBecameInactive;
     internal event Action<string>? ThreadDeleted;
 
-    internal void RaiseThreadBufferFull(string key)     => ThreadBufferFull?.Invoke(key);
+    internal void RaiseThreadBufferFull(string key) => ThreadBufferFull?.Invoke(key);
     internal void RaiseThreadBecameInactive(string key) => ThreadBecameInactive?.Invoke(key);
-    internal void RaiseThreadDeleted(string key)        => ThreadDeleted?.Invoke(key);
+    internal void RaiseThreadDeleted(string key) => ThreadDeleted?.Invoke(key);
 }

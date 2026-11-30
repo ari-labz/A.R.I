@@ -29,9 +29,9 @@ public interface IPluginHost : IAri
 /// </summary>
 public static class CompiledPlugins
 {
-    public const long MaxCompiledBytes = 250_000_000;
-    private const int MaxIconBytes = 512_000;
-    private static readonly string[] AllowedExtensions = [".dll", ".json", ".so", ".dylib", ".dat"];
+    public const long MAX_COMPILED_BYTES = 250_000_000;
+    private const int MAX_ICON_BYTES = 512_000;
+    private static readonly string[] allowedExtensions = [".dll", ".json", ".so", ".dylib", ".dat"];
 
     private sealed class Loaded { internal required IPlugin Plugin; internal required AssemblyLoadContext Alc; internal required string Version; }
 
@@ -44,16 +44,18 @@ public static class CompiledPlugins
     public static bool IsCompiledFolder(string dir) => ScriptPlugins.ReadManifest(dir)?.Kind is { } k && k.Equals("compiled", StringComparison.OrdinalIgnoreCase);
     public static bool IsInstalled(string id) => Directory.Exists(Path.Combine(ScriptPlugins.Folder, id)) && IsCompiledFolder(Path.Combine(ScriptPlugins.Folder, id));
 
-    public static bool IsPng(byte[] b) => b.Length is >= 8 and <= MaxIconBytes && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47;
+    public static bool IsPng(byte[] b) => b.Length is >= 8 and <= MAX_ICON_BYTES && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47;
 
     /// <summary>Loads every compiled plugin folder that isn't loaded yet and starts the ones the owner left switched on.</summary>
     public static async Task ReloadAsync()
     {
-        if (!Directory.Exists(ScriptPlugins.Folder)) return;
+        if (!Directory.Exists(ScriptPlugins.Folder))
+            return;
         foreach (string dir in Directory.GetDirectories(ScriptPlugins.Folder).Where(IsCompiledFolder))
         {
             string id = Path.GetFileName(dir);
-            if (byId.ContainsKey(id)) continue;
+            if (byId.ContainsKey(id))
+                continue;
             if (Load(id) is { } problem) Shared.Logger.LogWarning("[CompiledPlugins] {Id} didn't load: {Problem}", id, problem);
         }
         foreach (Loaded l in byId.Values) if (l.Plugin.Enabled && l.Plugin.State != PluginState.Running) await l.Plugin.StartAsync();
@@ -64,7 +66,8 @@ public static class CompiledPlugins
     {
         string id = manifest.Id;
         string entry = manifest.Entry ?? "";
-        if (!entry.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || entry.Contains('/') || entry.Contains('\\')) return "manifest.json needs an \"entry\": the plugin's .dll inside plugin/, like \"ARI.Plugin.Discord.dll\".";
+        if (!entry.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || entry.Contains('/') || entry.Contains('\\'))
+            return "manifest.json needs an \"entry\": the plugin's .dll inside plugin/, like \"ARI.Plugin.Discord.dll\".";
         if (zip.GetEntry("plugin/" + entry) is null) return $"The package doesn't contain plugin/{entry}.";
 
         string folder = Path.Combine(ScriptPlugins.Folder, id);
@@ -76,19 +79,22 @@ public static class CompiledPlugins
             long total = 0;
             foreach (ZipArchiveEntry e in zip.Entries)
             {
-                if (e.FullName.EndsWith('/')) continue;
+                if (e.FullName.EndsWith('/'))
+                    continue;
                 string name = e.FullName.Replace('\\', '/');
-                bool ok = name == ScriptPlugins.ManifestFile || name == ScriptPlugins.IconFile
-                    || (name.StartsWith("plugin/", StringComparison.Ordinal) && AllowedExtensions.Contains(Path.GetExtension(name).ToLowerInvariant()));
+                bool ok = name == ScriptPlugins.MANIFEST_FILE || name == ScriptPlugins.ICON_FILE
+                    || (name.StartsWith("plugin/", StringComparison.Ordinal) && allowedExtensions.Contains(Path.GetExtension(name).ToLowerInvariant()));
                 if (!ok) return $"A compiled plugin package holds manifest.json, icon.png and, under plugin/, only .dll, .json and native library files. This one has \"{name}\".";
                 if (name.Split('/').Any(part => part is ".." or "." or "")) return $"\"{name}\" isn't a valid path.";
-                if ((total += e.Length) > MaxCompiledBytes) return "That package unpacks to too much.";
+                if ((total += e.Length) > MAX_COMPILED_BYTES)
+                    return "That package unpacks to too much.";
                 string dest = Path.GetFullPath(Path.Combine(staging, name));
                 if (!dest.StartsWith(Path.GetFullPath(staging) + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return $"\"{name}\" isn't a valid path.";
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 e.ExtractToFile(dest);
             }
-            if (File.Exists(Path.Combine(staging, ScriptPlugins.IconFile)) && !IsPng(File.ReadAllBytes(Path.Combine(staging, ScriptPlugins.IconFile)))) return "icon.png has to be a PNG under 500 KB.";
+            if (File.Exists(Path.Combine(staging, ScriptPlugins.ICON_FILE)) && !IsPng(File.ReadAllBytes(Path.Combine(staging, ScriptPlugins.ICON_FILE))))
+                return "icon.png has to be a PNG under 500 KB.";
 
             bool had = Directory.Exists(folder);
             bool wasOn = byId.TryGetValue(id, out Loaded? old) && old.Plugin.State == PluginState.Running;
@@ -96,7 +102,8 @@ public static class CompiledPlugins
             if (had)
             {
                 string settings = Path.Combine(folder, "settings.json");
-                if (File.Exists(settings)) File.Copy(settings, Path.Combine(staging, "settings.json"), overwrite: true);
+                if (File.Exists(settings))
+                    File.Copy(settings, Path.Combine(staging, "settings.json"), overwrite: true);
                 Directory.Move(folder, backup);
             }
             Directory.Move(staging, folder);
@@ -106,7 +113,11 @@ public static class CompiledPlugins
             {
                 await RemoveAsync(id);
                 Directory.Delete(folder, recursive: true);
-                if (had) { Directory.Move(backup, folder); Load(id); }
+                if (had)
+                {
+                    Directory.Move(backup, folder);
+                    Load(id);
+                }
                 return $"The plugin didn't install: {problem}";
             }
             if (byId.TryGetValue(id, out Loaded? now) && (wasOn || now.Plugin.Enabled)) await now.Plugin.StartAsync();
@@ -150,14 +161,19 @@ public static class CompiledPlugins
         if (manifest?.Entry is not { Length: > 0 } entry) return "manifest.json has no entry.";
         string dll = Path.Combine(folder, "plugin", entry);
         if (!File.Exists(dll)) return $"plugin/{entry} is missing.";
-        if (Host is null) return "The host isn't ready.";
+        if (Host is null)
+            return "The host isn't ready.";
 
         PluginLoadContext alc = new(id, dll);
         try
         {
             Assembly asm = alc.LoadFromAssemblyPath(dll);
             List<Type> types = asm.GetTypes().Where(t => !t.IsAbstract && typeof(IPlugin).IsAssignableFrom(t)).ToList();
-            if (types.Count != 1) { alc.Unload(); return types.Count == 0 ? "No class in the plugin implements IPlugin." : "More than one class implements IPlugin."; }
+            if (types.Count != 1)
+            {
+                alc.Unload();
+                return types.Count == 0 ? "No class in the plugin implements IPlugin." : "More than one class implements IPlugin.";
+            }
             Type type = types[0];
             object? instance = type.GetConstructor([typeof(IPluginHost)]) is { } withHost ? withHost.Invoke([Host])
                 : type.GetConstructor(Type.EmptyTypes) is { } plain ? plain.Invoke([])
@@ -193,9 +209,11 @@ public static class CompiledPlugins
         {
             // ARI's own copy wins, but only when it is new enough: a plugin that needs a newer version of a library than the one ARI
             // happens to have loaded gets its own.
-            if (Default.Assemblies.Any(a => a.GetName().Name == name.Name && (name.Version is null || a.GetName().Version >= name.Version))) return null;
+            if (Default.Assemblies.Any(a => a.GetName().Name == name.Name && (name.Version is null || a.GetName().Version >= name.Version)))
+                return null;
             string? path = resolver.ResolveAssemblyToPath(name);
-            if (path is null && File.Exists(Path.Combine(dir, name.Name + ".dll"))) path = Path.Combine(dir, name.Name + ".dll");
+            if (path is null && File.Exists(Path.Combine(dir, name.Name + ".dll")))
+                path = Path.Combine(dir, name.Name + ".dll");
             return path is null ? null : LoadFromAssemblyPath(path);
         }
 

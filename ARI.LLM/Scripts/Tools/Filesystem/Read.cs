@@ -17,7 +17,7 @@ internal class Read : Tool
 
     // A decoded document can't be line-windowed by fs.Read, so PostRun caps it. Set above the text path's
     // own char cap so a plain-text read (already within it) never trips this net.
-    private const int MAX_TEXT_CHARS  = 60000;
+    private const int MAX_TEXT_CHARS = 60000;
     private const int MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
     internal override string     Name   => "read_file";
@@ -52,7 +52,8 @@ internal class Read : Tool
     {
         string path = ExtractPath(argsJson);
 
-        if (IsUrl(path)) return await ReadWeb(path);
+        if (IsUrl(path))
+            return await ReadWeb(path);
 
         // A document goes to the document reader, which also understands pages, find, sheet and range.
         if (DocumentReader.Extensions.Contains(Extension(path)) || await SniffsAsDocument(path))
@@ -100,20 +101,26 @@ internal class Read : Tool
     private async Task<bool> SniffsAsDocument(string path)
     {
         string ext = Extension(path);
-        if (ext.Length > 0 && ext is not ("dat" or "bin" or "tmp" or "download" or "file")) return false;
+        if (ext.Length > 0 && ext is not ("dat" or "bin" or "tmp" or "download" or "file"))
+            return false;
         try { return DocumentKind(await fs.ReadBytes(path)) is not null; } catch { return false; }
     }
 
     internal static string? DocumentKind(byte[] raw)
     {
-        if (raw.Length > 4 && raw[0] == '%' && raw[1] == 'P' && raw[2] == 'D' && raw[3] == 'F') return "pdf";
-        if (raw.Length < 4 || raw[0] != 'P' || raw[1] != 'K') return null;
+        if (raw.Length > 4 && raw[0] == '%' && raw[1] == 'P' && raw[2] == 'D' && raw[3] == 'F')
+            return "pdf";
+        if (raw.Length < 4 || raw[0] != 'P' || raw[1] != 'K')
+            return null;
         try
         {
             using System.IO.Compression.ZipArchive z = new(new MemoryStream(raw));
-            if (z.GetEntry("word/document.xml") is not null) return "docx";
-            if (z.GetEntry("xl/workbook.xml") is not null) return "xlsx";
-            if (z.GetEntry("ppt/presentation.xml") is not null) return "pptx";
+            if (z.GetEntry("word/document.xml") is not null)
+                return "docx";
+            if (z.GetEntry("xl/workbook.xml") is not null)
+                return "xlsx";
+            if (z.GetEntry("ppt/presentation.xml") is not null)
+                return "pptx";
         }
         catch { }
         return null;
@@ -170,19 +177,22 @@ internal class Read : Tool
 
     // What each conversation has read of each file, as line ranges, so every read can say how much of the file is now covered.
     private static readonly ConditionalWeakTable<Thread, ConcurrentDictionary<string, List<(int Start, int End)>>> Covered = new();
-    private static readonly Regex FileHeader = new(@"^\[file: ""(?<path>[^""]+)"" (?:lines (?<s>\d+)-(?<e>\d+) of (?<n>\d+)|\((?<n2>\d+) lines\))\]", RegexOptions.Compiled);
+    private static readonly Regex fileHeader = new(@"^\[file: ""(?<path>[^""]+)"" (?:lines (?<s>\d+)-(?<e>\d+) of (?<n>\d+)|\((?<n2>\d+) lines\))\]", RegexOptions.Compiled);
 
     /// <summary>Adds a note after a text read: the lines of the file read so far in this conversation, and where to continue
     /// if some are still unread. Anything that isn't a plain windowed text read passes through untouched.</summary>
     private static ToolResult CoverageNote(Thread thread, ToolResult result)
     {
-        if (result.Kind != ToolResult.ContentKind.Text) return result;
-        Match m = FileHeader.Match(result.Text);
-        if (!m.Success) return result;
+        if (result.Kind != ToolResult.ContentKind.Text)
+            return result;
+        Match m = fileHeader.Match(result.Text);
+        if (!m.Success)
+            return result;
         int total = int.Parse(m.Groups["n"].Success ? m.Groups["n"].Value : m.Groups["n2"].Value);
         int start = m.Groups["s"].Success ? int.Parse(m.Groups["s"].Value) : 1;
         int end   = m.Groups["e"].Success ? int.Parse(m.Groups["e"].Value) : total;
-        if (total <= 0) return result;
+        if (total <= 0)
+            return result;
 
         string path = m.Groups["path"].Value;
         List<(int Start, int End)> ranges = Covered.GetOrCreateValue(thread).GetOrAdd(path, _ => new());
@@ -234,7 +244,7 @@ internal class Read : Tool
     /// server), so one whole-file read of a big class costs minutes of stall. Oversized reads are rejected
     /// before any bytes are read or forwarded; chained windows stack contiguously in the model's context
     /// into the same view a whole-file read would have given.</summary>
-    internal const int WindowLines = 100;
+    internal const int WINDOW_LINES = 100;
 
     /// <summary>Parses a read_file range tolerantly. Missing start_line = 1; missing end_line = int.MaxValue
     /// ("to the end"). A read with neither is the whole file (1..MaxValue).</summary>
@@ -261,29 +271,36 @@ internal class Read : Tool
 
         if (start == 1 && end == int.MaxValue)   // unranged
         {
-            if (totalLines > 0 && totalLines <= WindowLines) return null;   // whole small file — fine
-            if (!previewed) return null;                                    // preview gate/divert answers instead
+            // whole small file — fine
+            if (totalLines > 0 && totalLines <= WINDOW_LINES)
+                return null;
+            // preview gate/divert answers instead
+            if (!previewed)
+                return null;
             string size = totalLines > 0 ? $"{path} has {totalLines} lines. " : "";
-            return $"[Read window] read_file returns at most {WindowLines} lines per call — pick a range. {size}" +
+            return $"[Read window] read_file returns at most {WINDOW_LINES} lines per call — pick a range. {size}" +
                    $"Use the preview outline or search_files to target the right section, then read it with " +
-                   $"start_line/end_line. To cover a longer stretch, read consecutive {WindowLines}-line windows " +
-                   $"(e.g. 1-{WindowLines}, then {WindowLines + 1}-{WindowLines * 2}) — they stack in your context as one continuous view.";
+                   $"start_line/end_line. To cover a longer stretch, read consecutive {WINDOW_LINES}-line windows " +
+                   $"(e.g. 1-{WINDOW_LINES}, then {WINDOW_LINES + 1}-{WINDOW_LINES * 2}) — they stack in your context as one continuous view.";
         }
 
         int effectiveEnd = totalLines > 0 ? Math.Min(end, totalLines) : end;
-        if (effectiveEnd - start + 1 <= WindowLines) return null;
+        if (effectiveEnd - start + 1 <= WINDOW_LINES)
+            return null;
         string reqEnd = end == int.MaxValue ? "the end" : end.ToString();
-        return $"[Read window] read_file returns at most {WindowLines} lines per call — you asked for lines " +
-               $"{start} to {reqEnd}. Read {start}-{start + WindowLines - 1} now, then continue with " +
-               $"start_line={start + WindowLines} if you need the next section — consecutive windows stack " +
+        return $"[Read window] read_file returns at most {WINDOW_LINES} lines per call — you asked for lines " +
+               $"{start} to {reqEnd}. Read {start}-{start + WINDOW_LINES - 1} now, then continue with " +
+               $"start_line={start + WINDOW_LINES} if you need the next section — consecutive windows stack " +
                $"in your context as one continuous view.";
     }
 
     // Models emit line numbers as quoted strings under the text protocol; cast tolerantly for the display label.
     private static bool TryGetLineArg(JsonElement el, out int value)
     {
-        if (el.ValueKind == JsonValueKind.Number) return el.TryGetInt32(out value);
-        if (el.ValueKind == JsonValueKind.String) return int.TryParse(el.GetString()?.Trim('"', '\'', ' '), out value);
+        if (el.ValueKind == JsonValueKind.Number)
+            return el.TryGetInt32(out value);
+        if (el.ValueKind == JsonValueKind.String)
+            return int.TryParse(el.GetString()?.Trim('"', '\'', ' '), out value);
         value = 0;
         return false;
     }

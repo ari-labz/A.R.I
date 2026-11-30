@@ -37,7 +37,7 @@ public class ToolsController : ControllerBase
     public IActionResult PatchMany([FromBody] BulkPatch? body)
     {
         if (body?.Names is not { Count: > 0 } || body.Patch is null) return BadRequest(new { error = "Choose some tools and a change." });
-        if (body.Patch.Group is { } g && g != ToolRegistry.DefaultGroup && g.Length > 0 && !Regex.IsMatch(g, @"^[a-z0-9_]{1,40}$"))
+        if (body.Patch.Group is { } g && g != ToolRegistry.DEFAULT_GROUP && g.Length > 0 && !Regex.IsMatch(g, @"^[a-z0-9_]{1,40}$"))
             return BadRequest(new { error = "Group names use lowercase letters, numbers and _ (up to 40 characters)." });
         return Ok(new { changed = ToolRegistry.UpdateMany(body.Names, body.Patch) });
     }
@@ -55,7 +55,7 @@ public class ToolsController : ControllerBase
     public IActionResult Patch(string name, [FromBody] ToolPatch? body)
     {
         if (body is null) return BadRequest(new { error = "Nothing to change." });
-        if (body.Group is { } g && g != ToolRegistry.DefaultGroup && g.Length > 0 && !Regex.IsMatch(g, @"^[a-z0-9_]{1,40}$"))
+        if (body.Group is { } g && g != ToolRegistry.DEFAULT_GROUP && g.Length > 0 && !Regex.IsMatch(g, @"^[a-z0-9_]{1,40}$"))
             return BadRequest(new { error = "Group names use lowercase letters, numbers and _ (up to 40 characters)." });
         return ToolRegistry.Update(name, body) ? Ok(new { ok = true }) : NotFound(new { error = $"No tool called '{name}'." });
     }

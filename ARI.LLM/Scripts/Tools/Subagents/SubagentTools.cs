@@ -79,7 +79,7 @@ internal sealed class WaitForAgent(Thread parent) : Tool
                 properties = new
                 {
                     ids         = new { type = "array", items = new { type = "integer" }, description = "Agent ids to wait for. Omit to wait for every agent whose result you haven't had yet." },
-                    max_seconds = new { type = "integer", description = $"Longest to wait (default {SubagentManager.DefaultWaitSeconds}, max {SubagentManager.MaxWaitSeconds})." }
+                    max_seconds = new { type = "integer", description = $"Longest to wait (default {SubagentManager.DEFAULT_WAIT_SECONDS}, max {SubagentManager.MAX_WAIT_SECONDS})." }
                 }
             }
         }
@@ -146,7 +146,8 @@ internal static class SubagentLabels
     {
         string title = ToolCallParser.TryExtractJsonString(argsJson, "title") ?? "";
         title = title.Replace("\n", " ").Replace("\r", " ").Replace(":", " ").Trim();
-        if (title.Length > 60) title = title[..57].TrimEnd() + "…";
+        if (title.Length > 60)
+            title = title[..57].TrimEnd() + "…";
         return ToolCallParser.EscapeLabel(title.Length > 0 ? title : "agent");
     }
 
@@ -164,7 +165,8 @@ internal static class SubagentLabels
         List<string> titles = SubagentManager.Titles(parent, ids)
             .Select(t => t.Replace("\n", " ").Replace("\r", " ").Replace(":", " ").Replace("|", " ").Trim()).ToList();
         string joined = titles.Count > 0 ? string.Join(", ", titles) : "agents";
-        if (joined.Length > 80) joined = joined[..77].TrimEnd() + "…";
+        if (joined.Length > 80)
+            joined = joined[..77].TrimEnd() + "…";
         return ToolCallParser.EscapeLabel(joined) + $"|n={Math.Max(titles.Count, 1)}";
     }
 }

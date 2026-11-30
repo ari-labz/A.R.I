@@ -13,7 +13,7 @@ public sealed record ToolSetting(bool Enabled = true, bool Async = false, string
 /// it out of every group, anything else moves it there.</summary>
 public sealed record ToolPatch(bool? Enabled, bool? Async, string? Group, bool? Pinned = null);
 
-public sealed record ToolInfo(string Name, string Description, string Group, string DefaultGroup, string Source,
+public sealed record ToolInfo(string Name, string Description, string Group, string DEFAULT_GROUP, string Source,
                               string? Module, bool Enabled, bool Async, bool Pinned);
 
 public sealed record ToolParam(string Name, string Type, bool Required, string Description);
@@ -32,7 +32,7 @@ public sealed record ToolGroupInfo(string Name, string Description, bool Custom,
 /// </summary>
 public static class ToolRegistry
 {
-    public const string DefaultGroup = "@default";
+    public const string DEFAULT_GROUP = "@default";
 
     private static readonly object Lock = new();
     private static Dictionary<string, ToolSetting>? settings;
@@ -44,7 +44,7 @@ public static class ToolRegistry
     // Registered on every conversation outside the tool factories (the meta tools and the two always-on reflexes).
     internal static readonly string[] SystemTools = ["list_tools", "request_tools", "tool_search", "remember", "switch_pipeline"];
 
-    private static readonly Dictionary<string, string> ModuleOf = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> moduleOf = new(StringComparer.OrdinalIgnoreCase)
     {
         ["search_brain"] = "Brain", ["recall_memory"] = "Brain", ["ask_memory"] = "Brain", ["memories_on"] = "Brain", ["create_memory"] = "Brain",
         ["edit_memory"] = "Brain", ["delete_memory"] = "Brain", ["neighbours"] = "Brain",
@@ -56,7 +56,8 @@ public static class ToolRegistry
     {
         lock (Lock)
         {
-            if (settings is not null) return settings;
+            if (settings is not null)
+                return settings;
             try
             {
                 settings = File.Exists(FilePath)
@@ -89,7 +90,7 @@ public static class ToolRegistry
     }
 
     // The tools every conversation starts with in hand, so Ari doesn't have to find them first. The owner can pin or unpin any tool.
-    private static readonly HashSet<string> DefaultPinned = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> defaultPinned = new(StringComparer.OrdinalIgnoreCase)
     {
         "read_file", "write_file", "edit_file", "list_directory", "search_files", "find_files", "deliver_file", "jobs",
         "fetch_page", "shell", "run_code", "todo", "show_visual", "search_brain", "recall_memory", "ask_memory",
@@ -98,7 +99,7 @@ public static class ToolRegistry
     internal static bool IsPinned(string name)
     {
         lock (Lock) return Load().TryGetValue(name, out ToolSetting? s) && s.Pinned is { } p ? p
-            : DefaultPinned.Contains(name) || WebRoles.IsSearch(name) || PluginTools.Find(name) is { Tool.Pinned: true };
+            : defaultPinned.Contains(name) || WebRoles.IsSearch(name) || PluginTools.Find(name) is { Tool.Pinned: true };
     }
 
     /// <summary>Pinned tools, in a fixed order so the prompt Ari starts with is the same every time and stays cached.</summary>
@@ -123,7 +124,8 @@ public static class ToolRegistry
         lock (Lock)
         {
             Dictionary<string, ToolSetting> all = Load();
-            if (all.ContainsKey(name) || (group is null && !async)) return;
+            if (all.ContainsKey(name) || (group is null && !async))
+                return;
             all[name] = new ToolSetting(Async: async, Group: group);
             Save();
         }
@@ -137,14 +139,16 @@ public static class ToolRegistry
     /// <summary>Applies a change and rebuilds the group table. Returns false when the tool is unknown.</summary>
     public static bool Update(string name, ToolPatch patch)
     {
-        if (!ToolFactories.AllNames().Contains(name, StringComparer.OrdinalIgnoreCase)) return false;
+        if (!ToolFactories.AllNames().Contains(name, StringComparer.OrdinalIgnoreCase))
+            return false;
         lock (Lock)
         {
             Dictionary<string, ToolSetting> all = Load();
             ToolSetting current = all.TryGetValue(name, out ToolSetting? s) ? s : new ToolSetting();
-            string? group = patch.Group switch { null => current.Group, DefaultGroup => null, { } g => g.Trim() };
+            string? group = patch.Group switch { null => current.Group, DEFAULT_GROUP => null, { } g => g.Trim() };
             ToolSetting next = current with { Enabled = patch.Enabled ?? current.Enabled, Async = patch.Async ?? current.Async, Group = group, Pinned = patch.Pinned ?? current.Pinned };
-            if (next == new ToolSetting()) all.Remove(name); else all[name] = next;
+            if (next == new ToolSetting())
+                all.Remove(name); else all[name] = next;
             Save();
         }
         ToolGroups.Rebuild();
@@ -162,14 +166,17 @@ public static class ToolRegistry
             foreach (string name in names.Where(known.Contains).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 ToolSetting current = all.TryGetValue(name, out ToolSetting? s) ? s : new ToolSetting();
-                string? group = patch.Group switch { null => current.Group, DefaultGroup => null, { } g => g.Trim() };
+                string? group = patch.Group switch { null => current.Group, DEFAULT_GROUP => null, { } g => g.Trim() };
                 ToolSetting next = current with { Enabled = patch.Enabled ?? current.Enabled, Async = patch.Async ?? current.Async, Group = group, Pinned = patch.Pinned ?? current.Pinned };
-                if (next == new ToolSetting()) all.Remove(name); else all[name] = next;
+                if (next == new ToolSetting())
+                    all.Remove(name); else all[name] = next;
                 n++;
             }
-            if (n > 0) Save();
+            if (n > 0)
+                Save();
         }
-        if (n > 0) ToolGroups.Rebuild();
+        if (n > 0)
+            ToolGroups.Rebuild();
         return n;
     }
 
@@ -177,7 +184,8 @@ public static class ToolRegistry
     public static ToolDetail? Detail(string name)
     {
         bool system = SystemTools.Contains(name);
-        if (!system && !ToolFactories.AllNames().Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
+        if (!system && !ToolFactories.AllNames().Contains(name, StringComparer.OrdinalIgnoreCase))
+            return null;
         bool custom = CustomTools.IsCustom(name);
         List<ToolParam> ps = new();
         string description = Describe(name);
@@ -200,30 +208,40 @@ public static class ToolRegistry
         catch { }
 
         string? code = null, codeFile = null;
-        if (custom && CustomTools.FileOf(name) is { } file) { codeFile = file; code = CustomTools.ReadCode(file); }
-        else if (ToolSources.For(name) is { } src) { codeFile = src.File; code = src.Code; }
+        if (custom && CustomTools.FileOf(name) is { } file)
+        {
+            codeFile = file;
+            code = CustomTools.ReadCode(file);
+        }
+        else if (ToolSources.For(name) is { } src)
+        {
+            codeFile = src.File;
+            code = src.Code;
+        }
 
-        return new ToolDetail(name, description, system ? "system" : custom ? "custom" : "builtin", ModuleOf.GetValueOrDefault(name),
+        return new ToolDetail(name, description, system ? "system" : custom ? "custom" : "builtin", moduleOf.GetValueOrDefault(name),
             GroupOverride(name) ?? ToolGroups.BaseGroupOf(name) ?? "", system || IsEnabled(name), !system && IsAsync(name), system || IsPinned(name), ps, code, codeFile, custom);
     }
 
-    private static readonly Lazy<string> EmptyDir = new(() => Directory.CreateTempSubdirectory("ari-tools-").FullName);
+    private static readonly Lazy<string> emptyDir = new(() => Directory.CreateTempSubdirectory("ari-tools-").FullName);
 
     // A thread to build tools on when no conversation is involved. It has an empty folder bound so the file tools
     // can describe themselves.
-    private static Thread Scratch() => new(ThreadPipeline.Dialogue, "tool-catalogue") { Internal = true, FilesystemRoot = EmptyDir.Value };
+    private static Thread Scratch() => new(ThreadPipeline.Dialogue, "tool-catalogue") { Internal = true, FilesystemRoot = emptyDir.Value };
 
     /// <summary>Switches every tool in a group on or off. Returns false when no such group exists.</summary>
     public static bool SetGroupEnabled(string group, bool enabled)
     {
-        if (!ToolGroups.TryGet(group, out ToolGroupDef def)) return false;
+        if (!ToolGroups.TryGet(group, out ToolGroupDef def))
+            return false;
         lock (Lock)
         {
             Dictionary<string, ToolSetting> all = Load();
             foreach (string name in def.Tools)
             {
                 ToolSetting next = (all.TryGetValue(name, out ToolSetting? s) ? s : new ToolSetting()) with { Enabled = enabled };
-                if (next == new ToolSetting()) all.Remove(name); else all[name] = next;
+                if (next == new ToolSetting())
+                    all.Remove(name); else all[name] = next;
             }
             Save();
         }
@@ -238,7 +256,7 @@ public static class ToolRegistry
         {
             string? group = GroupOverride(name) ?? ToolGroups.BaseGroupOf(name);
             tools.Add(new ToolInfo(name, Describe(name), group ?? "", ToolGroups.BaseGroupOf(name) ?? "", CustomTools.IsCustom(name) ? "custom" : "builtin",
-                                   ModuleOf.GetValueOrDefault(name), IsEnabled(name), IsAsync(name), IsPinned(name)));
+                                   moduleOf.GetValueOrDefault(name), IsEnabled(name), IsAsync(name), IsPinned(name)));
         }
         // Tools every conversation gets by itself. They're shown so everything Ari can use is visible, but they can't be switched off.
         foreach (string name in SystemTools)
@@ -280,7 +298,7 @@ internal static class AsyncToolJobs
         internal string Summary => $"{Label}: {State}" + (Finished is { } f ? $" after {(f - Started).TotalSeconds:0.#}s" : $" for {(DateTime.Now - Started).TotalSeconds:0}s");
     }
 
-    private static readonly TimeSpan MaxRunTime = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan maxRunTime = TimeSpan.FromMinutes(30);
     private static readonly ConcurrentDictionary<string, int> nextId = new();
     private static readonly ConcurrentDictionary<string, List<Job>> jobs = new();
 
@@ -311,7 +329,7 @@ internal static class AsyncToolJobs
         lock (jobs) { if (!jobs.TryGetValue(key, out List<Job>? l)) jobs[key] = l = new(); l.Add(job); if (l.Count > 30) l.RemoveAt(0); }
 
         // A tool that says it needs longer than the usual limit (a slow picture waiting its turn) gets its own.
-        TimeSpan limit = TimeSpan.FromSeconds(Math.Max(MaxRunTime.TotalSeconds, tool.TimeoutSeconds + 60));
+        TimeSpan limit = TimeSpan.FromSeconds(Math.Max(maxRunTime.TotalSeconds, tool.TimeoutSeconds + 60));
         _ = Task.Run(async () =>
         {
             CurrentJob.Value = job.Cancel.Token;

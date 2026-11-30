@@ -49,7 +49,8 @@ internal sealed class EditMemory : Tool
 
     internal override string? PreCheck(Thread thread, string argsJson)
     {
-        if (!Brain.Ready) return "Brain is not available right now.";
+        if (!Brain.Ready)
+            return "Brain is not available right now.";
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -95,7 +96,8 @@ internal sealed class EditMemory : Tool
 
         if (name.Length == 0)          return Task.FromResult<ToolResult>("Error: 'name' is required.");
         if (oldString.Length == 0)     return Task.FromResult<ToolResult>("Error: 'old_string' is required.");
-        if (commitMessage.Length == 0) return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
+        if (commitMessage.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
 
         Note existing = Brain.GetNote(name)!;
         string oldPath = existing.Path;
@@ -107,7 +109,8 @@ internal sealed class EditMemory : Tool
 
         // A rename also repoints [[oldTitle]] in every referrer — stage those too, not just the note.
         List<string> touched = new() { note.Path };
-        if (note.Path != oldPath) touched.Add(oldPath);
+        if (note.Path != oldPath)
+            touched.Add(oldPath);
         touched.AddRange(repointed);
         string commitResult = BrainGit.Commit(Brain.VaultRoot, commitMessage, touched.ToArray());
         return Task.FromResult<ToolResult>($"Updated '{note.Title}' at {note.Path}.\n{commitResult}");

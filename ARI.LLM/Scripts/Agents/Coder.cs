@@ -38,15 +38,17 @@ internal sealed class Coder : Agent
     // Coding prompts are verbose and already logged by the pipeline; don't double-log them.
     internal override bool SuppressLog => true;
 
-    // ── Per-thread code context ──────────────────────────────────────────────
+    /// ##########################
+    ///     Per-thread code context
+    /// ##########################
     // The client sends the project map, the coding-conventions rulebook and any project rules when it
     // connects a project; they are appended to this agent's system prompt for that thread.
 
     private sealed class CodeThreadState
     {
         public string? CodingConventions { get; set; }
-        public string? ProjectRules      { get; set; }
-        public string? ProjectMap        { get; set; }
+        public string? ProjectRules { get; set; }
+        public string? ProjectMap { get; set; }
     }
 
     private readonly ConcurrentDictionary<string, CodeThreadState> threadStates = new();
@@ -70,7 +72,8 @@ internal sealed class Coder : Agent
     {
         string? text = string.IsNullOrWhiteSpace(conventions) ? null : conventions.Trim();
         CodeThreadState s = GetOrCreateState(threadKey);
-        if (string.Equals(s.CodingConventions, text, StringComparison.Ordinal)) return;
+        if (string.Equals(s.CodingConventions, text, StringComparison.Ordinal))
+            return;
         s.CodingConventions = text;
     }
 
@@ -79,7 +82,8 @@ internal sealed class Coder : Agent
         StringBuilder sb = new();
         void Block(string title, string? body)
         {
-            if (string.IsNullOrWhiteSpace(body)) return;
+            if (string.IsNullOrWhiteSpace(body))
+                return;
             sb.Append("\n\n").Append(title).Append('\n').Append(body.Trim());
         }
         // Coding conventions are NOT here: they ride in the mode block (ModePromptFor), the last thing the model
@@ -93,19 +97,22 @@ internal sealed class Coder : Agent
 
     // A project's own instruction file, the way coding agents read CLAUDE.md or AGENTS.md: the first of these at the project's root is
     // given to the Coder on every turn. Read again only when the file changes, so it costs nothing until it's edited.
-    private static readonly string[] InstructionFiles = ["ARI.md", "AGENTS.md", "CLAUDE.md"];
-    private const int MaxInstructionChars = 8000;
+    private static readonly string[] instructionFiles = ["ARI.md", "AGENTS.md", "CLAUDE.md"];
+    private const int MAX_INSTRUCTION_CHARS = 8000;
     private readonly ConcurrentDictionary<string, (DateTime Written, string Block)> instructionCache = new();
 
     private string ProjectInstructions(Thread thread)
     {
         if (thread is not { FilesystemRoot: { Length: > 0 } root, IsRemoteProject: false }) return "";
-        string? path = InstructionFiles.Select(f => Path.Combine(root, f)).FirstOrDefault(File.Exists);
-        if (path is null) return "";
+        string? path = instructionFiles.Select(f => Path.Combine(root, f)).FirstOrDefault(File.Exists);
+        if (path is null)
+            return "";
         DateTime written = File.GetLastWriteTimeUtc(path);
-        if (instructionCache.TryGetValue(path, out (DateTime Written, string Block) cached) && cached.Written == written) return cached.Block;
+        if (instructionCache.TryGetValue(path, out (DateTime Written, string Block) cached) && cached.Written == written)
+            return cached.Block;
         string text = File.ReadAllText(path).Trim();
-        if (text.Length > MaxInstructionChars) text = text[..MaxInstructionChars] + "\n… (cut short; read the file for the rest)";
+        if (text.Length > MAX_INSTRUCTION_CHARS)
+            text = text[..MAX_INSTRUCTION_CHARS] + "\n… (cut short; read the file for the rest)";
         string block = $"\n\n## Project instructions ({Path.GetFileName(path)}, from the project's owner — follow them)\n{text}";
         instructionCache[path] = (written, block);
         return block;
@@ -115,21 +122,27 @@ internal sealed class Coder : Agent
     // tool-only work, force a one-sentence check-in — better UX and it re-anchors purpose against the
     // "search because my history is all searches" momentum that drives over-exploration.
     private DateTime lastNarrationUtc = DateTime.UtcNow;
-    private const int NarrationIntervalSeconds = 90;
-    private const string NarrationNudge =
+    private const int NARRATION_INTERVAL_SECONDS = 90;
+    private const string NARRATION_NUDGE =
         "[System: Pause and check in. In ONE sentence to the user, say what you've " +
         "learned so far and what you're about to do next and WHY — then continue. This keeps the user " +
         "informed and keeps you anchored to the goal rather than exploring out of habit.]";
 
     internal override string DynamicContext(Thread thread, bool lastStepToolOnly)
     {
-        if (!lastStepToolOnly) return "";
-        if ((DateTime.UtcNow - lastNarrationUtc).TotalSeconds < NarrationIntervalSeconds) return "";
+        if (!lastStepToolOnly)
+            return "";
+        if ((DateTime.UtcNow - lastNarrationUtc).TotalSeconds < NARRATION_INTERVAL_SECONDS)
+            return "";
         lastNarrationUtc = DateTime.UtcNow;
-        return NarrationNudge;
+        return NARRATION_NUDGE;
     }
+    /// ##########################
 
-    // ── State machine: per-CodePhase prompt + sampling ───────────────────────────────────────────────
+
+    /// ##########################
+    ///     State machine: per-CodePhase prompt + sampling
+    /// ##########################
     // SystemPrompt (base field) holds the INVARIANT [Role] text; each phase supplies its own [Mode] prompt
     // and sampling. Planning = warm/exploratory, Development = cold/precise. Configured in Agents.json.
     [JsonPropertyName("phases")] public Dictionary<string, PhaseConfig>? Phases { get; init; }
@@ -148,7 +161,8 @@ internal sealed class Coder : Agent
             : $"# Mode: {thread.Phase}\n{phase.SystemPrompt}";
 
         string? conventions = GetOrCreateState(thread.Key).CodingConventions;
-        if (string.IsNullOrWhiteSpace(conventions)) return mode;
+        if (string.IsNullOrWhiteSpace(conventions))
+            return mode;
 
         string block = $"# Coding conventions — every line you write or change must follow these\n{conventions}";
         return mode is null ? block : $"{mode}\n\n{block}";
@@ -183,7 +197,8 @@ internal sealed class Coder : Agent
         try
         {
             string path = Path.Combine(Paths.PersistentData, "Code.json");
-            if (File.Exists(path) && JsonDocument.Parse(File.ReadAllText(path)).RootElement.TryGetProperty("CheckInEdits", out JsonElement e) && e.TryGetInt32(out int n)) return Math.Max(0, n);
+            if (File.Exists(path) && JsonDocument.Parse(File.ReadAllText(path)).RootElement.TryGetProperty("CheckInEdits", out JsonElement e) && e.TryGetInt32(out int n))
+                return Math.Max(0, n);
         }
         catch { }
         return 6;
@@ -236,7 +251,8 @@ internal sealed class Coder : Agent
                 catch { }
             }
             string? path = ToolCallParser.TryExtractJsonString(argsJson, "path");
-            if (!string.IsNullOrWhiteSpace(path)) thread.TouchedFiles.Add(path.Trim());
+            if (!string.IsNullOrWhiteSpace(path))
+                thread.TouchedFiles.Add(path.Trim());
         }
         if (state is CoderTurnState cs && toolName is "edit_file" or "edit_files" or "write_file" or "delete_file" or "move_file"
             && !ToolCallParser.IsError(result) && !result.StartsWith("[System:", StringComparison.Ordinal))
@@ -319,16 +335,24 @@ internal sealed class Coder : Agent
                 displayFormatter: _ => "<!--ari-tool-start:build_project:project-->");
 
         bool bypass = Environment.GetEnvironmentVariable("ARI_GATE_BYPASS") == "1";
+    /// ##########################
 
-        // ── State transitions (system-driven, not LLM-driven) ──────────────────────────────────────────
+
+        /// ##########################
+        ///     State transitions (system-driven, not LLM-driven)
+        /// ##########################
         // plan_proposed(payload): the architect calls this the moment its plan is written — while its reads
         // are STILL resident, so the payload is complete. It marks a plan-on-the-table and force-ends the turn.
         // The user then approves (→ CodePipeline moves to Development next turn WITH the payload) or gives
         // feedback (→ stays Planning to revise). In an automated run there's no user, so it self-approves.
-        parent.RegisterTool("plan_proposed", PlanProposedSchema, argsJson =>
+        parent.RegisterTool("plan_proposed", planProposedSchema, argsJson =>
         {
             parent.HandoffPayload = ToolCallParser.TryExtractJsonString(argsJson, "payload");
-            if (bypass) { parent.Phase = CodePhase.Development; return Task.FromResult<ToolResult>("[System: plan captured — automated run, building now.]"); }
+            if (bypass)
+            {
+                parent.Phase = CodePhase.Development;
+                return Task.FromResult<ToolResult>("[System: plan captured — automated run, building now.]");
+            }
             parent.PlanProposed = true;
             parent.EndTurnNow   = true;   // clean boundary — nothing else runs this turn
             return Task.FromResult<ToolResult>("[System: plan proposed and captured. STOP now — the user will approve it (then you build) or ask for changes (then you revise). Do not build yet.]");
@@ -336,14 +360,14 @@ internal sealed class Coder : Agent
         // start_build(): the model judged the task simple enough to implement directly — flip to Development
         // NOW, within this same turn, so its edit tools unlock and it just does it (no plan, no approval).
         // Unlike plan_proposed it does NOT end the turn. Safe mode still blocks the actual edits (orthogonal).
-        parent.RegisterTool("start_build", StartBuildSchema, _ =>
+        parent.RegisterTool("start_build", startBuildSchema, _ =>
         {
             parent.Phase = CodePhase.Development;
             return Task.FromResult<ToolResult>("[System: building now — implement the change directly, then build to verify. " +
                                    "If it turns out bigger than expected, call replan and propose a plan instead.]");
         });
         // replan(reason): from Development, hand back to Planning when the plan turns out wrong/blocked.
-        parent.RegisterTool("replan", ReplanSchema, argsJson =>
+        parent.RegisterTool("replan", replanSchema, argsJson =>
         {
             parent.Phase        = CodePhase.Planning;
             parent.PlanProposed = false;
@@ -400,11 +424,13 @@ internal sealed class Coder : Agent
                 response += "\n\n<!--ari-plan-proposed-->";
         }
         return response;
+        /// ##########################
     }
 
 
-    // ── spawn_coder / build_project tools ─────────────────────────────────────────
-
+    /// ##########################
+    ///     spawn_coder / build_project tools
+    /// ##########################
 
     internal static readonly object BuildProjectSchema = new
     {
@@ -419,7 +445,7 @@ internal sealed class Coder : Agent
         }
     };
 
-    private static readonly object PlanProposedSchema = new
+    private static readonly object planProposedSchema = new
     {
         type = "function",
         function = new
@@ -442,7 +468,7 @@ internal sealed class Coder : Agent
         }
     };
 
-    private static readonly object StartBuildSchema = new
+    private static readonly object startBuildSchema = new
     {
         type = "function",
         function = new
@@ -455,7 +481,7 @@ internal sealed class Coder : Agent
             parameters = new { type = "object", properties = new { } }
         }
     };
-    private static readonly object ReplanSchema = new
+    private static readonly object replanSchema = new
     {
         type = "function",
         function = new
@@ -536,7 +562,8 @@ internal sealed class Coder : Agent
         foreach (Response r in child.History.OfType<Response>())
             foreach (TraceStep s in r.Trace ?? Enumerable.Empty<TraceStep>())
             {
-                if (s.Kind != "tool_result" || s.Name is not ("edit_file" or "edit_files" or "write_file" or "revert_file" or "move_file" or "delete_file")) continue;
+                if (s.Kind != "tool_result" || s.Name is not ("edit_file" or "edit_files" or "write_file" or "revert_file" or "move_file" or "delete_file"))
+                    continue;
                 string t = (s.Text ?? "").TrimStart();
                 lastMutatingFailed = t.StartsWith("[Blocked") || t.StartsWith("[Error") || t.StartsWith("[System") || t.StartsWith("Error");
             }
@@ -551,9 +578,11 @@ internal sealed class Coder : Agent
     // (shared state — pre-cloner behaviour) so a Coder still works if the cloner isn't wired.
     private static void CopyForwardedCoderTools(Thread from, Thread to)
     {
-        if (from.ClientToolCloner is not null && from.ClientToolCloner(to)) return;
+        if (from.ClientToolCloner is not null && from.ClientToolCloner(to))
+            return;
         foreach (string name in new[] { "preview_file", "read_file", "search_files", "find_files", "list_directory", "run_command", "edit_file", "write_file", "delete_file", "move_file", "revert_file" })
-            if (from.tools.TryGetValue(name, out (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun) t)) to.tools[name] = t;
+            if (from.tools.TryGetValue(name, out (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun) t))
+                to.tools[name] = t;
     }
 
     // True if the child issued a successful mutating tool call (its result isn't an error/refusal marker).
@@ -562,7 +591,8 @@ internal sealed class Coder : Agent
         foreach (Response r in child.History.OfType<Response>())
             foreach (TraceStep s in r.Trace ?? Enumerable.Empty<TraceStep>())
             {
-                if (s.Kind != "tool_result" || s.Name is not ("edit_file" or "edit_files" or "write_file" or "move_file" or "delete_file")) continue;
+                if (s.Kind != "tool_result" || s.Name is not ("edit_file" or "edit_files" or "write_file" or "move_file" or "delete_file"))
+                    continue;
                 string t = (s.Text ?? "").TrimStart();
                 if (!t.StartsWith("[Error") && !t.StartsWith("[System") && !t.StartsWith("SAFETY MODE") && !t.StartsWith("Error"))
                     return true;
@@ -574,29 +604,34 @@ internal sealed class Coder : Agent
     /// as one the architect edited (fix it) or pre-existing (leave it, mention in the summary).</summary>
     internal static async Task<string> BuildTouched(HashSet<string> touched, string root, CancellationToken ct)
     {
-        if (touched.Count == 0) return "[System: no files have been changed yet — make your edits first.]";
+        if (touched.Count == 0)
+            return "[System: no files have been changed yet — make your edits first.]";
         // TouchedFiles holds project-relative paths (from the edit tool args); resolve to absolute for the
         // NearestProject lookup and the yours-vs-pre-existing tagging below.
         HashSet<string> touchedAbs = touched.Select(f => SafeAbs(root, f) ?? f).ToHashSet(StringComparer.OrdinalIgnoreCase);
         List<string> projects = touchedAbs.Select(f => NearestProject(f, root)).OfType<string>()
                                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (projects.Count == 0) return "[System: the changed files aren't in a buildable .NET project — skip the build and write your summary.]";
+        if (projects.Count == 0)
+            return "[System: the changed files aren't in a buildable .NET project — skip the build and write your summary.]";
 
         Dictionary<string, List<string>> errors = new(StringComparer.OrdinalIgnoreCase);
         bool anyRan = false;
         foreach (string proj in projects)
         {
             (bool ran, string output) = await DotnetBuild(proj, ct);
-            if (!ran) continue;
+            if (!ran)
+                continue;
             anyRan = true;
             foreach (KeyValuePair<string, List<string>> kv in CollectCsErrors(output, root))
             {
-                if (!errors.TryGetValue(kv.Key, out List<string>? l)) errors[kv.Key] = l = new();
+                if (!errors.TryGetValue(kv.Key, out List<string>? l))
+                    errors[kv.Key] = l = new();
                 foreach (string e in kv.Value) if (!l.Contains(e)) l.Add(e);
             }
         }
         if (!anyRan)           return "[System: the project could not be built on this machine — skip the build and write your summary.]";
-        if (errors.Count == 0) return "Build succeeded — no compile errors.";
+        if (errors.Count == 0)
+            return "Build succeeded — no compile errors.";
 
         StringBuilder sb = new();
         sb.AppendLine("Build FAILED. Compile errors grouped by file:");
@@ -605,7 +640,8 @@ internal sealed class Coder : Agent
         {
             string? absF = SafeAbs(root, file);
             bool yours   = absF is not null && touchedAbs.Contains(absF);
-            if (yours) anyYours = true;
+            if (yours)
+                anyYours = true;
             sb.AppendLine($"`{file}` {(yours ? "[you edited this file — fix it]" : "[pre-existing — you did NOT touch this file]")}:");
             foreach (string e in errs) sb.AppendLine($"  - {e}");
         }
@@ -620,16 +656,19 @@ internal sealed class Coder : Agent
     /// pre-existing tagging that BuildTouched does needs local disk; on remote we return the client's output as-is.)</summary>
     internal static async Task<string> BuildRemote(Thread parent, HashSet<string> touched, CancellationToken ct)
     {
-        if (touched.Count == 0) return "[System: no files have been changed yet — make your edits first.]";
+        if (touched.Count == 0)
+            return "[System: no files have been changed yet — make your edits first.]";
         if (!parent.tools.TryGetValue("run_command", out (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun) rc))
             return "[System: no run_command tool is available to build on the client — skip the build and write your summary.]";
         ToolResult output = await rc.Execute(JsonSerializer.Serialize(new { command = "dotnet build" }));
         return "Build output from the client (`dotnet build`):\n\n" + output.Text;
     }
+    /// ##########################
 
 
-    // ── Execution: file batching, content seeding, build verify ───────────────────
-
+    /// ##########################
+    ///     Execution: file batching, content seeding, build verify
+    /// ##########################
     private static void RegisterCoderTools(Thread child, string root, FileSnapshots snapshots, CancellationToken ct)
     {
         // The Coder's file tools are loaded up front (locate, preview, read, edit, recover); everything else is
@@ -654,9 +693,11 @@ internal sealed class Coder : Agent
 
     private static (int Start, int End)? ParseRange(string range, int total)
     {
-        if (string.IsNullOrWhiteSpace(range)) return null;
+        if (string.IsNullOrWhiteSpace(range))
+            return null;
         MatchCollection m = Regex.Matches(range, @"\d+");
-        if (m.Count == 0) return null;
+        if (m.Count == 0)
+            return null;
         int a = int.Parse(m[0].Value);
         int b = m.Count > 1 ? int.Parse(m[^1].Value) : a;
         a = Math.Clamp(a, 1, Math.Max(1, total));
@@ -668,7 +709,7 @@ internal sealed class Coder : Agent
     // files are seeded as windows around the step ranges; if any step lacks a range, the seed is skipped and
     // the Coder reads the file itself (so it never edits a large file blind).
     private const int WHOLE_FILE_SEED_LINES = 200;
-    private const int SEED_PAD              = 8;
+    private const int SEED_PAD = 8;
 
     /// <summary>Builds a line-numbered view of <paramref name="file"/> to seed a Coder with the located
     /// content. Whole file when small; merged windows around the step ranges when large; empty string when a
@@ -678,12 +719,15 @@ internal sealed class Coder : Agent
         string abs;
         try { abs = Path.GetFullPath(Path.Combine(root, file)); }
         catch { return ""; }
-        if (!File.Exists(abs)) return "";   // new file (write) — nothing to seed
+        // new file (write) — nothing to seed
+        if (!File.Exists(abs))
+            return "";
         string[] lines;
         try { lines = File.ReadAllLines(abs); }
         catch { return ""; }
         int total = lines.Length;
-        if (total == 0) return "";
+        if (total == 0)
+            return "";
 
         List<(int Start, int End)> windows = new();
         if (total <= WHOLE_FILE_SEED_LINES)
@@ -696,10 +740,13 @@ internal sealed class Coder : Agent
             foreach (CodeStep s in steps)
             {
                 (int Start, int End)? r = ParseRange(s.Range, total);
-                if (r is null) return "";   // large file + unlocated step → let the Coder read it
+                // large file + unlocated step → let the Coder read it
+                if (r is null)
+                    return "";
                 ranges.Add((Math.Max(1, r.Value.Start - SEED_PAD), Math.Min(total, r.Value.End + SEED_PAD)));
             }
-            if (ranges.Count == 0) return "";
+            if (ranges.Count == 0)
+                return "";
             ranges.Sort((x, y) => x.Start.CompareTo(y.Start));
             foreach ((int s, int e) in ranges)
             {
@@ -730,8 +777,10 @@ internal sealed class Coder : Agent
         {
             string[] projs;
             try { projs = Directory.GetFiles(dir, "*.csproj"); } catch { return null; }
-            if (projs.Length > 0) return projs[0];
-            if (string.Equals(dir, rootFull, StringComparison.Ordinal)) break;
+            if (projs.Length > 0)
+                return projs[0];
+            if (string.Equals(dir, rootFull, StringComparison.Ordinal))
+                break;
             dir = Path.GetDirectoryName(dir);
         }
         return null;
@@ -772,7 +821,8 @@ internal sealed class Coder : Agent
             catch (OperationCanceledException)
             {
                 try { proc.Kill(true); } catch { /* ignore */ }
-                if (ct.IsCancellationRequested) throw;
+                if (ct.IsCancellationRequested)
+                    throw;
                 return (false, "build timed out");
             }
             lock (buf) return (true, buf.ToString());
@@ -797,13 +847,17 @@ internal sealed class Coder : Agent
             try
             {
                 string full = Path.GetFullPath(path);
-                if (full.StartsWith(rootFull, StringComparison.Ordinal)) rel = Path.GetRelativePath(rootFull, full);
+                if (full.StartsWith(rootFull, StringComparison.Ordinal))
+                    rel = Path.GetRelativePath(rootFull, full);
             }
             catch { /* keep raw path */ }
             string line = $"line {m.Groups["line"].Value}: error {m.Groups["code"].Value}: {m.Groups["msg"].Value.Trim()}";
-            if (!byFile.TryGetValue(rel, out List<string>? list)) byFile[rel] = list = new();
-            if (!list.Contains(line)) list.Add(line);
+            if (!byFile.TryGetValue(rel, out List<string>? list))
+                byFile[rel] = list = new();
+            if (!list.Contains(line))
+                list.Add(line);
         }
         return byFile;
     }
+    /// ##########################
 }

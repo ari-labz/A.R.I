@@ -119,7 +119,8 @@ internal static class ToolCallParser
         foreach (string m in new[] { "<tool_call", "</tool_call", "<function", "</function", "<parameter", "</parameter" })
         {
             int i = raw.IndexOf(m, StringComparison.OrdinalIgnoreCase);
-            if (i >= 0 && i < cut) cut = i;
+            if (i >= 0 && i < cut)
+                cut = i;
         }
         string s = raw[..cut];
 
@@ -150,7 +151,8 @@ internal static class ToolCallParser
     /// </summary>
     internal static string TrimArgs(string toolName, string argsJson)
     {
-        if (toolName is not ("write_file" or "edit_file")) return argsJson;
+        if (toolName is not ("write_file" or "edit_file"))
+            return argsJson;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(argsJson);
@@ -165,7 +167,8 @@ internal static class ToolCallParser
             bool first = true;
             foreach (JsonProperty prop in root.EnumerateObject())
             {
-                if (!first) sb.Append(',');
+                if (!first)
+                    sb.Append(',');
                 first = false;
                 sb.Append(JsonSerializer.Serialize(prop.Name));
                 sb.Append(':');
@@ -192,12 +195,16 @@ internal static class ToolCallParser
     internal static bool IsTextToolCall(string accumulated, IEnumerable<string> toolNames)
     {
         string t = accumulated.TrimStart();
-        if (t.Length == 0) return false;
-        if (t.StartsWith("<tool_call", StringComparison.Ordinal) || t.StartsWith("<function=", StringComparison.Ordinal)) return true;
+        if (t.Length == 0)
+            return false;
+        if (t.StartsWith("<tool_call", StringComparison.Ordinal) || t.StartsWith("<function=", StringComparison.Ordinal))
+            return true;
         foreach (string name in toolNames)
         {
-            if (!t.StartsWith(name, StringComparison.OrdinalIgnoreCase)) continue;
-            if (t.Length == name.Length) return true;
+            if (!t.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (t.Length == name.Length)
+                return true;
             char next = t[name.Length];
             if (next == '\n' || next == '\r' || next == '{' || next == ' ' || next == '\t') return true;
         }
@@ -222,7 +229,8 @@ internal static class ToolCallParser
     {
         string needle = "\"" + key + "\"";
         int k = partialJson.IndexOf(needle, StringComparison.Ordinal);
-        if (k < 0) return null;
+        if (k < 0)
+            return null;
 
         int i = k + needle.Length;
         // Skip whitespace and the ':' separator.
@@ -236,11 +244,15 @@ internal static class ToolCallParser
             char c = partialJson[i];
             if (c == '\\')
             {
-                if (i + 1 >= partialJson.Length) return null; // escape sequence not yet complete
+                // escape sequence not yet complete
+                if (i + 1 >= partialJson.Length)
+                    return null;
                 char n = partialJson[i + 1];
                 if (n == 'u')
                 {
-                    if (i + 6 > partialJson.Length) return null; // \uXXXX not fully streamed yet
+                    // \uXXXX not fully streamed yet
+                    if (i + 6 > partialJson.Length)
+                        return null;
                     if (int.TryParse(partialJson.AsSpan(i + 2, 4), System.Globalization.NumberStyles.HexNumber,
                             System.Globalization.CultureInfo.InvariantCulture, out int code))
                         sb.Append((char)code);

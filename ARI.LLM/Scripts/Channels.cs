@@ -15,9 +15,9 @@ public class Channels : IDisposable
     private const string PASS_TOKEN = "[PASS]";
     private const string AWARENESS_GATE = "awareness";
     private const int TYPING_INTERVAL_MS = 8000;
-    private static readonly TimeSpan SWEEP_INTERVAL = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan sweepInterval = TimeSpan.FromMinutes(1);
 
-    private static readonly HashSet<string> READABLE_EXTENSIONS = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> readableExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".txt", ".md", ".cs", ".py", ".js", ".ts", ".json", ".yaml", ".yml", ".toml", ".xml", ".html", ".css", ".sh", ".log" };
 
     private readonly LLMModule llm;
@@ -48,7 +48,8 @@ public class Channels : IDisposable
     internal static void StampPlace(Thread thread)
     {
         (ThreadMedium medium, bool shared) = PlaceOf(thread.Key);
-        if (medium != ThreadMedium.Channel) return;
+        if (medium != ThreadMedium.Channel)
+            return;
         thread.Medium = medium;
         thread.InSharedChannel = shared;
     }
@@ -61,7 +62,8 @@ public class Channels : IDisposable
     public IChannel? Find(string service)
     {
         foreach (IPlugin plugin in PluginRegistry.All)
-            if (plugin is IChannel channel && channel.Service == service && plugin.State == PluginState.Running) return channel;
+            if (plugin is IChannel channel && channel.Service == service && plugin.State == PluginState.Running)
+                return channel;
         return null;
     }
 
@@ -70,16 +72,19 @@ public class Channels : IDisposable
     public async Task Receive(Message message, Handling handling)
     {
         IChannel? channel = Find(message.Service);
-        if (channel is null) return;
+        if (channel is null)
+            return;
 
         bool isOwner = IsOwner(message.Service, message.SenderId);
         Conversations.Chat? chat = message.IsDirect ? Conversations.OpenFor(message.Service, message.SenderId) : null;
 
         // Anyone but the owner reaches her in a DM only through a conversation she opened.
-        if (message.IsDirect && !isOwner && chat is null) return;
+        if (message.IsDirect && !isOwner && chat is null)
+            return;
 
         string threadKey = chat?.ThreadKey ?? (message.IsDirect ? $"dm:{message.SenderId}" : $"guild:{message.ConversationId}");
-        if (chat is not null) Conversations.Touch(message.Service, message.SenderId);
+        if (chat is not null)
+            Conversations.Touch(message.Service, message.SenderId);
 
         string ownerTag = isOwner && !message.IsDirect ? " [MASTER]" : "";
         string prompt = $"[{message.Sent.LocalDateTime:dd/MM/yyyy HH:mm}] [{message.SenderName}{ownerTag} {message.Place}]: {message.Text}";
@@ -139,10 +144,13 @@ public class Channels : IDisposable
     private async Task DeliverWoken(string threadKey, string reply)
     {
         string text = ContentBlock.PlainText(reply);
-        if (text.Length == 0 || text.Equals(PASS_TOKEN, StringComparison.OrdinalIgnoreCase)) return;
-        if (!llm.Threads.TryGetValue(threadKey, out Thread? thread) || thread.Medium != ThreadMedium.Channel) return;
+        if (text.Length == 0 || text.Equals(PASS_TOKEN, StringComparison.OrdinalIgnoreCase))
+            return;
+        if (!llm.Threads.TryGetValue(threadKey, out Thread? thread) || thread.Medium != ThreadMedium.Channel)
+            return;
         IChannel? channel = thread.ChannelService is null ? null : Find(thread.ChannelService);
-        if (channel is null) return;
+        if (channel is null)
+            return;
 
         try { await channel.Deliver(new Reply { Conversation = ConversationOf(thread), Text = text }); }
         catch (Exception ex) { Shared.Logger.LogWarning("[Channels] Couldn't deliver a woken reply [{ThreadKey}]: {Error}", threadKey, ex.Message); }
@@ -152,7 +160,8 @@ public class Channels : IDisposable
     public async Task<string?> SendFile(Thread thread, string path, string? text)
     {
         IChannel? channel = thread.ChannelService is null ? null : Find(thread.ChannelService);
-        if (channel is null || string.IsNullOrEmpty(thread.ChannelTarget)) return "this conversation has no channel to send it to";
+        if (channel is null || string.IsNullOrEmpty(thread.ChannelTarget))
+            return "this conversation has no channel to send it to";
         return await channel.SendFile(ConversationOf(thread), path, text);
     }
 
@@ -160,7 +169,8 @@ public class Channels : IDisposable
     {
         foreach (IPlugin plugin in PluginRegistry.All)
         {
-            if (plugin is not INotifier notifier || plugin.State != PluginState.Running) continue;
+            if (plugin is not INotifier notifier || plugin.State != PluginState.Running)
+                continue;
             try { await notifier.Notify(notice); }
             catch (Exception ex) { Shared.Logger.LogWarning("[Channels] {Plugin} couldn't deliver a notice: {Error}", plugin.Name, ex.Message); }
         }
@@ -190,7 +200,7 @@ public class Channels : IDisposable
 
     private async Task SweepIdle()
     {
-        using PeriodicTimer timer = new(SWEEP_INTERVAL);
+        using PeriodicTimer timer = new(sweepInterval);
         try
         {
             while (await timer.WaitForNextTickAsync(stopping.Token))
@@ -209,7 +219,8 @@ public class Channels : IDisposable
         foreach (Upload upload in uploads)
         {
             bool isImage = upload.MimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
-            if (!isImage && !READABLE_EXTENSIONS.Contains(Path.GetExtension(upload.Name))) continue;
+            if (!isImage && !readableExtensions.Contains(Path.GetExtension(upload.Name)))
+                continue;
 
             byte[] bytes = await upload.Read();
             string name = upload.Name;

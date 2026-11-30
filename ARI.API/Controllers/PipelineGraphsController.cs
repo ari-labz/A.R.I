@@ -37,7 +37,7 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
       ]
     }
     """)!.AsObject();
-        foreach (JsonNode? n in seed["pipelines"]![0]!["nodes"]!.AsArray().Where(n => n!["onError"] is not null)) n!["onError"] = PipelineGraph.MemoryUnavailableText;
+        foreach (JsonNode? n in seed["pipelines"]![0]!["nodes"]!.AsArray().Where(n => n!["onError"] is not null)) n!["onError"] = PipelineGraph.MEMORY_UNAVAILABLE_TEXT;
         if (withMemory)
             return seed;
         // With no Memory agent, Dialogue answers straight from the conversation.
@@ -81,7 +81,7 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
             return BadRequest(new { error = $"The shipped pipeline '{missing}' can't be deleted." });
 
         // Every thread starts on and falls back to Default, so it must stay and must be able to run.
-        if (!problems.TryGetValue(PipelineGraph.DefaultId, out List<string>? defaultProblems))
+        if (!problems.TryGetValue(PipelineGraph.DEFAULT_ID, out List<string>? defaultProblems))
             return BadRequest(new { error = "The Default pipeline can't be deleted." });
         if (defaultProblems.Count > 0)
             return BadRequest(new { error = "The Default pipeline can't run yet, so it can't be saved like this.", problems = defaultProblems });
@@ -96,7 +96,7 @@ public class PipelineGraphsController(PersistentData persistentData) : Controlle
     {
         if (data["pipelines"] is not JsonArray list)
             return;
-        JsonArray shipped = JsonNode.Parse(PipelineGraph.ShippedJson)!["pipelines"]!.AsArray();
+        JsonArray shipped = JsonNode.Parse(PipelineGraph.SHIPPED_JSON)!["pipelines"]!.AsArray();
         foreach (JsonNode? p in shipped.ToList())
             if (!list.Any(x => x?["id"]?.GetValue<string>() == p!["id"]!.GetValue<string>()))
             {

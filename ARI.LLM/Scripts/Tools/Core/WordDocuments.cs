@@ -25,7 +25,7 @@ internal static class SaveRules
 internal static class AfterWriting
 {
     /// <summary>Added to what a document writer returns, so the check happens just as she finishes writing, when it matters.</summary>
-    internal const string Check = " Before you hand it over, check it against what the user gave you: anything you added or assumed (a job title, a skill, a duration, a number, a licence type) and every figure you worked out yourself must be removed, fixed, or named in your reply.";
+    internal const string CHECK = " Before you hand it over, check it against what the user gave you: anything you added or assumed (a job title, a skill, a duration, a number, a licence type) and every figure you worked out yourself must be removed, fixed, or named in your reply.";
 }
 
 internal static class WordWriter
@@ -106,8 +106,10 @@ internal static class WordWriter
         foreach (Run r in runs)
         {
             RunProperties rp = new();
-            if (r.Bold) rp.Bold = new Bold();
-            if (r.Italic) rp.Italic = new Italic();
+            if (r.Bold)
+                rp.Bold = new Bold();
+            if (r.Italic)
+                rp.Italic = new Italic();
             if (r.Code) rp.RunFonts = new RunFonts { Ascii = "Menlo", HighAnsi = "Menlo" };
             DocumentFormat.OpenXml.Wordprocessing.Run wr = new(rp, new Text(r.Text) { Space = SpaceProcessingModeValues.Preserve });
             if (r.Link is { } url)
@@ -164,7 +166,8 @@ internal static class WordWriter
         foreach (string raw in edits)
         {
             string line = raw.Trim();
-            if (line.Length == 0) continue;
+            if (line.Length == 0)
+                continue;
             try
             {
                 if (line.StartsWith("replace ", StringComparison.OrdinalIgnoreCase) && line.Contains("=>"))
@@ -184,7 +187,11 @@ internal static class WordWriter
                 {
                     SectionProperties? sect = body.Elements<SectionProperties>().LastOrDefault();
                     foreach (Block b in MarkdownDoc.Parse(line[7..].Replace("\\n", "\n")))
-                        foreach (OpenXmlElement el in Build(main, b)) { if (sect is not null) body.InsertBefore(el, sect); else body.Append(el); }
+                        foreach (OpenXmlElement el in Build(main, b))
+                        {
+                            if (sect is not null) body.InsertBefore(el, sect);
+                            else body.Append(el);
+                        }
                     done++;
                 }
                 else problems.Add($"\"{line}\": use  replace OLD => NEW,  delete TEXT,  or  append MARKDOWN");
@@ -211,13 +218,15 @@ internal static class WordWriter
                 foreach (Text t in texts)
                 {
                     int start = pos, stop = pos + t.Text.Length; pos = stop;
-                    if (stop <= idx || start >= end) continue;
+                    if (stop <= idx || start >= end)
+                        continue;
                     int from = Math.Max(idx, start) - start, to = Math.Min(end, stop) - start;
                     t.Text = t.Text[..from] + (placed ? "" : with) + t.Text[to..];
                     t.Space = SpaceProcessingModeValues.Preserve; placed = true;
                 }
                 joined = string.Concat(texts.Select(t => t.Text)); count++;
-                if (with.Contains(find)) break;
+                if (with.Contains(find))
+                    break;
             }
         }
         return count;
@@ -239,12 +248,13 @@ public class WriteDocx : Tool
     public override Task<string> Run()
     {
         string full = SaveRules.Resolve(WorkingFolder, Path, ".docx", CallThread, out string? refusal);
-        if (refusal is not null) return Task.FromResult(refusal);
+        if (refusal is not null)
+            return Task.FromResult(refusal);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         WordWriter.Write(full, Content, WorkingFolder);
         SaveRules.Created(CallThread, full);
         int words = Content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        return Task.FromResult($"Saved {full} (about {words} words). Give it to the user with deliver_file." + AfterWriting.Check);
+        return Task.FromResult($"Saved {full} (about {words} words). Give it to the user with deliver_file." + AfterWriting.CHECK);
     }
 }
 
@@ -272,11 +282,12 @@ public class EditDocx : Tool
         {
             string name = string.IsNullOrWhiteSpace(SaveAs) ? System.IO.Path.GetFileNameWithoutExtension(source) + " - edited.docx" : SaveAs;
             target = SaveRules.Resolve(WorkingFolder, name, ".docx", CallThread, out string? refusal);
-            if (refusal is not null) return Task.FromResult(refusal);
+            if (refusal is not null)
+                return Task.FromResult(refusal);
             File.Copy(source, target, overwrite: true);
         }
         (int done, List<string> problems) = WordWriter.Edit(target, Edits.Replace("\r", "").Split('\n'));
         SaveRules.Created(CallThread, target);
-        return Task.FromResult($"Applied {done} edit{(done == 1 ? "" : "s")}; saved {target}." + (problems.Count > 0 ? $"\nCouldn't apply:\n- {string.Join("\n- ", problems)}" : "") + " Give it to the user with deliver_file." + AfterWriting.Check);
+        return Task.FromResult($"Applied {done} edit{(done == 1 ? "" : "s")}; saved {target}." + (problems.Count > 0 ? $"\nCouldn't apply:\n- {string.Join("\n- ", problems)}" : "") + " Give it to the user with deliver_file." + AfterWriting.CHECK);
     }
 }

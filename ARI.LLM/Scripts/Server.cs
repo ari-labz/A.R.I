@@ -33,13 +33,18 @@ public class NamedSlot
 /// </summary>
 public class Server : IDisposable
 {
-    // ── Constants ────────────────────────────────────────────────────────────────
+    /// ##########################
+    ///     Constants
+    /// ##########################
     private const double DEFAULT_TEMPERATURE = 0.80;
     private const int HEALTH_CHECK_POLL_INTERVAL_MS = 1000;
     private const int IDLE_CHECK_POLL_INTERVAL_MS = 500;
+    /// ##########################
 
-    // ── Persisted config ────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Persisted config
+    /// ##########################
     [JsonPropertyName("id")]
     public Guid Id { get; init; } = Guid.NewGuid();
 
@@ -56,7 +61,7 @@ public class Server : IDisposable
     /// and the API use.</summary>
     [JsonPropertyName("contextSize")]
     public int ContextSize { get => contextSize; set { contextSize = value; contextSizeRead = true; } }
-    private int  contextSize = 32768;
+    private int contextSize = 32768;
     private bool contextSizeRead;
 
     /// <summary>Configs written before the rename call it "kvCache". Read so they keep their size (never written back; "contextSize" wins
@@ -78,13 +83,17 @@ public class Server : IDisposable
 
     [JsonIgnore]
     public int ParallelSlots => Math.Max(1, Slots.Count);
+    /// ##########################
 
-    // ── Lanes ────────────────────────────────────────────────────────────────────
+
+    /// ##########################
+    ///     Lanes
+    /// ##########################
     // A pooled slot is a lane of its own: one request at a time per lane, but lanes run side by side (llama-server
     // batches them). Slots without a pool keep the old behaviour, sharing the server's single queue.
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, LLMQueue> laneQueues = new();
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int>      laneLoad   = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, int> laneLoad = new();
     private int laneTurn;
 
     internal LLMQueue QueueForLane(NamedSlot lane) => laneQueues.GetOrAdd(lane.Id, _ => new LLMQueue());
@@ -97,10 +106,12 @@ public class Server : IDisposable
     /// pool (round robin on a tie), kept for the rest of the conversation. A slot with no pool is its own lane.</summary>
     internal NamedSlot LaneFor(NamedSlot basis, System.Collections.Concurrent.ConcurrentDictionary<string, Guid> assigned)
     {
-        if (string.IsNullOrWhiteSpace(basis.Pool)) return basis;
+        if (string.IsNullOrWhiteSpace(basis.Pool))
+            return basis;
         string pool = basis.Pool.Trim();
         List<NamedSlot> lanes = Slots.Where(s => string.Equals(s.Pool?.Trim(), pool, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (lanes.Count <= 1) return basis;
+        if (lanes.Count <= 1)
+            return basis;
         if (assigned.TryGetValue(pool, out Guid id) && lanes.FirstOrDefault(s => s.Id == id) is { } kept) return kept;
         int start = Interlocked.Increment(ref laneTurn);
         NamedSlot pick = Enumerable.Range(0, lanes.Count).Select(i => lanes[(start + i) % lanes.Count]).MinBy(LaneLoad)!;
@@ -120,10 +131,13 @@ public class Server : IDisposable
     internal NamedSlot? PickLane(System.Collections.Concurrent.ConcurrentDictionary<string, Guid> assigned, int needed)
     {
         List<NamedSlot> lanes = FreeLanes();
-        if (lanes.Count == 0) return null;
+        if (lanes.Count == 0)
+            return null;
         string key = "server:" + Id;
         List<NamedSlot> fits = lanes.Where(l => l.ContextLimit >= needed).ToList();
-        if (fits.Count == 0) fits = [lanes.MaxBy(l => l.ContextLimit)!];   // too big for any: the biggest, and compaction trims it
+        // too big for any: the biggest, and compaction trims it
+        if (fits.Count == 0)
+            fits = [lanes.MaxBy(l => l.ContextLimit)!];
         NamedSlot? current = assigned.TryGetValue(key, out Guid id) ? fits.FirstOrDefault(l => l.Id == id) : null;
         NamedSlot pick = current is not null && LaneLoad(current) == 0 ? current
             : fits.Where(l => LaneLoad(l) == 0).OrderBy(l => l.ContextLimit).FirstOrDefault()
@@ -200,8 +214,12 @@ public class Server : IDisposable
     /// divergent prompt re-prefills from zero (measured: 0 of 4310 tokens reused, 20s, vs 3924 reused).</summary>
     [JsonPropertyName("cacheIdleSlots")]
     public bool CacheIdleSlots { get; set; } = false;
+    /// ##########################
 
-    // ── Sampler defaults (the catch-all every agent falls back to) ────────────────
+
+    /// ##########################
+    ///     Sampler defaults (the catch-all every agent falls back to)
+    /// ##########################
     // Non-nullable — a server's sampler settings are never "blank"; they seed from llama.cpp's own
     // binary defaults on creation (see llama-server --help) and are always concrete from then on. An
     // agent may override any of these individually via its own nullable fields, gated by
@@ -232,9 +250,12 @@ public class Server : IDisposable
     [JsonPropertyName("mirostatLr")]       public double MirostatLr       { get; set; } = 0.10;
     [JsonPropertyName("mirostatEnt")]      public double MirostatEnt      { get; set; } = 5.00;
     [JsonPropertyName("seed")]             public long   Seed             { get; set; } = -1;
+    /// ##########################
 
-    // ── Runtime state (not persisted) ───────────────────────────────────────────
 
+    /// ##########################
+    ///     Runtime state (not persisted)
+    /// ##########################
     [JsonIgnore] public ServerStatus Status { get; private set; } = ServerStatus.Offline;
     [JsonIgnore] public int Pid { get; private set; } = -1;
     [JsonIgnore] public Model? ActiveModel { get; private set; }
@@ -252,12 +273,15 @@ public class Server : IDisposable
     /// <summary>True while this server's llama-server process is alive. False after Stop() or if it
     /// was never started — used to avoid attempting work (e.g. a dream turn) against a server the
     /// user has deliberately stopped instead of failing with a connection error and retrying.</summary>
-    [JsonIgnore] public bool IsRunning => _process is not null && !_process.HasExited;
+    [JsonIgnore] public bool IsRunning => llamaProcess is not null && !llamaProcess.HasExited;
+    /// ##########################
 
-    // ── Internals ────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Internals
+    /// ##########################
     private ILogger? _logger;
-    private Process? _process;
+    private Process? llamaProcess;
     private StreamWriter? llamaLog;   // llama-server's own output — kept out of ARI's console/log
     private string _modelsPath = "";
     private string serverDir  = "";
@@ -265,12 +289,16 @@ public class Server : IDisposable
     public void SetLogger(ILogger logger) => _logger = logger;
 
     private ILogger Log => _logger ?? Shared.Logger;
+    /// ##########################
 
-    // ── Public lifecycle ─────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Public lifecycle
+    /// ##########################
     public async Task StartAsync(Model? model, string modelsPath)
     {
-        if (Status is ServerStatus.Online or ServerStatus.Starting) return;
+        if (Status is ServerStatus.Online or ServerStatus.Starting)
+            return;
 
         // Without a model llama-server would start empty, report healthy and answer every request with
         // "model 'local' not found" — a server that looks Online but can't serve anything. Refuse instead.
@@ -332,25 +360,30 @@ public class Server : IDisposable
 
         Status = ServerStatus.Online;
         Log.LogInformation("[{Server}] Online (PID {Pid}, K{K}/V {V}).", Name, Pid, KvQuantLabel(KvCacheQuantK), KvQuantLabel(bootedV));
-        if (_process is { } running) _ = WatchForCrashAsync(running);
+        if (llamaProcess is { } running) _ = WatchForCrashAsync(running);
     }
+    /// ##########################
 
-    // ── Crash recovery ───────────────────────────────────────────────────────────
 
-    private static readonly TimeSpan[] CrashBackoff = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
-    private const int MAX_CRASHES = 5;                                       // within CRASH_WINDOW, then it stays down
-    private static readonly TimeSpan CRASH_WINDOW = TimeSpan.FromMinutes(15);
+    /// ##########################
+    ///     Crash recovery
+    /// ##########################
+    private static readonly TimeSpan[] crashBackoff = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
+    private const int MAX_CRASHES = 5;                                       // within crashWindow, then it stays down
+    private static readonly TimeSpan crashWindow = TimeSpan.FromMinutes(15);
     private readonly List<DateTime> crashes = new();
     private int lifecycle;                                                   // bumped by every start and stop, so a pending restart can tell it was overtaken
 
     /// <summary>Restarts llama-server when it dies on its own (a crash inside llama.cpp, killed for memory), never when ARI stopped
-    /// it: <see cref="Stop"/> replaces <see cref="_process"/> and moves the status off Online first, so an exit then is ignored. Waits
+    /// it: <see cref="Stop"/> replaces <see cref="llamaProcess"/> and moves the status off Online first, so an exit then is ignored. Waits
     /// longer after each crash, and after <see cref="MAX_CRASHES"/> in <see cref="CRASH_WINDOW"/> leaves it down with the reason on
     /// its card, so a model that can't run doesn't restart forever.</summary>
     private async Task WatchForCrashAsync(Process watched)
     {
         try { await watched.WaitForExitAsync(); } catch { return; }
-        if (!ReferenceEquals(watched, _process) || Status != ServerStatus.Online) return;   // stopped, restarted or changed on purpose
+        // stopped, restarted or changed on purpose
+        if (!ReferenceEquals(watched, llamaProcess) || Status != ServerStatus.Online)
+            return;
 
         int code = -1;
         try { code = watched.ExitCode; } catch { }
@@ -360,21 +393,23 @@ public class Server : IDisposable
         Status = ServerStatus.Offline;
 
         DateTime now = DateTime.UtcNow;
-        crashes.RemoveAll(t => now - t > CRASH_WINDOW);
+        crashes.RemoveAll(t => now - t > crashWindow);
         crashes.Add(now);
         if (crashes.Count > MAX_CRASHES || model is null)
         {
-            StartError = $"llama-server crashed {crashes.Count} times in {CRASH_WINDOW.TotalMinutes:0} minutes; not restarting. See Logs/llama-{Name}.log.";
+            StartError = $"llama-server crashed {crashes.Count} times in {crashWindow.TotalMinutes:0} minutes; not restarting. See Logs/llama-{Name}.log.";
             Log.LogError("[{Server}] {Reason}", Name, StartError);
             return;
         }
 
-        TimeSpan wait = CrashBackoff[Math.Min(crashes.Count - 1, CrashBackoff.Length - 1)];
+        TimeSpan wait = crashBackoff[Math.Min(crashes.Count - 1, crashBackoff.Length - 1)];
         StartError = $"llama-server crashed (exit code {code}); restarting in {wait.TotalSeconds:0} s.";
-        Log.LogWarning("[{Server}] Restarting in {Seconds} s (crash {N} in the last {Minutes} min).", Name, wait.TotalSeconds, crashes.Count, CRASH_WINDOW.TotalMinutes);
+        Log.LogWarning("[{Server}] Restarting in {Seconds} s (crash {N} in the last {Minutes} min).", Name, wait.TotalSeconds, crashes.Count, crashWindow.TotalMinutes);
         int before = lifecycle;
         await Task.Delay(wait);
-        if (lifecycle != before || Status != ServerStatus.Offline) return;   // someone started, stopped or changed it meanwhile
+        // someone started, stopped or changed it meanwhile
+        if (lifecycle != before || Status != ServerStatus.Offline)
+            return;
 
         try { await StartAsync(model, _modelsPath); }
         catch (Exception ex)
@@ -401,14 +436,14 @@ public class Server : IDisposable
     /// (Status/ActiveModel) — used by Stop() and by the startup KV-fallback retry.</summary>
     private void KillProcess()
     {
-        if (_process is not null && !_process.HasExited)
+        if (llamaProcess is not null && !llamaProcess.HasExited)
         {
-            _process.Kill(entireProcessTree: true);
-            _process.WaitForExit(5000);
+            llamaProcess.Kill(entireProcessTree: true);
+            llamaProcess.WaitForExit(5000);
         }
 
-        _process?.Dispose();
-        _process = null;
+        llamaProcess?.Dispose();
+        llamaProcess = null;
         Pid = -1;
 
         llamaLog?.Dispose();
@@ -449,9 +484,12 @@ public class Server : IDisposable
         }
         catch { }
     }
+    /// ##########################
 
-    // ── Model file download ────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Model file download
+    /// ##########################
     /// <summary>Download this server's model files (weights + optional mmproj) if missing, WITHOUT
     /// launching the process. Lets the module gate every boot server's download before ANY server
     /// comes online, so no server starts serving while another is still fetching. Idempotent and safe
@@ -473,7 +511,8 @@ public class Server : IDisposable
 
     private async Task EnsureFileAsync(string url, string filename)
     {
-        if (string.IsNullOrWhiteSpace(url)) return;
+        if (string.IsNullOrWhiteSpace(url))
+            return;
 
         string dest = Path.Combine(_modelsPath, filename);
         if (File.Exists(dest))
@@ -541,7 +580,8 @@ public class Server : IDisposable
         }
         catch
         {
-            if (File.Exists(temp)) File.Delete(temp);
+            if (File.Exists(temp))
+                File.Delete(temp);
             throw;
         }
         finally
@@ -551,9 +591,12 @@ public class Server : IDisposable
 
         Log.LogInformation("[{Server}] Download complete: {File}", Name, filename);
     }
+    /// ##########################
 
-    // ── Process management ────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Process management
+    /// ##########################
     private void Launch(Model? model, int? vQuantOverride = null)
     {
         KillPortOwner(Port);
@@ -641,7 +684,7 @@ public class Server : IDisposable
         // Redirect llama-server's (very verbose) output to its own file instead of letting it inherit
         // ARI's stdout — otherwise it floods the console window and any captured log. Draining the
         // pipes is also required, or llama-server blocks once the OS buffer fills.
-        _process = Process.Start(new ProcessStartInfo(Shared.LlamaServer, string.Join(" ", args))
+        llamaProcess = Process.Start(new ProcessStartInfo(Shared.LlamaServer, string.Join(" ", args))
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -650,12 +693,12 @@ public class Server : IDisposable
 
         Directory.CreateDirectory(Paths.Logs);
         llamaLog = new StreamWriter(Path.Combine(Paths.Logs, $"llama-{Name}.log"), append: false) { AutoFlush = true };
-        _process.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (llamaLog) llamaLog.WriteLine(e.Data); };
-        _process.ErrorDataReceived  += (_, e) => { if (e.Data is not null) lock (llamaLog) llamaLog.WriteLine(e.Data); };
-        _process.BeginOutputReadLine();
-        _process.BeginErrorReadLine();
+        llamaProcess.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (llamaLog) llamaLog.WriteLine(e.Data); };
+        llamaProcess.ErrorDataReceived  += (_, e) => { if (e.Data is not null) lock (llamaLog) llamaLog.WriteLine(e.Data); };
+        llamaProcess.BeginOutputReadLine();
+        llamaProcess.BeginErrorReadLine();
 
-        Pid = _process.Id;
+        Pid = llamaProcess.Id;
         Log.LogInformation("[{Server}] llama-server started (PID {Pid}).", Name, Pid);
     }
 
@@ -668,13 +711,14 @@ public class Server : IDisposable
 
         while (DateTime.UtcNow < timeout)
         {
-            if (_process?.HasExited == true)
+            if (llamaProcess?.HasExited == true)
                 throw new Exception($"[{Name}] llama-server exited unexpectedly during startup.");
 
             try
             {
                 HttpResponseMessage resp = await hc.GetAsync($"{FullEndpoint}/health");
-                if (resp.IsSuccessStatusCode) return;
+                if (resp.IsSuccessStatusCode)
+                    return;
             }
             catch (HttpRequestException) { }
 
@@ -700,8 +744,13 @@ public class Server : IDisposable
                     using JsonDocument doc = JsonDocument.Parse(body);
                     bool allIdle = true;
                     foreach (JsonElement slot in doc.RootElement.EnumerateArray())
-                        if (slot.GetProperty("state").GetInt32() != 0) { allIdle = false; break; }
-                    if (allIdle) return;
+                        if (slot.GetProperty("state").GetInt32() != 0)
+                        {
+                            allIdle = false;
+                            break;
+                        }
+                    if (allIdle)
+                        return;
                 }
             }
             catch { return; }
@@ -711,15 +760,19 @@ public class Server : IDisposable
 
         Log.LogWarning("[{Server}] Timed out waiting for idle — forcing shutdown.", Name);
     }
+    /// ##########################
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     private static string KvQuantLabel(int bits) => bits switch
     {
         4 => "q4_0",
         8 => "q8_0",
         _ => "f16",
     };
+    /// ##########################
 }
 
 /// <summary>Snapshot of one model file download, updated as bytes arrive.</summary>

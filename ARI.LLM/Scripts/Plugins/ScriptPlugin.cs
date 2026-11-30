@@ -38,22 +38,24 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
     /// <summary>The plugin with this id, so a tool in the same plugin can reach its settings and state.</summary>
     public static ScriptPlugin? Get(string id) => PluginRegistry.Find(id) as ScriptPlugin;
 
-    // ── What the owner sees ──────────────────────────────────────────────────
-
+    /// ##########################
+    ///     What the owner sees
+    /// ##########################
     public string Id => id;
     public string Name => GetType().GetCustomAttributes(typeof(PluginAttribute), false).OfType<PluginAttribute>().FirstOrDefault()?.Name ?? id;
     public string Description => GetType().GetCustomAttributes(typeof(PluginAttribute), false).OfType<PluginAttribute>().FirstOrDefault()?.Description ?? "";
     public string Author => ScriptPlugins.ReadManifest(folder)?.Author is { Length: > 0 } a ? a : "custom";
 
     /// <summary>The plugin's picture: icon.png in its folder, which travels inside its .ari file.</summary>
-    public byte[]? Icon => File.Exists(Path.Combine(folder, ScriptPlugins.IconFile)) ? File.ReadAllBytes(Path.Combine(folder, ScriptPlugins.IconFile)) : null;
+    public byte[]? Icon => File.Exists(Path.Combine(folder, ScriptPlugins.ICON_FILE)) ? File.ReadAllBytes(Path.Combine(folder, ScriptPlugins.ICON_FILE)) : null;
 
     public IReadOnlyDictionary<string, string> Source
     {
         get
         {
             SortedDictionary<string, string> files = new(StringComparer.OrdinalIgnoreCase);
-            if (Directory.Exists(folder)) foreach (string f in Directory.GetFiles(folder, "*.cs")) files[Path.GetFileName(f)] = File.ReadAllText(f);
+            if (Directory.Exists(folder)) foreach (string f in Directory.GetFiles(folder, "*.cs"))
+                files[Path.GetFileName(f)] = File.ReadAllText(f);
             return files;
         }
     }
@@ -66,9 +68,12 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
 
     /// <summary>One-off buttons on the plugin's page. Handle them in <see cref="OnAction"/>.</summary>
     public virtual IReadOnlyList<PluginAction> Actions => [];
+    /// ##########################
 
-    // ── Switching on and off ─────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Switching on and off
+    /// ##########################
     public bool Enabled => values.TryGetValue("enabled", out JsonElement v) && v.ValueKind == JsonValueKind.True;
     public PluginState State { get; private set; } = PluginState.Stopped;
 
@@ -88,7 +93,8 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
 
     public async Task<string?> StartAsync()
     {
-        if (!Enabled || State == PluginState.Running) return null;
+        if (!Enabled || State == PluginState.Running)
+            return null;
         error = null;
         try { await OnStart(); State = PluginState.Running; return null; }
         catch (Exception e) { error = e.Message; State = PluginState.Error; return e.Message; }
@@ -97,12 +103,20 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
     public async Task StopAsync()
     {
         error = null;
-        if (State != PluginState.Running) { State = PluginState.Stopped; return; }
+        if (State != PluginState.Running)
+        {
+            State = PluginState.Stopped;
+            return;
+        }
         try { await OnStop(); } catch (Exception e) { error = e.Message; }
         State = PluginState.Stopped;
     }
+    /// ##########################
 
-    // ── Hooks: ARI tells a running plugin what is happening, so it can do something alongside, or instead ─────────
+
+    /// ##########################
+    ///     Hooks: ARI tells a running plugin what is happening, so it can do something alongside, or instead
+    /// ##########################
     // A plugin overrides only the ones it needs. The On… hooks add a step: they run in the background, in HookOrder, and never hold
     // anything up. RewriteUserMessage and ReplacesMemorySweep replace a step: ARI waits for them (briefly), in HookOrder. A hook that
     // throws is logged and ignored.
@@ -134,9 +148,12 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
     protected string PluginFolder => folder;
 
     public Task<string> RunActionAsync(string key) => Actions.Any(a => a.Key == key) ? OnAction(key) : Task.FromResult($"{Name} has no action called {key}.");
+    /// ##########################
 
-    // ── Settings ─────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Settings
+    /// ##########################
     /// <summary>The text the owner typed for a setting.</summary>
     public string Text(string key) => values.TryGetValue(key, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
@@ -169,13 +186,18 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
             Dictionary<string, JsonElement> next = new(values);
             foreach ((string key, JsonElement value) in changes)
             {
-                if (key == "enabled") { next[key] = JsonSerializer.SerializeToElement(value.ValueKind == JsonValueKind.True); continue; }
+                if (key == "enabled")
+                {
+                    next[key] = JsonSerializer.SerializeToElement(value.ValueKind == JsonValueKind.True);
+                    continue;
+                }
                 PluginSetting? setting = Settings.FirstOrDefault(s => s.Key == key);
                 if (setting is null) return $"{Name} has no setting called {key}.";
                 switch (setting.Type)
                 {
                     case PluginSettingType.Secret:
-                        if (value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString())) next[key] = JsonSerializer.SerializeToElement(value.GetString()!.Trim());
+                        if (value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()))
+                            next[key] = JsonSerializer.SerializeToElement(value.GetString()!.Trim());
                         break;
                     case PluginSettingType.Text:
                         next[key] = JsonSerializer.SerializeToElement(value.ValueKind == JsonValueKind.String ? value.GetString()!.Trim() : "");
@@ -190,9 +212,11 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
                         foreach (JsonElement item in value.EnumerateArray())
                         {
                             string text = item.ToString().Trim();
-                            if (text.Length == 0) continue;
+                            if (text.Length == 0)
+                                continue;
                             if (!ulong.TryParse(text, out _)) return $"{setting.Label} must be numeric IDs.";
-                            if (!ids.Contains(text)) ids.Add(text);
+                            if (!ids.Contains(text))
+                                ids.Add(text);
                         }
                         next[key] = JsonSerializer.SerializeToElement(ids);
                         break;
@@ -206,6 +230,7 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
             return null;
         }
     }
+    /// ##########################
 }
 
 public sealed record HookMessage(string ThreadKey, string Text, bool IsOwner, DateTime Sent);
@@ -217,7 +242,7 @@ internal static class PluginHooks
 {
     internal static Func<string, CancellationToken, Task<string>>? Ask { get; set; }
 
-    private static readonly TimeSpan RewriteWait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan rewriteWait = TimeSpan.FromSeconds(5);
 
     private static List<ScriptPlugin> Running() => PluginRegistry.All.OfType<ScriptPlugin>()
         .Where(p => p.State == PluginState.Running).OrderBy(p => p.HookOrder).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
@@ -228,7 +253,8 @@ internal static class PluginHooks
     internal static void Fire(Func<ScriptPlugin, Task> hook)
     {
         List<ScriptPlugin> plugins = Running();
-        if (plugins.Count == 0) return;
+        if (plugins.Count == 0)
+            return;
         _ = Task.Run(async () =>
         {
             foreach (ScriptPlugin plugin in plugins)
@@ -248,7 +274,7 @@ internal static class PluginHooks
             try
             {
                 Task<string?> rewrite = plugin.RewriteUserMessage(message with { Text = text });
-                if (await Task.WhenAny(rewrite, Task.Delay(RewriteWait)) != rewrite) { Shared.Logger.LogWarning("[Plugin {Id}] took too long to rewrite a message; carried on without it.", plugin.Id); continue; }
+                if (await Task.WhenAny(rewrite, Task.Delay(rewriteWait)) != rewrite) { Shared.Logger.LogWarning("[Plugin {Id}] took too long to rewrite a message; carried on without it.", plugin.Id); continue; }
                 if (await rewrite is { } changed && changed != text) { text = changed; Shared.Logger.LogInformation("[Plugin {Id}] rewrote a message.", plugin.Id); }
             }
             catch (Exception ex) { Shared.Logger.LogWarning("[Plugin {Id}] rewrite failed: {Err}", plugin.Id, ex.Message); }

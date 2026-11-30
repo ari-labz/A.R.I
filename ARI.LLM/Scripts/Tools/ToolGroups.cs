@@ -23,7 +23,7 @@ internal static class ToolGroups
     // What ToolGroups.json ships, and the groups after the user's moves (see ToolRegistry) are applied to it.
     private static Dictionary<string, ToolGroupDef> fileGroups = new(StringComparer.OrdinalIgnoreCase);
     private static Dictionary<string, ToolGroupDef> AllGroups => fileGroups.Concat(PluginTools.Groups().Where(g => !fileGroups.ContainsKey(g.Key))).ToDictionary(g => g.Key, g => g.Value, StringComparer.OrdinalIgnoreCase);
-    private static Dictionary<string, ToolGroupDef> _groups = new(StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, ToolGroupDef> activeGroups = new(StringComparer.OrdinalIgnoreCase);
 
     internal static void Load(string path)
     {
@@ -50,11 +50,13 @@ internal static class ToolGroups
         foreach (string name in baseGroups.Values.SelectMany(d => d.Tools).Concat(ToolFactories.AllNames()).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             string? g = ToolRegistry.GroupOverride(name) ?? BaseGroupOf(name);
-            if (string.IsNullOrEmpty(g)) continue;
-            if (!members.TryGetValue(g, out List<string>? list)) members[g] = list = new();
+            if (string.IsNullOrEmpty(g))
+                continue;
+            if (!members.TryGetValue(g, out List<string>? list))
+                members[g] = list = new();
             list.Add(name);
         }
-        _groups = members.Where(m => m.Value.Count > 0).ToDictionary(
+        activeGroups = members.Where(m => m.Value.Count > 0).ToDictionary(
             m => m.Key,
             m => new ToolGroupDef(baseGroups.TryGetValue(m.Key, out ToolGroupDef? d) ? d.Description : "A group you made.", m.Value.ToArray()),
             StringComparer.OrdinalIgnoreCase);
@@ -64,22 +66,22 @@ internal static class ToolGroups
     internal static string? BaseGroupOf(string toolName)
         => AllGroups.FirstOrDefault(g => g.Value.Tools.Contains(toolName, StringComparer.OrdinalIgnoreCase)).Key;
 
-    internal static IEnumerable<string> AllNames() => _groups.Keys;
+    internal static IEnumerable<string> AllNames() => activeGroups.Keys;
     internal static bool IsShipped(string group) => AllGroups.ContainsKey(group);
 
-    internal static bool TryGet(string name, out ToolGroupDef def) => _groups.TryGetValue(name, out def!);
+    internal static bool TryGet(string name, out ToolGroupDef def) => activeGroups.TryGetValue(name, out def!);
 
     /// <summary>Every tool name that belongs to at least one group — used to find the leftover
     /// ungrouped tools that list_tools/request_tools must still surface individually.</summary>
     internal static HashSet<string> AllGroupedToolNames()
-        => new(_groups.Values.SelectMany(g => g.Tools), StringComparer.OrdinalIgnoreCase);
+        => new(activeGroups.Values.SelectMany(g => g.Tools), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The always-resident manifest content: every group's name and one-liner. This is what
     /// list_tools returns, and it's cheap enough (names + descriptions, no schemas) to answer from memory.</summary>
     internal static string ManifestText()
     {
         // A group whose tools are all switched off in the control panel isn't offered at all.
-        List<KeyValuePair<string, ToolGroupDef>> live = _groups.Where(g => g.Value.Tools.Any(n => ToolRegistry.IsEnabled(n) && (PluginTools.Find(n) is not { } o || PluginTools.IsAvailable(o.Plugin)))).ToList();
+        List<KeyValuePair<string, ToolGroupDef>> live = activeGroups.Where(g => g.Value.Tools.Any(n => ToolRegistry.IsEnabled(n) && (PluginTools.Find(n) is not { } o || PluginTools.IsAvailable(o.Plugin)))).ToList();
         return live.Count == 0
             ? "No tool groups are currently defined."
             : string.Join("\n", live.Select(g => $"- {g.Key}: {g.Value.Description}"));

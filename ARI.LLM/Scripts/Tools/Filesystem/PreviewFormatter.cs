@@ -75,19 +75,21 @@ public static class PreviewFormatter
         _             => $"{bytes / (1024.0 * 1024):F1} MB"
     };
 
-    // ── C# class-diagram extractor ────────────────────────────────────────────────────────────────
+    /// ##########################
+    ///     C# class-diagram extractor
+    /// ##########################
     // type decl, capturing kind, name and the base/interface list after ':'
-    private static readonly Regex CsType = new(
+    private static readonly Regex csType = new(
         @"^\s*(?:\[[^\]]*\]\s*)*(?:(?:public|internal|private|protected|file|sealed|abstract|static|partial|readonly|new)\s+)*\b(class|interface|record|struct|enum)\s+(\w+)(?:\s*<[^>]*>)?(?:\s*:\s*([^{]+?))?\s*(?:\{|=>|where\b|$)",
         RegexOptions.Compiled);
     // a member line must begin with an access/member modifier — cheaply excludes locals inside method bodies
-    private static readonly Regex CsModPrefix = new(
+    private static readonly Regex csModPrefix = new(
         @"^\s*(?:\[[^\]]*\]\s*)*((?:public|private|protected|internal|static|readonly|const|virtual|override|abstract|async|sealed|new|extern|unsafe|volatile|required|partial|event|file)\s+)+",
         RegexOptions.Compiled);
-    private static readonly Regex CsMethod   = new(@"^([\w<>\[\],\?\.]+\s+)?(\w+)\s*(?:<[^>]*>)?\s*\((.*?)\)", RegexOptions.Compiled);
-    private static readonly Regex CsProperty = new(@"^([\w<>\[\],\?\.]+)\s+(\w+)\s*(?:\{|=>)", RegexOptions.Compiled);
-    private static readonly Regex CsField    = new(@"^([\w<>\[\],\?\.]+)\s+(\w+)\s*(?:=|;|,|$)", RegexOptions.Compiled);
-    private static readonly Regex CsEnumMember = new(@"^\s*(\w+)\s*(?:=[^,]+)?,?\s*(?://.*)?$", RegexOptions.Compiled);
+    private static readonly Regex csMethod   = new(@"^([\w<>\[\],\?\.]+\s+)?(\w+)\s*(?:<[^>]*>)?\s*\((.*?)\)", RegexOptions.Compiled);
+    private static readonly Regex csProperty = new(@"^([\w<>\[\],\?\.]+)\s+(\w+)\s*(?:\{|=>)", RegexOptions.Compiled);
+    private static readonly Regex csField    = new(@"^([\w<>\[\],\?\.]+)\s+(\w+)\s*(?:=|;|,|$)", RegexOptions.Compiled);
+    private static readonly Regex csEnumMember = new(@"^\s*(\w+)\s*(?:=[^,]+)?,?\s*(?://.*)?$", RegexOptions.Compiled);
 
     private static List<(int, string)> ExtractCsharp(IReadOnlyList<string> lines)
     {
@@ -104,11 +106,11 @@ public static class PreviewFormatter
             if (enumDepth >= 0 && depth > enumDepth && trimmed.Length > 0
                 && !trimmed.StartsWith("//") && !trimmed.StartsWith("[") && !trimmed.StartsWith("{"))
             {
-                Match em = CsEnumMember.Match(trimmed);
+                Match em = csEnumMember.Match(trimmed);
                 if (em.Success) outp.Add((i + 1, $"· {em.Groups[1].Value}"));
             }
 
-            Match t = CsType.Match(raw);
+            Match t = csType.Match(raw);
             if (t.Success)
             {
                 string kind = t.Groups[1].Value;
@@ -119,22 +121,22 @@ public static class PreviewFormatter
             }
             else if (enumDepth < 0 || depth <= enumDepth)   // don't treat enum members as fields/methods
             {
-                Match mod = CsModPrefix.Match(raw);
+                Match mod = csModPrefix.Match(raw);
                 if (mod.Success && !trimmed.StartsWith("//"))
                 {
                     string rest = raw.Substring(mod.Index + mod.Length).TrimStart();
                     string sym  = AccessSymbol(mod.Groups[1].Captures);
                     Match  mm;
-                    if ((mm = CsMethod.Match(rest)).Success && rest.Contains('('))
+                    if ((mm = csMethod.Match(rest)).Success && rest.Contains('('))
                     {
                         string ret    = mm.Groups[1].Success ? mm.Groups[1].Value.Trim() : "";
                         string mname  = mm.Groups[2].Value;
                         string prms   = Compact(mm.Groups[3].Value);
                         outp.Add((i + 1, ret.Length > 0 ? $"{sym} {ret} {mname}({prms})" : $"{sym} {mname}({prms})"));
                     }
-                    else if ((mm = CsProperty.Match(rest)).Success && !rest.Contains('('))
+                    else if ((mm = csProperty.Match(rest)).Success && !rest.Contains('('))
                         outp.Add((i + 1, $"{sym} {mm.Groups[1].Value} {mm.Groups[2].Value}"));
-                    else if ((mm = CsField.Match(rest)).Success)
+                    else if ((mm = csField.Match(rest)).Success)
                         outp.Add((i + 1, $"{sym} {mm.Groups[1].Value} {mm.Groups[2].Value}"));
                 }
             }
@@ -149,7 +151,8 @@ public static class PreviewFormatter
     {
         string blob = string.Join(' ', mods.Select(c => c.Value));
         if (blob.Contains("public"))    return "+";
-        if (blob.Contains("protected")) return "#";
+        if (blob.Contains("protected"))
+            return "#";
         if (blob.Contains("internal"))  return "~";
         return "-";   // explicit private, or a member with only static/readonly/const (C# default is private)
     }
@@ -159,9 +162,13 @@ public static class PreviewFormatter
         string p = Regex.Replace(prms.Trim(), @"\s+", " ");
         return p.Length > MAX_PARAM_CHARS ? p.Substring(0, MAX_PARAM_CHARS - 1) + "…" : p;
     }
+    /// ##########################
 
-    // ── other languages (unchanged behaviour, moved here so there is one preview builder) ──────────
-    private static readonly Regex JsonKey = new(@"^\s*""([^""]+)""\s*:", RegexOptions.Compiled);
+
+    /// ##########################
+    ///     other languages (unchanged behaviour, moved here so there is one preview builder)
+    /// ##########################
+    private static readonly Regex jsonKey = new(@"^\s*""([^""]+)""\s*:", RegexOptions.Compiled);
 
     private static List<(int, string)> ExtractJson(IReadOnlyList<string> lines)
     {
@@ -173,29 +180,31 @@ public static class PreviewFormatter
             foreach (char c in t) { if (c == '{' || c == '[') depth++; else if (c == '}' || c == ']') depth--; }
             if (depth <= 2)
             {
-                Match m = JsonKey.Match(t);
-                if (m.Success) outp.Add((i + 1, m.Groups[1].Value));
+                Match m = jsonKey.Match(t);
+                if (m.Success)
+                    outp.Add((i + 1, m.Groups[1].Value));
             }
         }
         return outp;
     }
 
-    private static readonly Regex MdHeading = new(@"^(#{1,4})\s+(.+)", RegexOptions.Compiled);
+    private static readonly Regex mdHeading = new(@"^(#{1,4})\s+(.+)", RegexOptions.Compiled);
 
     private static List<(int, string)> ExtractMarkdown(IReadOnlyList<string> lines)
     {
         List<(int, string)> outp = new();
         for (int i = 0; i < lines.Count; i++)
         {
-            Match m = MdHeading.Match(lines[i]);
-            if (m.Success) outp.Add((i + 1, m.Groups[1].Value + " " + m.Groups[2].Value.Trim()));
+            Match m = mdHeading.Match(lines[i]);
+            if (m.Success)
+                outp.Add((i + 1, m.Groups[1].Value + " " + m.Groups[2].Value.Trim()));
         }
         return outp;
     }
 
-    private static readonly Regex JsFunc  = new(@"^\s*(export\s+)?(default\s+)?(async\s+)?function\s+(\w+)", RegexOptions.Compiled);
-    private static readonly Regex JsArrow = new(@"^\s*(export\s+)?(const|let)\s+(\w+)\s*=\s*(async\s+)?\(", RegexOptions.Compiled);
-    private static readonly Regex JsClass = new(@"^\s*(export\s+)?(default\s+)?class\s+(\w+)", RegexOptions.Compiled);
+    private static readonly Regex jsFunc  = new(@"^\s*(export\s+)?(default\s+)?(async\s+)?function\s+(\w+)", RegexOptions.Compiled);
+    private static readonly Regex jsArrow = new(@"^\s*(export\s+)?(const|let)\s+(\w+)\s*=\s*(async\s+)?\(", RegexOptions.Compiled);
+    private static readonly Regex jsClass = new(@"^\s*(export\s+)?(default\s+)?class\s+(\w+)", RegexOptions.Compiled);
 
     private static List<(int, string)> ExtractJs(IReadOnlyList<string> lines)
     {
@@ -204,23 +213,24 @@ public static class PreviewFormatter
         {
             string line = lines[i];
             Match m;
-            if      ((m = JsClass.Match(line)).Success) outp.Add((i + 1, $"class {m.Groups[3].Value}"));
-            else if ((m = JsFunc.Match(line)).Success)  outp.Add((i + 1, $"{m.Groups[4].Value}()"));
-            else if ((m = JsArrow.Match(line)).Success) outp.Add((i + 1, $"{m.Groups[3].Value}()"));
+            if      ((m = jsClass.Match(line)).Success) outp.Add((i + 1, $"class {m.Groups[3].Value}"));
+            else if ((m = jsFunc.Match(line)).Success)  outp.Add((i + 1, $"{m.Groups[4].Value}()"));
+            else if ((m = jsArrow.Match(line)).Success) outp.Add((i + 1, $"{m.Groups[3].Value}()"));
         }
         return outp;
     }
 
-    private static readonly Regex PyDef = new(@"^(\s*)(def|class)\s+(\w+)", RegexOptions.Compiled);
+    private static readonly Regex pyDef = new(@"^(\s*)(def|class)\s+(\w+)", RegexOptions.Compiled);
 
     private static List<(int, string)> ExtractPython(IReadOnlyList<string> lines)
     {
         List<(int, string)> outp = new();
         for (int i = 0; i < lines.Count; i++)
         {
-            Match m = PyDef.Match(lines[i]);
+            Match m = pyDef.Match(lines[i]);
             if (m.Success) outp.Add((i + 1, $"{m.Groups[2].Value} {m.Groups[3].Value}"));
         }
         return outp;
     }
+    /// ##########################
 }

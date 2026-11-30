@@ -24,21 +24,25 @@ public class EditImage : Tool
         string srcExt = System.IO.Path.GetExtension(src);
         string name = string.IsNullOrWhiteSpace(SaveAs) ? System.IO.Path.GetFileNameWithoutExtension(src) + " - edited" + srcExt : SaveAs;
         string ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
-        if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif")) return "[Error: save as .png, .jpg, .webp or .gif.]";
+        if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif"))
+            return "[Error: save as .png, .jpg, .webp or .gif.]";
         string full = SaveRules.Resolve(WorkingFolder, name, ext, CallThread, out string? refusal);
-        if (refusal is not null) return refusal;
+        if (refusal is not null)
+            return refusal;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
 
         await DocumentVenv.EnsurePackage("pillow");
         string payload = JsonSerializer.Serialize(new { source = src, output = full, edits = (Edits ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToArray() });
-        (int code, string output, string err) = await DocumentVenv.RunScript(Source, payload, WorkingFolder, "image_edit.py");
+        (int code, string output, string err) = await DocumentVenv.RunScript(SOURCE, payload, WorkingFolder, "image_edit.py");
         if (code != 0) return $"[Error: couldn't edit the picture: {(err.Length > 0 ? err.Trim().Split('\n').Last() : output.Trim())}]";
-        if (!output.Contains("Result is")) return output.Trim();   // only "info" edits: nothing was saved
+        // only "info" edits: nothing was saved
+        if (!output.Contains("Result is"))
+            return output.Trim();
         SaveRules.Created(CallThread, full);
         return $"Saved {full}. {output.Trim()} Give it to the user with deliver_file, or look at it with read_file.";
     }
 
-    private const string Source = """
+    private const string SOURCE = """
 import sys, json, re, os
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 

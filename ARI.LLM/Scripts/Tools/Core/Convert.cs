@@ -28,15 +28,18 @@ public class ConvertDocument : Tool
         if (!File.Exists(src)) return $"[Error: {src} doesn't exist.]";
         string from = System.IO.Path.GetExtension(src).TrimStart('.').ToLowerInvariant();
         string to = (To ?? "").Trim().TrimStart('.').ToLowerInvariant();
-        if (to == "markdown") to = "md"; if (from == "markdown") from = "md"; if (from == "htm") from = "html"; if (from == "jpeg") from = "jpg";
-        if (to is not ("md" or "txt" or "html" or "pdf" or "docx" or "csv" or "xlsx")) return "[Error: convert to md, txt, html, pdf, docx, csv or xlsx.]";
+        if (to == "markdown") to = "md"; if (from == "markdown") from = "md"; if (from == "htm") from = "html"; if (from == "jpeg")
+            from = "jpg";
+        if (to is not ("md" or "txt" or "html" or "pdf" or "docx" or "csv" or "xlsx"))
+            return "[Error: convert to md, txt, html, pdf, docx, csv or xlsx.]";
         if (from is not ("docx" or "pdf" or "pptx" or "xlsx" or "csv" or "md" or "html" or "txt" or "png" or "jpg")) return $"[Error: I can't convert from .{from}.]";
         if (from == to) return $"[Error: it is already a .{to} file.]";
 
         string name = string.IsNullOrWhiteSpace(SaveAs) ? System.IO.Path.GetFileNameWithoutExtension(src) + "." + to : SaveAs;
         string? refusal;
         string full = SaveRules.Resolve(WorkingFolder, name, "." + to, CallThread, out refusal);
-        if (refusal is not null) return refusal;
+        if (refusal is not null)
+            return refusal;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
         string title = System.IO.Path.GetFileNameWithoutExtension(full);
 
@@ -109,13 +112,15 @@ public class ConvertDocument : Tool
 
     private static string Table(List<List<string>> rows)
     {
-        if (rows.Count == 0) return "";
+        if (rows.Count == 0)
+            return "";
         int width = rows.Max(r => r.Count);
         StringBuilder sb = new();
         for (int i = 0; i < rows.Count; i++)
         {
             sb.Append("| ").Append(string.Join(" | ", Enumerable.Range(0, width).Select(c => c < rows[i].Count ? MdCell(rows[i][c]) : ""))).AppendLine(" |");
-            if (i == 0) sb.Append('|').Append(string.Concat(Enumerable.Repeat("---|", width))).AppendLine();
+            if (i == 0)
+                sb.Append('|').Append(string.Concat(Enumerable.Repeat("---|", width))).AppendLine();
         }
         return sb.ToString();
     }
@@ -140,7 +145,8 @@ public class ConvertDocument : Tool
         StringBuilder sb = new();
         foreach (DocPart p in d.Parts)
         {
-            if (p.Text.Trim().Length == 0) continue;
+            if (p.Text.Trim().Length == 0)
+                continue;
             sb.AppendLine(ext == "pptx" ? $"# {p.Label}" : d.Parts.Count > 1 ? $"## {p.Label}" : "").AppendLine().AppendLine(p.Text.Trim()).AppendLine();
         }
         return sb.ToString();
@@ -163,7 +169,8 @@ public class ConvertDocument : Tool
             if (el is W.Paragraph p)
             {
                 string text = ParagraphText(p).Trim();
-                if (text.Length == 0) continue;
+                if (text.Length == 0)
+                    continue;
                 string style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "";
                 int level = style.Equals("Title", StringComparison.OrdinalIgnoreCase) ? 1
                     : style.StartsWith("Heading", StringComparison.OrdinalIgnoreCase) && int.TryParse(style[7..], out int h) ? Math.Clamp(h, 1, 6) : 0;
@@ -183,7 +190,11 @@ public class ConvertDocument : Tool
         foreach (W.Run r in p.Descendants<W.Run>())
         {
             string t = string.Concat(r.ChildElements.Select(c => c is W.Text x ? x.Text : c is W.TabChar ? "\t" : c is W.Break ? " " : ""));
-            if (t.Trim().Length == 0) { sb.Append(t); continue; }
+            if (t.Trim().Length == 0)
+            {
+                sb.Append(t);
+                continue;
+            }
             bool bold = r.RunProperties?.Bold is { } b && b.Val?.Value != false, italic = r.RunProperties?.Italic is { } i && i.Val?.Value != false;
             string mark = (bold ? "**" : "") + (italic ? "*" : "");
             string rev = new(mark.Reverse().ToArray());

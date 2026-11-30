@@ -32,7 +32,8 @@ internal static class ToolApprovals
     /// <summary>Asks about one command and returns the answer. Deny when they said no, didn't answer in time, or can't be asked.</summary>
     internal static async Task<ApprovalDecision> DecideAsync(Thread thread, string title, string command, CommandSegment? segment = null)
     {
-        if (!thread.IsAdminChat) return ApprovalDecision.Deny;
+        if (!thread.IsAdminChat)
+            return ApprovalDecision.Deny;
 
         Pending request = new(Guid.NewGuid().ToString("N"), title, command, segment);
         TaskCompletionSource<ApprovalDecision> answer = new(TaskCreationOptions.RunContinuationsAsynchronously);

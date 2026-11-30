@@ -13,7 +13,8 @@ internal static class JsonObjectSalvage
     {
         List<string> objects = new();
         int arrayStart = content.IndexOf('[');
-        if (arrayStart < 0) return objects;
+        if (arrayStart < 0)
+            return objects;
 
         int  depth     = 0;   // brace depth inside the array
         int  objStart  = -1;
@@ -25,7 +26,8 @@ internal static class JsonObjectSalvage
             if (inString)
             {
                 if (escaped)        escaped = false;
-                else if (c == '\\') escaped = true;
+                else if (c == '\\')
+                    escaped = true;
                 else if (c == '"')  inString = false;
                 continue;
             }
@@ -33,7 +35,8 @@ internal static class JsonObjectSalvage
             {
                 case '"': inString = true; break;
                 case '{':
-                    if (depth == 0) objStart = i;
+                    if (depth == 0)
+                        objStart = i;
                     depth++;
                     break;
                 case '}':
@@ -44,7 +47,9 @@ internal static class JsonObjectSalvage
                     }
                     break;
                 case ']':
-                    if (depth == 0) return objects;   // the array closed properly
+                    // the array closed properly
+                    if (depth == 0)
+                        return objects;
                     break;
             }
         }

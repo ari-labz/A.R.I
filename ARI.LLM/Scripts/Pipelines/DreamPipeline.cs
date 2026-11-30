@@ -6,10 +6,10 @@ namespace ARI.LLM;
 
 internal sealed class DreamPipeline : Pipeline
 {
-    private readonly Dreamer                  dreamer;
+    private readonly Dreamer dreamer;
     private readonly Func<string, string, string, string> onWake; // (content, context, title) → new threadKey
 
-    protected override Agent  PrimaryAgent => dreamer;
+    protected override Agent PrimaryAgent => dreamer;
     protected override string PipelineName => "Dream";
 
     internal DreamPipeline(
@@ -85,7 +85,7 @@ internal sealed class DreamPipeline : Pipeline
     }
 
     // Excluded from dreams. Dreams are read-only, so only tools that declare Read access (plugin ones included) are given.
-    private static readonly HashSet<string> DreamExcluded =
+    private static readonly HashSet<string> dreamExcluded =
         ["edit_memory",
          // Reading how tools are written only leads to the owner-only authoring tools, which a dream can't use.
          "tool_docs", "read_tool", "list_my_tools"];
@@ -98,7 +98,7 @@ internal sealed class DreamPipeline : Pipeline
     internal static void RegisterDreamTools(Thread thread)
     {
         foreach (string name in ToolFactories.AllNames())
-            if (!DreamExcluded.Contains(name) &&
+            if (!dreamExcluded.Contains(name) &&
                 ToolFactories.TryBuild(name, thread, out Tool tool) && tool.Access == ToolAccess.Read)
                 tool.Register(thread);
 

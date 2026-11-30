@@ -35,7 +35,8 @@ internal sealed class ToolSearch : Tool
         string query = "";
         try { query = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson).RootElement.GetProperty("query").GetString() ?? ""; } catch { }
         query = query.Trim();
-        if (query.Length == 0) return Task.FromResult<ToolResult>("Error: say what you want to do.");
+        if (query.Length == 0)
+            return Task.FromResult<ToolResult>("Error: say what you want to do.");
 
         List<string> names;
         if (query.StartsWith("select:", StringComparison.OrdinalIgnoreCase))
@@ -56,10 +57,12 @@ internal sealed class ToolSearch : Tool
         foreach (string name in names)
         {
             if (thread.tools.ContainsKey(name)) { sb.AppendLine($"  • {name} — already loaded"); loaded++; continue; }
-            if (!ToolFactories.TryBuild(name, thread, out Tool tool)) continue;
+            if (!ToolFactories.TryBuild(name, thread, out Tool tool))
+                continue;
             tool.Register(thread);
             sb.AppendLine($"  • {tool.Name} — {tool.SchemaDescription}");
-            if (++loaded >= 6) break;
+            if (++loaded >= 6)
+                break;
         }
         return Task.FromResult<ToolResult>(loaded == 0
             ? $"No tool matched \"{query}\". Here is everything you can load:\n{CapabilitiesBlock.Overview(thread)}\n" +
@@ -68,7 +71,7 @@ internal sealed class ToolSearch : Tool
     }
 
     // What people say, mapped to what the tools are called, so "make a spreadsheet" finds write_xlsx and "what does this scan say" finds ocr.
-    private static readonly Dictionary<string, string[]> Synonyms = new()
+    private static readonly Dictionary<string, string[]> synonyms = new()
     {
         ["spreadsheet"] = new[] { "xlsx", "excel" }, ["excel"] = new[] { "xlsx" }, ["workbook"] = new[] { "xlsx" }, ["csv"] = new[] { "xlsx", "convert" }, ["sheet"] = new[] { "xlsx" },
         ["word"] = new[] { "docx" }, ["resume"] = new[] { "docx" }, ["letter"] = new[] { "docx" }, ["report"] = new[] { "docx", "pdf" },
@@ -103,13 +106,14 @@ internal sealed class ToolSearch : Tool
         {
             string w = raw.Length > 4 && raw.EndsWith('s') && !raw.EndsWith("ss") ? raw[..^1] : raw;
             all.Add(w);
-            if (Synonyms.TryGetValue(w, out string[]? extra)) foreach (string e in extra) all.Add(e);
+            if (synonyms.TryGetValue(w, out string[]? extra)) foreach (string e in extra)
+                all.Add(e);
         }
         return all.ToArray();
     }
 
     // Everyday words that appear in many tool descriptions without saying what a tool is for ("send a text message" is not read_chat).
-    private static readonly HashSet<string> Generic = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> generic = new(StringComparer.OrdinalIgnoreCase)
     {
         "send", "text", "message", "messages", "tell", "give", "show", "make", "create", "need", "want", "please", "something", "file", "files", "user", "the", "and", "for", "with", "from", "this", "that", "what", "does", "can", "get", "use", "new", "all", "any", "help", "write", "read", "list", "open",
     };
@@ -122,13 +126,19 @@ internal sealed class ToolSearch : Tool
         int strong = 0, weakWords = 0, weak = 0;
         foreach (string w in words)
         {
-            if (n.Contains(w)) strong += 4;
-            if (group.Contains(w)) strong += 2;
-            if (Generic.Contains(w)) continue;
+            if (n.Contains(w))
+                strong += 4;
+            if (group.Contains(w))
+                strong += 2;
+            if (generic.Contains(w))
+                continue;
             bool inDesc = desc.Contains(w), inGroup = groupText.Contains(w);
-            if (inDesc) weak += 1;
-            if (inGroup) weak += 1;
-            if (inDesc || inGroup) weakWords++;
+            if (inDesc)
+                weak += 1;
+            if (inGroup)
+                weak += 1;
+            if (inDesc || inGroup)
+                weakWords++;
         }
         return strong > 0 ? strong + weak : weakWords >= 2 ? weak : 0;
     }

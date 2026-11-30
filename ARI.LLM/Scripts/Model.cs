@@ -76,7 +76,8 @@ public class Model
             SupportsReasoningEffort = GgufReader.SupportsReasoningEffort(fullPath, tmplPath);
             // A file with a built-in MTP head turns MTP on whatever the flag said — the header is the honest signal,
             // where the repo or file name is only a hint.
-            if (!MTP && GgufReader.HasMtpHead(fullPath)) MTP = true;
+            if (!MTP && GgufReader.HasMtpHead(fullPath))
+                MTP = true;
         }
         else
         {

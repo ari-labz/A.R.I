@@ -10,8 +10,8 @@ namespace ARI.LLM;
 //   bind [Param] members → OnValidate → OnStart → Run → OnComplete       (or OnError / OnCancel)
 public abstract partial class Tool
 {
-    internal Thread?          CallThread { get; set; }
-    internal CancellationToken CallToken  { get; set; }
+    internal Thread? CallThread { get; set; }
+    internal CancellationToken CallToken { get; set; }
 
     /// <summary>The work. Whatever text this returns is what Ari reads.</summary>
     public virtual Task<string> Run() => Task.FromResult("[Error: this tool has no Run method.]");
@@ -74,7 +74,8 @@ public abstract partial class Tool
     {
         get
         {
-            if (CallThread is null) return Directory.GetCurrentDirectory();
+            if (CallThread is null)
+                return Directory.GetCurrentDirectory();
             string dir = Paths.ScratchpadDir(CallThread.Key);
             Directory.CreateDirectory(dir);
             CallThread.FilesystemRoot ??= dir;
@@ -90,7 +91,8 @@ public abstract partial class Tool
     {
         get
         {
-            if (CallThread is null) return Directory.GetCurrentDirectory();
+            if (CallThread is null)
+                return Directory.GetCurrentDirectory();
             if (CallThread.FilesystemRoot is { Length: > 0 } root) return root;
             string dir = Paths.ScratchpadDir(CallThread.Key);
             Directory.CreateDirectory(dir);

@@ -60,7 +60,8 @@ internal sealed class WriteFile : Tool
                     && File.Exists(target) && !thread.CreatedFiles.Contains(target))
                     return $"[Blocked] '{path}' already exists. Change it with edit_file; write_file only creates new files.";
 
-                if (allowedPaths is null && allowedPrefixes is null) return null;
+                if (allowedPaths is null && allowedPrefixes is null)
+                    return null;
                 bool ok = (allowedPaths?.Any(a => PathScope.Matches(path, a)) ?? false)
                        || (allowedPrefixes?.Any(pre => PathScope.MatchesPrefix(path, pre)) ?? false);
                 if (!ok)

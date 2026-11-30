@@ -20,7 +20,8 @@ internal static class ToolParams
         {
             if (m.GetCustomAttribute<ParamAttribute>() is not { } attr) continue;
             Type t = m switch { FieldInfo f => f.FieldType, PropertyInfo { CanWrite: true } p => p.PropertyType, _ => null! };
-            if (t is null) continue;
+            if (t is null)
+                continue;
             Type inner = Nullable.GetUnderlyingType(t) ?? t;
             string[]? options = attr.Options?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
                                 ?? (inner.IsEnum ? Enum.GetNames(inner) : null);
@@ -82,7 +83,8 @@ internal static class ToolParams
                 throw new ToolArgException($"'{p.Name}' must be one of: {string.Join(", ", opts)}.");
 
             object? value = Convert(p, text);
-            if (p.Member is FieldInfo f) f.SetValue(target, value); else ((PropertyInfo)p.Member).SetValue(target, value);
+            if (p.Member is FieldInfo f)
+                f.SetValue(target, value); else ((PropertyInfo)p.Member).SetValue(target, value);
         }
     }
 
@@ -99,7 +101,8 @@ internal static class ToolParams
             string[] parts = JsonArrayText(text) ?? text.Split(new[] { ',', '\n' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             Array arr = Array.CreateInstance(elem, parts.Length);
             for (int i = 0; i < parts.Length; i++) arr.SetValue(One(p.Name, parts[i], elem), i);
-            if (t.IsArray) return arr;
+            if (t.IsArray)
+                return arr;
             object list = Activator.CreateInstance(typeof(List<>).MakeGenericType(elem), arr)!;
             return t.IsAssignableFrom(list.GetType()) ? list : throw new ToolArgException($"'{p.Name}' can't be filled from text.");
         }
@@ -109,7 +112,8 @@ internal static class ToolParams
     private static string[]? JsonArrayText(string text)
     {
         string t = text.Trim();
-        if (!t.StartsWith('[') || !t.EndsWith(']')) return null;
+        if (!t.StartsWith('[') || !t.EndsWith(']'))
+            return null;
         try
         {
             using JsonDocument d = JsonDocument.Parse(t);
@@ -132,7 +136,8 @@ internal static class ToolParams
             if (t == typeof(Guid))    return Guid.Parse(s);
             if (t == typeof(Uri))     return new Uri(s, UriKind.RelativeOrAbsolute);
             if (t == typeof(DateTime))       return DateTime.Parse(s, CultureInfo.InvariantCulture);
-            if (t == typeof(DateTimeOffset)) return DateTimeOffset.Parse(s, CultureInfo.InvariantCulture);
+            if (t == typeof(DateTimeOffset))
+                return DateTimeOffset.Parse(s, CultureInfo.InvariantCulture);
             if (t == typeof(TimeSpan))       return TimeSpan.Parse(s, CultureInfo.InvariantCulture);
             return System.Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
         }

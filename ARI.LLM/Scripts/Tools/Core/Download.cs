@@ -13,7 +13,8 @@ public class DownloadFile : Tool
 
     public override string OnValidate()
     {
-        if (!IsAdmin) return "Only the owner, chatting in the app, can download files.";
+        if (!IsAdmin)
+            return "Only the owner, chatting in the app, can download files.";
         return Uri.TryCreate(Url, UriKind.Absolute, out Uri u) && u.Scheme is "http" or "https" ? null : "The address must start with http:// or https://.";
     }
 
@@ -23,10 +24,12 @@ public class DownloadFile : Tool
         cts.CancelAfter(TimeSpan.FromMinutes(10));
         using HttpResponseMessage res = await Http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
         if (!res.IsSuccessStatusCode) return $"[Error: the server answered HTTP {(int)res.StatusCode} {res.ReasonPhrase}.]";
-        if (res.Content.Headers.ContentLength > 200L * 1024 * 1024) return "[Error: that file is over 200 MB, which is more than I'll download.]";
+        if (res.Content.Headers.ContentLength > 200L * 1024 * 1024)
+            return "[Error: that file is over 200 MB, which is more than I'll download.]";
 
         string name = string.IsNullOrWhiteSpace(Path) ? (res.Content.Headers.ContentDisposition?.FileNameStar ?? res.Content.Headers.ContentDisposition?.FileName ?? System.IO.Path.GetFileName(new Uri(Url).LocalPath)).Trim('"') : Path;
-        if (string.IsNullOrWhiteSpace(name)) name = "download";
+        if (string.IsNullOrWhiteSpace(name))
+            name = "download";
         string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(WorkingFolder, System.IO.Path.GetFileName(name)));
         if (File.Exists(full) && CallThread is not null && !CallThread.CreatedFiles.Contains(full))
             return $"[Blocked: {System.IO.Path.GetFileName(full)} was here before this conversation, so it isn't overwritten. Choose another name.]";
@@ -39,7 +42,12 @@ public class DownloadFile : Tool
             while ((n = await body.ReadAsync(buf, cts.Token)) > 0)
             {
                 total += n;
-                if (total > 200L * 1024 * 1024) { fs.Close(); File.Delete(full); return "[Error: that file is over 200 MB, which is more than I'll download.]"; }
+                if (total > 200L * 1024 * 1024)
+                {
+                    fs.Close();
+                    File.Delete(full);
+                    return "[Error: that file is over 200 MB, which is more than I'll download.]";
+                }
                 await fs.WriteAsync(buf.AsMemory(0, n), cts.Token);
             }
         }

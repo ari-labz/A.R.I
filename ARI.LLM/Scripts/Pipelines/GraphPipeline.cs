@@ -12,9 +12,9 @@ namespace ARI.LLM;
 internal sealed class GraphPipeline : Pipeline
 {
     private readonly Dialogue                             textingAgent;   // the reply agent: texting for chats, talking for voice
-    private readonly Memory?                              memory;
-    private readonly Context?                             context;
-    private readonly Engram?                              engram;
+    private readonly Memory? memory;
+    private readonly Context? context;
+    private readonly Engram? engram;
     private readonly IReadOnlyDictionary<string, CustomAgent> customAgents;
 
     /// <summary>Finds the graph a thread runs on: the one it was switched to, or Default.</summary>
@@ -23,7 +23,7 @@ internal sealed class GraphPipeline : Pipeline
     /// <summary>Finds a pipeline by id, so one can run inside another.</summary>
     private readonly Func<string, PipelineGraph?> pipelineById;
 
-    private const int MaxDepth = 8;
+    private const int MAX_DEPTH = 8;
 
     /// <summary>The sub-thread code Recall keeps under a chat when the graph doesn't name one.</summary>
     private const string RECALL_CODE = "memory";
@@ -33,13 +33,13 @@ internal sealed class GraphPipeline : Pipeline
     private const int RECALL_MAX_TOKENS = 450;
 
     /// <summary>Tokens Dialogue's prompt may use that aren't extra inputs: the memory block (either spelling) and the two it always has.</summary>
-    private static readonly string[] DialogueOwnTokens = ["history", "memories", "memory"];
+    private static readonly string[] dialogueOwnTokens = ["history", "memories", "memory"];
 
 
     internal event Action<string>? ThreadBufferFull;
     internal event Action<string>? ThreadBecameInactive;
 
-    protected override Agent  PrimaryAgent => textingAgent;
+    protected override Agent PrimaryAgent => textingAgent;
     protected override string PipelineName => "Graph";
 
     internal GraphPipeline(
@@ -69,10 +69,11 @@ internal sealed class GraphPipeline : Pipeline
     {
         if (PipelineGraph.BuiltInPorts.TryGetValue(agent, out string[]? ports))
         {
-            if (agent.Equals("Memory", StringComparison.OrdinalIgnoreCase) && memory is null) return null;
+            if (agent.Equals("Memory", StringComparison.OrdinalIgnoreCase) && memory is null)
+                return null;
             // Dialogue's own prompt can hold {tokens} too: each one beyond its fixed ports becomes an input.
             if (agent.Equals("Dialogue", StringComparison.OrdinalIgnoreCase))
-                return ports.Concat(PipelineGraph.PromptTokens(textingAgent.AgentPrompt).Where(t => !DialogueOwnTokens.Contains(t, StringComparer.OrdinalIgnoreCase))).ToArray();
+                return ports.Concat(PipelineGraph.PromptTokens(textingAgent.AgentPrompt).Where(t => !dialogueOwnTokens.Contains(t, StringComparer.OrdinalIgnoreCase))).ToArray();
             return ports;
         }
         return customAgents.TryGetValue(agent, out CustomAgent? c) ? PipelineGraph.PromptTokens(c.AgentPrompt + "\n" + c.MessagePrompt).ToArray() : null;
@@ -110,14 +111,14 @@ internal sealed class GraphPipeline : Pipeline
         // it), so every agent there runs on a throw-away thread.
         async Task<string?> RunGraph(PipelineGraph graph, string history, string message, bool isTop, int depth)
         {
-            if (depth > MaxDepth) throw new InvalidOperationException($"Sub-pipelines are nested more than {MaxDepth} deep.");
+            if (depth > MAX_DEPTH) throw new InvalidOperationException($"Sub-pipelines are nested more than {MAX_DEPTH} deep.");
 
             // Null is a real value: "this agent had nothing to say" (Memory with no access) — the Dialogue agent leaves its memory block out for null but writes "None" for "".
             ConcurrentDictionary<string, string?> outputs = new();
             // START has two outputs: the conversation so far, and the latest message on its own.
             foreach (PipelineGraph.Node start in graph.Nodes.Where(n => n.Type == "start"))
             {
-                outputs[$"{start.Id}:{PipelineGraph.StartHistory}"] = history;
+                outputs[$"{start.Id}:{PipelineGraph.START_HISTORY}"] = history;
                 outputs[$"{start.Id}:{PipelineGraph.StartMessage}"] = message;
             }
 
@@ -134,11 +135,13 @@ internal sealed class GraphPipeline : Pipeline
             foreach (List<PipelineGraph.Node> wave in graph.Order()!)
             {
                 wave.RemoveAll(n => reviewers.Contains(n.Id));
-                if (wave.Count == 0) continue;
+                if (wave.Count == 0)
+                    continue;
                 string?[] results = await Task.WhenAll(wave.Select(node => RunNode(node)));
                 for (int i = 0; i < wave.Count; i++)
                 {
-                    if (wave[i].Id == feederId) result = results[i];
+                    if (wave[i].Id == feederId)
+                        result = results[i];
                     outputs[wave[i].Id] = results[i];
                 }
             }
@@ -169,7 +172,7 @@ internal sealed class GraphPipeline : Pipeline
                 {
                     PipelineGraph sub = pipelineById(node.Pipeline!) ?? throw new InvalidOperationException($"Pipeline '{node.Pipeline}' no longer exists.");
                     Stopwatch subSw = Stopwatch.StartNew();
-                    string? subResult = await RunGraph(sub, inputs.GetValueOrDefault(PipelineGraph.StartHistory) ?? history, inputs.GetValueOrDefault(PipelineGraph.StartMessage) ?? message, isTop: false, depth + 1);
+                    string? subResult = await RunGraph(sub, inputs.GetValueOrDefault(PipelineGraph.START_HISTORY) ?? history, inputs.GetValueOrDefault(PipelineGraph.StartMessage) ?? message, isTop: false, depth + 1);
                     Shared.Logger.LogInformation("[Graph:{Graph}] ({Thread}) sub-pipeline '{Sub}' finished in {Sec:F1}s.", graph.Name, threadKey, sub.Name, subSw.Elapsed.TotalSeconds);
                     return subResult;
                 }
@@ -183,18 +186,21 @@ internal sealed class GraphPipeline : Pipeline
                 if (agentName.Equals("Memory", StringComparison.OrdinalIgnoreCase))
                 {
                     thread.MemoryDeltaThisTurn = false;
-                    if (!customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker)) return await Recall();
-                    if (memory is null || !thread.HasMemoryAccess) return null;
+                    if (!customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker))
+                        return await Recall();
+                    if (memory is null || !thread.HasMemoryAccess)
+                        return null;
                     threadCode ??= RECALL_CODE;
                     Thread recall = thread.GetOrCreateChild(threadCode, walker.Name, () => NewOwnThread(thread, threadCode, walker));
                     StartingPoints start = new MemoryApi(memory, thread, contextSummary, privacy).Start(message, recall);
-                    if (start.Text is null) return null;
+                    if (start.Text is null)
+                        return null;
                     inputs["starting"] = start.Text;
                     inputs["audience"] = start.Audience;
                     // Every block sent since the window last moved is still in Dialogue's view, so ask only for what's new.
                     thread.MemoryDeltaThisTurn = thread.MemoryBlockStart >= 0 && thread.MemoryBlockStart == thread.ContextStart;
                     inputs["task"] = (start.UnreadLeads.Count > 0 ? SystemAgents.WalkerUnreadHint(start.UnreadLeads) : "")
-                                     + (thread.MemoryDeltaThisTurn ? SystemAgents.WalkerDeltaTask : SystemAgents.WalkerFullTask);
+                                     + (thread.MemoryDeltaThisTurn ? SystemAgents.WALKER_DELTA_TASK : SystemAgents.WALKER_FULL_TASK);
                     agentName  = SystemAgents.Walker;
                 }
 
@@ -207,7 +213,8 @@ internal sealed class GraphPipeline : Pipeline
                     foreach (string extra in PortsOf("Dialogue") ?? []) dialogueTokens.TryAdd(extra, "");   // an input left unwired reads as empty, not as the literal {token}
                     bool placesMemory = System.Text.RegularExpressions.Regex.IsMatch(textingAgent.AgentPrompt, @"\{(memory|memories)\}");
                     Agent.PromptTokens.Value = dialogueTokens;
-                    if (isReply) ReviewLoop.Active.Value = LoopFor(node, textingAgent);
+                    if (isReply)
+                        ReviewLoop.Active.Value = LoopFor(node, textingAgent);
                     try
                     {
                         return await textingAgent.Prompt(thread, effectivePrompt, new PromptOptions
@@ -275,19 +282,23 @@ internal sealed class GraphPipeline : Pipeline
                         try { result = await agent.Prompt(own ?? NewScratch(agent), userText, new PromptOptions { Username = username, Ct = cts.Token, MaxTokensOverride = maxTokens }); }
                         catch
                         {
-                            if (own is not null && own.History.Count > checkpoint) own.History.RemoveRange(checkpoint, own.History.Count - checkpoint);
+                            if (own is not null && own.History.Count > checkpoint)
+                                own.History.RemoveRange(checkpoint, own.History.Count - checkpoint);
                             throw;
                         }
                         // A step that used tools comes back with the chat's display markers in its text; what the next box receives is plain text.
                         result = System.Text.RegularExpressions.Regex.Replace(result, @"<!--ari-[^>]*-->", "").Trim();
-                        if (agentName == SystemAgents.Walker) result = WithoutEcho(result, username);
+                        if (agentName == SystemAgents.Walker)
+                            result = WithoutEcho(result, username);
                         // A "Nothing new." left in Recall's thread is what it copies next time (measured: once it said it at turn 2 it said it every
                         // turn after, even having just read the note the message was about). Without it, the message it skipped is simply still
                         // in what it's told next time, since the chat count stays put.
                         bool forgettable = agentName == SystemAgents.Walker && Agent.IsNothingNew(result)
                                            && own is not null && OpenedNotes(own.History.Skip(checkpoint)).Count == 0;
-                        if (forgettable) own!.History.RemoveRange(checkpoint, own.History.Count - checkpoint);
-                        else if (own is not null) own.LastChatCount = chat.Count;
+                        if (forgettable)
+                            own!.History.RemoveRange(checkpoint, own.History.Count - checkpoint);
+                        else if (own is not null)
+                            own.LastChatCount = chat.Count;
                     }
                 }
                 finally { own?.RunLock.Release(); }
@@ -298,7 +309,8 @@ internal sealed class GraphPipeline : Pipeline
                 ReviewLoop? LoopFor(PipelineGraph.Node writerNode, Agent writer)
                 {
                     PipelineGraph.Node? rev = graph.Nodes.FirstOrDefault(n => reviewers.Contains(n.Id));
-                    if (rev is null || !customAgents.TryGetValue(rev.Agent!, out CustomAgent? reviewer)) return null;
+                    if (rev is null || !customAgents.TryGetValue(rev.Agent!, out CustomAgent? reviewer))
+                        return null;
                     PipelineGraph.Edge? back = graph.Edges.FirstOrDefault(e => e.From == rev.Id && graph.IsPathway(e) && e.To == writerNode.Id);
                     string replyPort = graph.Edges.First(e => e.From == writerNode.Id && e.To == rev.Id).Port;
                     ReviewLoop loop = new()
@@ -318,7 +330,8 @@ internal sealed class GraphPipeline : Pipeline
                 // Same recall the Dialogue pipeline does: skipped without access, and a failed recall never blocks the reply.
                 async Task<string?> Recall()
                 {
-                    if (memory is null || !thread.HasMemoryAccess) return null;
+                    if (memory is null || !thread.HasMemoryAccess)
+                        return null;
                     Stopwatch recallSw = Stopwatch.StartNew();
                     try { string? notes = await memory.GetNotes(thread.GetChatHistory(), message, contextSummary, cts.Token, privacy); recallSeconds = recallSw.Elapsed.TotalSeconds; return notes; }
                     catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw; }
@@ -326,7 +339,7 @@ internal sealed class GraphPipeline : Pipeline
                     {
                         Shared.Logger.LogWarning(ex, "[Memory] ({Thread}) Memory recall failed — continuing without memories. {Error}", threadKey, ex.Message);
                         recallSeconds = recallSw.Elapsed.TotalSeconds;
-                        return PipelineGraph.MemoryUnavailableText;
+                        return PipelineGraph.MEMORY_UNAVAILABLE_TEXT;
                     }
                 }
             }
@@ -335,14 +348,15 @@ internal sealed class GraphPipeline : Pipeline
 
     private static string pipLabel(PipelineGraph.Node n) => n.Agent is "Memory" ? "Recall" : n.Agent ?? n.Pipeline ?? n.Id;
 
-    // ── Recall ───────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Recall
+    /// ##########################
     /// <summary>Recall's message with this run's task in it. Messages saved before {task} existed end with the full-block instruction instead.</summary>
     private static string WithTask(CustomAgent walker, string userText, string task)
     {
         if (walker.MessagePrompt?.Contains("{task}") == true) return userText;
-        return userText.Contains(SystemAgents.WalkerFullTask)
-            ? userText.Replace(SystemAgents.WalkerFullTask, task)
+        return userText.Contains(SystemAgents.WALKER_FULL_TASK)
+            ? userText.Replace(SystemAgents.WALKER_FULL_TASK, task)
             : $"{userText}\n\n{task}";
     }
 
@@ -369,7 +383,8 @@ internal sealed class GraphPipeline : Pipeline
     {
         if (!Agent.IsNothingNew(stepText) || recall.streamingResponse is not { } turn || recall.WriteUpAsked == turn) return null;
         List<string> opened = OpenedNotes([turn]);
-        if (opened.Count == 0) return null;
+        if (opened.Count == 0)
+            return null;
         recall.WriteUpAsked = turn;
         return SystemAgents.WalkerWriteUp(opened);
     }
@@ -377,14 +392,15 @@ internal sealed class GraphPipeline : Pipeline
     /// <summary>Reads Recall's opening (its prompt and tools) into its slot at startup, so the first conversation doesn't spend seconds on it.</summary>
     internal async Task WarmRecallAsync(string username)
     {
-        if (memory is null || !customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker)) return;
+        if (memory is null || !customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker))
+            return;
         Thread chat = new(ThreadPipeline.Dialogue, "warmup-recall") { Internal = true, HasMemoryAccess = true };
         chat.History.Add(new Prompt { AuthorName = username, Text = ".", Timestamp = DateTime.Now });
         Thread recall = chat.GetOrCreateChild(RECALL_CODE, walker.Name, () => NewOwnThread(chat, RECALL_CODE, walker));
         StartingPoints start = new MemoryApi(memory, chat, null, PrivacyMode.Unrestricted).Start(".", recall);
         Dictionary<string, string> filled = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["audience"] = start.Audience, ["since"] = $"{username}: .", ["starting"] = start.Text ?? "", ["task"] = SystemAgents.WalkerFullTask, ["message"] = ".",
+            ["audience"] = start.Audience, ["since"] = $"{username}: .", ["starting"] = start.Text ?? "", ["task"] = SystemAgents.WALKER_FULL_TASK, ["message"] = ".",
         };
         using IDisposable _ = CustomAgent.Resolve(PipelineGraph.Fill(walker.AgentPrompt, filled));
         await walker.Prompt(recall, PipelineGraph.Fill(walker.MessagePrompt ?? "", filled), new PromptOptions { Username = username, WarmOnly = true });
@@ -421,8 +437,8 @@ internal sealed class GraphPipeline : Pipeline
     /// <summary>What was said in the chat since this sub-thread last looked: ARI's last reply and the new message. On its first look, the last few messages.</summary>
     private static string SinceText(List<ThreadMessage> chat, Thread sub)
     {
-        const int FirstLook = 12;
-        IEnumerable<ThreadMessage> fresh = sub.History.Count == 0 || sub.LastChatCount > chat.Count ? chat.TakeLast(FirstLook) : chat.Skip(sub.LastChatCount);
+        const int FIRST_LOOK = 12;
+        IEnumerable<ThreadMessage> fresh = sub.History.Count == 0 || sub.LastChatCount > chat.Count ? chat.TakeLast(FIRST_LOOK) : chat.Skip(sub.LastChatCount);
         return string.Join("\n", fresh.Select(m => $"{m.Username}: {m.Content}"));
     }
 
@@ -440,4 +456,5 @@ internal sealed class GraphPipeline : Pipeline
         foreach (ThreadMessage m in history) sb.Append(m.Username).Append(": ").AppendLine(m.Content);
         return sb.ToString().TrimEnd();
     }
+    /// ##########################
 }

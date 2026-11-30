@@ -6,7 +6,7 @@ namespace ARI.LLM;
 
 internal class CommandService
 {
-    private readonly Engram?   engram;
+    private readonly Engram? engram;
 
     internal CommandService(Engram? engram)
     {
@@ -34,7 +34,8 @@ internal class CommandService
 
     private async Task<string> HandleEngram(string sub, string? threadKey)
     {
-        if (engram is null) return "Engram is not loaded.";
+        if (engram is null)
+            return "Engram is not loaded.";
 
         return sub switch
         {
@@ -60,7 +61,8 @@ internal class CommandService
 
     private async Task<string> Sweep(string? threadKey)
     {
-        if (!engram!.IsEnabled) return "Engram is disabled — sweep skipped.";
+        if (!engram!.IsEnabled)
+            return "Engram is disabled — sweep skipped.";
         if (threadKey is null)  return "No active thread — sweep skipped.";
         await engram.RunEngram(threadKey, "manual", force: true);
         return "Engram sweep complete.";
@@ -71,7 +73,8 @@ internal class CommandService
 
     private static string HandlePurge()
     {
-        if (!Brain.Ready) return "Brain is not available.";
+        if (!Brain.Ready)
+            return "Brain is not available.";
         Shared.Logger.LogInformation("[Commands] Brain purge requested.");
 
         // A purge can't be undone, so back up first and refuse to purge if that fails. An already-empty brain is left
@@ -95,16 +98,19 @@ internal class CommandService
 
     private static string HandleBackup()
     {
-        if (!Brain.Ready) return "Brain is not available.";
+        if (!Brain.Ready)
+            return "Brain is not available.";
         Shared.Logger.LogInformation("[Commands] Brain backup requested.");
         return BrainBackup.Backup();
     }
 
     private static string HandleDirtyNotes()
     {
-        if (!Brain.Ready) return "Brain is not available.";
+        if (!Brain.Ready)
+            return "Brain is not available.";
         List<string> dirty = Brain.GetDirtyNotes();
-        if (dirty.Count == 0) return "No dirty notes — graph is clean.";
+        if (dirty.Count == 0)
+            return "No dirty notes — graph is clean.";
         return $"**{dirty.Count} dirty note(s):**\n" + string.Join("\n", dirty.Select(n => $"- {n}"));
     }
 }

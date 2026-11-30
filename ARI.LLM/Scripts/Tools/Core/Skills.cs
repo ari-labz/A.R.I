@@ -22,7 +22,8 @@ internal static class SkillStore
 
     internal static List<(string Name, string Description)> All()
     {
-        if (!Directory.Exists(Folder)) return new();
+        if (!Directory.Exists(Folder))
+            return new();
         IEnumerable<(string, string)> flat = new DirectoryInfo(Folder).GetFiles("*.md")
             .Select(f => (Path.GetFileNameWithoutExtension(f.Name), Describe(File.ReadAllText(f.FullName))));
         IEnumerable<(string, string)> folders = new DirectoryInfo(Folder).GetDirectories()
@@ -34,7 +35,8 @@ internal static class SkillStore
     internal static string Field(string text, string field)
     {
         Match fm = Regex.Match(text, @"^---\s*\n([\s\S]*?)\n---");
-        if (!fm.Success) return "";
+        if (!fm.Success)
+            return "";
         Match m = Regex.Match(fm.Groups[1].Value, $@"^{field}:\s*(.*)$", RegexOptions.Multiline);
         return m.Success ? m.Groups[1].Value.Trim().Trim('"', '\'') : "";
     }
@@ -48,7 +50,8 @@ internal static class SkillStore
     {
         string body = Body(File.ReadAllText(PathOf(name)));
         string dir = FolderOf(name);
-        if (!Directory.Exists(dir)) return body;
+        if (!Directory.Exists(dir))
+            return body;
         List<string> files = Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
             .Select(f => Path.GetRelativePath(dir, f)).Where(f => f != "SKILL.md").OrderBy(f => f).ToList();
         return files.Count == 0 ? body : body + $"\n\n---\nThis skill's files are in {dir}: {string.Join(", ", files)}. Run its scripts from there with shell.";
@@ -124,7 +127,8 @@ public class DeleteSkill : Tool
     {
         string name = (Name ?? "").Trim().ToLowerInvariant();
         if (!SkillStore.NameRx.IsMatch(name) || !SkillStore.Exists(name)) return Task.FromResult($"[Error: no skill called '{name}'.]");
-        if (Directory.Exists(SkillStore.FolderOf(name))) Directory.Delete(SkillStore.FolderOf(name), true);
+        if (Directory.Exists(SkillStore.FolderOf(name)))
+            Directory.Delete(SkillStore.FolderOf(name), true);
         else File.Delete(SkillStore.PathOf(name));
         return Task.FromResult($"Deleted skill '{name}'.");
     }

@@ -12,15 +12,16 @@ internal static class ChatLogText
     private static readonly Regex Marker = new(@"<!--ari-(?<kind>[a-z]+(?:-[a-z]+)*)(?::(?<rest>.*?))?-->", RegexOptions.Singleline | RegexOptions.Compiled);
 
     // A chat service message arrives as "[21/11/2026 14:35] [name via DM]: text" (or "[name [MASTER] in #general]").
-    private static readonly Regex ServicePrefix = new(@"^\[\d{2}/\d{2}/\d{4} \d{2}:\d{2}\] \[(?<who>.+?)(?: \[MASTER\])? (?:via|in) [^\]]*\]: ?", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex servicePrefix = new(@"^\[\d{2}/\d{2}/\d{4} \d{2}:\d{2}\] \[(?<who>.+?)(?: \[MASTER\])? (?:via|in) [^\]]*\]: ?", RegexOptions.Multiline | RegexOptions.Compiled);
 
     private const char MARK = '\u0002';   // tags a line made from a marker until the tidy pass
 
     internal static string Readable(string text, string speaker)
     {
-        if (string.IsNullOrWhiteSpace(text)) return "";
+        if (string.IsNullOrWhiteSpace(text))
+            return "";
 
-        text = ServicePrefix.Replace(text, m =>
+        text = servicePrefix.Replace(text, m =>
             string.Equals(m.Groups["who"].Value.Trim(), speaker.Trim(), StringComparison.OrdinalIgnoreCase) ? "" : $"{m.Groups["who"].Value.Trim()}: ");
 
         HashSet<string> started = new();
@@ -37,10 +38,16 @@ internal static class ChatLogText
         foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
         {
             string line = raw.TrimEnd();
-            if (line.Length == 0) { blank = sb.Length > 0; continue; }
+            if (line.Length == 0)
+            {
+                blank = sb.Length > 0;
+                continue;
+            }
             bool mark = line[0] == MARK;
-            if (mark) line = line[1..];
-            if (sb.Length > 0) sb.Append(blank && !mark && !lastWasMark ? "\n\n" : "\n");
+            if (mark)
+                line = line[1..];
+            if (sb.Length > 0)
+                sb.Append(blank && !mark && !lastWasMark ? "\n\n" : "\n");
             sb.Append(line);
             blank = false; lastWasMark = mark;
         }
@@ -58,7 +65,8 @@ internal static class ChatLogText
                 (string name, string label) = NameAndLabel(rest);
                 string key = $"{name}\u0001{label}";
                 // A call shows as start, then done/end with the same label: one line for the pair.
-                if (kind != "tool-start" && started.Contains(key)) return "";
+                if (kind != "tool-start" && started.Contains(key))
+                    return "";
                 started.Add(key);
                 return label.Length == 0 ? $"[tool call: {name}]" : $"[tool call: {name} {label}]";
             }
@@ -100,7 +108,8 @@ internal static class ChatLogText
     private static (string Name, string Label) NameAndLabel(string rest)
     {
         int colon = rest.IndexOf(':');
-        if (colon < 0) return (rest, "");
+        if (colon < 0)
+            return (rest, "");
         string label = rest[(colon + 1)..];
         int bar = label.IndexOf('|');
         return (rest[..colon], Clean(bar < 0 ? label : label[..bar]));

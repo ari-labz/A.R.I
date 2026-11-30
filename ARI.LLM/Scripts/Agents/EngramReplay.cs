@@ -18,9 +18,9 @@ internal partial class Engram
     private sealed class ReplayJob
     {
         public List<string> Files  { get; set; } = new();   // chat log paths, oldest first
-        public bool         Fresh  { get; set; }
-        public List<string> Done   { get; set; } = new();
-        public bool         Rework { get; set; } = true;
+        public bool Fresh { get; set; }
+        public List<string> Done { get; set; } = new();
+        public bool Rework { get; set; } = true;
     }
 
     private static readonly Regex LogLine = new(@"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] ([^:\n]{1,60}): ", RegexOptions.Multiline | RegexOptions.Compiled);
@@ -34,7 +34,7 @@ internal partial class Engram
         Directory.CreateDirectory(QueueDir);
         List<string> ordered = files.Select(f => (f, FirstStamp(f))).Where(x => x.Item2 is not null).OrderBy(x => x.Item2).Select(x => x.f).ToList();
         string file = Path.Combine(QueueDir, $"{DateTime.UtcNow:yyyyMMdd-HHmmss-fffffff}.replay.json");
-        File.WriteAllText(file, JsonSerializer.Serialize(new ReplayJob { Files = ordered, Fresh = fresh && Shared.DevMode, Rework = rework }, JobJson));
+        File.WriteAllText(file, JsonSerializer.Serialize(new ReplayJob { Files = ordered, Fresh = fresh && Shared.DevMode, Rework = rework }, jobJson));
         return Path.GetFileName(file);
     }
 
@@ -52,9 +52,13 @@ internal partial class Engram
     internal async Task<bool> RunReplay(string file, Func<bool> stillIdle)
     {
         ReplayJob? job;
-        try { job = JsonSerializer.Deserialize<ReplayJob>(File.ReadAllText(file), JobJson); }
+        try { job = JsonSerializer.Deserialize<ReplayJob>(File.ReadAllText(file), jobJson); }
         catch { DropSnapshot(file); return true; }
-        if (job is null) { DropSnapshot(file); return true; }
+        if (job is null)
+        {
+            DropSnapshot(file);
+            return true;
+        }
 
         if (job.Fresh && job.Done.Count == 0 && Shared.DevMode)
         {
@@ -72,20 +76,30 @@ internal partial class Engram
 
         // Older logs name the person "User"; they are the same person the newer logs name, so read them under that name.
         string? owner = job.Files.Select(ReadLog).OfType<(string Speaker, DateTime, DateTime, string)>().Select(l => l.Speaker)
-            .Where(n => !GenericSpeakers.Contains(n)).GroupBy(n => n).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
+            .Where(n => !genericSpeakers.Contains(n)).GroupBy(n => n).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
 
         // One sweep per day: every chat of that day read together, so a day's subjects are filed once and its log entry is whole.
         foreach (IGrouping<DateTime, string> day in job.Files.Where(f => !job.Done.Contains(f)).GroupBy(f => FirstStamp(f)!.Value.Date).OrderBy(g => g.Key).ToList())
         {
-            if (!stillIdle()) { Save(file, job); return false; }
-            if (ServerDownUntil(out TimeSpan wait)) { Save(file, job); await Task.Delay(wait); return false; }
+            if (!stillIdle())
+            {
+                Save(file, job);
+                return false;
+            }
+            if (ServerDownUntil(out TimeSpan wait))
+            {
+                Save(file, job);
+                await Task.Delay(wait);
+                return false;
+            }
             bool? ok = await SweepDay(day.Key, day.ToList(), owner);
             if (ok is false) { Save(file, job); return false; }   // the model didn't answer: this day again next time
             job.Done.AddRange(day);
             Save(file, job);
             Shared.Logger.LogInformation("[Engram] replay: {Day:yyyy-MM-dd} done ({N} log(s)) — {Done}/{All} logs read.", day.Key, day.Count(), job.Done.Count, job.Files.Count);
         }
-        if (job.Rework) QueueRework(null, "");
+        if (job.Rework)
+            QueueRework(null, "");
         Shared.Logger.LogInformation("[Engram] replay finished — {N} chat log(s) read.", job.Files.Count);
         DropSnapshot(file);
         return true;
@@ -100,20 +114,25 @@ internal partial class Engram
         string text;
         try { text = File.ReadAllText(path); } catch { return null; }
         int start = text.IndexOf("\n=====", StringComparison.Ordinal);
-        if (start >= 0) text = text[(text.IndexOf('\n', start + 1) + 1)..];
+        if (start >= 0)
+            text = text[(text.IndexOf('\n', start + 1) + 1)..];
         List<Match> lines = LogLine.Matches(text).ToList();
-        if (lines.Count == 0) return null;
+        if (lines.Count == 0)
+            return null;
         List<string> speakers = lines.Select(m => m.Groups[2].Value.Trim()).Where(n => !n.Equals(AssistantName(), StringComparison.OrdinalIgnoreCase)).ToList();
-        if (speakers.Count == 0) return null;
+        if (speakers.Count == 0)
+            return null;
         string speaker = speakers.GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key;
         int saidWords = 0;
         for (int i = 0; i < lines.Count; i++)
         {
-            if (lines[i].Groups[2].Value.Trim() != speaker) continue;
+            if (lines[i].Groups[2].Value.Trim() != speaker)
+                continue;
             int from = lines[i].Index + lines[i].Length, to = i + 1 < lines.Count ? lines[i + 1].Index : text.Length;
             saidWords += text[from..to].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         }
-        if (saidWords < 12) return null;
+        if (saidWords < 12)
+            return null;
         DateTime Stamp(Match m) => DateTime.ParseExact(m.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         string body = Regex.Replace(text, @"^\[\d{4}-\d{2}-\d{2} (\d{2}:\d{2}):\d{2}\] ", "[$1] ", RegexOptions.Multiline).Trim();
         return (speaker, Stamp(lines[0]), Stamp(lines[^1]), body);
@@ -124,10 +143,11 @@ internal partial class Engram
     {
         List<(string Speaker, DateTime First, DateTime Last, string Text)> logs = paths.Select(ReadLog).OfType<(string, DateTime, DateTime, string)>().OrderBy(l => l.Item2).ToList();
         if (owner is not null)
-            logs = logs.Select(l => GenericSpeakers.Contains(l.Speaker)
+            logs = logs.Select(l => genericSpeakers.Contains(l.Speaker)
                 ? (owner, l.First, l.Last, Regex.Replace(l.Text, $@"^(\[\d{{2}}:\d{{2}}\] ){Regex.Escape(l.Speaker)}: ", $"$1{owner}: ", RegexOptions.Multiline))
                 : l).ToList();
-        if (logs.Count == 0) return null;
+        if (logs.Count == 0)
+            return null;
         string speaker = logs.GroupBy(l => l.Speaker).OrderByDescending(g => g.Sum(l => l.Text.Length)).First().Key;
         string transcript = string.Join("\n\n", logs.Select(l => $"--- a conversation at {l.First:HH:mm}{(l.Speaker != speaker ? $" with {l.Speaker}" : "")} ---\n{l.Text}"));
         DateTime first = logs.Min(l => l.First), last = logs.Max(l => l.Last);
@@ -138,7 +158,8 @@ internal partial class Engram
             Brain.Index();
             List<ExtractedEntity>? entities = await ExtractAsync(transcript, "");
             NoteServerAnswer(entities is not null);
-            if (entities is null) return false;
+            if (entities is null)
+                return false;
             string key = $"replay:{day:yyyy-MM-dd}";
             Thread source = ReplayThread(key, transcript);
             for (int i = 0; i < entities.Count; i += REPLAY_SAVE_BATCH)
@@ -146,7 +167,8 @@ internal partial class Engram
             if (entities.Count > 0)
             {
                 string logLine = await GenerateConversationSummary(transcript.Length > 60000 ? transcript[^60000..] : transcript, speaker);
-                if (!string.IsNullOrWhiteSpace(logLine)) AppendToConversationLog(first, logLine, first, last);
+                if (!string.IsNullOrWhiteSpace(logLine))
+                    AppendToConversationLog(first, logLine, first, last);
             }
             CleanLinks();
             Shared.Logger.LogInformation("[Engram] replay: {Day:yyyy-MM-dd} — {N} thing(s) to remember from {Logs} chat(s).", day, entities.Count, logs.Count);
@@ -156,7 +178,7 @@ internal partial class Engram
     }
 
     private static string AssistantName() => "ARI";
-    private static readonly HashSet<string> GenericSpeakers = new(StringComparer.OrdinalIgnoreCase) { "User", "Admin" };   // what older logs call the person
+    private static readonly HashSet<string> genericSpeakers = new(StringComparer.OrdinalIgnoreCase) { "User", "Admin" };   // what older logs call the person
 
     // The save step checks every fact against the conversation itself; for a replayed log that is the log's own text, given as a
     // throwaway thread of prompts and replies so the existing "source of truth" path reads it the same way as a live chat.

@@ -9,7 +9,7 @@ namespace ARI.LLM;
 internal static class SkillImport
 {
     private static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60) };
-    private const long MaxBytes = 5 * 1024 * 1024;
+    private const long MAX_BYTES = 5 * 1024 * 1024;
 
     // Other agents' tool names → Ari's. Matched as whole words, in backticks or plain prose.
     internal static readonly (string From, string To)[] ToolMap =
@@ -26,7 +26,8 @@ internal static class SkillImport
         string body = SkillStore.Body(text);
         foreach ((string from, string to) in ToolMap)
         {
-            if (from == to) continue;
+            if (from == to)
+                continue;
             body = Regex.Replace(body, $@"`{Regex.Escape(from)}`", $"`{to}`");
             body = Regex.Replace(body, $@"\b(the|use|using|with|call|run) {Regex.Escape(from)} tool\b", $"$1 {to} tool", RegexOptions.IgnoreCase);
         }
@@ -42,14 +43,20 @@ internal static class SkillImport
     {
         string work = Path.Combine(Path.GetTempPath(), "ari-skill-import", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
-        if (Directory.Exists(source)) { CopyDir(source, work); return work; }
+        if (Directory.Exists(source))
+        {
+            CopyDir(source, work);
+            return work;
+        }
         if (File.Exists(source))
         {
-            if (source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ZipFile.ExtractToDirectory(source, work);
+            if (source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                ZipFile.ExtractToDirectory(source, work);
             else File.Copy(source, Path.Combine(work, "SKILL.md"));
             return work;
         }
-        if (!Uri.TryCreate(source, UriKind.Absolute, out Uri? uri) || uri.Scheme != "https") throw new InvalidOperationException("Give an https link, or a file or folder on this machine.");
+        if (!Uri.TryCreate(source, UriKind.Absolute, out Uri? uri) || uri.Scheme != "https")
+            throw new InvalidOperationException("Give an https link, or a file or folder on this machine.");
 
         // github.com/<owner>/<repo>/tree/<branch>/<path> → the repo's zip, then just that folder.
         Match gh = Regex.Match(source, @"^https://github\.com/([^/]+)/([^/]+)/tree/([^/]+)/?(.*)$");
@@ -85,11 +92,13 @@ internal static class SkillImport
     {
         using HttpResponseMessage r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         r.EnsureSuccessStatusCode();
-        if (r.Content.Headers.ContentLength > MaxBytes) throw new InvalidOperationException("That is too big for a skill (over 5 MB).");
+        if (r.Content.Headers.ContentLength > MAX_BYTES)
+            throw new InvalidOperationException("That is too big for a skill (over 5 MB).");
         await using Stream s = await r.Content.ReadAsStreamAsync(ct);
         await using FileStream f = File.Create(to);
         await s.CopyToAsync(f, ct);
-        if (f.Length > MaxBytes) throw new InvalidOperationException("That is too big for a skill (over 5 MB).");
+        if (f.Length > MAX_BYTES)
+            throw new InvalidOperationException("That is too big for a skill (over 5 MB).");
     }
 
     private static void CopyDir(string from, string to)
@@ -98,7 +107,8 @@ internal static class SkillImport
         foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
         {
             string rel = Path.GetRelativePath(from, f);
-            if (rel.Split(Path.DirectorySeparatorChar).Any(p => p is ".git" or "node_modules")) continue;
+            if (rel.Split(Path.DirectorySeparatorChar).Any(p => p is ".git" or "node_modules"))
+                continue;
             string dest = Path.Combine(to, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(f, dest);
@@ -108,7 +118,8 @@ internal static class SkillImport
     /// <summary>The folder holding SKILL.md: the top, or the only one below that has it.</summary>
     internal static string? FindSkill(string dir)
     {
-        if (File.Exists(Path.Combine(dir, "SKILL.md"))) return dir;
+        if (File.Exists(Path.Combine(dir, "SKILL.md")))
+            return dir;
         List<string> found = Directory.GetFiles(dir, "SKILL.md", SearchOption.AllDirectories).Select(Path.GetDirectoryName).OfType<string>().ToList();
         return found.Count == 1 ? found[0] : null;
     }
@@ -146,8 +157,10 @@ public class ImportSkill : Tool
                 return "The owner didn't approve this skill, so it wasn't saved. Don't import it another way.";
 
             string target = SkillStore.FolderOf(name);
-            if (Directory.Exists(target)) Directory.Delete(target, true);
-            if (File.Exists(Path.Combine(SkillStore.Folder, name + ".md"))) File.Delete(Path.Combine(SkillStore.Folder, name + ".md"));
+            if (Directory.Exists(target))
+                Directory.Delete(target, true);
+            if (File.Exists(Path.Combine(SkillStore.Folder, name + ".md")))
+                File.Delete(Path.Combine(SkillStore.Folder, name + ".md"));
             Directory.CreateDirectory(target);
             foreach (string rel in extras)
             {

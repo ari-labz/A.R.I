@@ -23,8 +23,8 @@ internal static class DocumentReader
 {
     internal static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase) { "pdf", "docx", "pptx", "xlsx" };
 
-    private const int SheetRows = 100;
-    private const int WordChunkChars = 3500;
+    private const int SHEET_ROWS = 100;
+    private const int WORD_CHUNK_CHARS = 3500;
 
     // Parsing a 500-page PDF takes a moment; reading it in windows should not repeat that on every call.
     private static readonly ConcurrentDictionary<string, Doc> cache = new();
@@ -33,7 +33,8 @@ internal static class DocumentReader
     internal static Doc Open(byte[] raw, string ext)
     {
         string key = ext + ":" + Convert.ToHexString(SHA256.HashData(raw));
-        if (cache.TryGetValue(key, out Doc? hit)) return hit;
+        if (cache.TryGetValue(key, out Doc? hit))
+            return hit;
         Doc doc = ext.ToLowerInvariant() switch
         {
             "pdf"  => Pdf(raw),
@@ -74,7 +75,11 @@ internal static class DocumentReader
             if (el is Paragraph p)
             {
                 string text = p.InnerText;
-                if (text.Length == 0) { sb.AppendLine(); continue; }
+                if (text.Length == 0)
+                {
+                    sb.AppendLine();
+                    continue;
+                }
                 string style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "";
                 // Kept as Markdown, which models read best: headings and the title as #, list items as -, indented by level.
                 if (style.StartsWith("Heading", StringComparison.OrdinalIgnoreCase) && int.TryParse(style["Heading".Length..], out int level))
@@ -97,7 +102,7 @@ internal static class DocumentReader
         StringBuilder chunk = new();
         foreach (string line in sb.ToString().Split('\n'))
         {
-            if (chunk.Length + line.Length > WordChunkChars && chunk.Length > 0) { parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim())); chunk.Clear(); }
+            if (chunk.Length + line.Length > WORD_CHUNK_CHARS && chunk.Length > 0) { parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim())); chunk.Clear(); }
             chunk.AppendLine(line.TrimEnd('\r'));
         }
         if (chunk.ToString().Trim().Length > 0) parts.Add(new DocPart($"section {parts.Count + 1}", chunk.ToString().Trim()));
@@ -119,7 +124,8 @@ internal static class DocumentReader
             foreach (Shape shape in slide.Slide.Descendants<Shape>())
             {
                 string text = string.Join("\n", shape.Descendants<A.Paragraph>().Select(p => p.InnerText).Where(t => t.Length > 0));
-                if (text.Length == 0) continue;
+                if (text.Length == 0)
+                    continue;
                 // The slide's title as a # heading, so it reads apart from the body.
                 PlaceholderValues? placeholder = shape.NonVisualShapeProperties?.ApplicationNonVisualDrawingProperties?.PlaceholderShape?.Type?.Value;
                 bool title = placeholder == PlaceholderValues.Title || placeholder == PlaceholderValues.CenteredTitle;
@@ -141,8 +147,8 @@ internal static class DocumentReader
         {
             IXLRange? used = ws.RangeUsed();
             if (used is null) { parts.Add(new DocPart($"sheet \"{ws.Name}\"", "(empty)")); continue; }
-            parts.Add(new DocPart($"sheet \"{ws.Name}\" ({used.RangeAddress})", SheetText(ws, used.FirstRow().RowNumber(), Math.Min(used.LastRow().RowNumber(), used.FirstRow().RowNumber() + SheetRows - 1), used.FirstColumn().ColumnNumber(), used.LastColumn().ColumnNumber())
-                + (used.RowCount() > SheetRows ? $"\n… {used.RowCount() - SheetRows} more rows. Read them with read_document, sheet and range, e.g. range \"A{SheetRows + 1}:{used.LastColumn().ColumnLetter()}{SheetRows * 2}\"." : "")));
+            parts.Add(new DocPart($"sheet \"{ws.Name}\" ({used.RangeAddress})", SheetText(ws, used.FirstRow().RowNumber(), Math.Min(used.LastRow().RowNumber(), used.FirstRow().RowNumber() + SHEET_ROWS - 1), used.FirstColumn().ColumnNumber(), used.LastColumn().ColumnNumber())
+                + (used.RowCount() > SHEET_ROWS ? $"\n… {used.RowCount() - SHEET_ROWS} more rows. Read them with read_document, sheet and range, e.g. range \"A{SHEET_ROWS + 1}:{used.LastColumn().ColumnLetter()}{SHEET_ROWS * 2}\"." : "")));
         }
         return new Doc("Excel workbook", parts, "");
     }
@@ -169,14 +175,16 @@ internal static class DocumentReader
     {
         StringBuilder sb = new();
         sb.AppendLine($"{Path.GetFileName(path)}: {d.Kind}, {d.Parts.Count} {(d.Kind == "PDF" ? "pages" : d.Kind.StartsWith("Excel") ? "sheets" : d.Kind.StartsWith("PowerPoint") ? "slides" : "sections")}.");
-        if (d.Note.Length > 0) sb.AppendLine(d.Note);
+        if (d.Note.Length > 0)
+            sb.AppendLine(d.Note);
         sb.AppendLine("Read more with read_document: pages (e.g. \"5-8\") or find (search the whole file).");
         sb.AppendLine();
         int shown = 0;
         foreach (DocPart p in d.Parts)
         {
             string block = $"── {p.Label} ──\n{p.Text}\n";
-            if (sb.Length + block.Length > budget && shown > 0) break;
+            if (sb.Length + block.Length > budget && shown > 0)
+                break;
             sb.AppendLine(block.Length > budget ? block[..budget] + "\n… (cut)" : block);
             shown++;
         }
@@ -191,7 +199,8 @@ internal static class DocumentReader
         foreach (string piece in spec.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
             string[] ends = piece.Split('-', 2, StringSplitOptions.TrimEntries);
-            if (!int.TryParse(ends[0], out int a)) continue;
+            if (!int.TryParse(ends[0], out int a))
+                continue;
             int b = ends.Length == 2 && int.TryParse(ends[1], out int bb) ? bb : a;
             for (int i = Math.Max(1, a); i <= Math.Min(count, Math.Max(a, b)); i++) pages.Add(i);
         }
@@ -205,12 +214,21 @@ internal static class DocumentReader
         foreach (DocPart p in d.Parts)
         {
             int at = p.Text.IndexOf(needle, StringComparison.OrdinalIgnoreCase);
-            if (at < 0) continue;
+            if (at < 0)
+                continue;
             int count = 0, from = 0;
-            while ((from = p.Text.IndexOf(needle, from, StringComparison.OrdinalIgnoreCase)) >= 0) { count++; from += needle.Length; }
+            while ((from = p.Text.IndexOf(needle, from, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                count++;
+                from += needle.Length;
+            }
             string snippet = p.Text.Substring(Math.Max(0, at - 70), Math.Min(p.Text.Length - Math.Max(0, at - 70), 190)).Replace('\n', ' ');
             sb.AppendLine($"- {p.Label}{(count > 1 ? $" ({count} matches)" : "")}: …{snippet}…");
-            if (++hits >= 25) { sb.AppendLine("… more matches not shown; search for something more specific."); break; }
+            if (++hits >= 25)
+            {
+                sb.AppendLine("… more matches not shown; search for something more specific.");
+                break;
+            }
         }
         return hits == 0 ? $"No match for \"{needle}\" in {d.Parts.Count} parts." : $"\"{needle}\" appears in:\n{sb.ToString().TrimEnd()}";
     }

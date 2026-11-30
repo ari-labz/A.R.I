@@ -34,11 +34,13 @@ public class Shell : Tool
         string cwd = string.IsNullOrWhiteSpace(Cwd) ? WorkingFolder : Path.IsPathRooted(Cwd) ? Cwd : Path.Combine(WorkingFolder, Cwd);
         if (!Directory.Exists(cwd)) return $"[Error: the folder {cwd} doesn't exist.]";
         (string? refusal, bool asked) = await ShellGate.Decide(CallThread, "Run a command", Command);
-        if (refusal is not null) return refusal;
+        if (refusal is not null)
+            return refusal;
 
         System.Diagnostics.ProcessStartInfo psi = ProcessRunner.ShellInfo(Command, cwd);
         bool fenced = !asked && ShellSandbox.Available;
-        if (fenced) ShellSandbox.Wrap(psi, CallThread);
+        if (fenced)
+            ShellSandbox.Wrap(psi, CallThread);
         if (Background)
         {
             ShellJobs.Job job = ShellJobs.Start(psi, Command, CallThread?.Key, NotifyWhen);
@@ -46,7 +48,7 @@ public class Shell : Tool
         }
         ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
         string output = ProcessRunner.Format(r);
-        return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.RefusedNote : output;
+        return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.REFUSED_NOTE : output;
     }
 }
 
@@ -65,7 +67,8 @@ public class ShellJob : Tool
     {
         if (Action == "list")
             return Task.FromResult(ShellJobs.All.Any() ? string.Join("\n", ShellJobs.All.Select(ShellJobs.Describe)) : "No background jobs.");
-        if (Id is null) return Task.FromResult("[Error: give the job's id.]");
+        if (Id is null)
+            return Task.FromResult("[Error: give the job's id.]");
         if (ShellJobs.Get(Id.Value) is not { } job) return Task.FromResult($"[Error: there is no job {Id}.]");
         if (Action == "kill")
         {
@@ -95,7 +98,8 @@ public class RunCode : Tool
     public override async Task<string> Run()
     {
         (string? refusal, bool asked) = await ShellGate.Decide(CallThread, $"Run {Language} code", Code, allowListed: false, codeKey: Language);
-        if (refusal is not null) return refusal;
+        if (refusal is not null)
+            return refusal;
         bool fenced = !asked && ShellSandbox.Available;
 
         (string exe, string ext) = Language switch
@@ -112,10 +116,11 @@ public class RunCode : Tool
         {
             System.Diagnostics.ProcessStartInfo psi = ProcessRunner.Prepare(new System.Diagnostics.ProcessStartInfo(exe), WorkingFolder);
             psi.ArgumentList.Add(file);
-            if (fenced) ShellSandbox.Wrap(psi, CallThread);
+            if (fenced)
+                ShellSandbox.Wrap(psi, CallThread);
             ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
             string output = ProcessRunner.Format(r);
-            return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.RefusedNote : output;
+            return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.REFUSED_NOTE : output;
         }
         catch (System.ComponentModel.Win32Exception) { return $"[Error: {exe} isn't installed on this machine, so {Language} can't run.]"; }
         finally { try { File.Delete(file); } catch { } }
@@ -156,20 +161,23 @@ public class Jobs : Tool
             List<string> lines = tools.Select(j => j.Summary).Concat(shells.Select(ShellLine)).ToList();
             return Task.FromResult(lines.Count == 0 ? "Nothing has been started in the background in this conversation." : string.Join("\n", lines));
         }
-        if (string.IsNullOrWhiteSpace(Id)) return Task.FromResult("[Error: say which job. The list shows them.]");
+        if (string.IsNullOrWhiteSpace(Id))
+            return Task.FromResult("[Error: say which job. The list shows them.]");
         string id = Id.Trim();
 
         bool wantsShell = id.StartsWith("shell", StringComparison.OrdinalIgnoreCase);
         AsyncToolJobs.Job? tool = wantsShell ? null : AsyncToolJobs.Find(key, id);
         if (tool is not null)
         {
-            if (Action == "cancel") return Task.FromResult(AsyncToolJobs.Cancel(tool));
+            if (Action == "cancel")
+                return Task.FromResult(AsyncToolJobs.Cancel(tool));
             return StatusOf(tool);
         }
         string digits = new(id.Where(char.IsDigit).ToArray());
         if (int.TryParse(digits, out int n) && ShellJobs.Get(n) is { } shell)
         {
-            if (!IsAdmin) return Task.FromResult("[Error: only the owner, chatting in the app, can manage commands.]");
+            if (!IsAdmin)
+                return Task.FromResult("[Error: only the owner, chatting in the app, can manage commands.]");
             if (Action == "cancel")
             {
                 if (shell.Running) try { shell.Process.Kill(entireProcessTree: true); } catch { }
@@ -194,14 +202,14 @@ internal static class ShellSessions
     }
 
     private static readonly ConcurrentDictionary<string, Session> sessions = new();
-    private const int MaxChars = 30_000;
-    private static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
+    private const int MAX_CHARS = 30_000;
+    private static readonly TimeSpan idleLimit = TimeSpan.FromMinutes(30);
 
     static ShellSessions() => AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (Session s in sessions.Values) try { s.Process.Kill(entireProcessTree: true); } catch { } };
 
     private static Session Get(string key, string cwd)
     {
-        foreach ((string k, Session old) in sessions.Where(kv => DateTime.UtcNow - kv.Value.LastUsed > IdleLimit || kv.Value.Process.HasExited).ToList())
+        foreach ((string k, Session old) in sessions.Where(kv => DateTime.UtcNow - kv.Value.LastUsed > idleLimit || kv.Value.Process.HasExited).ToList())
         { try { old.Process.Kill(entireProcessTree: true); } catch { } sessions.TryRemove(k, out _); }
         return sessions.GetOrAdd(key, _ =>
         {
@@ -220,7 +228,8 @@ internal static class ShellSessions
 
     internal static string Close(string key)
     {
-        if (!sessions.TryRemove(key, out Session? s)) return "There was no shell session open.";
+        if (!sessions.TryRemove(key, out Session? s))
+            return "There was no shell session open.";
         try { s.Process.Kill(entireProcessTree: true); } catch { }
         return "Shell session closed.";
     }
@@ -232,7 +241,8 @@ internal static class ShellSessions
         await s.Gate.WaitAsync(ct);
         try
         {
-            if (OperatingSystem.IsWindows()) return "[Error: persistent shell sessions need a bash shell; they aren't available on Windows yet.]";
+            if (OperatingSystem.IsWindows())
+                return "[Error: persistent shell sessions need a bash shell; they aren't available on Windows yet.]";
             s.LastUsed = DateTime.UtcNow;
             string id = Guid.NewGuid().ToString("N")[..10];
             lock (s.Buffer) s.Buffer.Clear();
@@ -259,13 +269,18 @@ internal static class ShellSessions
                             return Format(text[..at].TrimEnd(), meta[0], s.Cwd, timedOut: false);
                         }
                     }
-                    if (s.Process.HasExited) { sessions.TryRemove(key, out _); return Format(text.TrimEnd(), "?", s.Cwd, false) + "\n[The shell ended. The next command starts a fresh one.]"; }
+                    if (s.Process.HasExited)
+                    {
+                        sessions.TryRemove(key, out _);
+                        return Format(text.TrimEnd(), "?", s.Cwd, false) + "\n[The shell ended. The next command starts a fresh one.]";
+                    }
                     await Task.Delay(40, cts.Token);
                 }
             }
             catch (OperationCanceledException)
             {
-                if (ct.IsCancellationRequested) throw;
+                if (ct.IsCancellationRequested)
+                    throw;
                 string partial; lock (s.Buffer) partial = s.Buffer.ToString();
                 return Format(partial.TrimEnd(), "?", s.Cwd, timedOut: true);
             }
@@ -275,7 +290,8 @@ internal static class ShellSessions
 
     private static string Format(string output, string exit, string cwd, bool timedOut)
     {
-        if (output.Length > MaxChars) output = "…(earlier output cut)…\n" + output[^MaxChars..];
+        if (output.Length > MAX_CHARS)
+            output = "…(earlier output cut)…\n" + output[^MAX_CHARS..];
         string head = timedOut ? "still running after the time limit; it keeps going in the session. Use read for more output, or close to stop it" : $"exit {exit}";
         return $"{(output.Length == 0 ? "(no output)" : output)}\n\n[{head} · now in {cwd}]";
     }
@@ -283,10 +299,12 @@ internal static class ShellSessions
     /// <summary>What the session has printed since the last send, without sending anything (for a command that was still running).</summary>
     internal static string Read(string key)
     {
-        if (!sessions.TryGetValue(key, out Session? s)) return "There is no shell session open.";
+        if (!sessions.TryGetValue(key, out Session? s))
+            return "There is no shell session open.";
         string text; lock (s.Buffer) text = s.Buffer.ToString();
         text = string.Join('\n', text.Split('\n').Where(l => !l.StartsWith("__ARI_END_", StringComparison.Ordinal))).Trim();   // the end markers are ours
-        if (text.Length > MaxChars) text = "…(earlier output cut)…\n" + text[^MaxChars..];
+        if (text.Length > MAX_CHARS)
+            text = "…(earlier output cut)…\n" + text[^MAX_CHARS..];
         return text.Length == 0 ? "(nothing new)" : text;
     }
 }
@@ -310,9 +328,12 @@ public class ShellSession : Tool
     public override async Task<string> Run()
     {
         string key = CallThread?.Key ?? "";
-        if (Action == "close") return ShellSessions.Close(key);
-        if (Action == "read") return ShellSessions.Read(key);
-        if (string.IsNullOrWhiteSpace(Command)) return "[Error: give the command to send.]";
+        if (Action == "close")
+            return ShellSessions.Close(key);
+        if (Action == "read")
+            return ShellSessions.Read(key);
+        if (string.IsNullOrWhiteSpace(Command))
+            return "[Error: give the command to send.]";
         if (await ShellGate.Approve(CallThread, "Run a command in the shell session", Command) is { } refusal) return refusal;
         return await ShellSessions.Send(key, WorkingFolder, Command, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
     }

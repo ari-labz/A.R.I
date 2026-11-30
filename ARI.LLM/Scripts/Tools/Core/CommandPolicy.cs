@@ -33,7 +33,7 @@ public static class CommandPolicy
         { "git", "dotnet", "npm", "yarn", "pnpm", "bun", "deno", "docker", "cargo", "go", "kubectl", "pip", "pip3", "brew", "make" };
 
     // Programs that only read, whatever their arguments (the write forms of a few are caught in WritesFiles).
-    private static readonly HashSet<string> ReadOnlyPrograms = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> readOnlyPrograms = new(StringComparer.Ordinal)
     {
         "cd", "pwd", "ls", "echo", "printf", "cat", "head", "tail", "less", "more", "wc", "sort", "uniq", "cut", "tr", "nl",
         "column", "grep", "egrep", "fgrep", "rg", "ag", "sed", "find", "tree", "file", "stat", "du", "df", "which", "whereis",
@@ -43,14 +43,14 @@ public static class CommandPolicy
     };
 
     // git subcommands that only read. (branch, stash, tag, remote, fetch, reflog and grep have write forms.)
-    private static readonly HashSet<string> ReadOnlyGit = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> readOnlyGit = new(StringComparer.Ordinal)
     {
         "status", "log", "diff", "show", "blame", "rev-parse", "ls-files", "ls-tree", "describe", "shortlog", "cat-file",
         "name-rev", "for-each-ref", "count-objects",
     };
 
     // Programs that are dangerous however they are called.
-    private static readonly Dictionary<string, string> DangerousPrograms = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> dangerousPrograms = new(StringComparer.Ordinal)
     {
         ["sudo"] = "runs with elevated privileges", ["su"] = "switches user", ["doas"] = "runs with elevated privileges",
         ["dd"] = "writes raw data to disks or files", ["fdisk"] = "edits disk partitions", ["diskutil"] = "manages disks",
@@ -59,12 +59,13 @@ public static class CommandPolicy
         ["fish"] = "runs arbitrary shell code", ["eval"] = "runs arbitrary shell code", ["exec"] = "replaces the shell with another program",
     };
 
-    private static readonly string[] TrustedBinDirs = { "/usr/bin/", "/bin/", "/usr/local/bin/", "/opt/homebrew/bin/" };
-    private static readonly HashSet<string> GitValueOptions = new(StringComparer.Ordinal)
+    private static readonly string[] trustedBinDirs = { "/usr/bin/", "/bin/", "/usr/local/bin/", "/opt/homebrew/bin/" };
+    private static readonly HashSet<string> gitValueOptions = new(StringComparer.Ordinal)
         { "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env" };
 
-    // ── Parsing ───────────────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Parsing
+    /// ##########################
     /// <summary>The commands a line runs, split at pipes, &amp;&amp;, ||, ;, newlines, a bare &amp; and subshell brackets, respecting
     /// quotes (a | inside quotes isn't a pipe, nor is the &amp; in 2&gt;&amp;1). A heredoc body is text, not commands. Whatever is
     /// inside $(…), backticks or &lt;(…) is returned in <paramref name="inner"/> to be checked as commands of their own.
@@ -73,7 +74,8 @@ public static class CommandPolicy
     {
         inner = new();
         string cmd = command.Trim();
-        if (cmd.Length == 0) return null;
+        if (cmd.Length == 0)
+            return null;
         List<string> segments = new();
         StringBuilder cur = new();
         char? quote = null;
@@ -82,7 +84,12 @@ public static class CommandPolicy
         {
             char c = cmd[i];
             char next = i + 1 < cmd.Length ? cmd[i + 1] : '\0', prev = i > 0 ? cmd[i - 1] : '\0';
-            if (quote != '\'' && c == '\\' && i + 1 < cmd.Length) { cur.Append(c).Append(next); i++; continue; }
+            if (quote != '\'' && c == '\\' && i + 1 < cmd.Length)
+            {
+                cur.Append(c).Append(next);
+                i++;
+                continue;
+            }
             if (quote != '\'')
             {
                 // Substitutions run their contents, even inside double quotes.
@@ -90,18 +97,30 @@ public static class CommandPolicy
                 if (c == '$' && next == '(' || (quote is null && c is '<' or '>' && next == '('))
                 {
                     end = MatchingParen(cmd, i + 1);
-                    if (end < 0) return null;
+                    if (end < 0)
+                        return null;
                     if (!(c == '$' && i + 2 < cmd.Length && cmd[i + 2] == '(')) inner.Add(cmd[(i + 2)..end]);   // $((1+2)) is arithmetic, not a command
                 }
                 else if (c == '`')
                 {
                     end = cmd.IndexOf('`', i + 1);
-                    if (end < 0) return null;
+                    if (end < 0)
+                        return null;
                     inner.Add(cmd[(i + 1)..end]);
                 }
-                if (end >= 0) { cur.Append(cmd, i, end - i + 1); i = end; continue; }
+                if (end >= 0)
+                {
+                    cur.Append(cmd, i, end - i + 1);
+                    i = end;
+                    continue;
+                }
             }
-            if (quote is not null) { cur.Append(c); if (c == quote) quote = null; continue; }
+            if (quote is not null)
+            {
+                cur.Append(c);
+                if (c == quote) quote = null;
+                continue;
+            }
             if (c is '\'' or '"') { quote = c; cur.Append(c); continue; }
             if (c == '<' && next == '<' && i + 2 < cmd.Length && cmd[i + 2] != '<' && prev != '<')
             {
@@ -112,7 +131,8 @@ public static class CommandPolicy
                 while (j < cmd.Length && !char.IsWhiteSpace(cmd[j]) && cmd[j] is not (';' or '|' or '&' or ')' or '>' or '<'))
                 { if (cmd[j] is '\'' or '"' or '\\') quoted = true; j++; }
                 string word = cmd[start..j].Trim('\'', '"', '\\');
-                if (word.Length > 0) heredoc = (word, dash, quoted);
+                if (word.Length > 0)
+                    heredoc = (word, dash, quoted);
                 cur.Append(cmd, i, j - i); i = j - 1; continue;
             }
             if (c == '\n' && heredoc is { } h)
@@ -122,25 +142,50 @@ public static class CommandPolicy
                 {
                     int eol = cmd.IndexOf('\n', pos); if (eol < 0) eol = cmd.Length;
                     string line = cmd[pos..eol];
-                    if ((h.Dash ? line.Trim('\t') : line).TrimEnd('\r') == h.Word) { pos = eol; closed = true; break; }
+                    if ((h.Dash ? line.Trim('\t') : line).TrimEnd('\r') == h.Word)
+                    {
+                        pos = eol;
+                        closed = true;
+                        break;
+                    }
                     body.AppendLine(line); pos = eol + 1;
                 }
-                if (!closed) return null;
+                if (!closed)
+                    return null;
                 // An unquoted delimiter lets the body run $(…) and backticks.
-                if (!h.Quoted) foreach (string sub in SubstitutionsIn(body.ToString())) inner.Add(sub);
+                if (!h.Quoted) foreach (string sub in SubstitutionsIn(body.ToString()))
+                    inner.Add(sub);
                 heredoc = null; segments.Add(cur.ToString()); cur.Clear(); i = pos; continue;
             }
-            if (c is ';' or '\n' or '(' or ')') { segments.Add(cur.ToString()); cur.Clear(); continue; }
-            if (c == '|') { if (next == '|') i++; segments.Add(cur.ToString()); cur.Clear(); continue; }
+            if (c is ';' or '\n' or '(' or ')')
+            {
+                segments.Add(cur.ToString());
+                cur.Clear();
+                continue;
+            }
+            if (c == '|')
+            {
+                if (next == '|') i++;
+                segments.Add(cur.ToString());
+                cur.Clear();
+                continue;
+            }
             if (c == '&')
             {
-                if (next == '&') { i++; segments.Add(cur.ToString()); cur.Clear(); continue; }
+                if (next == '&')
+                {
+                    i++;
+                    segments.Add(cur.ToString());
+                    cur.Clear();
+                    continue;
+                }
                 if (prev == '>' || next == '>') { cur.Append(c); continue; }   // part of a redirect (2>&1, &>)
                 segments.Add(cur.ToString()); cur.Clear(); continue;          // a bare & runs the next command too
             }
             cur.Append(c);
         }
-        if (quote is not null || heredoc is not null) return null;
+        if (quote is not null || heredoc is not null)
+            return null;
         segments.Add(cur.ToString());
         return segments.Select(StripKeywords).Where(x => x.Length > 0).ToList();
     }
@@ -151,7 +196,11 @@ public static class CommandPolicy
         for (int i = open; i < s.Length; i++)
         {
             char c = s[i];
-            if (q is not null) { if (c == q) q = null; continue; }
+            if (q is not null)
+            {
+                if (c == q) q = null;
+                continue;
+            }
             if (c is '\'' or '"') { q = c; continue; }
             if (c == '(') depth++;
             else if (c == ')' && --depth == 0) return i;
@@ -170,8 +219,8 @@ public static class CommandPolicy
 
     // Shell keywords aren't commands: `do X`, `then X`, `if X`, `while X` run X; `for`/`case` lines, `done`, `fi` and braces
     // run nothing. Stripped so a loop is judged by what is in it, and `do rm -rf /` can't pass as the keyword `do`.
-    private static readonly HashSet<string> LeadingKeywords = new(StringComparer.Ordinal) { "do", "then", "else", "if", "elif", "while", "until", "{", "}", "!" };
-    private static readonly HashSet<string> NoCommandKeywords = new(StringComparer.Ordinal) { "for", "select", "case", "done", "fi", "esac", "in", ";;" };
+    private static readonly HashSet<string> leadingKeywords = new(StringComparer.Ordinal) { "do", "then", "else", "if", "elif", "while", "until", "{", "}", "!" };
+    private static readonly HashSet<string> noCommandKeywords = new(StringComparer.Ordinal) { "for", "select", "case", "done", "fi", "esac", "in", ";;" };
     internal static readonly HashSet<string> ReservedWords = new(StringComparer.Ordinal)
         { "do", "then", "else", "if", "elif", "while", "until", "{", "}", "!", "for", "select", "case", "done", "fi", "esac", "in", "function" };
 
@@ -182,8 +231,10 @@ public static class CommandPolicy
         {
             int sp = t.IndexOfAny(new[] { ' ', '\t' });
             string word = sp < 0 ? t : t[..sp];
-            if (NoCommandKeywords.Contains(word)) return "";
-            if (!LeadingKeywords.Contains(word)) break;
+            if (noCommandKeywords.Contains(word))
+                return "";
+            if (!leadingKeywords.Contains(word))
+                break;
             t = sp < 0 ? "" : t[sp..].TrimStart();
         }
         return t;
@@ -197,12 +248,18 @@ public static class CommandPolicy
         char? quote = null;
         foreach (char c in seg)
         {
-            if (quote is not null) { if (c == quote) quote = null; else cur.Append(c); continue; }
+            if (quote is not null)
+            {
+                if (c == quote) quote = null;
+                else cur.Append(c);
+                continue;
+            }
             if (c is '\'' or '"') { quote = c; continue; }
             if (char.IsWhiteSpace(c)) { if (cur.Length > 0) { tokens.Add(cur.ToString()); cur.Clear(); } continue; }
             cur.Append(c);
         }
-        if (cur.Length > 0) tokens.Add(cur.ToString());
+        if (cur.Length > 0)
+            tokens.Add(cur.ToString());
         while (tokens.Count > 0 && Regex.IsMatch(tokens[0], "^[A-Za-z_][A-Za-z0-9_]*=")) tokens.RemoveAt(0);
         return tokens;
     }
@@ -210,7 +267,7 @@ public static class CommandPolicy
     // A program in a standard bin directory is named by its basename (/usr/bin/grep is grep); anything else exactly as
     // written, so approving ./build.sh never approves another file that happens to share its name.
     private static string ProgramName(string token) =>
-        !token.Contains('/') ? token : TrustedBinDirs.Any(d => token.StartsWith(d, StringComparison.Ordinal)) ? token.Split('/')[^1] : token;
+        !token.Contains('/') ? token : trustedBinDirs.Any(d => token.StartsWith(d, StringComparison.Ordinal)) ? token.Split('/')[^1] : token;
 
     private static (string? Sub, List<string> Args, bool RunsConfig) ParseGit(List<string> tokens)
     {
@@ -220,14 +277,18 @@ public static class CommandPolicy
         {
             string t = tokens[i];
             // -c, --config-env and --exec-path can inject config or point git at other programs.
-            if (t == "-c" || t.StartsWith("--config-env", StringComparison.Ordinal) || t.StartsWith("--exec-path", StringComparison.Ordinal)) runsConfig = true;
-            i += GitValueOptions.Contains(t) ? 2 : 1;
+            if (t == "-c" || t.StartsWith("--config-env", StringComparison.Ordinal) || t.StartsWith("--exec-path", StringComparison.Ordinal))
+                runsConfig = true;
+            i += gitValueOptions.Contains(t) ? 2 : 1;
         }
         return (i < tokens.Count ? tokens[i] : null, tokens.Skip(i + 1).ToList(), runsConfig);
     }
+    /// ##########################
 
-    // ── Danger and write rules ────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Danger and write rules
+    /// ##########################
     private static bool HasFlag(List<string> args, params string[] flags) => args.Any(flags.Contains);
     // Short-flag clusters: -fu contains f and u. Only single-dash tokens.
     private static bool HasShort(List<string> args, string letters) =>
@@ -254,19 +315,25 @@ public static class CommandPolicy
 
     private static string? GeneralDanger(string prog, List<string> args)
     {
-        if (DangerousPrograms.TryGetValue(prog, out string? why)) return why;
-        if (prog.StartsWith("mkfs", StringComparison.Ordinal)) return "formats a disk";
-        if (prog == "rm" && (HasFlag(args, "--recursive", "--force") || HasShort(args, "rRf"))) return "rm -r / -f deletes files without recovery";
+        if (dangerousPrograms.TryGetValue(prog, out string? why))
+            return why;
+        if (prog.StartsWith("mkfs", StringComparison.Ordinal))
+            return "formats a disk";
+        if (prog == "rm" && (HasFlag(args, "--recursive", "--force") || HasShort(args, "rRf")))
+            return "rm -r / -f deletes files without recovery";
         if (prog is "chmod" or "chown" && (HasFlag(args, "--recursive") || HasShort(args, "R"))) return $"recursive {prog} changes many files at once";
-        if (prog == "find" && HasFlag(args, "-delete", "-exec", "-execdir", "-ok", "-okdir")) return "find can delete files or run commands on each match";
-        if (prog == "xargs") return "xargs runs another command on its input";
+        if (prog == "find" && HasFlag(args, "-delete", "-exec", "-execdir", "-ok", "-okdir"))
+            return "find can delete files or run commands on each match";
+        if (prog == "xargs")
+            return "xargs runs another command on its input";
         return null;
     }
 
     // The write forms of read-only programs, and output redirected into a file (2>&1 and >/dev/null are fine).
     private static bool WritesFiles(string prog, List<string> args, string seg)
     {
-        if (RedirectsToFile(seg)) return true;
+        if (RedirectsToFile(seg))
+            return true;
         return prog switch
         {
             // -i / -i.bak / -ni edit in place; a script's w and e commands write files and run commands.
@@ -284,26 +351,41 @@ public static class CommandPolicy
         for (int i = 0; i < seg.Length; i++)
         {
             char c = seg[i];
-            if (quote is not null) { if (c == quote) quote = null; continue; }
+            if (quote is not null)
+            {
+                if (c == quote) quote = null;
+                continue;
+            }
             if (c is '\'' or '"') { quote = c; continue; }
-            if (c != '>') continue;
+            if (c != '>')
+                continue;
             int j = i + 1;
-            if (j < seg.Length && seg[j] is '>' or '|') j++;
-            if (j < seg.Length && seg[j] == '&') continue;                 // 2>&1, >&2
+            if (j < seg.Length && seg[j] is '>' or '|')
+                j++;
+            // 2>&1, >&2
+            if (j < seg.Length && seg[j] == '&')
+                continue;
             string target = seg[j..].TrimStart();
-            if (target.StartsWith("/dev/null", StringComparison.Ordinal)) { i = j; continue; }
+            if (target.StartsWith("/dev/null", StringComparison.Ordinal))
+            {
+                i = j;
+                continue;
+            }
             return true;
         }
         return false;
     }
+    /// ##########################
 
-    // ── Analysis ─────────────────────────────────────────────────────────────────────────
 
+    /// ##########################
+    ///     Analysis
+    /// ##########################
     // Programs that run another command given in their arguments: the command that runs is what gets judged.
-    private static readonly HashSet<string> Wrappers = new(StringComparer.Ordinal) { "timeout", "env", "nohup", "time", "nice", "command", "stdbuf", "xargs" };
+    private static readonly HashSet<string> wrappers = new(StringComparer.Ordinal) { "timeout", "env", "nohup", "time", "nice", "command", "stdbuf", "xargs" };
 
     // Options of each wrapper that take a value in the next token.
-    private static readonly Dictionary<string, HashSet<string>> WrapperValueOptions = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, HashSet<string>> wrapperValueOptions = new(StringComparer.Ordinal)
     {
         ["timeout"] = new(StringComparer.Ordinal) { "-s", "--signal", "-k", "--kill-after" },
         ["env"] = new(StringComparer.Ordinal) { "-u", "--unset", "-C", "--chdir", "-S" },
@@ -315,18 +397,30 @@ public static class CommandPolicy
     // The command a wrapper runs, or null when the tokens aren't a wrapper (or it wraps nothing).
     private static List<string>? Unwrap(string prog, List<string> tokens)
     {
-        if (!Wrappers.Contains(prog)) return null;
+        if (!wrappers.Contains(prog))
+            return null;
         int i = 1;
-        WrapperValueOptions.TryGetValue(prog, out HashSet<string>? valueOpts);
+        wrapperValueOptions.TryGetValue(prog, out HashSet<string>? valueOpts);
         while (i < tokens.Count)
         {
             string t = tokens[i];
-            if (prog == "env" && Regex.IsMatch(t, "^[A-Za-z_][A-Za-z0-9_]*=")) { i++; continue; }
-            if (t == "--") { i++; break; }
-            if (!t.StartsWith('-') || t == "-") break;
+            if (prog == "env" && Regex.IsMatch(t, "^[A-Za-z_][A-Za-z0-9_]*="))
+            {
+                i++;
+                continue;
+            }
+            if (t == "--")
+            {
+                i++;
+                break;
+            }
+            if (!t.StartsWith('-') || t == "-")
+                break;
             i += valueOpts is not null && valueOpts.Contains(t) ? 2 : 1;
         }
-        if (prog == "timeout" && i < tokens.Count && Regex.IsMatch(tokens[i], @"^\d")) i++;   // the duration
+        // the duration
+        if (prog == "timeout" && i < tokens.Count && Regex.IsMatch(tokens[i], @"^\d"))
+            i++;
         if (i >= tokens.Count) return prog == "xargs" ? new List<string> { "echo" } : null;   // xargs with no command runs echo
         return tokens.Skip(i).ToList();
     }
@@ -335,13 +429,16 @@ public static class CommandPolicy
 
     private static CommandSegment AnalyzeTokens(List<string> tokens, string seg, int depth)
     {
-        if (tokens.Count == 0) return new(seg, null, CommandTier.Opaque, "empty command");
+        if (tokens.Count == 0)
+            return new(seg, null, CommandTier.Opaque, "empty command");
         string prog = ProgramName(tokens[0]);
         // A command held in a variable, or produced by a substitution, can be anything.
-        if (prog.Contains('$') || prog.Contains('`')) return new(seg, null, CommandTier.Opaque, "the command to run is built from a variable or substitution");
+        if (prog.Contains('$') || prog.Contains('`'))
+            return new(seg, null, CommandTier.Opaque, "the command to run is built from a variable or substitution");
         if (Unwrap(prog, tokens) is { } innerTokens)
         {
-            if (depth >= 4) return new(seg, null, CommandTier.Opaque, "commands wrapped too deeply to check");
+            if (depth >= 4)
+                return new(seg, null, CommandTier.Opaque, "commands wrapped too deeply to check");
             CommandSegment inner = AnalyzeTokens(innerTokens, seg, depth + 1);
             // A redirect to a file on the wrapper's own line still writes.
             return inner.Tier == CommandTier.ReadOnly && RedirectsToFile(seg) ? inner with { Tier = CommandTier.Allowable } : inner;
@@ -351,11 +448,13 @@ public static class CommandPolicy
         if (prog == "git")
         {
             (string? sub, List<string> gitArgs, bool runsConfig) = ParseGit(tokens);
-            if (sub is null) return new(seg, null, CommandTier.Opaque, "git without a subcommand");
-            if (runsConfig) return new(seg, null, CommandTier.Opaque, "git is being given inline config or another exec path");
+            if (sub is null)
+                return new(seg, null, CommandTier.Opaque, "git without a subcommand");
+            if (runsConfig)
+                return new(seg, null, CommandTier.Opaque, "git is being given inline config or another exec path");
             if (GitDanger(sub, gitArgs) is { } gitDanger) return new(seg, null, CommandTier.Dangerous, gitDanger);
             string key = $"git {sub}";
-            return new(seg, key, ReadOnlyGit.Contains(sub) && !RedirectsToFile(seg) ? CommandTier.ReadOnly : CommandTier.Allowable);
+            return new(seg, key, readOnlyGit.Contains(sub) && !RedirectsToFile(seg) ? CommandTier.ReadOnly : CommandTier.Allowable);
         }
 
         if (GeneralDanger(prog, args) is { } danger) return new(seg, null, CommandTier.Dangerous, danger);
@@ -367,7 +466,7 @@ public static class CommandPolicy
             return new(seg, $"{prog} {sub}", CommandTier.Allowable);
         }
 
-        bool readOnly = ReadOnlyPrograms.Contains(prog) && !WritesFiles(prog, args, seg);
+        bool readOnly = readOnlyPrograms.Contains(prog) && !WritesFiles(prog, args, seg);
         return new(seg, prog, readOnly ? CommandTier.ReadOnly : CommandTier.Allowable);
     }
 
@@ -401,6 +500,7 @@ public static class CommandPolicy
     /// <summary>A key that may be stored on the allowlist: not blank, not a bare multiplexer ("git" would approve every
     /// subcommand, destructive ones included), not a program that's always dangerous.</summary>
     public static bool StorableKey(string key) =>
-        key.Length > 0 && !Multiplexers.Contains(key) && !DangerousPrograms.ContainsKey(key) && !key.StartsWith("mkfs", StringComparison.Ordinal)
-        && !ReservedWords.Contains(key) && !Wrappers.Contains(key);
+        key.Length > 0 && !Multiplexers.Contains(key) && !dangerousPrograms.ContainsKey(key) && !key.StartsWith("mkfs", StringComparison.Ordinal)
+        && !ReservedWords.Contains(key) && !wrappers.Contains(key);
+    /// ##########################
 }

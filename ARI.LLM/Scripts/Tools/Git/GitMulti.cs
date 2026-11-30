@@ -12,7 +12,7 @@ internal sealed class GitMulti : Tool
 {
     private const int MAX_SCAN_DEPTH = 2;
     private const int MAX_LABEL_CHARS = 60;
-    private static readonly HashSet<string> SkippedDirs = new(StringComparer.OrdinalIgnoreCase) { "node_modules", "bin", "obj" };
+    private static readonly HashSet<string> skippedDirs = new(StringComparer.OrdinalIgnoreCase) { "node_modules", "bin", "obj" };
 
     private readonly Dictionary<string, string> repos;  // display name → absolute path
     private readonly string? rootRepo;                  // the project folder's own repo, when it is one
@@ -32,12 +32,14 @@ internal sealed class GitMulti : Tool
     /// ToolFactories can skip registration cleanly.</summary>
     internal static GitMulti? Discover(string projectRoot, Thread thread)
     {
-        if (!Directory.Exists(projectRoot)) return null;
+        if (!Directory.Exists(projectRoot))
+            return null;
 
         Dictionary<string, string> repos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         string? rootRepo = IsRepo(projectRoot) ? Path.GetFileName(Path.TrimEndingDirectorySeparator(projectRoot)) : null;
-        if (rootRepo is not null) repos[rootRepo] = projectRoot;
+        if (rootRepo is not null)
+            repos[rootRepo] = projectRoot;
         ScanForRepos(projectRoot, projectRoot, 1, repos);
 
         return repos.Count == 0 ? null : new GitMulti(repos, rootRepo, thread);
@@ -52,7 +54,8 @@ internal sealed class GitMulti : Tool
         foreach (string subdir in subdirs)
         {
             string name = Path.GetFileName(subdir);
-            if (name.StartsWith('.') || SkippedDirs.Contains(name)) continue;
+            if (name.StartsWith('.') || skippedDirs.Contains(name))
+                continue;
             if (IsRepo(subdir))
                 repos[Path.GetRelativePath(projectRoot, subdir).Replace('\\', '/')] = subdir;
             else if (depth < MAX_SCAN_DEPTH)
@@ -128,7 +131,8 @@ internal sealed class GitMulti : Tool
         string command = Str(a, "command");
         string extra   = Str(a, "args");
 
-        if (repo.Length == 0) repo = DefaultRepo ?? "";
+        if (repo.Length == 0)
+            repo = DefaultRepo ?? "";
         if (!repos.TryGetValue(repo, out string? repoPath))
             return $"Unknown repo '{repo}'. Available: {string.Join(", ", repos.Keys)}";
 
@@ -169,20 +173,24 @@ internal sealed class GitMulti : Tool
         return code != 0 ? $"git {command} exited {code}:\n{combined}" : combined;
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────────
-
+    /// ##########################
+    ///     Helpers
+    /// ##########################
     // Stages everything when nothing is staged yet (a deliberate partial stage is left alone), then commits
     // through AriGit so it's signed per the user's setting. "Committed <hash> <subject>" is the success
     // shape the memory agents key on.
     private static string Commit(string repoPath, string message, string extra)
     {
-        if (string.IsNullOrWhiteSpace(message)) return "commit needs a 'message'.";
+        if (string.IsNullOrWhiteSpace(message))
+            return "commit needs a 'message'.";
 
         (int stagedCode, string _, string _) = AriGit.Run(repoPath, ["diff", "--cached", "--quiet"]);
-        if (stagedCode == 0) AriGit.Run(repoPath, ["add", "-A"]);
+        if (stagedCode == 0)
+            AriGit.Run(repoPath, ["add", "-A"]);
         (int anyStaged, string _, string _) = AriGit.Run(repoPath, ["diff", "--cached", "--quiet"]);
         bool amending = extra.Contains("--amend", StringComparison.Ordinal);
-        if (anyStaged == 0 && !amending) return "Nothing to commit — working tree clean.";
+        if (anyStaged == 0 && !amending)
+            return "Nothing to commit — working tree clean.";
 
         (int code, string outp, string err) = AriGit.Commit(repoPath, message, CommandSafety.Split(extra));
         if (code != 0) return $"git commit exited {code}:\n{(outp + "\n" + err).Trim()}";
@@ -201,4 +209,5 @@ internal sealed class GitMulti : Tool
     private static string Str(JsonElement el, string prop, string fallback = "")
         => el.TryGetProperty(prop, out JsonElement v) && v.ValueKind == JsonValueKind.String
             ? v.GetString() ?? fallback : fallback;
+    /// ##########################
 }

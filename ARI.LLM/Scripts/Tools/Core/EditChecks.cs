@@ -9,7 +9,7 @@ namespace ARI.LLM;
 /// JSON (parse). C# is too slow to build after every batch: she is reminded to run build_project instead. Silent when all is well.</summary>
 internal static class EditChecks
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan limit = TimeSpan.FromSeconds(60);
 
     internal static async Task<string?> Run(IReadOnlyCollection<string> absFiles, string root, CancellationToken ct)
     {
@@ -31,7 +31,8 @@ internal static class EditChecks
                 (int code, string output) = await Exec(py, root, ct, "-m", "py_compile", f);
                 if (code != 0 && output.Length > 0) problems.Add($"`{rel}`: {Trim(output)}");
             }
-            else if (ext is ".cs" or ".csproj") csharp = true;
+            else if (ext is ".cs" or ".csproj")
+                csharp = true;
         }
 
         // One tsc run per tsconfig, reporting only errors in the files she changed.
@@ -40,12 +41,16 @@ internal static class EditChecks
         {
             string dir = Path.GetDirectoryName(group.Key)!;
             string tsc = Path.Combine(dir, "node_modules", ".bin", "tsc");
-            if (!File.Exists(tsc)) continue;   // dependencies not installed: nothing to check against
+            // dependencies not installed: nothing to check against
+            if (!File.Exists(tsc))
+                continue;
             (int code, string output) = await Exec(tsc, dir, ct, "--noEmit", "-p", group.Key, "--pretty", "false");
-            if (code == 0) continue;
+            if (code == 0)
+                continue;
             HashSet<string> mine = group.Select(f => Path.GetRelativePath(dir, f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             List<string> lines = output.Split('\n').Where(l => mine.Any(m => l.StartsWith(m + "(", StringComparison.OrdinalIgnoreCase))).Take(20).ToList();
-            if (lines.Count > 0) problems.Add("TypeScript errors in files you changed:\n" + string.Join("\n", lines.Select(l => "  " + l.Trim())));
+            if (lines.Count > 0)
+                problems.Add("TypeScript errors in files you changed:\n" + string.Join("\n", lines.Select(l => "  " + l.Trim())));
         }
 
         StringBuilder sb = new();
@@ -59,7 +64,8 @@ internal static class EditChecks
     private static string? Nearest(string file, string root, string name)
     {
         for (string? d = Path.GetDirectoryName(file); d is not null && d.StartsWith(root, StringComparison.OrdinalIgnoreCase); d = Path.GetDirectoryName(d))
-            if (File.Exists(Path.Combine(d, name))) return Path.Combine(d, name);
+            if (File.Exists(Path.Combine(d, name)))
+                return Path.Combine(d, name);
         return null;
     }
 
@@ -71,7 +77,7 @@ internal static class EditChecks
         foreach (string a in args) psi.ArgumentList.Add(a);
         try
         {
-            ProcessRunner.Result r = await ProcessRunner.Run(psi, Limit, ct);
+            ProcessRunner.Result r = await ProcessRunner.Run(psi, limit, ct);
             return (r.ExitCode, r.Output.Trim());
         }
         catch { return (0, ""); }   // the checker itself couldn't run: say nothing rather than a false alarm

@@ -40,7 +40,8 @@ public class ListChats : Tool
 
     public override Task<string> Run()
     {
-        if (!Directory.Exists(ChatTranscripts.Folder)) return Task.FromResult("There are no saved conversations yet.");
+        if (!Directory.Exists(ChatTranscripts.Folder))
+            return Task.FromResult("There are no saved conversations yet.");
         StringBuilder sb = new();
         foreach (FileInfo f in new DirectoryInfo(ChatTranscripts.Folder).GetFiles("*.txt").OrderByDescending(f => f.LastWriteTime).Take(Math.Clamp(Count, 1, 40)))
         {
@@ -78,10 +79,12 @@ public class ReadChat : Tool
         if (!File.Exists(file)) return Task.FromResult($"[Error: there is no conversation called '{name}'. Use list_chats to see the names.]");
 
         List<string> msgs = ChatTranscripts.Messages(File.ReadAllText(file));
-        if (!string.IsNullOrWhiteSpace(Search)) msgs = msgs.Where(m => m.Contains(Search, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!string.IsNullOrWhiteSpace(Search))
+            msgs = msgs.Where(m => m.Contains(Search, StringComparison.OrdinalIgnoreCase)).ToList();
         int take = Math.Clamp(Messages, 1, 100);
         string text = string.Join("\n\n", msgs.Skip(Math.Max(0, msgs.Count - take)));
-        if (text.Length > 14_000) text = "…" + text[^14_000..];
+        if (text.Length > 14_000)
+            text = "…" + text[^14_000..];
         return Task.FromResult(text.Length == 0 ? "No matching messages." : $"Last {Math.Min(take, msgs.Count)} of {msgs.Count} messages in {name}:\n\n{text}");
     }
 }
@@ -100,8 +103,10 @@ public class SearchChats : Tool
 
     public override Task<string> Run()
     {
-        if (string.IsNullOrWhiteSpace(Query)) return Task.FromResult("[Error: say what to search for.]");
-        if (!Directory.Exists(ChatTranscripts.Folder)) return Task.FromResult("There are no saved conversations yet.");
+        if (string.IsNullOrWhiteSpace(Query))
+            return Task.FromResult("[Error: say what to search for.]");
+        if (!Directory.Exists(ChatTranscripts.Folder))
+            return Task.FromResult("There are no saved conversations yet.");
         int limit = Math.Clamp(Count, 1, 40);
         StringBuilder sb = new();
         int hits = 0;
@@ -110,7 +115,8 @@ public class SearchChats : Tool
             foreach (string m in ChatTranscripts.Messages(File.ReadAllText(f.FullName)))
             {
                 int at = m.IndexOf(Query, StringComparison.OrdinalIgnoreCase);
-                if (at < 0) continue;
+                if (at < 0)
+                    continue;
                 string stamp = m.Length > 21 ? m[1..20] : "";
                 string body = Regex.Replace(m, @"^\[[^\]]+\] ", "").Replace('\n', ' ');
                 int from = Math.Max(0, body.IndexOf(Query, StringComparison.OrdinalIgnoreCase) - 70);

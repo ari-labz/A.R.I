@@ -19,23 +19,28 @@ internal sealed class Block
 
 internal static class MarkdownDoc
 {
-    private static readonly Regex Inline = new(@"\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|\[(.+?)\]\((.+?)\)", RegexOptions.Compiled);
-    private static readonly Regex Bullet = new(@"^(\s*)[-*•]\s+(.*)$", RegexOptions.Compiled);
+    private static readonly Regex inline = new(@"\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|\[(.+?)\]\((.+?)\)", RegexOptions.Compiled);
+    private static readonly Regex bulletLine = new(@"^(\s*)[-*•]\s+(.*)$", RegexOptions.Compiled);
     private static readonly Regex Numbered = new(@"^(\s*)\d+[.)]\s+(.*)$", RegexOptions.Compiled);
 
     internal static List<Run> Runs(string text)
     {
         List<Run> runs = new(); int at = 0;
-        foreach (Match m in Inline.Matches(text))
+        foreach (Match m in inline.Matches(text))
         {
-            if (m.Index > at) runs.Add(new Run(text[at..m.Index]));
-            if (m.Groups[1].Success) runs.Add(new Run(m.Groups[1].Value, Bold: true));
-            else if (m.Groups[2].Success) runs.Add(new Run(m.Groups[2].Value, Italic: true));
-            else if (m.Groups[3].Success) runs.Add(new Run(m.Groups[3].Value, Code: true));
+            if (m.Index > at)
+                runs.Add(new Run(text[at..m.Index]));
+            if (m.Groups[1].Success)
+                runs.Add(new Run(m.Groups[1].Value, Bold: true));
+            else if (m.Groups[2].Success)
+                runs.Add(new Run(m.Groups[2].Value, Italic: true));
+            else if (m.Groups[3].Success)
+                runs.Add(new Run(m.Groups[3].Value, Code: true));
             else runs.Add(new Run(m.Groups[4].Value, Link: m.Groups[5].Value));
             at = m.Index + m.Length;
         }
-        if (at < text.Length) runs.Add(new Run(text[at..]));
+        if (at < text.Length)
+            runs.Add(new Run(text[at..]));
         return runs;
     }
 
@@ -52,7 +57,11 @@ internal static class MarkdownDoc
         for (int i = 0; i < lines.Length; i++)
         {
             string line = lines[i], t = line.Trim();
-            if (t.Length == 0) { Flush(); continue; }
+            if (t.Length == 0)
+            {
+                Flush();
+                continue;
+            }
             if (t is "\\pagebreak" or "<pagebreak>" or "---pagebreak---") { Flush(); blocks.Add(new Block { Kind = BlockKind.PageBreak }); continue; }
             Match img = Regex.Match(t, @"^!\[(.*?)\]\((.+?)\)$");
             if (img.Success) { Flush(); blocks.Add(new Block { Kind = BlockKind.Image, Runs = new List<Run> { new Run(img.Groups[1].Value, Link: img.Groups[2].Value.Trim()) } }); continue; }
@@ -65,13 +74,14 @@ internal static class MarkdownDoc
                 Block table = new() { Kind = BlockKind.Table };
                 for (; i < lines.Length && IsTableLine(lines[i]); i++)
                 {
-                    if (IsSeparator(lines[i])) continue;
+                    if (IsSeparator(lines[i]))
+                        continue;
                     string row = lines[i].Trim().Trim('|');
                     table.Rows.Add(row.Split('|').Select(c => Runs(c.Trim())).ToList());
                 }
                 i--; blocks.Add(table); continue;
             }
-            Match b = Bullet.Match(line), n = Numbered.Match(line);
+            Match b = bulletLine.Match(line), n = Numbered.Match(line);
             if (b.Success || n.Success)
             {
                 Flush(); Match m = b.Success ? b : n;
@@ -92,15 +102,22 @@ internal static class MarkdownDoc
         try
         {
             string full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(folder ?? "", path));
-            if (!File.Exists(full)) return null;
+            if (!File.Exists(full))
+                return null;
             byte[] b = File.ReadAllBytes(full);
-            if (b.Length > 24 && b[0] == 0x89 && b[1] == 0x50) return (b, "image/png", System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(16)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(20)));
+            if (b.Length > 24 && b[0] == 0x89 && b[1] == 0x50)
+                return (b, "image/png", System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(16)), System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(b.AsSpan(20)));
             if (b.Length > 4 && b[0] == 0xFF && b[1] == 0xD8)
                 for (int i = 2; i + 9 < b.Length;)
                 {
-                    if (b[i] != 0xFF) { i++; continue; }
+                    if (b[i] != 0xFF)
+                    {
+                        i++;
+                        continue;
+                    }
                     byte mk = b[i + 1];
-                    if (mk is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC)) return (b, "image/jpeg", b[i + 7] << 8 | b[i + 8], b[i + 5] << 8 | b[i + 6]);
+                    if (mk is >= 0xC0 and <= 0xCF and not (0xC4 or 0xC8 or 0xCC))
+                        return (b, "image/jpeg", b[i + 7] << 8 | b[i + 8], b[i + 5] << 8 | b[i + 6]);
                     i += 2 + (b[i + 2] << 8 | b[i + 3]);
                 }
         }
@@ -128,7 +145,8 @@ internal static class MarkdownDoc
         void Close() { if (open is not null) { sb.Append($"</{open}>"); open = null; } }
         foreach (Block b in Parse(markdown))
         {
-            if (b.Kind is not (BlockKind.Bullet or BlockKind.Number)) Close();
+            if (b.Kind is not (BlockKind.Bullet or BlockKind.Number))
+                Close();
             switch (b.Kind)
             {
                 case BlockKind.Heading: sb.Append($"<h{b.Level}>{R(b.Runs)}</h{b.Level}>"); break;

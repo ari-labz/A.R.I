@@ -11,16 +11,17 @@ namespace ARI.LLM;
 /// </summary>
 internal static class SharedPrompts
 {
-    private static Dictionary<string, string> _toolSystem = new();
+    private static Dictionary<string, string> toolSystemPrompts = new();
 
     internal static void Load(Dictionary<string, string>? toolSystem)
     {
-        _toolSystem = toolSystem ?? new();
+        toolSystemPrompts = toolSystem ?? new();
     }
 
     private static string Get(Dictionary<string, string> src, string section, string key)
     {
-        if (src.TryGetValue(key, out string? v) && !string.IsNullOrWhiteSpace(v)) return v;
+        if (src.TryGetValue(key, out string? v) && !string.IsNullOrWhiteSpace(v))
+            return v;
         Shared.Logger.LogError("[Prompts] Shared.{Section}.{Key} is missing from Agents.json — the model will " +
                                "receive nothing in its place.", section, key);
         return "";
@@ -33,7 +34,9 @@ internal static class SharedPrompts
         return text;
     }
 
-    // ── ToolSystem ───────────────────────────────────────────────────────────
-
-    internal static string ToolSystemBlock => Get(_toolSystem, "ToolSystem", "Block");
+    /// ##########################
+    ///     ToolSystem
+    /// ##########################
+    internal static string ToolSystemBlock => Get(toolSystemPrompts, "ToolSystem", "Block");
+    /// ##########################
 }
