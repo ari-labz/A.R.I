@@ -12,13 +12,10 @@ using A = DocumentFormat.OpenXml.Drawing;
 
 namespace ARI.LLM;
 
-/// <summary>One page, slide, sheet or section of a document.</summary>
 internal sealed record DocPart(string Label, string Text);
 
 internal sealed record Doc(string Kind, List<DocPart> Parts, string Note);
 
-/// <summary>Turns PDF, Word, PowerPoint and Excel files into plain text a model can read, split into parts (pages, slides,
-/// sheets, or chunks of a Word file) so a long one can be read a piece at a time and searched. Pure managed code, nothing to install.</summary>
 internal static class DocumentReader
 {
     internal static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase) { "pdf", "docx", "pptx", "xlsx" };
@@ -26,7 +23,7 @@ internal static class DocumentReader
     private const int SHEET_ROWS = 100;
     private const int WORD_CHUNK_CHARS = 3500;
 
-    // Parsing a 500-page PDF takes a moment; reading it in windows should not repeat that on every call.
+    // Reading in windows should not re-parse a big PDF each time.
     private static readonly ConcurrentDictionary<string, Doc> cache = new();
     private static readonly ConcurrentQueue<string> order = new();
 
@@ -81,14 +78,15 @@ internal static class DocumentReader
                     continue;
                 }
                 string style = p.ParagraphProperties?.ParagraphStyleId?.Val?.Value ?? "";
-                // Kept as Markdown, which models read best: headings and the title as #, list items as -, indented by level.
+                // Markdown is what models read best.
                 if (style.StartsWith("Heading", StringComparison.OrdinalIgnoreCase) && int.TryParse(style["Heading".Length..], out int level))
                     sb.AppendLine($"{new string('#', Math.Clamp(level, 1, 6))} {text}");
                 else if (style.Equals("Title", StringComparison.OrdinalIgnoreCase))
                     sb.AppendLine($"# {text}");
                 else if (p.ParagraphProperties?.NumberingProperties is { } num)
                     sb.AppendLine($"{new string(' ', 2 * Math.Clamp(num.NumberingLevelReference?.Val?.Value ?? 0, 0, 8))}- {text}");
-                else if (style.StartsWith("List", StringComparison.OrdinalIgnoreCase))   // ListBullet, ListNumber2…: the bullet comes from the style
+                // The bullet comes from the style.
+                else if (style.StartsWith("List", StringComparison.OrdinalIgnoreCase))
                     sb.AppendLine($"{new string(' ', 2 * (int.TryParse(style[^1..], out int depth) ? Math.Clamp(depth - 1, 0, 8) : 0))}- {text}");
                 else
                     sb.AppendLine(text);
@@ -97,7 +95,7 @@ internal static class DocumentReader
                 foreach (TableRow row in t.Elements<TableRow>())
                     sb.AppendLine(string.Join("\t", row.Elements<TableCell>().Select(c => c.InnerText.Replace('\n', ' '))));
         }
-        // Word has no fixed pages, so it's cut into chunks at paragraph breaks.
+        // Word has no fixed pages, so it's cut at paragraph breaks.
         List<DocPart> parts = new();
         StringBuilder chunk = new();
         foreach (string line in sb.ToString().Split('\n'))
@@ -126,7 +124,7 @@ internal static class DocumentReader
                 string text = string.Join("\n", shape.Descendants<A.Paragraph>().Select(p => p.InnerText).Where(t => t.Length > 0));
                 if (text.Length == 0)
                     continue;
-                // The slide's title as a # heading, so it reads apart from the body.
+                // So it reads apart from the body.
                 PlaceholderValues? placeholder = shape.NonVisualShapeProperties?.ApplicationNonVisualDrawingProperties?.PlaceholderShape?.Type?.Value;
                 bool title = placeholder == PlaceholderValues.Title || placeholder == PlaceholderValues.CenteredTitle;
                 sb.AppendLine(title ? $"# {text.Replace('\n', ' ')}" : text);
@@ -153,7 +151,6 @@ internal static class DocumentReader
         return new Doc("Excel workbook", parts, "");
     }
 
-    /// <summary>Rows of a sheet as tab-separated text, each with its row number. Formulas show the value they calculate to, then the formula.</summary>
     internal static string SheetText(IXLWorksheet ws, int firstRow, int lastRow, int firstCol, int lastCol)
     {
         StringBuilder sb = new();
@@ -192,7 +189,7 @@ internal static class DocumentReader
         return sb.ToString().TrimEnd();
     }
 
-    /// <summary>Which parts a request like "3-7,12" names (1-based), clamped to what exists.</summary>
+    // Clamped to what exists.
     internal static List<int> ParsePages(string spec, int count)
     {
         List<int> pages = new();
@@ -234,8 +231,6 @@ internal static class DocumentReader
     }
 }
 
-/// <summary>A Word, PowerPoint, Excel or PDF file read as a type of read, so read_file opens one too. It returns the opening of the
-/// file and points to read_document for the rest.</summary>
 internal sealed class ReadOffice : Read
 {
     internal ReadOffice(FileSystem fs) : base(fs) { }

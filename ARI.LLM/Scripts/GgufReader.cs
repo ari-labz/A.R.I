@@ -3,14 +3,10 @@ using System.Text;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Reads a small subset of GGUF metadata needed for KV-cache size estimation:
-/// block_count (n_layers), attention.head_count_kv (n_kv_heads), attention.key_length (head_dim).
-/// Spec: https://github.com/ggerganov/ggml/blob/master/docs/gguf.md
-/// </summary>
 public static class GgufReader
 {
-    private const uint MAGIC_GGUF = 0x46554747; // "GGUF"
+    // GGUF.
+    private const uint MAGIC_GGUF = 0x46554747;
 
     public record KvArchParams(int NLayers, int NKvHeads, int HeadDim);
 
@@ -24,8 +20,6 @@ public static class GgufReader
         catch { return null; }
     }
 
-    /// <summary>Same as the path overload, over any stream positioned at the start of a GGUF header —
-    /// lets the setup wizard size a model from just the first few MB fetched over HTTP.</summary>
     public static KvArchParams? TryRead(Stream fs)
     {
         try
@@ -34,7 +28,8 @@ public static class GgufReader
 
             if (br.ReadUInt32() != MAGIC_GGUF)
                 return null;
-            uint version = br.ReadUInt32(); // 1, 2, or 3
+            // 1, 2 or 3.
+            uint version = br.ReadUInt32();
             if (version is < 1 or > 3)
                 return null;
 
@@ -49,7 +44,6 @@ public static class GgufReader
                 GgufValueType vtype = (GgufValueType)br.ReadUInt32();
                 object value = ReadValue(br, vtype);
 
-                // Keys look like "llama.block_count", "qwen2.attention.head_count_kv", etc.
                 string bare = key.Contains('.') ? key[(key.IndexOf('.') + 1)..] : key;
 
                 if      (bare == "block_count")              nLayers  = ToInt(value);
@@ -66,10 +60,6 @@ public static class GgufReader
         return null;
     }
 
-    /// <summary>True when the model has a built-in multi-token-prediction head: its header carries
-    /// <c>&lt;arch&gt;.nextn_predict_layers</c> greater than zero (the extra layer's tensors are named <c>blk.N.nextn.*</c>).
-    /// The architecture keys are written before the tokenizer's, so the scan stops at the first tokenizer key rather
-    /// than reading the whole vocabulary.</summary>
     public static bool HasMtpHead(string path)
     {
         try
@@ -92,7 +82,8 @@ public static class GgufReader
             if (version is < 1 or > 3)
                 return false;
 
-            _ = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32(); // tensor count
+            // Tensor count.
+            _ = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
             long metaKvCount = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
 
             for (long i = 0; i < metaKvCount; i++)
@@ -112,8 +103,6 @@ public static class GgufReader
         return false;
     }
 
-    /// <summary>Reads the embedded <c>tokenizer.chat_template</c> string, or null if absent/unreadable.
-    /// Used to detect features the template branches on (e.g. reasoning_effort).</summary>
     public static string? TryReadChatTemplate(string path)
     {
         try
@@ -127,7 +116,8 @@ public static class GgufReader
             if (version is < 1 or > 3)
                 return null;
 
-            _ = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32(); // tensor count
+            // Tensor count.
+            _ = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
             long metaKvCount = version >= 2 ? (long)br.ReadUInt64() : br.ReadUInt32();
 
             for (long i = 0; i < metaKvCount; i++)
@@ -146,9 +136,6 @@ public static class GgufReader
         return null;
     }
 
-    /// <summary>True when the model's chat template branches on <c>reasoning_effort</c> — the honest,
-    /// offline signal that the model accepts the reasoning_effort request field. A custom template file
-    /// (when the model overrides the built-in one) is checked in preference to the embedded template.</summary>
     public static bool SupportsReasoningEffort(string ggufPath, string? customTemplatePath = null)
     {
         try

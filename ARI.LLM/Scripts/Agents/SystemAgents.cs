@@ -5,9 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>Agents ARI ships for its own pipelines, as ordinary agents you can see and edit: the three model steps Memory takes
-/// (pick notes, extract from a note, filter for privacy). They are made from the Memory agent's own settings and prompts the first
-/// time they're missing, so they start out identical to what Memory has always done, and are never overwritten afterwards.</summary>
 internal static class SystemAgents
 {
     internal const string PICK = "Memory Pick", Extract = "Memory Extract", Privacy = "Memory Privacy", Walker = "Recall";
@@ -16,7 +13,6 @@ internal static class SystemAgents
 
     private static readonly JsonSerializerOptions indented = new() { WriteIndented = true };
 
-    /// <summary>Adds any missing system agent to Agents.json. Does nothing if there is no Memory agent to copy from.</summary>
     internal static void Ensure(string agentsJsonPath)
     {
         try
@@ -34,8 +30,6 @@ internal static class SystemAgents
             JsonObject templates = Get(memory, "PromptTemplates") as JsonObject ?? new JsonObject();
 
             bool changed = false;
-            // The memory graph rules used to be shared by Engram, Refactor and Curiosity. Engram is the one left, so they live in its own prompt,
-            // and the "budgets" block that was appended to every prompt is gone.
             if (Get(root, "Shared") is JsonObject shared)
             {
                 if (KeyOf(shared, "MemoryAgent") is { } maKey)
@@ -54,7 +48,6 @@ internal static class SystemAgents
                     changed = true;
                 }
             }
-            // Earlier builds seeded the Memory pipeline's step agents and called the walker "Memory Walker". Recall replaces them all.
             foreach (JsonObject old in agents.OfType<JsonObject>().Where(a => NameOf(a) is "Memory Pick" or "Memory Extract" or "Memory Privacy").ToList())
             {
                 agents.Remove(old);
@@ -96,7 +89,7 @@ internal static class SystemAgents
         }
     }
 
-    /// <summary>The Memory walker's starting prompt. It is an ordinary agent prompt, so tune it on the Agents page.</summary>
+    // An ordinary agent prompt, so tuning it needs no code.
     internal const string WALKER_PROMPT = """
         You are Recall, ARI's memory. You are given a conversation and some starting points in ARI's brain, which is a graph of notes joined by [[links]]. Your job is to work out what ARI should remember for this conversation and write it up, so ARI can answer well.
 
@@ -140,12 +133,9 @@ internal static class SystemAgents
 
     internal const string WALKER_FULL_TASK = "Write the memory block for this conversation now.";
 
-    // The length rule lives in WALKER_PROMPT, not here: at the end of the message, "…ARI can call recall_memory herself for more" made the
-    // 9B write without opening a single note (0 of 10 first steps read anything; 8 of 10 without it).
+    // At the end of the message it is read last.
 
-    // Earlier blocks stay in ARI's context verbatim, so retyping them costs seconds and adds nothing. With the notes it read kept in its
-    // thread, "ARI still has every block you wrote" let it say "Nothing new." after opening the very note the message was about: it took
-    // "I can see it" for "ARI has it". This says what ARI actually has.
+    // Earlier blocks stay in context verbatim, so retyping them costs seconds.
     internal const string WALKER_DELTA_TASK =
         "ARI can't see the notes you read; she knows only what your earlier memory blocks in this conversation put into words. Write what " +
         "the brain holds that bears on the latest message and those blocks didn't already say, whether you read it just now or earlier. " +
@@ -153,14 +143,12 @@ internal static class SystemAgents
 
     internal static string WalkerWriteUp(IEnumerable<string> opened) => $"You opened {string.Join(", ", opened)} for this message. Write what in them bears on it.";
 
-    // With some notes already open it often wrote from those alone, so the task says which of the best matches it hasn't read.
-    // (tool_choice "required" can't force a read: llama.cpp b11565 ignores it for Qwen3.5, and the 9B rambles to its limit instead.)
+    // With some notes already open it often wrote from those alone.
     internal static string WalkerUnreadHint(IReadOnlyList<string> unread) =>
         $"Not open yet among the best matches: {string.Join(", ", unread)}. Open the ones this message needs before you write, " +
         "several at once; if none of them bears on it, go without them. ";
 
-    // Lines the walker prompt gained after it shipped, each inserted after the line it follows, so a prompt nobody edited is brought up to date
-    // and an edited one only gets the lines whose anchor it still has.
+    // Each inserted after the line it belongs under, so a user's edits survive.
     private static readonly (string After, string Insert)[] walkerAdditions =
     [
         ("If the starting points list ARI's own note, open it first: it is who she is, and it shapes what matters.",
@@ -170,7 +158,6 @@ internal static class SystemAgents
         ("Group it by subject.", " Keep it to about 200 words, most relevant first."),
     ];
 
-    // Reading in rounds spends calls faster: three rounds of three or four notes is a normal walk.
     private const int WALKER_OLD_MAX_TOOL_CALLS = 10;
     private const int WALKER_MAX_TOOL_CALLS = 16;
 

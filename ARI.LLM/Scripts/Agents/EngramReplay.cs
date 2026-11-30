@@ -7,17 +7,12 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>
-/// Engram's third input: saved chat logs, read again from the start. Each log is swept like a conversation that just ended (extract,
-/// save, day-log entry), oldest first, while ARI is idle. Used to rebuild a brain from everything already said, for example after
-/// Engram's rules change. A "fresh" replay empties the brain first, and only ever in DevMode, where the brain is a throwaway copy.
-/// When every log is read, a rework of the whole brain is queued, so the result is reshaped by the same rules.
-/// </summary>
 internal partial class Engram
 {
     private sealed class ReplayJob
     {
-        public List<string> Files  { get; set; } = new();   // chat log paths, oldest first
+        // Chat log paths, oldest first.
+        public List<string> Files  { get; set; } = new();
         public bool Fresh { get; set; }
         public List<string> Done { get; set; } = new();
         public bool Rework { get; set; } = true;
@@ -28,7 +23,6 @@ internal partial class Engram
     internal static List<string> QueuedReplays() =>
         Directory.Exists(QueueDir) ? Directory.EnumerateFiles(QueueDir, "*.replay.json").Order(StringComparer.Ordinal).ToList() : new();
 
-    /// <summary>Queues a replay of the given chat logs (oldest first by their first message). Returns the job's file name.</summary>
     internal static string QueueReplay(IEnumerable<string> files, bool fresh, bool rework = true)
     {
         Directory.CreateDirectory(QueueDir);
@@ -48,7 +42,7 @@ internal partial class Engram
         catch { return null; }
     }
 
-    /// <summary>Works through one replay job, one chat log at a time; pauses (keeping its place) when ARI is busy. True once finished.</summary>
+    // Pauses keep their place.
     internal async Task<bool> RunReplay(string file, Func<bool> stillIdle)
     {
         ReplayJob? job;
@@ -74,11 +68,11 @@ internal partial class Engram
             Save(file, job);
         }
 
-        // Older logs name the person "User"; they are the same person the newer logs name, so read them under that name.
+        // Older logs name the person User; they are the same person.
         string? owner = job.Files.Select(ReadLog).OfType<(string Speaker, DateTime, DateTime, string)>().Select(l => l.Speaker)
             .Where(n => !genericSpeakers.Contains(n)).GroupBy(n => n).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
 
-        // One sweep per day: every chat of that day read together, so a day's subjects are filed once and its log entry is whole.
+        // Every chat of a day read together, so a day's subject isn't split.
         foreach (IGrouping<DateTime, string> day in job.Files.Where(f => !job.Done.Contains(f)).GroupBy(f => FirstStamp(f)!.Value.Date).OrderBy(g => g.Key).ToList())
         {
             if (!stillIdle())
@@ -105,10 +99,9 @@ internal partial class Engram
         return true;
     }
 
-    private const int REPLAY_SAVE_BATCH = 10;   // entities per save call: a whole day at once overruns one turn and facts get dropped
+    // A whole day at once overruns one turn and facts get lost.
+    private const int REPLAY_SAVE_BATCH = 10;
 
-    /// <summary>Reads one saved chat log: its speaker, first and last message, and its text with times only. Null when the person said
-    /// next to nothing (a test, a ping) or the file can't be read.</summary>
     private static (string Speaker, DateTime First, DateTime Last, string Text)? ReadLog(string path)
     {
         string text;
@@ -138,7 +131,7 @@ internal partial class Engram
         return (speaker, Stamp(lines[0]), Stamp(lines[^1]), body);
     }
 
-    /// <summary>Sweeps one day of saved chats together. Null when there was nothing to read, false when the model didn't answer.</summary>
+    // Null when there was nothing to read.
     private async Task<bool?> SweepDay(DateTime day, List<string> paths, string? owner)
     {
         List<(string Speaker, DateTime First, DateTime Last, string Text)> logs = paths.Select(ReadLog).OfType<(string, DateTime, DateTime, string)>().OrderBy(l => l.Item2).ToList();
@@ -178,10 +171,9 @@ internal partial class Engram
     }
 
     private static string AssistantName() => "ARI";
-    private static readonly HashSet<string> genericSpeakers = new(StringComparer.OrdinalIgnoreCase) { "User", "Admin" };   // what older logs call the person
+    // What older logs call the person.
+    private static readonly HashSet<string> genericSpeakers = new(StringComparer.OrdinalIgnoreCase) { "User", "Admin" };
 
-    // The save step checks every fact against the conversation itself; for a replayed log that is the log's own text, given as a
-    // throwaway thread of prompts and replies so the existing "source of truth" path reads it the same way as a live chat.
     private static Thread ReplayThread(string key, string transcript)
     {
         Thread t = new(ThreadPipeline.Dialogue, key) { Internal = true };

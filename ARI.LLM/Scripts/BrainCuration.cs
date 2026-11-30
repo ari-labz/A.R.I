@@ -6,7 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>A change to the brain that the curator suggests and the owner approves or dismisses. Nothing is changed until it is approved.</summary>
 public sealed class BrainProposal
 {
     public string   Id      { get; set; } = Guid.NewGuid().ToString("N")[..8];
@@ -18,20 +17,14 @@ public sealed class BrainProposal
     public string   B       { get; set; } = "";
     public string   Value   { get; set; } = "";
     public string   Why     { get; set; } = "";
-    /// <summary>pending, approved, dismissed or failed.</summary>
     public string   Status  { get; set; } = "pending";
     public string? Result { get; set; }
 }
 
-/// <summary>
-/// Keeps the brain tidy while Ari is idle. It reads the tidiness scan (probable duplicates, notes with no type, notes nothing links to),
-/// asks the reflector's model about a few at a time, and leaves concrete suggestions in the Brain tab. Approving one makes exactly that
-/// change; dismissing it means it is never suggested again.
-/// </summary>
 internal static class BrainCuration
 {
     private static readonly object gate = new();
-    // A dev run curates a throwaway copy of the brain, so its suggestions are kept apart: approving one there must not mark it done for the real brain.
+    // Kept apart so a dev run never touches the real suggestions.
     private static string StorePath => Path.Combine(Paths.PersistentData, Shared.DevMode ? "BrainProposals.devrun.json" : "BrainProposals.json");
     private static readonly string[] types = ["person", "place", "event", "relationship", "concept", "project", "thing"];
 
@@ -49,7 +42,6 @@ internal static class BrainCuration
     private static bool Seen(List<BrainProposal> all, string kind, string a, string b = "") =>
         all.Any(p => p.Kind == kind && ((p.A == a && p.B == b) || (p.A == b && p.B == a && kind == "merge")));
 
-    /// <summary>Looks for up to <paramref name="max"/> new suggestions. Returns how many it added.</summary>
     internal static async Task<int> Suggest(Agent model, int max, CancellationToken ct)
     {
         if (!Brain.Ready)
@@ -91,7 +83,7 @@ internal static class BrainCuration
             if (fresh.Count >= max)
                 break;
             if (all.Any(p => p.Kind == "link" && p.A == t) || Brain.GetNote(t) is not { } n) continue;
-            // diary days are reached through their month, not from each other
+            // Diary days are reached through their month, not from each other.
             if (n.Name.StartsWith("Conversations/", StringComparison.OrdinalIgnoreCase))
                 continue;
             string[] words = Regex.Split(n.Title + " " + string.Join(" ", n.Keywords), @"\W+").Where(w => w.Length > 2).Distinct().Take(6).ToArray();
@@ -105,11 +97,8 @@ internal static class BrainCuration
             fresh.Add(new BrainProposal { Kind = "link", A = t, B = from, Why = m.Groups["why"].Value.Trim() });
         }
 
-        // What she once couldn't do and now can: a note that says so keeps telling her she can't.
-        // Only a sentence where Ari herself says she can't: "I can't", "Ari cannot", "she has no way to" (the last only on Ari's own note).
-        // Anything else saying "unable to" is about someone else, often private, and is never a candidate.
+        // A note that says she can't keeps telling her so.
         Regex cant = new(@"[^.\n]*\b(?<who>I|Ari|ARI|A\.R\.I|she)\s+(can't|cannot|can not|is unable to|am unable to|isn't able to|has no way to|have no way to|doesn't have (a|the) (way|ability))\b[^.\n]*[.\n]?", RegexOptions.IgnoreCase);
-        // Everything she can call: the tool factories plus the tools every conversation is given directly (switch_pipeline, remember, …).
         List<string> toolNames = ToolFactories.AllNames().Concat(ToolRegistry.SystemTools).Append("revert_file").Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n).ToList();
         string tools = string.Join(", ", toolNames);
         foreach (Note n in Brain.Search(["can't", "cannot", "unable", "ability"], 30).Select(r => r.Note).DistinctBy(n => n.Title))
@@ -121,7 +110,7 @@ internal static class BrainCuration
             bool ariNote = Regex.IsMatch(n.Title, @"^(ari|a\.r\.i)$", RegexOptions.IgnoreCase);
             foreach (Match sm in cant.Matches(n.Content).Cast<Match>().Take(3))
             {
-                // The whole paragraph it sits in is what gets rewritten, so the rest of it can't go on saying the opposite.
+                // The whole paragraph is rewritten so the rest of it still reads.
                 int start = n.Content.LastIndexOf('\n', Math.Max(0, sm.Index - 1)) + 1, end = n.Content.IndexOf('\n', sm.Index);
                 string sentence = n.Content[start..(end < 0 ? n.Content.Length : end)].Trim();
                 if (sm.Groups["who"].Value.Equals("she", StringComparison.OrdinalIgnoreCase) && !ariNote)
@@ -147,7 +136,6 @@ internal static class BrainCuration
         return fresh.Count;
     }
 
-    /// <summary>Approves (makes the change) or dismisses a suggestion.</summary>
     internal static BrainProposal? Decide(string id, bool approve)
     {
         List<BrainProposal> all = List();

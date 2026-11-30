@@ -7,19 +7,12 @@ namespace ARI.LLM;
 
 public sealed record CatalogVersion(string Version, string Url, string Sha256, long? Size = null, string? Changelog = null, string? Date = null);
 
-/// <summary>One plugin as a catalog lists it. The first version in the list is the newest.</summary>
 public sealed record CatalogPlugin(string Id, string Name, string Description, string? Author, string? Icon, string? Repo, bool Featured, List<CatalogVersion> Versions);
 
 public sealed record CatalogFile(string? Name, List<CatalogPlugin> Plugins);
 
-/// <summary>A catalog entry as the Plugins page shows it, with what is installed here.</summary>
 public sealed record CatalogEntry(CatalogPlugin Plugin, string Source, bool Installed, string? InstalledVersion, bool UpdateAvailable);
 
-/// <summary>
-/// The plugin store: catalogs are plain JSON files (one on GitHub by default, more added by URL) that list plugins and where each version's .ari file
-/// can be downloaded, with a SHA-256 to check it against. ARI reads them, shows them, and installs from them the same way it installs a dropped file.
-/// A download that doesn't match its checksum is refused. Nothing here runs a plugin; the owner switches it on.
-/// </summary>
 public static class PluginCatalog
 {
     public const string DEFAULT_URL = "https://raw.githubusercontent.com/ari-labz/A.R.I-Plugins/main/catalog.json";
@@ -31,7 +24,6 @@ public static class PluginCatalog
 
     private static string SourcesFile => Path.Combine(Paths.PersistentData, "plugin_catalogs.json");
 
-    /// <summary>The catalogs in use: the default one first, then any the owner added.</summary>
     public static List<string> Sources()
     {
         List<string> extra = new();
@@ -39,7 +31,7 @@ public static class PluginCatalog
         return new[] { DEFAULT_URL }.Concat(extra.Where(s => !string.Equals(s, DEFAULT_URL, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
-    /// <summary>Saves the owner's extra catalogs (the default one is always there). Returns why one was refused, or null.</summary>
+    // The default one is always there.
     public static string? SetExtraSources(IEnumerable<string> urls)
     {
         List<string> clean = new();
@@ -57,7 +49,6 @@ public static class PluginCatalog
 
     public static List<string> ExtraSources() => Sources().Skip(1).ToList();
 
-    /// <summary>Every plugin in every catalog, newest first within featured and not. A catalog that can't be reached is reported, not fatal.</summary>
     public static async Task<(List<CatalogEntry> Entries, List<string> Errors)> LoadAsync(bool refresh)
     {
         await gate.WaitAsync();
@@ -76,7 +67,7 @@ public static class PluginCatalog
                     foreach (CatalogPlugin p in file?.Plugins ?? new())
                     {
                         if (string.IsNullOrWhiteSpace(p.Id) || p.Versions is not { Count: > 0 }) continue;
-                        // the first catalog to list an id wins
+                        // The first catalog to list an id wins.
                         if (all.Any(e => e.Plugin.Id.Equals(p.Id, StringComparison.OrdinalIgnoreCase)))
                             continue;
                         all.Add(new CatalogEntry(p with { Icon = Resolve(source, p.Icon), Versions = p.Versions.Select(v => v with { Url = Resolve(source, v.Url) ?? v.Url }).ToList() }, source, false, null, false));
@@ -104,7 +95,6 @@ public static class PluginCatalog
         .OrderByDescending(e => e.Plugin.Featured).ThenBy(e => e.Plugin.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
-    /// <summary>Downloads a version (the newest if none is named), checks its checksum and installs it. Returns null on success, otherwise why not.</summary>
     public static async Task<string?> InstallAsync(string id, string? version)
     {
         (List<CatalogEntry> entries, _) = await LoadAsync(refresh: false);
@@ -146,7 +136,7 @@ public static class PluginCatalog
     private static async Task<string> ReadTextAsync(string source) =>
         Path.IsPathRooted(source) ? await File.ReadAllTextAsync(source) : await Http.GetStringAsync(source);
 
-    /// <summary>A relative link in a catalog is relative to the catalog itself, which lets a catalog and its files sit together in one folder.</summary>
+    // Lets a catalog be moved with its files.
     private static string? Resolve(string source, string? link)
     {
         if (string.IsNullOrWhiteSpace(link))
