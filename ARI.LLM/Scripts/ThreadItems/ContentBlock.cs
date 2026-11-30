@@ -616,7 +616,7 @@ public sealed class PersonaEdit : Card
     public string NewText => Proposal?.NewText ?? "";
 
     // A missing proposal reads as rejected.
-    public string Status => Proposal?.Status ?? "rejected";
+    public PersonaProposalStatus Status => Proposal?.Status ?? PersonaProposalStatus.Rejected;
 
     private PersonaProposal? Proposal => PersonaProposalStore.Find(ProposalId);
 

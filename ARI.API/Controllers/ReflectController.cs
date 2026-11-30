@@ -28,7 +28,7 @@ public class ReflectController : ControllerBase
     }
 
     [HttpGet("api/v1/admin/reflect/proposals")]
-    public IActionResult Proposals() => Ok(ReflectionProposals.List().Where(p => p.Status == "pending").OrderByDescending(p => p.Created));
+    public IActionResult Proposals() => Ok(ReflectionProposals.List().Where(p => p.Status == ProposalStatus.Pending).OrderByDescending(p => p.Created));
 
     public sealed record Decision(string Id, bool Approve);
 

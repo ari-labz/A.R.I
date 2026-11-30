@@ -1,12 +1,13 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using ARI.Common;
 using Microsoft.Extensions.Logging;
 
 namespace ARI.LLM;
 
-/// <summary>How the reflector reads a reply: as a chat message (is it padded, echoing, inventing?) or as a report on work (is every claim shown by the evidence?).</summary>
+// A chat message is checked for padding, echoing and inventing; a report on work for claims the evidence shows.
 internal enum ReflectMode { Chat, Work }
 
 internal sealed record ReplyEdit(string Old, string New);
@@ -163,7 +164,7 @@ internal class Reflector : Agent
             List<ReflectionProposal> found = new();
             foreach (Match m in Regex.Matches(answer, @"PROPOSAL\s*\r?\nkind:\s*(?<k>\w+)\s*\r?\ntext:\s*(?<t>.*?)\r?\nwhy:\s*(?<w>.*?)\r?\nEND", RegexOptions.Singleline))
             {
-                string kind = m.Groups["k"].Value.ToLowerInvariant() == "banned_phrase" ? "banned_phrase" : "note";
+                ReflectionKind kind = m.Groups["k"].Value.ToLowerInvariant() == "banned_phrase" ? ReflectionKind.BannedPhrase : ReflectionKind.Note;
                 string text = m.Groups["t"].Value.Trim().Trim('"');
                 if (text.Length == 0)
                     continue;
@@ -190,15 +191,23 @@ internal class Reflector : Agent
     private static string Clip(string s, int max) => s.Length <= max ? s : s[^max..];
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter<ReflectionKind>))]
+internal enum ReflectionKind
+{
+    // A phrase to add to the never-say list.
+    [JsonStringEnumMemberName("banned_phrase")] BannedPhrase,
+    // An observation for the owner to read.
+    [JsonStringEnumMemberName("note")] Note,
+}
+
 internal sealed class ReflectionProposal
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
     public DateTime Created { get; set; } = DateTime.UtcNow;
-    /// <summary>"banned_phrase" (a phrase to add to the never-say list) or "note" (an observation for the owner to read).</summary>
-    public string Kind { get; set; } = "note";
+    public ReflectionKind Kind { get; set; } = ReflectionKind.Note;
     public string Text { get; set; } = "";
     public string Why { get; set; } = "";
-    public string Status { get; set; } = "pending";
+    public ProposalStatus Status { get; set; } = ProposalStatus.Pending;
 }
 
 internal static class ReflectionProposals
@@ -222,11 +231,11 @@ internal static class ReflectionProposals
     internal static bool Decide(string id, bool approve)
     {
         List<ReflectionProposal> all = List();
-        ReflectionProposal? p = all.FirstOrDefault(x => x.Id == id && x.Status == "pending");
+        ReflectionProposal? p = all.FirstOrDefault(x => x.Id == id && x.Status == ProposalStatus.Pending);
         if (p is null)
             return false;
-        p.Status = approve ? "approved" : "dismissed";
-        if (approve && p.Kind == "banned_phrase" && p.Text.Trim().Length is > 2 and < 80)
+        p.Status = approve ? ProposalStatus.Approved : ProposalStatus.Dismissed;
+        if (approve && p.Kind == ReflectionKind.BannedPhrase && p.Text.Trim().Length is > 2 and < 80)
         {
             ReflectSettings.Values v = ReflectSettings.Load();
             if (!v.BannedPhrases.Contains(p.Text.Trim(), StringComparer.OrdinalIgnoreCase))
