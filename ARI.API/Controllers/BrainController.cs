@@ -71,7 +71,7 @@ public class BrainController : ControllerBase
             System.Text.RegularExpressions.Match line = System.Text.RegularExpressions.Regex.Match(body, @"(?m)^\*\*Groups:\*\*(.*)$");
             return line.Success ? System.Text.RegularExpressions.Regex.Matches(line.Groups[1].Value, @"\[\[([^\]|#]+)").Select(m => m.Groups[1].Value.Trim()).ToList() : [];
         }
-        static bool IsGroup(Note n) { try { return n.Type == "group" || n.Content.Contains("**Members:**"); } catch { return false; } }
+        static bool IsGroup(Note n) { try { return n.Type == NoteTypes.GROUP || n.Content.Contains("**Members:**"); } catch { return false; } }
     }
 
     [HttpGet("note")]

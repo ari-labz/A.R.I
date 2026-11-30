@@ -173,7 +173,7 @@ internal partial class Engram
     }
 
     private static bool IsLogNote(Note n) =>
-        n.Name.StartsWith("Conversations", StringComparison.OrdinalIgnoreCase) || n.Type == "discussion";
+        n.Name.StartsWith("Conversations", StringComparison.OrdinalIgnoreCase) || n.Type == NoteTypes.DISCUSSION;
 
     private static string GroupTitle(string g) => g.Contains('/') ? g[(g.LastIndexOf('/') + 1)..] : g;
 
@@ -214,11 +214,11 @@ internal partial class Engram
         int holes = hoods.Count(h => h.Kind == "black hole"), galaxies = hoods.Count(h => h.Kind == "galaxy");
         Hood? biggest = hoods.FirstOrDefault();
         double share = biggest is null ? 0 : (double)biggest.Size / Math.Max(1, notes.Count);
-        HashSet<string> people = notes.Where(n => n.Type == "person").Select(n => n.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> people = notes.Where(n => n.Type == NoteTypes.PERSON).Select(n => n.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // A small bridge or a person is still meaningful.
         List<Hood> tiny = hoods.Where(h => h.Kind == "too small to show" && h.Parents.Count < 2 && !people.Contains(h.Name)).ToList();
         List<Hood> bridges = hoods.Where(h => h.Parents.Count >= 2).ToList();
-        List<string> peopleNotGroups = notes.Where(n => n.Type == "person" && !groupNames.Contains(n.Title))
+        List<string> peopleNotGroups = notes.Where(n => n.Type == NoteTypes.PERSON && !groupNames.Contains(n.Title))
             .Where(n => notes.Count(m => m.Content.Contains($"[[{n.Title}]]", StringComparison.OrdinalIgnoreCase)) >= 4).Select(n => n.Title).ToList();
 
         List<string> problems = new();
@@ -348,7 +348,7 @@ internal partial class Engram
         if (IsLogNote(a) || IsLogNote(b))
             return false;
         // Never into or out of a group.
-        static bool IsGroupNote(Note n) => n.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) || n.Type == "group" || n.Content.Contains("**Members:**") && n.Type is null;
+        static bool IsGroupNote(Note n) => n.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase) || n.Type == NoteTypes.GROUP || n.Content.Contains("**Members:**") && n.Type is null;
         if (IsGroupNote(a) || IsGroupNote(b)) { Shared.Logger.LogInformation("[Engram] curate: refused to merge '{From}' into '{Into}' (a group is not a note to merge).", a.Name, b.Name); return false; }
         string fa = a.Name.Contains('/') ? a.Name[..a.Name.IndexOf('/')] : "", fb = b.Name.Contains('/') ? b.Name[..b.Name.IndexOf('/')] : "";
         bool relIntoPerson = fa.Equals("Relationships", StringComparison.OrdinalIgnoreCase) && fb.Equals("People", StringComparison.OrdinalIgnoreCase) && a.Title.Contains(b.Title, StringComparison.OrdinalIgnoreCase);

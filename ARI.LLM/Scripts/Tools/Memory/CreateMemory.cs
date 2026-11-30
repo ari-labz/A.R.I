@@ -61,7 +61,7 @@ internal sealed class CreateMemory : Tool
     {
         string name = root.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "" : "";
         string type = root.TryGetProperty("type", out JsonElement t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
-        bool isEvent = type.Equals("event", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Events/", StringComparison.OrdinalIgnoreCase);
+        bool isEvent = type.Equals(NoteTypes.EVENT, StringComparison.OrdinalIgnoreCase) || name.StartsWith("Events/", StringComparison.OrdinalIgnoreCase);
         if (!isEvent || (root.TryGetProperty("different_event", out JsonElement d) && d.ValueKind == JsonValueKind.True))
             return null;
 
@@ -74,7 +74,7 @@ internal sealed class CreateMemory : Tool
         foreach (SearchResult hit in Brain.Search(mine.ToList(), 15))
         {
             Note other = hit.Note;
-            bool otherIsEvent = other.Name.StartsWith("Events/", StringComparison.OrdinalIgnoreCase) || string.Equals(other.Type, "event", StringComparison.OrdinalIgnoreCase);
+            bool otherIsEvent = other.Name.StartsWith("Events/", StringComparison.OrdinalIgnoreCase) || string.Equals(other.Type, NoteTypes.EVENT, StringComparison.OrdinalIgnoreCase);
             if (!otherIsEvent)
                 continue;
             HashSet<string> theirs = Words(other.Title);

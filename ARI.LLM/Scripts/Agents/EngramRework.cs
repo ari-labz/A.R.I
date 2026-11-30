@@ -138,7 +138,7 @@ internal partial class Engram
 
     private static bool IsRecord(Note n) =>
         n.Name.StartsWith("Conversations", StringComparison.OrdinalIgnoreCase) || n.Name.StartsWith("Themes/", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(n.Type, "discussion", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(n.Type, NoteTypes.DISCUSSION, StringComparison.OrdinalIgnoreCase);
 
     private static int Words(string s) => s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 

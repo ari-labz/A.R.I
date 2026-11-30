@@ -114,7 +114,7 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
         try
         {
             if (Brain.GetNote("Projects") is null)
-                Brain.AddNote("Projects", "Hub for every project Ari knows about.", Array.Empty<string>(), type: "hub");
+                Brain.AddNote("Projects", "Hub for every project Ari knows about.", Array.Empty<string>(), type: NoteTypes.HUB);
             Brain.AddNote($"Projects/{project.Name}", ProjectNoteBody(project), Array.Empty<string>(), type: "project");
             // Idempotent, so it's safe even if other hubs are missing member links too.
             GraphMaintenance.EnsureHubChildLinks();
