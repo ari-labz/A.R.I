@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 
 namespace ARI.Calendar;
 
-// Unlike the brain's, this database is the source of truth (no files to rebuild it from), so the schema is created only if missing. Every SQL statement in the calendar lives here.
+// Unlike the brain's, this database is the source of truth, with no files to rebuild it from.
 internal static class Database
 {
     private const string SCHEMA = """

@@ -715,9 +715,7 @@ public class VoiceController(
     // The engine the current training run uses: a voice switch on that engine would restart the server it trains on.
     private static string? trainingEngine;
 
-    /// <summary>Starts the Voice module if it isn't running (it skips loading at boot when no voice existed yet), so picking
-    /// or testing a voice loads the module first and then the voice. Returns the error to send, or null when it is running.
-    /// Refused while a voice trains: the module's speech engine would take over the port the training server uses.</summary>
+    // The module skips loading at boot when no voice exists yet.
     private async Task<IActionResult?> EnsureVoiceModule()
     {
         if (voiceService is not null)
@@ -1179,12 +1177,6 @@ public record TrainRequest(
     string QuantType       = "q4_k_m",
     Dictionary<string, string>? Transcripts = null);
 
-/// <summary>One of ARI's optional subsystems, as shown on the control panel's Modules tab.</summary>
-/// <param name="Key">Key under "Modules" in AriConfig.json.</param>
-/// <param name="Name">Human-readable name.</param>
-/// <param name="Description">What the module does, in plain English.</param>
-/// <param name="Running">Whether it is actually live in this process right now.</param>
-/// <param name="Required">Modules that cannot be turned off — switching them off would
 /// take the control panel itself away, leaving no way to turn them back on.</param>
 
 public record SpeakRequest(string Text, string? CheckpointPath = null,

@@ -2,9 +2,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>The file system of a conversation that has no project: each call works in its scratchpad, made the first time
-/// it's needed. It lets the file tools be there from the first message, and when a project is bound later the same tools
-/// follow the thread to it, because the folder is looked up on every call rather than fixed when the tool was made.</summary>
 internal sealed class ThreadFileSystem : FileSystem
 {
     private readonly Thread thread;

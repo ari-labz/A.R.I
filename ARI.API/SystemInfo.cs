@@ -19,7 +19,6 @@ public class SystemInfo
         this.modelsPath = modelsPath;
     }
 
-    /// <summary>Memory in use on the machine (on Linux in a container with a memory limit, the container's), in bytes.</summary>
     public long GetTotalRamBytes()
     {
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) && LinuxUsedBytes() is long linuxUsed)

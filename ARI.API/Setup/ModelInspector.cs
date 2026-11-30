@@ -23,7 +23,6 @@ public static class ModelInspector
     private static readonly Regex shard = new(@"-\d{5}-of-\d{5}\.gguf$", RegexOptions.IgnoreCase);
     private static readonly Regex quantRx = new(@"(IQ\d_[A-Z]+(?:_[A-Z]+)?|Q\d_K_[SML]|Q\d_[01]|Q\d_K|BF16|F16|F32|MXFP4)", RegexOptions.IgnoreCase);
 
-    /// <summary>Accepts owner/repo, a repo URL, or a direct .../resolve|blob/branch/file.gguf link.</summary>
     public static bool TryParse(string input, out string repo, out string? file)
     {
         repo = ""; file = null;
@@ -120,7 +119,7 @@ public static class ModelInspector
 
     public static readonly int[] ContextSteps = [4096, 8192, 16384, 32768, 65536, 131072];
 
-    /// <summary>Largest standard context size that still fits the usable memory, 0 if even weights don't.</summary>
+    // 0 if even the weights don't fit.
     public static int MaxContext(long usable, long weights, double kvPerToken)
     {
         long free = usable - weights - OVERHEAD;

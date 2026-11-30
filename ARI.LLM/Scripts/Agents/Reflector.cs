@@ -27,10 +27,10 @@ internal static class ReflectSettings
     {
         public bool Enabled { get; set; } = true;
         public string EditStyle { get; set; } = "cursor";
-        /// <summary>Replies shorter than this are left alone unless they trip a banned phrase.</summary>
+        // Short replies are left alone unless they trip a banned phrase.
         public int MinChars { get; set; } = 240;
         public bool VerifyWork { get; set; } = true;
-        /// <summary>While she writes, a paragraph is sent for review once it is at least this long.</summary>
+        // Shorter paragraphs wait, so review isn't spent on fragments.
         public int LiveMinChars { get; set; } = 140;
         public List<string> BannedPhrases { get; set; } = defaultBanned.ToList();
     }

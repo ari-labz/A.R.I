@@ -3,7 +3,7 @@ using ARI.BrainVault;
 
 namespace ARI.LLM;
 
-// Creates a new brain note through Brain.AddNote — never a raw file write. Use edit_memory if it already exists.
+// Never a raw file write, so the index and git history stay right.
 internal sealed class CreateMemory : Tool
 {
     internal override string Name => "create_memory";

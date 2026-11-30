@@ -3,8 +3,6 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-/// <summary>Lets Ari look at a 3D model the way a person turns it in a viewer: a .glb, .gltf (with its data inside), .obj, .stl or .fbx in the
-/// working folder is drawn from several angles and comes back as one labelled sheet, with its triangle count and size.</summary>
 internal sealed class PreviewModel : Tool
 {
     private readonly Thread thread;

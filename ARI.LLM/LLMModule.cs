@@ -1177,7 +1177,6 @@ public class LLMModule : ILLMModule, IDisposable
     private static readonly TimeSpan memoryQueueIdle = TimeSpan.FromMinutes(10);
     private DateTime lastActivity = DateTime.UtcNow;
 
-    /// <summary>Nothing generating, and no conversation active or none for <see cref="MemoryQueueIdle"/>.</summary>
     private bool IdleForMemory()
     {
         if (!IsIdle)
@@ -1651,7 +1650,6 @@ public class LLMModule : ILLMModule, IDisposable
 
     public bool IsEngramSweeping(string threadKey) => engram?.IsSaving(threadKey) ?? false;
 
-    /// <summary>A reply is held back until Engram finishes saving this chat.</summary>
 
     // 0 disables interval sweeping.
     public int GetEngramTurnInterval() => engram?.TurnsBeforeSweep ?? 0;

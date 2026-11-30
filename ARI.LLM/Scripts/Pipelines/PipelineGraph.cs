@@ -6,21 +6,15 @@ namespace ARI.LLM;
 
 internal sealed class PipelineGraph
 {
-    /// <param name="Type">start, end, agent (a named agent), pipeline (another pipeline run as a single step).</param>
-    /// <param name="OnError">If set and this node fails, the pipeline carries on with this text as the node's output instead of failing.</param>
-    /// <param name="ThreadCode">An agent step with a code keeps its own sub-thread under the chat, found again by that code on every message, so it remembers what it did before.</param>
     internal enum NodeType { Unsupported, Start, End, Agent, Pipeline }
 
     // TypeText keeps what the file said, so an unsupported step can be named.
     internal sealed record Node(string Id, NodeType Type, string? Agent, string? Pipeline = null, string? OnError = null, string? ThreadCode = null, string TypeText = "");
 
     internal sealed record Env(Func<string, string[]?> PortsOf, Func<string, PipelineGraph?> PipelineById);
-    /// <param name="FromPort">Which output of the source the wire leaves from. Only START has more than one: "history" and "message".</param>
-    /// <param name="MaxRounds">On a pathway wire (one leaving an agent's pathway tool, such as Fail): how many times it may be taken in one turn.</param>
+    // Only START has more than one output.
     internal sealed record Edge(string From, string To, string Port, bool Stream, string FromPort = START_HISTORY, int MaxRounds = 2);
 
-    /// <summary>A wire leaving one of an agent's pathway tools (Pass, Fail…) rather than its plain output. These may point back
-    /// to an earlier agent, so they are not part of the run order: the review loop takes them inside the reply's turn.</summary>
     internal bool IsPathway(Edge e) =>
         Nodes.FirstOrDefault(n => n.Id == e.From)?.Type == NodeType.Agent
         && !(e.FromPort is START_HISTORY or StartMessage or "output" or "");
@@ -35,10 +29,9 @@ internal sealed class PipelineGraph
     internal const string START_ID = "start";
     internal const string END_ID = "end";
 
-    /// <summary>The two things every pipeline starts with: the conversation so far, and (separately) the user's latest message.</summary>
     internal const string START_HISTORY = "history", StartMessage = "message";
 
-    /// <summary>The built-in agents that can sit in a graph, and the input ports each one has. "history" is the START output.</summary>
+    // history is the conversation so far.
     internal static readonly IReadOnlyDictionary<string, string[]> BuiltInPorts = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
     {
         ["Memory"]   = ["history"],
@@ -57,8 +50,7 @@ internal sealed class PipelineGraph
         agent.Equals("Dialogue", StringComparison.OrdinalIgnoreCase) ? !port.Equals("history", StringComparison.OrdinalIgnoreCase)
             : OptionalPorts.TryGetValue(agent, out string[]? o) && o.Contains(port, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The pipeline ARI ships and always has: recall memories, then reply with them. <paramref name="withMemory"/> false
-    /// gives the same without the recall step, for an install that has no Memory agent.</summary>
+    // withMemory false leaves recall out.
     internal static PipelineGraph BuiltInDefault(bool withMemory)
     {
         List<Node> nodes = [new(START_ID, NodeType.Start, null), new("dia", NodeType.Agent, "Dialogue"), new(END_ID, NodeType.End, null)];
