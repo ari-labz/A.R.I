@@ -1899,14 +1899,18 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .ari-visual-card-open { color: var(--text-dim); font-size: 12px; }
 .ew-close { margin-left: 12px; padding: 0 4px; color: #cadde2; font-size: 14px; cursor: pointer; }
 .ew-close:hover { color: #ef8a79; }
+/* Ari's browser as a window beside the others: always open, and taller so the page has room. */
+.ew-browser { width: 100%; display: flex; flex-direction: column; height: min(70vh, 640px); }
+.ew-browser #browser-pane { position: static; flex: 1; min-height: 0; border: none; border-radius: 0; box-shadow: none; background: transparent; }
+.ew-browser #browser-pane.full { position: fixed; inset: 0; z-index: 1000; background: var(--bg, #fff); }
 .ew.ew-visual { width: 100%; }
 .ew-page { border-top: 1px solid rgba(108,192,208,.5); }
 @media (max-width: 640px) { #main.with-windows #chat-col { flex: 1 1 100%; } .edit-pane { display: none; }
     #main.with-page .edit-pane { display: flex; position: fixed; inset: 0; z-index: 50; padding: 12px; background: rgba(13,20,22,.92); } }
 @media (prefers-reduced-motion: reduce) { .ew, .ew-fold, #chat-col { transition: none; } }
 
-/* The title banner's line runs the full width of the screen, over the windows' side too. */
-#main.with-windows.active::after { content: ''; position: absolute; top: 67px; left: 0; right: 0; height: 1px; z-index: 2; pointer-events: none; background: var(--col-main-active-main-header-colour); }
+/* The title banner runs the full width of the screen, over the windows' side too, so it never shows as a strip. */
+#main.with-windows.active::after { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 67px; z-index: 1; pointer-events: none; background: var(--col-main-header-colour); border-bottom: 1px solid var(--col-main-active-main-header-colour); }
 
 /* The ARI logo stays where it was while the chat slides left: the header shifts back by half the width the chat gave up. */
 #main.with-windows #main-header { transform: translateX(var(--header-shift, 0px)); overflow: visible; }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import type { ThreadItem } from "../hooks/useThreads"
 
 export interface EditWin {
@@ -123,9 +123,10 @@ function Body({ w, live }: { w: EditWin; live: boolean }) {
     )
 }
 
-interface Props { windows: EditWin[]; leaving: boolean; onClose?: (id: string) => void }
+// extra is a window that isn't an edit, such as Ari's browser; it goes last and is always open.
+interface Props { windows: EditWin[]; leaving: boolean; onClose?: (id: string) => void; extra?: ReactNode }
 
-export default function EditWindows({ windows, leaving, onClose }: Props) {
+export default function EditWindows({ windows, leaving, onClose, extra }: Props) {
     const [open, setOpen] = useState<string | null>(null)
     const [entered, setEntered] = useState<Set<string>>(new Set())
     const seen = useRef<Set<string> | null>(null)
@@ -165,11 +166,12 @@ export default function EditWindows({ windows, leaving, onClose }: Props) {
                         <button type="button" className="ew-bar" onClick={() => setOpen(folded ? w.id : null)} title={folded ? "Show the changes" : "Fold"}>
                             <span className="ew-name">{w.file}</span>
                             <span className="ew-meta">
-                                {w.visual ? <>page{onClose && <span className="ew-close" role="button" tabIndex={0} title="Close"
-                                    onClick={e => { e.stopPropagation(); onClose(w.id) }}
-                                    onKeyDown={e => { if (e.key === "Enter") { e.stopPropagation(); onClose(w.id) } }}>×</span>}</> : <>{added > 0 && <span className="ew-cnt-add">+{added}</span>}
+                                {w.visual ? "page" : <>{added > 0 && <span className="ew-cnt-add">+{added}</span>}
                                 {removed > 0 && <span className="ew-cnt-del"> −{removed}</span>}
                                 <span className="ew-line-no"> · line {w.line}</span></>}
+                                {onClose && <span className="ew-close" role="button" tabIndex={0} title="Close"
+                                    onClick={e => { e.stopPropagation(); onClose(w.id) }}
+                                    onKeyDown={e => { if (e.key === "Enter") { e.stopPropagation(); onClose(w.id) } }}>×</span>}
                             </span>
                         </button>
                         <div className="ew-fold"><div className="ew-fold-in">
@@ -180,6 +182,7 @@ export default function EditWindows({ windows, leaving, onClose }: Props) {
                     </div>
                 )
             })}
+            {extra && <div className="ew ew-browser in">{extra}</div>}
         </div>
     )
 }

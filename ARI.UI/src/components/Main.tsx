@@ -135,7 +135,10 @@ export default function Main({
         return () => clearTimeout(t)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [liveEdits])
-    const editsOpen = shownEdits.length > 0 && !leaving
+    const browser = useBrowserSession(activeThread)
+    // The browser is a window like the edits, so it opens the windows' side too.
+    const browserShown = Boolean(browser.base && browser.status.open && !browser.hidden)
+    const editsOpen = (shownEdits.length > 0 || browserShown) && !leaving
     const mainRef = useRef<HTMLDivElement>(null)
     useEffect(() => {
         const el = mainRef.current
@@ -237,14 +240,13 @@ export default function Main({
         if (files.length && !takePluginFiles(files)) onUploadMessageFiles(files)
     }
 
-    const browser = useBrowserSession(activeThread)
 
     const mainClasses = [
         mode === "active" ? "active" : "",
         codeMode ? "code-mode" : "",
         speechMode ? "speech-mode" : "",
         editsOpen ? "with-windows" : "",
-        editsOpen && shownEdits.some(w => w.visual) ? "with-page" : "",
+        editsOpen && (browserShown || shownEdits.some(w => w.visual)) ? "with-page" : "",
     ].filter(Boolean).join(" ")
 
     return (
@@ -372,10 +374,9 @@ export default function Main({
                 )}
             </div>
 
-            {shownEdits.length > 0 && <EditWindows windows={shownEdits} leaving={leaving}
-                onClose={id => setClosedPages(c => new Set([...c, id]))} />}
-
-            <BrowserPane session={browser} />
+            {(shownEdits.length > 0 || browserShown) && <EditWindows windows={shownEdits} leaving={leaving}
+                onClose={id => setClosedPages(c => new Set([...c, id]))}
+                extra={browserShown ? <BrowserPane session={browser} /> : undefined} />}
         </div>
     )
 }
