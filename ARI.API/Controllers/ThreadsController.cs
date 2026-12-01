@@ -773,6 +773,25 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         catch { return StatusCode(StatusCodes.Status503ServiceUnavailable); }
     }
 
+    // Server-sent events, one JPEG frame per event, for as long as the pane is open.
+    [HttpGet("{id}/browser/stream")]
+    public async Task BrowserStream([FromRoute(Name = "id")] string threadKey, CancellationToken cancellationToken)
+    {
+        if (!CanSeeBrowser(threadKey))
+        {
+            Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+        Response.Headers[HeaderNames.ContentType]  = "text/event-stream";
+        Response.Headers[HeaderNames.CacheControl] = "no-cache";
+        Response.Headers["X-Accel-Buffering"]      = "no";
+        await BrowserHost.Stream(threadKey, async jpeg =>
+        {
+            await Response.WriteAsync($"data: {Convert.ToBase64String(jpeg)}\n\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
+        }, cancellationToken);
+    }
+
     public record BrowserInput(string Kind, double X = 0, double Y = 0, string? Text = null, double DeltaY = 0);
 
     // Coordinates are in the page's own view, whatever size the pane last asked for.

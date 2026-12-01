@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using ARI.Common;
 using Microsoft.Extensions.Logging;
 using PuppeteerSharp;
@@ -218,6 +219,43 @@ internal static class BrowserHost
         };
         foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed))
             await tab.SetViewportAsync(session.Viewport);
+    }
+
+    // Chrome sends a frame whenever the page changes, so the pane moves at the page's own pace instead of a poll's.
+    internal static async Task Stream(string conversation, Func<byte[], Task> onFrame, CancellationToken ct)
+    {
+        if (SessionOf(conversation)?.Page is not { } page)
+            return;
+        ICDPSession cdp = page.Client;
+        // Only the newest frames matter; a slow connection skips the ones it can't keep up with.
+        Channel<byte[]> frames = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(2) { FullMode = BoundedChannelFullMode.DropOldest });
+        void OnMessage(object? sender, MessageEventArgs e)
+        {
+            if (e.MessageID != "Page.screencastFrame")
+                return;
+            JsonElement frame = (JsonElement)e.MessageData;
+            frames.Writer.TryWrite(Convert.FromBase64String(frame.GetProperty("data").GetString() ?? ""));
+            _ = cdp.SendAsync("Page.screencastFrameAck", new { sessionId = frame.GetProperty("sessionId").GetInt32() });
+        }
+        cdp.MessageReceived += OnMessage;
+        try
+        {
+            await cdp.SendAsync("Page.startScreencast", new { format = "jpeg", quality = SCREEN_QUALITY });
+            await foreach (byte[] jpeg in frames.Reader.ReadAllAsync(ct))
+            {
+                await onFrame(jpeg);
+                // The conversation switched tabs, so the client reconnects to the new one.
+                if (SessionOf(conversation)?.Page != page)
+                    break;
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            cdp.MessageReceived -= OnMessage;
+            try { await cdp.SendAsync("Page.stopScreencast"); }
+            catch { }
+        }
     }
 
     internal static async Task<(byte[] Jpeg, string Url, string Title)?> Snapshot(string conversation)

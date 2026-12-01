@@ -1800,6 +1800,13 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 #browser-pane .bp-view { flex: 1; min-height: 0; overflow: hidden; outline: none; background: var(--bg, #fff); }
 #browser-pane .bp-view img { width: 100%; height: 100%; object-fit: contain; object-position: top left; display: block; cursor: pointer; user-select: none; }
 #browser-pane .bp-loading { color: #aaa; padding: 24px; font-size: 13px; }
+#browser-pane .bp-view img { touch-action: none; }
+/* Off screen but focusable, so a tap can raise the phone's keyboard for the page. */
+#browser-pane .bp-type { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+#browser-pane.full { position: fixed; inset: 0; z-index: 1000; flex: none; border: none; border-radius: 0; background: var(--bg, #fff); }
+#browser-pane .bp-full-banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px;
+    padding-top: max(8px, env(safe-area-inset-top)); background: var(--accent); color: #fff; font-size: 13px; }
+#browser-pane .bp-full-banner button { background: #fff; color: #000; font-weight: 600; }
 @media (max-width: 800px) {
     /* Too narrow to sit beside the chat: it becomes a sheet over it. */
     #browser-pane { position: fixed; top: 56px; left: 8px; right: 8px; bottom: 88px; flex: none; z-index: 40; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
