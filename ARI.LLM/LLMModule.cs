@@ -1941,17 +1941,17 @@ public class LLMModule : ILLMModule, IDisposable
     ///     Persistent Threads
     /// ##########################
 
-    public sealed record PersistedThreadInfo(string Key, string? OwnerId, string? Title, string? CustomTitle, string Pipeline, DateTime LastMessageAt);
+    public sealed record PersistedThreadInfo(string Key, string? OwnerId, string? Title, string? CustomTitle, string Pipeline, DateTime LastMessageAt, string? ProjectName, string? FilesystemRoot);
 
     public IReadOnlyList<PersistedThreadInfo> ListPersistedThreads() =>
         !UserSettings.PersistedThreads.Enabled
             ? []
             : PersistedThreads.ListMeta().Where(m => !threads.ContainsKey(m.Key))
-                .Select(m => new PersistedThreadInfo(m.Key, m.OwnerId, m.Title, m.CustomTitle, m.Pipeline, m.LastMessageAt)).ToList();
+                .Select(m => new PersistedThreadInfo(m.Key, m.OwnerId, m.Title, m.CustomTitle, m.Pipeline, m.LastMessageAt, m.ProjectName, m.FilesystemRoot)).ToList();
 
     public PersistedThreadInfo? GetPersistedInfo(string key) =>
         UserSettings.PersistedThreads.Enabled && PersistedThreads.ReadMeta(key) is { } m
-            ? new PersistedThreadInfo(m.Key, m.OwnerId, m.Title, m.CustomTitle, m.Pipeline, m.LastMessageAt)
+            ? new PersistedThreadInfo(m.Key, m.OwnerId, m.Title, m.CustomTitle, m.Pipeline, m.LastMessageAt, m.ProjectName, m.FilesystemRoot)
             : null;
 
     public (int Count, long Bytes) PersistedStats() =>
@@ -1961,7 +1961,9 @@ public class LLMModule : ILLMModule, IDisposable
     {
         if (!UserSettings.PersistedThreads.Enabled || !PersistedThreads.Exists(key))
             return null;
-        Thread view = new(ThreadPipeline.Dialogue, key);
+        // Its saved pipeline, so a coding chat opens dark like it was.
+        ThreadPipeline pipeline = Enum.TryParse(PersistedThreads.ReadMeta(key)?.Pipeline, out ThreadPipeline saved) ? saved : ThreadPipeline.Dialogue;
+        Thread view = new(pipeline, key);
         return PersistedThreads.Restore(key, view) ? view : null;
     }
 

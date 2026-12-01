@@ -208,8 +208,9 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             if (hidden.Contains(saved.Key))
                 continue;
             bool savedIsCode = saved.Pipeline == nameof(ThreadPipeline.Code);
+            Project? savedProject = ProjectOfSaved(saved.ProjectName, saved.FilesystemRoot);
             threads.Add(new ThreadEntry(saved.Key, AgentName: null, IsInternal: false, LastMessageAt: saved.LastMessageAt, MessageCount: 0,
-                State: "expired", IsCodeMode: savedIsCode, Pipeline: saved.Pipeline.ToLowerInvariant(),
+                State: "expired", IsCodeMode: savedIsCode, ProjectName: savedProject?.Name, ProjectId: savedProject?.Id, Pipeline: saved.Pipeline.ToLowerInvariant(),
                 Title: saved.CustomTitle ?? saved.Title, OwnerName: OwnerNameFor(saved.OwnerId)));
         }
 
@@ -1222,6 +1223,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         return System.IO.File.Exists(absPath) ? ServeFile(absPath) : NotFound();
     }
 
+    // Saves from before ProjectName was recorded are matched by their folder instead.
+    private Project? ProjectOfSaved(string? projectName, string? root) =>
+        projectStore.GetAll().FirstOrDefault(p => projectName is not null ? p.Name == projectName : root is not null && p.RootPath == root);
+
     private IActionResult ServeFile(string absPath)
     {
         string ext = Path.GetExtension(absPath).TrimStart('.').ToLowerInvariant();
@@ -1334,7 +1339,9 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         body ??= new StreamRequest("");
         string prompt = body.Prompt ?? string.Empty;
         // Sending to an expired thread reopens it with its history, context and owner.
-        Llm?.ReopenPersisted(threadKey);
+        // Bound again to its project, so the sidebar keeps filing it there.
+        if (Llm?.ReopenPersisted(threadKey) is { } reopened && ProjectOfSaved(reopened.ProjectName, reopened.FilesystemRoot) is { } reopenedProject)
+            projectStore.BindThread(reopened.Key, reopenedProject.Id);
         // The thread flag is enforced as an edit block in the Coder's tools; the prompt only steers.
         Llm?.SetSafeMode(threadKey, body?.SafeMode == true);
         if (body?.SafeMode == true)
