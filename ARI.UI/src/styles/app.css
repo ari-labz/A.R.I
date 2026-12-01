@@ -1953,3 +1953,14 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .tool-card--video { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
 .tool-card-video { width: 100%; max-height: 520px; border-radius: 10px; background: #000; }
 .tool-card-video-dl { font-size: 12px; color: var(--col-msg-time-colour); }
+.tool-card-video-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.tool-card-video-open { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
+.tool-card--image { cursor: zoom-in; }
+#ari-lightbox { display: none; position: fixed; inset: 0; z-index: 9999; flex-direction: column; background: var(--col-markdown-viewer-line-56-background); }
+#ari-lightbox.open { display: flex; }
+#ari-lightbox .lb-bar { display: flex; gap: 10px; align-items: center; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); color: #fff; font-size: 13px; }
+#ari-lightbox .lb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
+#ari-lightbox .lb-download, #ari-lightbox .lb-close { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; cursor: pointer; text-decoration: none; }
+#ari-lightbox .lb-download { background: #fff; color: #000; font-weight: 600; }
+#ari-lightbox .lb-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 16px; cursor: zoom-out; }
+#ari-lightbox .lb-stage img, #ari-lightbox .lb-stage video { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: 0 8px 40px var(--col-markdown-viewer-line-58-shadow); cursor: default; }

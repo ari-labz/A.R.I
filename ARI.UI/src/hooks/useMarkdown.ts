@@ -26,7 +26,8 @@ function renderFileMarkers(s: string): string {
         const href = `/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(path)}`
         if (/\.(mp4|webm|mov)$/i.test(name))
             return `\n\n<div class="tool-card tool-card--video"><video class="tool-card-video" src="${escHtml(href)}" controls playsinline loop preload="metadata"></video>`
-                 + `<a class="tool-card-video-dl" href="${escHtml(href)}" download="${escHtml(name)}">${escHtml(name)}</a></div>\n\n`
+                 + `<div class="tool-card-video-row"><a class="tool-card-video-dl" href="${escHtml(href)}" download="${escHtml(name)}">${escHtml(name)}</a>`
+                 + `<button class="tool-card-video-open" type="button" data-video-src="${escHtml(href)}" data-video-name="${escHtml(name)}">Full screen</button></div></div>\n\n`
         if (/\.(png|jpe?g|gif|webp)$/i.test(name))
             return `\n\n<div class="tool-card tool-card--image" data-image-src="${escHtml(href)}" data-image-name="${escHtml(name)}">`
                  + `<img class="tool-card-image-thumb" src="${escHtml(href)}" alt="${escHtml(name)}" />`
@@ -75,27 +76,57 @@ function renderImageMarkers(s: string): string {
     })
 }
 
-// Attached once and shared by every image card.
-let _lightboxSetup = false
+// One viewer shared by every picture and video card: full size, with a download.
+let lightboxReady = false
 export function ensureImageLightbox() {
-    if (_lightboxSetup) return
-    _lightboxSetup = true
+    if (lightboxReady) return
+    lightboxReady = true
     const overlay = document.createElement("div")
     overlay.id = "ari-lightbox"
-    overlay.style.cssText = "display:none;position:fixed;inset:0;background:var(--col-markdown-viewer-line-56-background);z-index:9999;cursor:zoom-out;align-items:center;justify-content:center;"
-    const img = document.createElement("img")
-    img.style.cssText = "max-width:90vw;max-height:90vh;border-radius:6px;box-shadow:0 8px 40px var(--col-markdown-viewer-line-58-shadow);"
-    overlay.appendChild(img)
-    overlay.addEventListener("click", () => { overlay.style.display = "none" })
+    overlay.innerHTML = `<div class="lb-bar"><span class="lb-name"></span><a class="lb-download" download>Download</a><button class="lb-close" type="button">Close</button></div><div class="lb-stage"></div>`
     document.body.appendChild(overlay)
+    const stage = overlay.querySelector(".lb-stage") as HTMLElement
+    const name = overlay.querySelector(".lb-name") as HTMLElement
+    const download = overlay.querySelector(".lb-download") as HTMLAnchorElement
 
+    const close = () => {
+        overlay.classList.remove("open")
+        stage.innerHTML = ""
+    }
+    const open = (src: string, fileName: string, isVideo: boolean) => {
+        stage.innerHTML = ""
+        const media = document.createElement(isVideo ? "video" : "img") as HTMLImageElement | HTMLVideoElement
+        media.src = src
+        if (media instanceof HTMLVideoElement) {
+            media.controls = true
+            media.autoplay = true
+            media.loop = true
+            media.playsInline = true
+        }
+        stage.appendChild(media)
+        name.textContent = fileName
+        download.href = src
+        download.download = fileName
+        overlay.classList.add("open")
+    }
+
+    // Clicking the dark space around the picture closes it; clicking the picture itself does not.
+    overlay.addEventListener("click", e => {
+        if (e.target === overlay || e.target === stage || (e.target as Element).closest(".lb-close")) close()
+    })
+    document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && overlay.classList.contains("open")) close()
+    })
     document.addEventListener("click", e => {
-        const card = (e.target as Element).closest(".tool-card--image")
-        if (!card) return
-        const src = (card as HTMLElement).dataset.imageSrc
-        if (!src) return
-        img.src = src
-        overlay.style.display = "flex"
+        const target = e.target as Element
+        const image = target.closest(".tool-card--image") as HTMLElement | null
+        if (image?.dataset.imageSrc) {
+            open(image.dataset.imageSrc, image.dataset.imageName ?? "image", false)
+            return
+        }
+        const video = target.closest(".tool-card-video-open") as HTMLElement | null
+        if (video?.dataset.videoSrc)
+            open(video.dataset.videoSrc, video.dataset.videoName ?? "video", true)
     })
 }
 
