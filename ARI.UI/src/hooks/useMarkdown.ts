@@ -67,7 +67,7 @@ function renderVisualMarkers(s: string): string {
 
 function renderImageMarkers(s: string): string {
     return s.replace(IMAGE_RE, (_, threadKey, filename) => {
-        const src = `/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(filename)}`
+        const src = `/api/v1/threads/${encodeURIComponent(threadKey)}/scratchpad/${encodeURIComponent(filename)}`
         return `\n\n<div class="tool-card tool-card--image" data-image-src="${escHtml(src)}" data-image-name="${escHtml(filename)}">`
              + `<img class="tool-card-image-thumb" src="${escHtml(src)}" alt="${escHtml(filename)}" />`
              + `<span>${escHtml(filename)}</span>`

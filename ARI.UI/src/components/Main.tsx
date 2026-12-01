@@ -389,7 +389,9 @@ function hudWindowsFrom(items: ThreadItem[], since: number): HudWindow[] {
         const text = [item.content, ...(item.blocks ?? []).map(b => b.text ?? "")].join("\n")
         for (const [re, kind] of [[VISUAL_MARK, "visual"], [IMAGE_MARK, "image"]] as const) {
             for (const [, threadKey, file] of text.matchAll(re)) {
-                const src = `/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(file)}`
+                const src = kind === "image"
+                    ? `/api/v1/threads/${encodeURIComponent(threadKey)}/scratchpad/${encodeURIComponent(file)}`
+                    : `/api/v1/threads/${encodeURIComponent(threadKey)}/files/content?path=${encodeURIComponent(file)}`
                 // The same title updates in place.
                 found.delete(src)
                 found.set(src, { id: src, kind, src, title: file.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ") })

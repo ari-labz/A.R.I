@@ -1206,9 +1206,24 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 break;
             }
         }
-        if (absPath is null)
-            return NotFound();
+        return absPath is null ? NotFound() : ServeFile(absPath);
+    }
 
+    // Only the scratchpad, so a project file with the same name can never be shown in a picture's place.
+    [HttpGet("{id}/scratchpad/{file}")]
+    public IActionResult GetScratchpadFile([FromRoute(Name = "id")] string threadKey, [FromRoute] string file)
+    {
+        if (Path.GetFileName(file) != file || ProjectStore.IsProtectedPath(file))
+            return BadRequest("Access denied.");
+        string scratchpad = Path.GetFullPath(Paths.ScratchpadDir(threadKey));
+        string absPath    = Path.Combine(scratchpad, file);
+        if (ProjectStore.PassesThroughLink(scratchpad, absPath))
+            return BadRequest("Access denied.");
+        return System.IO.File.Exists(absPath) ? ServeFile(absPath) : NotFound();
+    }
+
+    private IActionResult ServeFile(string absPath)
+    {
         string ext = Path.GetExtension(absPath).TrimStart('.').ToLowerInvariant();
         string? shownAs = ext switch { "png" => "image/png", "jpg" or "jpeg" => "image/jpeg", "gif" => "image/gif", "webp" => "image/webp", "mp4" => "video/mp4", "webm" => "video/webm", _ => null };
         return shownAs is not null
