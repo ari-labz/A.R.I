@@ -916,7 +916,13 @@ public abstract class Agent
         // low x1, medium x2.5, high x5.
         int baseThinkBudget = opts.ThinkingBudget > 0 ? opts.ThinkingBudget : BudgetThinking;
         // Only touches models that support reasoning_effort.
-        double effortMult = Server?.ActiveModel?.SupportsReasoningEffort == true ? ReasoningEffortStore.Multiplier : 1.0;
+        // The multiplier follows the effort this agent actually runs at: Engram asks for medium, but its budget was sized
+        // from the global xhigh level (x5 instead of x2.5), doubling its thinking time.
+        string effortLevel = ReasoningEffortOverride ?? ReasoningEffortStore.LevelFor(ServerName);
+        int effortStep = Array.IndexOf(ReasoningEffortStore.Levels, effortLevel);
+        double effortMult = Server?.ActiveModel?.SupportsReasoningEffort == true
+            ? (effortStep >= 0 ? ReasoningEffortStore.Multipliers[effortStep] : ReasoningEffortStore.MultiplierFor(ServerName))
+            : 1.0;
         turn.ThinkBudget = Think && baseThinkBudget > 0 ? (int)Math.Round(baseThinkBudget * effortMult) : 0;
         turn.RespBudget  = opts.MaxTokensOverride != 0 ? opts.MaxTokensOverride : BudgetResponse;
         // Thinking is capped server-side, so the two budgets are never summed into one wire limit.
@@ -929,7 +935,7 @@ public abstract class Agent
         /// ##########################
         // Opened here so it covers every agent unconditionally.
         turn.Rec = SessionRecorder.BeginRun(Name, thread, prompt, turn.MaxTokens, turn.ThinkBudget,
-            Think && Server?.ActiveModel?.SupportsReasoningEffort == true ? (ReasoningEffortOverride ?? ReasoningEffortStore.Level) : null);
+            Think && Server?.ActiveModel?.SupportsReasoningEffort == true ? (ReasoningEffortOverride ?? ReasoningEffortStore.LevelFor(ServerName)) : null);
         /// ##########################
 
 
@@ -2853,7 +2859,8 @@ public abstract class Agent
         {
             ThreadMessage current   = collapsed[^1];
             // Kept verbatim in history, so the cache is untouched.
-            string        sentAt     = current.Source is { } srcItem ? $"[{srcItem.Timestamp:ddd d MMM, HH:mm}] " : "";
+            // With the year: without it the model filled in its training year ("I'll assume it's 2025") when writing dates.
+            string        sentAt     = current.Source is { } srcItem ? $"[{srcItem.Timestamp:ddd d MMM yyyy, HH:mm}] " : "";
             string        appContext = thread.ApiContext is { Length: > 0 } fromApp
                 ? "--- **Context from the app this conversation is in** ---\n\n" +
                   "(Set by the application ARI is built into, not typed by the user. Treat it as facts about the situation.)\n\n" +
@@ -2943,7 +2950,7 @@ public abstract class Agent
         Dictionary<string, object?> chatTemplateKwargs = new() { ["enable_thinking"] = enableThinking };
         if (Think && srv.ActiveModel?.SupportsReasoningEffort == true)
         {
-            string effort = ReasoningEffortOverride ?? ReasoningEffortStore.Level;
+            string effort = ReasoningEffortOverride ?? ReasoningEffortStore.LevelFor(ServerName);
             chatTemplateKwargs["reasoning_effort"] = effort;
             body["reasoning_effort"]               = effort;
         }

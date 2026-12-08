@@ -43,4 +43,32 @@ public static class ReasoningEffortStore
     public static string Level => Levels[Step];
 
     public static double Multiplier => Multipliers[Step];
+
+    // Per-server overrides, by server name, in reasoning-effort-servers.json ({"Main Server": "xhigh"}).
+    // Servers differ in speed: the fast 35B can afford to think longer than the 27B, and thinking longer is what
+    // makes it check memory and tools instead of filling gaps with plausible guesses. Unlisted servers use Step.
+    private static readonly string serversPath = Path.Combine(Paths.PersistentData, "reasoning-effort-servers.json");
+
+    public static int StepFor(string? serverName)
+    {
+        if (string.IsNullOrEmpty(serverName))
+            return Step;
+        lock (Lock)
+        {
+            try
+            {
+                if (File.Exists(serversPath)
+                    && System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(serversPath)) is { } map
+                    && map.FirstOrDefault(kv => kv.Key.Equals(serverName, StringComparison.OrdinalIgnoreCase)).Value is { } level
+                    && Array.IndexOf(Levels, level.Trim().ToLowerInvariant()) is >= 0 and var i)
+                    return i;
+            }
+            catch { /* a bad file falls back to the global level */ }
+        }
+        return Step;
+    }
+
+    public static string LevelFor(string? serverName) => Levels[StepFor(serverName)];
+
+    public static double MultiplierFor(string? serverName) => Multipliers[StepFor(serverName)];
 }

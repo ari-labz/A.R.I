@@ -1,3 +1,4 @@
+using System.Text;
 using ARI.BrainVault;
 using ARI.Common;
 
@@ -265,6 +266,38 @@ internal static class ToolFactories
             return false;
         tool = built;
         return true;
+    }
+
+    // A tool always arrives with its whole group, and the group's description with it: the description is where the
+    // guidance for using the tools together lives, and a tool loaded alone can tell ARI to call a sibling that isn't
+    // registered. That happened with generate_image loaded by name: its result said "call present_image", the tool
+    // grammar only allows registered names, and "pr..." came out as propose_persona_edit.
+    internal static string LoadWithGroup(string name, Thread thread, HashSet<string>? groupsDone = null)
+    {
+        if (ToolGroups.GroupOf(name) is { } group)
+        {
+            if (groupsDone is not null && !groupsDone.Add(group))
+                return "";
+            if (!ToolGroups.TryGet(group, out ToolGroupDef def))
+                return "";
+            (List<Tool> loaded, List<string> unavailable) = LoadGroup(group, thread);
+            if (loaded.Count == 0)
+                return $"'{name}' isn't available: {UnavailableReason(unavailable.FirstOrDefault() ?? name, thread)}.";
+            StringBuilder sb = new();
+            sb.AppendLine($"Group: {group} — {def.Description}");
+            sb.AppendLine("Tools loaded:");
+            foreach (Tool tool in loaded)
+                sb.AppendLine($"  • {tool.Name} — {tool.SchemaDescription}");
+            if (unavailable.Count > 0)
+                sb.AppendLine($"Not available here: {string.Join(", ", unavailable.Select(n => $"{n} ({UnavailableReason(n, thread)})"))}.");
+            return sb.ToString().TrimEnd();
+        }
+        if (thread.tools.ContainsKey(name))
+            return $"  • {name} — already loaded";
+        if (!TryBuild(name, thread, out Tool single))
+            return "";
+        single.Register(thread);
+        return $"  • {single.Name} — {single.SchemaDescription}";
     }
 
     internal static (List<Tool> Loaded, List<string> Unavailable) LoadGroup(string group, Thread thread)

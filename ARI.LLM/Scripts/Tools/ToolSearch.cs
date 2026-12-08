@@ -51,19 +51,14 @@ internal sealed class ToolSearch : Tool
 
         StringBuilder sb = new();
         int loaded = 0;
+        HashSet<string> groupsDone = new(StringComparer.OrdinalIgnoreCase);
         foreach (string name in names)
         {
-            if (thread.tools.ContainsKey(name))
-            {
-                sb.AppendLine($"  • {name} — already loaded");
-                loaded++;
+            string text = ToolFactories.LoadWithGroup(name, thread, groupsDone);
+            if (text.Length == 0 || text.StartsWith('\''))
                 continue;
-            }
-            if (!ToolFactories.TryBuild(name, thread, out Tool tool))
-                continue;
-            tool.Register(thread);
-            sb.AppendLine($"  • {tool.Name} — {tool.SchemaDescription}");
-            if (++loaded >= 6)
+            sb.AppendLine(text);
+            if (++loaded >= 3)
                 break;
         }
         return Task.FromResult<ToolResult>(loaded == 0

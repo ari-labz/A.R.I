@@ -19,6 +19,12 @@ public static class Paths
     public static string DTILogs { get; }
     public static string DreamLogs { get; }
     public static string ChatHistory { get; }
+    // Conversations held in DevMode are logged apart, so test chats never mix with real ones (or reach a replay of them).
+    // Reading tools keep using the real folders: a dev run still sees the owner's real history.
+    public static string ChatHistoryDev { get; }
+    public static string ChatLogsDev { get; }
+    public static string ChatHistoryForWriting => Shared.DevMode ? ChatHistoryDev : ChatHistory;
+    public static string ChatLogsForWriting => Shared.DevMode ? ChatLogsDev : ChatLogs;
     public static string PersistedThreads => Shared.DevMode ? PersistedThreadsDev : PersistedThreadsLive;
     // Emptied at every start, so a test run survives a reboot but never mixes with the real conversations.
     public static string PersistedThreadsDev { get; }
@@ -108,6 +114,8 @@ public static class Paths
         DTILogs        = ServerDir("Logs/DTILogs");
         DreamLogs      = ServerDir("Logs/DreamLogs");
         ChatHistory    = ServerDir("ChatHistory");
+        ChatHistoryDev = ServerDir("ChatHistory.devrun");
+        ChatLogsDev    = ServerDir("Logs/ChatLogs.devrun");
         PersistedThreadsLive = Path.Combine(AppData, "Server", "PersistedThreads");
         PersistedThreadsDev  = Path.Combine(AppData, "Server", "PersistedThreads.devrun");
         Feedback       = ServerDir("Feedback");

@@ -144,6 +144,8 @@ public static class SessionRecorder
     {
         if (Off || thread.Pipeline == ThreadPipeline.Dream)
             return;
+        if (!thread.Internal)
+            FailureSignals.OnUserLine(threadKey, speaker, text ?? "");
 
         try
         {
@@ -161,7 +163,7 @@ public static class SessionRecorder
                 entry.Append('\n').Append(f);
             entry.Append("\n\n");
 
-            string file = Path.Combine(DayDir(Paths.ChatLogs), $"{Sanitize(threadKey)}.md");
+            string file = Path.Combine(DayDir(Paths.ChatLogsForWriting), $"{Sanitize(threadKey)}.md");
             lock (fileGates.GetOrAdd(file, _ => new object()))
                 File.AppendAllText(file, entry.ToString());
         }
@@ -237,7 +239,13 @@ public static class SessionRecorder
         }
     }
 
-    internal static void EndRun(Run? run, string? responseText, Exception? error = null) => Write(run, "run_end", new Dictionary<string, object?>
+    internal static void EndRun(Run? run, string? responseText, Exception? error = null)
+    {
+        if (run is not null) FailureSignals.OnEnd(run, responseText);
+        WriteRunEnd(run, responseText, error);
+    }
+
+    private static void WriteRunEnd(Run? run, string? responseText, Exception? error) => Write(run, "run_end", new Dictionary<string, object?>
     {
         ["ok"]       = error is null,
         ["response"] = responseText,
@@ -261,6 +269,7 @@ public static class SessionRecorder
     {
         if (run is null || Off)
             return;
+        FailureSignals.OnRequest(run, toolSchemas);
 
         try
         {
@@ -330,6 +339,15 @@ public static class SessionRecorder
         double   thinkingSeconds,
         double   typingSeconds,
         double   prefillTokPerSec,
+        IEnumerable<string> pendingToolCalls)
+    {
+        List<string> calls = pendingToolCalls.ToList();
+        if (run is not null) FailureSignals.OnResponse(run, step, reasoning, calls);
+        WriteResponse(run, step, text, reasoning, finishReason, promptTokens, prefilledTokens, completionTokens, prefillSeconds, thinkingSeconds, typingSeconds, prefillTokPerSec, calls);
+    }
+
+    private static void WriteResponse(Run? run, int step, string? text, string? reasoning, string? finishReason, int promptTokens, int prefilledTokens,
+        int completionTokens, double prefillSeconds, double thinkingSeconds, double typingSeconds, double prefillTokPerSec,
         IEnumerable<string> pendingToolCalls) => Write(run, "response", new Dictionary<string, object?>
     {
         ["step"]          = step,
@@ -353,7 +371,13 @@ public static class SessionRecorder
         },
     });
 
-    internal static void ToolCall(Run? run, int step, string callId, string name, string argsJson) => Write(run, "tool_call", new Dictionary<string, object?>
+    internal static void ToolCall(Run? run, int step, string callId, string name, string argsJson)
+    {
+        if (run is not null) FailureSignals.OnToolCall(run, name);
+        WriteToolCall(run, step, callId, name, argsJson);
+    }
+
+    private static void WriteToolCall(Run? run, int step, string callId, string name, string argsJson) => Write(run, "tool_call", new Dictionary<string, object?>
     {
         ["step"]    = step,
         ["call_id"] = callId,
@@ -361,7 +385,13 @@ public static class SessionRecorder
         ["args"]    = argsJson,
     });
 
-    internal static void ToolResult(Run? run, int step, string callId, string name, string result) => Write(run, "tool_result", new Dictionary<string, object?>
+    internal static void ToolResult(Run? run, int step, string callId, string name, string result)
+    {
+        if (run is not null) FailureSignals.OnToolResult(run, name, result);
+        WriteToolResult(run, step, callId, name, result);
+    }
+
+    private static void WriteToolResult(Run? run, int step, string callId, string name, string result) => Write(run, "tool_result", new Dictionary<string, object?>
     {
         ["step"]    = step,
         ["call_id"] = callId,

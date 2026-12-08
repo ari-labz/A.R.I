@@ -61,6 +61,9 @@ internal static class ToolGroups
 
     internal static bool TryGet(string name, out ToolGroupDef def) => activeGroups.TryGetValue(name, out def!);
 
+    internal static string? GroupOf(string toolName)
+        => activeGroups.FirstOrDefault(g => g.Value.Tools.Contains(toolName, StringComparer.OrdinalIgnoreCase)).Key;
+
     internal static HashSet<string> AllGroupedToolNames()
         => new(activeGroups.Values.SelectMany(g => g.Tools), StringComparer.OrdinalIgnoreCase);
 

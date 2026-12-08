@@ -52,11 +52,8 @@ internal sealed class RequestTools : Tool
             return Task.FromResult<ToolResult>(sb.ToString().TrimEnd());
         }
 
-        if (ToolFactories.TryBuild(name, thread, out Tool single))
-        {
-            single.Register(thread);
-            return Task.FromResult<ToolResult>($"Tool loaded: {single.Name} — {single.SchemaDescription}");
-        }
+        if (ToolFactories.LoadWithGroup(name, thread) is { Length: > 0 } loadedText)
+            return Task.FromResult<ToolResult>(loadedText);
 
         return Task.FromResult<ToolResult>(
             ToolFactories.AllNames().Contains(name, StringComparer.OrdinalIgnoreCase)

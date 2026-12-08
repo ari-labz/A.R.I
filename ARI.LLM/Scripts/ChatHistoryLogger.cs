@@ -12,7 +12,7 @@ internal static class ChatHistoryLogger
     {
         try
         {
-            string file = Path.Combine(Paths.ChatHistory, $"{Sanitize(thread.Key)}.txt");
+            string file = Path.Combine(Paths.ChatHistoryForWriting, $"{Sanitize(thread.Key)}.txt");
 
             StringBuilder sb = new();
             sb.AppendLine($"Thread:   {thread.Key}");
