@@ -26,6 +26,7 @@ internal sealed class Wake : Tool
                     topic   = new { type = "string", description = "A short phrase (a few words) naming the ONE thing this message is about, e.g. 'weekend plans check-in' or 'voice priority bug'. Decide this first — it's the thing the whole message has to stay on. Also used to avoid repeating yourself across dreams." },
                     context = new { type = "string", description = "Private briefing injected into the new thread's system prompt so your waking self already knows the context. The user does not see this." },
                     send_at = new { type = "string", description = "Optional. When to send it instead of now, as a local time like \"09:00\" (the next time it's that time) or a date and time like \"2026-11-25 09:00\". At most a day ahead." },
+                    asks    = new { type = "integer", description = "Optional. The id of the saved question this message asks, so it's taken off the list." },
                     title   = new { type = "string", description = "Short title for the conversation thread (3-6 words). Shown in the thread list — make it specific to what you're asking or saying, e.g. 'Pronoun inconsistency in brain' or 'Checking in on you'." },
                 }
             }
@@ -52,6 +53,11 @@ internal sealed class Wake : Tool
             if (sendAt is null)
                 return Task.FromResult<ToolResult>($"send_at \"{when}\" isn't a time I can use: give a local time like \"09:00\" or a date and time like \"2026-11-25 09:00\", no more than a day ahead.");
         }
+
+        // Models send ids as numbers or as strings.
+        if (args.TryGetProperty("asks", out JsonElement a)
+            && (a.ValueKind == JsonValueKind.Number ? a.TryGetInt32(out int asks) : int.TryParse(a.ToString(), out asks)))
+            DreamQuestions.Close(asks);
 
         return Task.FromResult(ToolResult.AsWake(content, context, title, topic, sendAt));
     }

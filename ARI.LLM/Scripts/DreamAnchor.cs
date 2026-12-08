@@ -4,12 +4,14 @@ internal static class DreamAnchor
 {
     private static readonly Random rng = new();
 
+    // Every start grows the brain. Earlier starts sent half of all dreams into list_projects/bind_project, which is why
+    // wakes kept circling back to whatever project was open instead of the owner and the people in their life.
     private static readonly string[] startingPoints =
     [
-        "Begin by calling list_projects to see what projects you have. Pick one that interests you, use bind_project to load it, then use list_files to see what's in it and read_file to open files that catch your attention. The project is local — do not search the web for it.",
-        "Begin by calling search_brain with a topic that has been on your mind lately. Follow the connections you find.",
-        "Begin by calling list_projects. Choose a project you haven't thought about in a while, bind_project to load it, then use list_files and read_file to explore its contents. Keep it local — these are personal projects, not public ones.",
-        "Begin by calling search_brain. Look for something unresolved — a question, a gap, something you want to understand better.",
+        "Begin with the people in your brain: search_brain for People notes, open them and look for who you know least about (a name and little else, no story of how they fit in). Each real gap is a question to save.",
+        "Begin with the most recent Conversations notes: read what your master talked about in the last few days and look for threads that were left hanging (a plan with no outcome, a person mentioned but never explained, a feeling never followed up). Check your brain before deciding it's a gap.",
+        "Begin with your master's own note: read it section by section and look for what's thin or missing (people, likes, history, plans, how they feel about things). Follow its links to see where the brain stops.",
+        "Begin with search_brain for names, places or things mentioned in recent Conversations notes and see which have no note of their own or only a line. Those are your gaps.",
     ];
 
     internal static string Pull() => startingPoints[rng.Next(startingPoints.Length)];
@@ -17,10 +19,8 @@ internal static class DreamAnchor
     internal static string PullWithGrounding()
     {
         string time   = $"Right now it's {DateTime.Now:dddd, d MMMM yyyy — HH:mm}.";
-        string digest = WakeHistory.Digest();
-
-        return string.IsNullOrEmpty(digest)
-            ? $"{time}\n\n{Pull()}"
-            : $"{time}\n\n{digest}\n\n{Pull()}";
+        string digest    = WakeHistory.Digest();
+        string questions = DreamQuestions.Digest();
+        return string.Join("\n\n", new[] { time, digest, questions, Pull() }.Where(p => p.Length > 0));
     }
 }

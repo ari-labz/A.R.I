@@ -100,5 +100,6 @@ internal sealed class DreamPipeline : Pipeline
 
         new Wake().Register(thread);
         new Sleep().Register(thread);
+        new SaveQuestion().Register(thread);
     }
 }

@@ -15,6 +15,8 @@ internal sealed class DreamOrchestrator : IDisposable
     private readonly Dreamer dreamer;
     private readonly LLMQueue queue;
     private readonly Func<bool> isDreamingEnabled;
+    // Engram's work comes first: a dream never starts while it has some, and stops when some arrives.
+    private readonly Func<bool> memoryBusy;
     private readonly Func<Thread> createDreamThread;
     private readonly Action<Thread> destroyDreamThread;
     private readonly DreamLog log;
@@ -38,6 +40,7 @@ internal sealed class DreamOrchestrator : IDisposable
         Dreamer             dreamer,
         LLMQueue            queue,
         Func<bool>          isDreamingEnabled,
+        Func<bool>          memoryBusy,
         Func<Thread>        createDreamThread,
         Action<Thread>      destroyDreamThread)
     {
@@ -45,6 +48,7 @@ internal sealed class DreamOrchestrator : IDisposable
         this.dreamer            = dreamer;
         this.queue              = queue;
         this.isDreamingEnabled  = isDreamingEnabled;
+        this.memoryBusy         = memoryBusy;
         this.createDreamThread  = createDreamThread;
         this.destroyDreamThread = destroyDreamThread;
         this.log                = new DreamLog();
@@ -81,6 +85,16 @@ internal sealed class DreamOrchestrator : IDisposable
 
             if (!isDreamingEnabled())
                 continue;
+
+            if (memoryBusy())
+            {
+                if (dreamTask is { IsCompleted: false })
+                {
+                    Shared.Logger.LogInformation("[Dream] Engram has work — stopping the dream so it can run first.");
+                    InterruptDream();
+                }
+                continue;
+            }
 
             if (dreamTask is { IsCompleted: true } && dreamer.WakeRequest is not null)
             {
