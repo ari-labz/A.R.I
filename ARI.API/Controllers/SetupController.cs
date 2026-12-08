@@ -197,13 +197,21 @@ public static class SetupDownload
             string part = dest + ".part";
             try
             {
-                if (File.Exists(dest)) { lock (gate) { done = total = new FileInfo(dest).Length; } }
-                else
+                // A split model is every part, downloaded next to the first.
+                List<string> urls = Model.SplitParts(url), dests = Model.SplitParts(dest);
+                if (urls.Count != dests.Count) { urls = [url]; dests = [dest]; }
+                for (int i = 0; i < urls.Count; i++)
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                    using HttpResponseMessage r = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+                    part = dests[i] + ".part";
+                    if (File.Exists(dests[i]))
+                    {
+                        lock (gate) { done += new FileInfo(dests[i]).Length; if (urls.Count == 1) total = done; }
+                        continue;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(dests[i])!);
+                    using HttpResponseMessage r = await http.GetAsync(urls[i], HttpCompletionOption.ResponseHeadersRead);
                     r.EnsureSuccessStatusCode();
-                    if (r.Content.Headers.ContentLength is long len) lock (gate)
+                    if (urls.Count == 1 && r.Content.Headers.ContentLength is long len) lock (gate)
                         total = len;
                     await using Stream src = await r.Content.ReadAsStreamAsync();
                     await using (FileStream dst = File.Create(part))
@@ -217,7 +225,7 @@ public static class SetupDownload
                                 done += n;
                         }
                     }
-                    File.Move(part, dest, overwrite: true);
+                    File.Move(part, dests[i], overwrite: true);
                 }
                 onDone();
                 lock (gate)

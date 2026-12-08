@@ -55,13 +55,28 @@ public class Model
     [JsonIgnore]
     public GgufReader.KvArchParams? KvArch { get; set; }
 
+    private static readonly System.Text.RegularExpressions.Regex splitPart =
+        new(@"-(\d{5})-of-(\d{5})\.gguf$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // A split GGUF (name-00001-of-00003.gguf) is loaded by llama.cpp from its first part, with the rest beside it.
+    // Given any part's name or URL, returns every part's in order; anything else comes back as itself.
+    public static List<string> SplitParts(string pathOrUrl)
+    {
+        System.Text.RegularExpressions.Match m = splitPart.Match(pathOrUrl);
+        if (!m.Success || !int.TryParse(m.Groups[2].Value, out int count) || count < 1)
+            return [pathOrUrl];
+        string stem = pathOrUrl[..m.Index];
+        return Enumerable.Range(1, count).Select(i => $"{stem}-{i:D5}-of-{m.Groups[2].Value}.gguf").ToList();
+    }
+
     public void RefreshDownloadedState(string modelsPath)
     {
         string fullPath = System.IO.Path.Combine(modelsPath, Path);
-        Downloaded = File.Exists(fullPath);
+        List<string> parts = SplitParts(fullPath);
+        Downloaded = parts.All(File.Exists);
         if (Downloaded)
         {
-            FileSizeBytes = new FileInfo(fullPath).Length;
+            FileSizeBytes = parts.Sum(p => new FileInfo(p).Length);
             KvArch = GgufReader.TryRead(fullPath);
             string? tmplPath = ChatTemplatePath is { Length: > 0 } t ? System.IO.Path.Combine(Paths.PersistentData, t) : null;
             SupportsReasoningEffort = GgufReader.SupportsReasoningEffort(fullPath, tmplPath);

@@ -54,6 +54,10 @@ public static class ModelInspector
             r.EnsureSuccessStatusCode();
 
             using JsonDocument doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
+            Dictionary<string, long> sizes = new(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonElement e in doc.RootElement.EnumerateArray())
+                sizes[e.GetProperty("path").GetString() ?? ""] = e.TryGetProperty("lfs", out JsonElement l2) && l2.TryGetProperty("size", out JsonElement s2) ? s2.GetInt64()
+                    : e.TryGetProperty("size", out JsonElement s3) ? s3.GetInt64() : 0;
             foreach (JsonElement e in doc.RootElement.EnumerateArray())
             {
                 string path = e.GetProperty("path").GetString() ?? "";
@@ -61,14 +65,19 @@ public static class ModelInspector
                     continue;
                 if (path.Contains("mmproj", StringComparison.OrdinalIgnoreCase))
                     continue;
-                // The downloader doesn't support split models yet.
-                if (shard.IsMatch(path))
+                // A split model is listed once, by its first part (llama.cpp loads it from there); its size counts every part.
+                if (shard.IsMatch(path) && !Regex.IsMatch(path, @"-00001-of-\d{5}\.gguf$", RegexOptions.IgnoreCase))
+                    continue;
+                // Speculative-decoding heads aren't models on their own.
+                if (Regex.IsMatch(Path.GetFileName(path), @"^mtp-", RegexOptions.IgnoreCase))
                     continue;
                 if (onlyFile is not null && !path.Equals(onlyFile, StringComparison.OrdinalIgnoreCase))
                     continue;
                 long size = e.TryGetProperty("lfs", out JsonElement lfs) && lfs.TryGetProperty("size", out JsonElement ls) ? ls.GetInt64()
                           : e.TryGetProperty("size", out JsonElement sz) ? sz.GetInt64() : 0;
-                string name = Path.GetFileNameWithoutExtension(path);
+                if (shard.IsMatch(path))
+                    size = Model.SplitParts(path).Sum(p => sizes.GetValueOrDefault(p));
+                string name = shard.Replace(Path.GetFileName(path), "").Replace(".gguf", "", StringComparison.OrdinalIgnoreCase);
                 Match q = quantRx.Match(name);
                 files.Add(new(path, name, size, q.Success ? q.Value.ToUpperInvariant() : "", $"https://huggingface.co/{repo}/resolve/main/{path}"));
             }
@@ -79,7 +88,7 @@ public static class ModelInspector
         }
 
         if (files.Count == 0)
-            return new(repo, files, null, "No single-file GGUF models found in that repository.");
+            return new(repo, files, null, "No GGUF models found in that repository.");
 
         files = files.OrderBy(f => f.SizeBytes).ToList();
         GgufReader.KvArchParams? arch = await ReadArchAsync(files[files.Count / 2].DownloadUrl, ct);

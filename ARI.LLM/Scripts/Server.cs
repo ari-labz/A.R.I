@@ -458,7 +458,13 @@ public class Server : IDisposable
 
     private async Task EnsureModelFilesAsync(Model model)
     {
-        await EnsureFileAsync(model.DownloadLink, model.Path);
+        // A split model downloads every part next to the first; llama.cpp finds them from it.
+        List<string> urls = Model.SplitParts(model.DownloadLink), files = Model.SplitParts(model.Path);
+        if (urls.Count == files.Count)
+            for (int i = 0; i < urls.Count; i++)
+                await EnsureFileAsync(urls[i], files[i]);
+        else
+            await EnsureFileAsync(model.DownloadLink, model.Path);
 
         if (VisionEnabled && !string.IsNullOrWhiteSpace(model.MmprojDownloadLink))
             await EnsureFileAsync(model.MmprojDownloadLink, model.MmprojPath);

@@ -131,6 +131,30 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
         return Ok(model);
     }
 
+    // Fetches a registered model's files now, instead of waiting for a server to start with it.
+    [HttpPost("{id}/download")]
+    public IActionResult DownloadModel(string id, [FromServices] ILogger<ModelsController> log)
+    {
+        Model? model = persistentData.GetModel(id);
+        if (model is null)
+            return NotFound(new { error = "Model not found." });
+        static bool Hf(string? u) => string.IsNullOrWhiteSpace(u) || u.StartsWith("https://huggingface.co/", StringComparison.Ordinal);
+        if (string.IsNullOrWhiteSpace(model.DownloadLink) || !Hf(model.DownloadLink) || !Hf(model.MmprojDownloadLink))
+            return BadRequest(new { error = "Only models with a Hugging Face download link can be downloaded here." });
+        if (!Setup.ModelDownloads.Start(model, ModelsPath, log, () => model.RefreshDownloadedState(ModelsPath)))
+            return Conflict(new { error = "This model is already downloading." });
+        return Ok(new { started = true });
+    }
+
+    [HttpGet("{id}/download")]
+    public IActionResult DownloadProgress(string id) =>
+        Setup.ModelDownloads.Get(id) is { } p
+            ? Ok(new { phase = p.Phase, file = p.File, bytesDone = p.Done, bytesTotal = p.Total, error = p.Error })
+            : Ok(new { phase = "idle" });
+
+    [HttpDelete("{id}/download")]
+    public IActionResult CancelDownload(string id) => Ok(new { cancelled = Setup.ModelDownloads.Cancel(id) });
+
     [HttpPatch("{id}")]
     public IActionResult UpdateModel(string id, [FromBody] JsonObject changes)
     {
@@ -163,7 +187,7 @@ public class ModelsController(PersistentData persistentData) : ControllerBase
             return BadRequest(new { error = "That isn't a Hugging Face repo — expected owner/name." });
         try
         {
-            using HttpResponseMessage r = await hfClient.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main", ct);
+            using HttpResponseMessage r = await hfClient.GetAsync($"https://huggingface.co/api/models/{repo}/tree/main?recursive=true", ct);
             // Hugging Face answers 401, not 404, for a repo that doesn't exist or is gated.
             if (r.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Unauthorized)
                 return NotFound(new { error = "Repo not found (or it's private)." });
