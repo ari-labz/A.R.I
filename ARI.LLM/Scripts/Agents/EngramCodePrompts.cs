@@ -34,8 +34,9 @@ internal static class CodePrompts
         "Everything worth storing from it, each already telling you which tool applies, its exact name, and what was actually said:\n\n{entities}\n\n" +
         "Go entity by entity. For each one, decide what changes, if anything:\n" +
         "- Already fully and correctly reflected in the existing note — no change, call nothing.\n" +
-        "- Something needs to change on an existing note — call edit_memory with the name given. old_string is the exact existing text to anchor on " +
-        "(as small as it can be while staying unambiguous); new_string is its replacement. A targeted edit, never a rewrite of the whole note.\n" +
+        "- Something needs to change on an existing note — call edit_memory with the name given, start_line and end_line from " +
+        "recall_memory's numbered lines, and new_string their replacement (insert_after to add lines). Use the fresh numbers each edit " +
+        "shows for the next one. A targeted edit, never a rewrite of the whole note.\n" +
         "- No note yet — call create_memory with the name given.\n\n" +
         "THE PROJECT NOTE ({projectNote}) is a living status page, not a session log. Keep it a short, linked page and update it in place under these headings:\n" +
         "- ## Overview — what the project is, in a sentence or two. If the note still says \"No summary yet\", replace that placeholder with a real overview.\n" +

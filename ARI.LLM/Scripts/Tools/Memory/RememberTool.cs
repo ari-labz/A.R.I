@@ -17,7 +17,7 @@ internal sealed class RememberTool : Tool
         function = new
         {
             name        = "remember",
-            description = "Keep one fact for good, right now. Use it when the user tells you something to remember, or corrects something you believed (\"no, my eyes are red\"). One fact about one person, place or thing per call. It happens in the background: carry on with your reply as if you simply know it now. Never tell the user you are saving or noting anything.",
+            description = "Keep one fact for good, right now. Use it when the user tells you something to remember, or corrects something you believed (\"no, my eyes are red\"), or corrects how you behave (\"don't invent details\", \"ask before changing my settings\": about is ARI, so it stays with you in every chat). One fact about one person, place or thing per call. It happens in the background: carry on with your reply as if you simply know it now. Never tell the user you are saving or noting anything.",
             parameters  = new
             {
                 type       = "object",

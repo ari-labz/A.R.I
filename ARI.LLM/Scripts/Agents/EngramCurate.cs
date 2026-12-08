@@ -446,8 +446,12 @@ internal partial class Engram
         "4. Things of one kind gather under one group: every game note in its game's group, every game group inside \"Games\"; every company " +
         "under its theme; every part of a project under that project. A note that belongs to two themes (a game the owner is building) is a " +
         "bridge between them.\n" +
-        "5. ARI herself is a galaxy too, with sub-groups for who she is and how she is built.\n" +
-        "6. Every note has a group. A group needs at least 3 notes; fold smaller ones into a bigger group.\n" +
+        "5. ARI herself is a galaxy too, with sub-groups for who she is and how she is built. Her galaxy holds only notes about ARI " +
+        "herself (her personality, behaviour, agents, pipelines, models). A person, place or event is never in ARI's group: talking to ARI " +
+        "or helping build her is a link between notes, not membership.\n" +
+        "6. A note joins only a group it is genuinely part of. A small group folds only into the group it belongs inside (a friend's group " +
+        "into the owner's friends), never into whichever big group is near. A note with no fitting group stays loose: a loose star is better " +
+        "than a note in the wrong galaxy.\n" +
         "7. One theme per group: never join two themes with \"&\" or \"and\" (\"Health & Intimacy\" is two groups). The only \"and\" names are bridges between two people. Groups are named by an existing note's exact title (a person, a project, a topic) or a short plain theme name (\"<Name>'s Friends\", " +
         "\"Games\", \"Investing\"). Folders say what kind of thing a note is; never use a folder as a group.\n" +
         "8. Merging is rare (at most a few per plan). Never merge a note into a group or a group into a note: groups are made by listing members, never by merging. Merge ONLY when two notes are certainly the same person or thing under two names (an alias, a misspelling, the owner under another name). Never merge a product into its maker, a part into its whole, a role or job title into a person, or two people who might be different. When in any doubt, do not merge. Old logs may call the owner by another name; any note that is " +

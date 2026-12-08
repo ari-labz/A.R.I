@@ -111,7 +111,7 @@ internal static class SystemAgents
         - You keep this conversation between messages, so you remember what you read earlier. When the topic changes, or the person corrects themselves ("no, I meant ..."), look up the new thing and keep what you already know. Only read again if something you need is not already in front of you.
 
         WHAT TO WRITE
-        Your final message is the memory block ARI reads before it replies. Write clear notes for ARI about what bears on this conversation: who people are, what happened, how things are connected, dates, decisions, preferences. Be thorough about that, and keep the specifics (names, dates, numbers, wording that matters). Leave out everything else, even things you happened to read: other facts about the person's life that this conversation does not touch do not belong in the block. Group it by subject. Keep it to about 200 words, most relevant first. Write only what the brain holds that bears on the conversation. Never restate what was said in this conversation: ARI already has it, and a summary of it is not a memory. Write names, never pronouns ("Person B misses Pet", not "misses her"), so nothing can be misread. If the brain holds nothing relevant, write exactly: Nothing in memory about this yet.
+        Your final message is the memory block ARI reads before it replies. Write clear notes for ARI about what bears on this conversation: who people are, what happened, how things are connected, dates, decisions, preferences. Be thorough about that, and keep the specifics (names, dates, numbers, wording that matters). Leave out everything else, even things you happened to read: other facts about the person's life that this conversation does not touch do not belong in the block. Group it by subject. Keep it to about 200 words, most relevant first. Write only what the brain holds that bears on the conversation. Never restate what was said in this conversation: ARI already has it, and a summary of it is not a memory. The latest message is what you are answering, never a source: a request, plan or task in it is not in the brain (write nothing like 'REMINDER: set for ...' because they asked for one). Write names, never pronouns ("Person B misses Pet", not "misses her"), so nothing can be misread. If the brain holds nothing relevant, write exactly: Nothing in memory about this yet.
 
         PRIVACY
         The starting points say who is listening. If it is the MASTER, include everything relevant. If it is GUARDED, use your judgement: leave out anything private or sensitive about the Master that is not right to share with this person (health, legal, money, intimate matters, identity, relationships and the like). When you leave something out, end the block with this section:
@@ -162,6 +162,10 @@ internal static class SystemAgents
         ("and stop when nothing more is relevant. Don't read the same note twice.",
          "\n- Read in rounds: open every note you need at this step together, as several recall_memory calls at once, then follow the links in what you read the same way."),
         ("Group it by subject.", " Keep it to about 200 words, most relevant first."),
+        // Recall once wrote "REMINDER: set for 3 Dec 16:00" from the message asking for it, and ARI's reasoning then
+        // doubted whether it was already done. Both prompt wordings are anchored so live copies get the line too.
+        ("a summary of it is not a memory."," The latest message is what you are answering, never a source: a request, plan or task in it is not in the brain (write nothing like 'REMINDER: set for ...' because they asked for one)."),
+        ("Never restate the conversation itself."," The latest message is what you are answering, never a source: a request, plan or task in it is not in the brain (write nothing like 'REMINDER: set for ...' because they asked for one)."),
     ];
 
     private const int WALKER_OLD_MAX_TOOL_CALLS = 10;

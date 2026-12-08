@@ -21,6 +21,12 @@ internal static class TurnLimits
     private static readonly HashSet<string> repeatsAllowed = new(StringComparer.OrdinalIgnoreCase)
         { "jobs", "generate_image", "shell", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff" };
 
+    // Editing note after note is the memory agent's whole job, not a loop: the streak guard refused 28% of Engram's
+    // edit_memory calls in one replay (109 of 387), so facts it had decided to write were silently never written.
+    // The exact-duplicate check below still catches a real loop on these.
+    private static readonly HashSet<string> streakExempt = new(StringComparer.OrdinalIgnoreCase)
+        { "edit_memory", "create_memory", "recall_memory", "search_brain", "neighbours" };
+
     internal static string? Check(Dictionary<string, int> counts, string tool, string argsJson)
     {
         int made = counts.TryGetValue(tool, out int n) ? n : 0;
@@ -33,7 +39,7 @@ internal static class TurnLimits
             counts.Remove(STREAK_KEY);
             return null;
         }
-        int streak = counts.ContainsKey(LAST_TOOL_KEY + tool) ? counts.GetValueOrDefault(STREAK_KEY) + 1 : 1;
+        int streak = streakExempt.Contains(tool) ? 1 : counts.ContainsKey(LAST_TOOL_KEY + tool) ? counts.GetValueOrDefault(STREAK_KEY) + 1 : 1;
         foreach (string last in counts.Keys.Where(k => k.StartsWith(LAST_TOOL_KEY)).ToList())
             counts.Remove(last);
         counts[LAST_TOOL_KEY + tool] = 1;

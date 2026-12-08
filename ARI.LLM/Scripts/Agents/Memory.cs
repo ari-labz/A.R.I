@@ -97,8 +97,11 @@ internal class Memory : Agent
         // Fast enough that a keyword gate only ever costs a recall.
 
         // A self-referential prompt carries no names to seed from.
+        // Only when the message has no other words to search: the speaker's own note is offered separately, and their
+        // name matches nearly every note title in an owner's brain, so seeding it alongside real words ("remind me to
+        // sort my car insurance") buried the insurance under the speaker's whole cluster (health, family, history).
         List<string> selfSeed = new();
-        if (selfReference.IsMatch(incomingPrompt))
+        if (selfReference.IsMatch(incomingPrompt) && Tokenize(incomingPrompt).Count == 0)
         {
             if (!string.IsNullOrWhiteSpace(speakerName))
                 selfSeed.Add(speakerName);

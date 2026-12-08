@@ -210,7 +210,9 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
             MoodAnchors.Light(thread.Key, note);
         if (thread?.HasInView(content) == true)
             return Task.FromResult<ToolResult>($"{note.Title} is already open above, unchanged.");
-        return Task.FromResult<ToolResult>($"# {note.Title}\n\n{note.SensitivityNotice}{content}");
+        // The memory keeper edits by line number, so it sees them; everyone else reads the note plain.
+        bool forEditing = thread?.Key.Contains("engram", StringComparison.OrdinalIgnoreCase) == true;
+        return Task.FromResult<ToolResult>($"# {note.Title}\n\n{note.SensitivityNotice}{(forEditing ? EditMemory.Numbered(content) : content)}");
     }
 }
 

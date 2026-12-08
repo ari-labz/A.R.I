@@ -77,7 +77,9 @@ internal partial class Engram
             .Where(n => !genericSpeakers.Contains(n)).GroupBy(n => n).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
 
         // Every chat of a day read together, so a day's subject isn't split.
-        foreach (IGrouping<DateTime, string> day in job.Files.Where(f => !job.Done.Contains(f)).GroupBy(f => FirstStamp(f)!.Value.Date).OrderBy(g => g.Key).ToList())
+        // A log moved or deleted since the job was queued is skipped, not a crash on its missing date.
+        foreach (IGrouping<DateTime, string> day in job.Files.Where(f => !job.Done.Contains(f)).Select(f => (File: f, Stamp: FirstStamp(f)))
+                     .Where(x => x.Stamp is not null).GroupBy(x => x.Stamp!.Value.Date, x => x.File).OrderBy(g => g.Key).ToList())
         {
             if (!stillIdle())
             {

@@ -26,14 +26,17 @@ internal sealed class EditMemory : Tool
         function = new
         {
             name        = "edit_memory",
-            description = "Replace one exact occurrence of old_string with new_string inside an existing brain note's body — a targeted edit, not a whole-note rewrite. old_string must match the note's current text exactly (including whitespace) and must be unique in the note; include enough surrounding context to make it unambiguous. To delete text, pass an empty new_string. To insert text, make old_string the line it should go before/after and include that line in new_string too. Optionally rename the note, retype it, or change its alias/keyword/sensitivity fields in the same call — omitted fields are left as they are. Fails with guidance if old_string isn't found, matches more than once, or the note doesn't exist. Commits to the brain git repo immediately.",
+            description = "Change lines of an existing brain note by the line numbers recall_memory shows: start_line, end_line, new_string replaces those lines (empty new_string deletes them); insert_after, new_string adds lines after that line (0 = at the top) without replacing any. The result shows the note again with fresh line numbers: use those for your next edit, never numbers from before it. (old_string, an exact unique piece of the text, still works when you have no line numbers.) Optionally rename the note, retype it, or change its alias/keyword/sensitivity fields in the same call — omitted fields are left as they are. Fails with guidance if old_string isn't found, matches more than once, or the note doesn't exist. Commits to the brain git repo immediately.",
             parameters  = new
             {
                 type       = "object",
                 properties = new
                 {
                     name           = new { type = "string", description = "Existing note's current name/path, as returned by search_brain or recall_memory." },
-                    old_string     = new { type = "string", description = "Exact text to find in the note's current body — must match exactly once. Read the note first (recall_memory) if you're not certain of its exact wording." },
+                    start_line     = new { type = "integer", description = "First line to replace (1-based, as recall_memory numbers it)." },
+                    end_line       = new { type = "integer", description = "Last line to replace (1-based, inclusive). Equal to start_line for one line." },
+                    insert_after   = new { type = "integer", description = "Add new_string after this line, replacing nothing (0 = before the first line)." },
+                    old_string     = new { type = "string", description = "Fallback only, when you have no line numbers: exact text that appears once in the note." },
                     new_string     = new { type = "string", description = "Text to replace old_string with. Empty string deletes old_string outright." },
                     aliases        = new { type = "array", items = new { type = "string" }, description = "Full replacement alias list. Omit to keep the note's existing aliases." },
                     new_name       = new { type = "string", description = "Rename the note to this name/path. Old title becomes an alias; references are repointed automatically." },
@@ -42,7 +45,7 @@ internal sealed class EditMemory : Tool
                     is_sensitive   = new { type = "boolean", description = "True if the note is entirely about a user's private life. For a note that's mostly ordinary with just one sensitive line or section, leave this unchanged and mark that span with a `> [!sensitive]` callout in new_string instead. Omit to leave unchanged." },
                     commit_message = new { type = "string", description = "One-line summary of what changed and why (e.g. 'Add job change — confirmed new role starts next month')." }
                 },
-                required = new[] { "name", "old_string", "new_string", "commit_message" }
+                required = new[] { "name", "new_string", "commit_message" }
             }
         }
     };
@@ -97,8 +100,48 @@ internal sealed class EditMemory : Tool
 
         if (name.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        // Line numbers become the exact text they cover (widened until it is unique), so the one PatchNote path does the edit.
+        // Copying text back verbatim was where a local model failed: whitespace, nested quotes, a line it misremembered.
+        int? startLine = root.TryGetProperty("start_line", out JsonElement sl) && sl.TryGetInt32(out int sv) ? sv : null;
+        int? endLine   = root.TryGetProperty("end_line", out JsonElement el) && el.TryGetInt32(out int ev) ? ev : null;
+        int? insertAfter = root.TryGetProperty("insert_after", out JsonElement ia) && ia.TryGetInt32(out int iv) ? iv : null;
+        bool byLines = startLine is not null || insertAfter is not null;
+        if (byLines && Brain.GetNote(name) is { } target)
+        {
+            string[] lines = target.Content.Replace("\r\n", "\n").Split('\n');
+            // Every line edit is "these lines become these": an insert after N rewrites line N as itself plus the new
+            // lines; an insert at the top rewrites line 1 as the new lines plus itself.
+            int a, b;
+            List<string> replacement = newString.Length == 0 ? new() : newString.Replace("\r\n", "\n").Split('\n').ToList();
+            if (insertAfter is { } after)
+            {
+                if (after < 0 || after > lines.Length)
+                    return Task.FromResult<ToolResult>($"Error: insert_after must be between 0 and {lines.Length}.");
+                (a, b) = after == 0 ? (1, 1) : (after, after);
+                replacement = after == 0 ? [.. replacement, lines[0]] : [lines[after - 1], .. replacement];
+            }
+            else
+            {
+                (a, b) = (startLine!.Value, endLine ?? startLine.Value);
+                if (a < 1 || b < a || b > lines.Length)
+                    return Task.FromResult<ToolResult>($"Error: lines {a}-{b} aren't in this note (it has {lines.Length} lines).");
+            }
+            // Matched with at least one real neighbouring line, then widened until the text occurs once: a blank or
+            // repeated line on its own matches all over the note.
+            string body = string.Join("\n", lines);
+            int lo = a - 1, hi = b - 1;
+            if (lo > 0) lo--; else if (hi < lines.Length - 1) hi++;
+            string Old() => string.Join("\n", lines[lo..(hi + 1)]);
+            while (Occurrences(body, Old()) > 1 && (lo > 0 || hi < lines.Length - 1))
+            {
+                if (lo > 0) lo--;
+                if (Occurrences(body, Old()) > 1 && hi < lines.Length - 1) hi++;
+            }
+            oldString = Old();
+            newString = string.Join("\n", lines[lo..(a - 1)].Concat(replacement).Concat(lines[b..(hi + 1)]));
+        }
         if (oldString.Length == 0)
-            return Task.FromResult<ToolResult>("Error: 'old_string' is required.");
+            return Task.FromResult<ToolResult>("Error: give start_line and end_line (or insert_after) from recall_memory's numbered lines.");
         if (commitMessage.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
 
@@ -116,6 +159,20 @@ internal sealed class EditMemory : Tool
             touched.Add(oldPath);
         touched.AddRange(repointed);
         string commitResult = BrainGit.Commit(Brain.VaultRoot, commitMessage, touched.ToArray());
-        return Task.FromResult<ToolResult>($"Updated '{note.Title}' at {note.Path}.\n{commitResult}");
+        string after2 = byLines ? $"\nThe note now reads (line numbers have changed; use these):\n{Numbered(note.Content)}" : "";
+        return Task.FromResult<ToolResult>($"Updated '{note.Title}' at {note.Path}.\n{commitResult}{after2}");
+    }
+
+    private static int Occurrences(string body, string part)
+    {
+        int count = 0, at = 0;
+        while (part.Length > 0 && (at = body.IndexOf(part, at, StringComparison.Ordinal)) >= 0) { count++; at += part.Length; }
+        return count;
+    }
+
+    internal static string Numbered(string content)
+    {
+        string[] lines = content.Replace("\r\n", "\n").Split('\n');
+        return string.Join("\n", lines.Select((l, i) => $"{i + 1}| {l}"));
     }
 }

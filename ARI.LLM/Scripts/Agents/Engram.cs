@@ -413,7 +413,9 @@ internal partial class Engram : MemoryAgent, IDisposable
             lock (pendingQueue)
                 if (pendingQueue.Count > 0)
                     return true;
-            return !sweepingThreads.IsEmpty || !reflexDraining.IsEmpty || (Directory.Exists(QueueDir) && QueuedSnapshots().Count > 0);
+            // Replays and reworks count too: a dream that saw only conversation sweeps started while a whole-brain job waited.
+            return !sweepingThreads.IsEmpty || !reflexDraining.IsEmpty
+                || (Directory.Exists(QueueDir) && (QueuedSnapshots().Count > 0 || QueuedReplays().Count > 0 || QueuedReworks().Count > 0));
         }
     }
 

@@ -23,6 +23,7 @@ public class Note
     private static readonly Regex thoughtHeader = new(@"^\s*>\s*\[!ari-thought\]\s*(.*)$", RegexOptions.Compiled);
     private static readonly Regex thoughtMeta = new(@"^\s*>\s*confidence:\s*([^·]+)·\s*([^·]+)·\s*kind:\s*(.+)$", RegexOptions.Compiled);
     private static readonly Regex listMarker = new(@"^[-*]\s+(.*)$", RegexOptions.Compiled);
+    private static readonly Regex orphanWrapper = new(@"^-?\s*Was anchored to: ""(.*)""$", RegexOptions.Compiled);
 
     internal readonly long id;
 
@@ -185,6 +186,10 @@ public class Note
                 spanText = marker.Success ? marker.Groups[1].Value : candidate;
                 break;
             }
+            // A parked thought's line is the wrapper, not its fact. Unwrapped here, every edit used to wrap it once more
+            // ("Was anchored to: "Was anchored to: "…""") because the wrapper itself became the anchor nobody could find.
+            while (orphanWrapper.Match(spanText) is { Success: true } wrapped)
+                spanText = wrapped.Groups[1].Value;
 
             thoughts.Add(new ParsedThought(kind, spanText, comment, confidence, created));
         }
@@ -243,15 +248,37 @@ public class Note
     }
 
     // Any path that replaces a note's body wholesale goes through this, so no thought is lost to an edit.
-    internal static string CarryThoughtsInto(string oldBody, string newBody)
+    // dropped: thoughts the edit deliberately took out. Putting those back made a margin thought impossible to delete:
+    // every save re-added it, and the memory keeper looped trying to remove the copies.
+    internal static string CarryThoughtsInto(string oldBody, string newBody, IReadOnlySet<string>? dropped = null)
     {
         foreach (ParsedThought thought in ParseThoughts(oldBody))
         {
+            if (dropped is not null && dropped.Contains(thought.Comment))
+                continue;
             // The edit may already have kept it.
             if (!newBody.Contains(thought.Comment, StringComparison.Ordinal))
                 newBody = InsertThought(newBody, thought);
         }
         return newBody;
+    }
+
+    // A thought's confidence line whose thought line was deleted is left over junk: it no longer belongs to anything.
+    internal static string RemoveOrphanThoughtMeta(string body)
+    {
+        string[] lines = body.Replace("\r\n", "\n").Split('\n');
+        List<string> kept = new();
+        foreach (string line in lines)
+        {
+            if (thoughtMeta.IsMatch(line))
+            {
+                string? previous = kept.LastOrDefault(l => l.Trim().Length > 0);
+                if (previous is null || !thoughtHeader.IsMatch(previous))
+                    continue;
+            }
+            kept.Add(line);
+        }
+        return string.Join('\n', kept);
     }
     /// ##########################
 

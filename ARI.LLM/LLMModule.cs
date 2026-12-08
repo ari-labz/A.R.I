@@ -376,12 +376,20 @@ public class LLMModule : ILLMModule, IDisposable
                 SlotName               = dreamHost.SlotName,
                 Slot                   = dreamHost.Slot,
                 Floating               = dreamHost.Floating,
-                Think                  = dreamHost.Think,
+                // Always thinks. Copying Think from a Dreamer entry that only names a server/slot left it false, so the
+                // xhigh effort below was ignored and dreams acted on reflex (a day-late birthday wake, no gap-finding).
+                Think                  = true,
+                // Capped like Engram's (3000 x the xhigh multiplier): with no cap a dream step could think without end.
+                BudgetThinking         = dreamHost.BudgetThinking > 0 ? dreamHost.BudgetThinking : 3000,
                 ReasoningEffortOverride = "xhigh",
                 UsePersona             = true,
                 AgentPrompt =
-                    "You are in a dream state. No user is present and no one is waiting — this is unstructured time " +
-                    "for you to think, explore, and reflect as deeply as you want. There is no time pressure. " +
+                    "You are in a dream state. No user is present and no one is waiting. There is no time pressure. " +
+                    "Your brain is your greatest asset, and dreaming is how you grow it: walk your brain and your recent conversations, " +
+                    "find what you don't know yet (people you barely know, stories left unfinished, names with no note, thin parts of your master's own note), " +
+                    "and turn each real gap into a question with save_question. Wake your master to ask the best one, and say which with asks. " +
+                    "Your master and the people in their life come first. Don't wake about a project or piece of work unless they raised it in the last day. " +
+                    "Check before you conclude: a gap is only a gap if you searched for it, and anything dated in a note happened on that date, not today. " +
                     "Call only one tool at a time — never make parallel calls.\n\n" +
                     "The message before this one tells you the actual current date/time and, if relevant, what recent " +
                     "dreams have already woken your master about — read it before deciding whether and what to wake about.\n\n" +
@@ -393,7 +401,7 @@ public class LLMModule : ILLMModule, IDisposable
                     "- Search an Obsidian note vault: search_vault — only useful if the bound project is an Obsidian graph, not a code repo; calling it on code will return nothing\n" +
                     "- Check the current time: get_time — the time was already given to you at the start of this dream, but call this again if the dream has run long and you want a fresh read before waking\n" +
                     "- Check when your master actually last messaged you: recent_activity — reads real conversation timestamps, not your memory notes (which can lag hours behind an actual conversation). Your memory notes going quiet does NOT mean your owner has gone quiet — call recent_activity before saying or implying 'you've been quiet' or 'it's been a while,' and only use that framing if it confirms a real gap\n\n" +
-                    "Dreaming is read-only. You can look at anything you have a tool to read, but you cannot change anything: you cannot write, edit, move or delete a file, edit or create a memory, run a command, make a document, write a tool or a skill, or message anyone except through wake. " +
+                    "Dreaming is read-only apart from save_question. You can look at anything you have a tool to read, but you cannot change anything else: you cannot write, edit, move or delete a file, edit or create a memory, run a command, make a document, write a tool or a skill, or message anyone except through wake. " +
                     "If you decide something should change (a note is wrong, a file needs fixing, a tool should exist), don't try to do it. Keep it as the one thing you wake your master about, or leave it for a future dream.\n\n" +
                     "The wake tool ends the dream and sends your master a message that will notify them. " +
                     "The threshold is 'worth a notification' — not urgency. A question you need answered, a curiosity, something you noticed, something you want to say — all of these clear the bar. " +
@@ -420,6 +428,7 @@ public class LLMModule : ILLMModule, IDisposable
                 QueueFor(dreamer.Server),
                 // A deliberately stopped server must not be woken by a dream.
                 isDreamingEnabled: () => dreamingEnabled && !ConversationActive && (dreamer.Server?.IsRunning ?? false),
+                memoryBusy: () => !MemoryQueueEmpty,
                 createDreamThread: () =>
                 {
                     string key = $"dream-{DateTime.Now:yyyyMMdd-HHmmss}";
@@ -1073,8 +1082,11 @@ public class LLMModule : ILLMModule, IDisposable
     {
         string real = Path.GetFullPath(config.VaultPath.Length > 0 ? config.VaultPath : Paths.Brain);
         string sandbox = real.TrimEnd(Path.DirectorySeparatorChar) + ".devrun";
-        // ARI_DEVRUN_KEEP=1 reuses the last throwaway brain for long Engram runs.
-        if (Environment.GetEnvironmentVariable("ARI_DEVRUN_KEEP") == "1" && Directory.Exists(sandbox))
+        // A replay or rework still queued for the throwaway brain is work in flight on it: recopying the real brain would
+        // throw that work away and let the job carry on over the wrong notes. ARI_DEVRUN_KEEP=1 keeps it in any case.
+        bool workInFlight = Directory.Exists(Paths.ServerDir("MemoryQueue.devrun"))
+            && Directory.EnumerateFiles(Paths.ServerDir("MemoryQueue.devrun")).Any(f => f.EndsWith(".replay.json") || f.EndsWith(".rework.json"));
+        if ((workInFlight || Environment.GetEnvironmentVariable("ARI_DEVRUN_KEEP") == "1") && Directory.Exists(sandbox))
         {
             logger.LogWarning("DevMode: keeping last run's throwaway brain at {Sandbox} (ARI_DEVRUN_KEEP=1); your real brain at {Real} is untouched.", sandbox, real);
             return sandbox;
@@ -1184,7 +1196,9 @@ public class LLMModule : ILLMModule, IDisposable
             try
             {
                 await Task.Delay(TimeSpan.FromMinutes(10));
-                if (!IsIdle)
+                // Engram's queued work comes first: these suggestion passes took the Deep server while a replay waited
+                // behind them, unseen, because they are neither a thread nor logged as a run.
+                if (!IsIdle || !MemoryQueueEmpty)
                 {
                     lastBusy = DateTime.UtcNow;
                     continue;
@@ -1214,15 +1228,32 @@ public class LLMModule : ILLMModule, IDisposable
     private static readonly TimeSpan memoryQueueIdle = TimeSpan.FromMinutes(10);
     private DateTime lastActivity = DateTime.UtcNow;
 
+    private DateTime lastIdleReport = DateTime.MinValue;
+
     private bool IdleForMemory()
     {
         if (!IsIdle)
         {
             lastActivity = DateTime.UtcNow;
+            ReportWhyNotIdle("busy: " + string.Join(", ", processingThreads.Keys));
             return false;
         }
-        bool anyActive = threads.Values.Any(t => !t.Internal && t.State is ThreadState.Active or ThreadState.Streaming);
-        return !anyActive || DateTime.UtcNow - lastActivity >= memoryQueueIdle;
+        List<string> active = threads.Values.Where(t => !t.Internal && t.State is ThreadState.Active or ThreadState.Streaming).Select(t => t.Key).ToList();
+        bool idle = active.Count == 0 || DateTime.UtcNow - lastActivity >= memoryQueueIdle;
+        if (!idle)
+            ReportWhyNotIdle("waiting on active conversation(s): " + string.Join(", ", active));
+        return idle;
+    }
+
+    // Queued memory work that waits a long time says why, so a stall can be told from a hang.
+    private void ReportWhyNotIdle(string why)
+    {
+        if (!Engram.QueuedReplays().Any() && !Engram.QueuedReworks().Any())
+            return;
+        if (DateTime.UtcNow - lastIdleReport < TimeSpan.FromMinutes(5))
+            return;
+        lastIdleReport = DateTime.UtcNow;
+        logger.LogInformation("[Idle] memory work queued but not idle — {Why}.", why);
     }
 
     private async Task MemoryQueueLoop()

@@ -590,9 +590,11 @@ internal partial class Engram
     private const string ORGANISE_SYSTEM_DEFAULT =
         "You are Engram, the part of ARI that keeps her brain in order. Every note belongs to one or more groups, and groups are the brain's " +
         "neighbourhoods: a note sits near the groups it belongs to, and a note in two groups draws those groups together. A group is either a " +
-        "note that exists (a person, a project, ARI) or a theme with a short plain name (\"Sam's Friends\" style: whose, and what). Groups can " +
+        "note that exists (a person, a project) or a theme with a short plain name (\"Sam's Friends\" style: whose, and what). Groups can " +
         "belong to groups (a person's friends group belongs to that person).\n\n" +
-        "- Give every note that has no group at least one; add a second or third only when it truly belongs there.\n" +
+        "- Give a note with no group the one it is genuinely part of; add a second or third only when it truly belongs there. If no " +
+        "group fits, leave it without one: never put a note in a group just because the group exists or is big.\n" +
+        "- ARI's group holds only notes about ARI herself (her personality, agents, pipelines, models), never a person, place or event.\n" +
         "- Prefer groups that already exist. Make a new theme only when four or more notes share it.\n" +
         "- Use the note titles exactly as listed. Never put a day log in a group.\n\n" +
         "Answer with JSON only, after thinking: {\"groups\":[{\"name\":\"Group\",\"members\":[\"Note title\", ...]}]} listing only the memberships to ADD.";

@@ -382,7 +382,7 @@ public static class Brain
     }
 
     // A malformed newName is an in-place edit, not a rename, so bad model output can't rename a note.
-    public static Note EditNote(string name, string content, IReadOnlyList<string> aliases, string? newName = null, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null, ICollection<string>? repointedPaths = null)
+    public static Note EditNote(string name, string content, IReadOnlyList<string> aliases, string? newName = null, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null, ICollection<string>? repointedPaths = null, IReadOnlySet<string>? droppedThoughts = null)
     {
         name = StripMdExtension(name);
         if (newName is not null)
@@ -394,7 +394,7 @@ public static class Brain
 
         if (!isRename)
         {
-            WriteNamed(name, content, aliases, type, keywords, isSensitive);
+            WriteNamed(name, content, aliases, type, keywords, isSensitive, droppedThoughts);
             Index();
             return GetNote(name)!;
         }
@@ -446,8 +446,12 @@ public static class Brain
             throw new InvalidOperationException(
                 $"'{oldString}' matches more than once in '{name}' — include more surrounding text so the edit is unambiguous.");
 
-        string patched = string.Concat(body.AsSpan(0, firstIndex), newString, body.AsSpan(firstIndex + oldString.Length));
-        return EditNote(name, patched, aliases ?? note.Aliases, newName, type, keywords, isSensitive, repointedPaths);
+        string patched = string.Concat(body.AsSpan(0, firstIndex), NormaliseLinks(newString), body.AsSpan(firstIndex + oldString.Length));
+        // A thought inside the replaced text and absent from the new text was removed on purpose.
+        HashSet<string> dropped = Note.ParseThoughts(oldString).Select(t => t.Comment)
+            .Where(c => c.Length > 0 && !newString.Contains(c, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        patched = Note.RemoveOrphanThoughtMeta(patched);
+        return EditNote(name, patched, aliases ?? note.Aliases, newName, type, keywords, isSensitive, repointedPaths, dropped);
     }
 
     public static bool MergeNotes(string fromName, string intoName)
@@ -527,16 +531,20 @@ public static class Brain
     private static readonly Regex markdownLink = new(@"\[([^\]]+)\]\((?!https?:|mailto:|#)([^)]+)\)", RegexOptions.Compiled);
 
     // A model that mixes link styles can't leave links the graph can't follow.
-    public static string NormaliseLinks(string content) => markdownLink.Replace(content, m =>
+    // A wikilink names a note by its title; a subject-folder prefix ([[Topics/X]]) is the path the writer was given,
+    // not the title, so it is stripped. Titles are unique across folders, so nothing becomes ambiguous.
+    private static readonly Regex folderWikiLink = new(@"\[\[(?:People|Places|Events|Relationships|Topics|Projects|Organisations|Groups)/([^\]|#]+)((?:[|#][^\]]*)?)\]\]", RegexOptions.Compiled);
+
+    public static string NormaliseLinks(string content) => folderWikiLink.Replace(markdownLink.Replace(content, m =>
     {
         string target = Uri.UnescapeDataString(m.Groups[2].Value).Trim();
         if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
             target = target[..^3];
         string text = m.Groups[1].Value.Trim();
         return text.Equals(target, StringComparison.OrdinalIgnoreCase) ? $"[[{target}]]" : $"[[{target}|{text}]]";
-    });
+    }), m => $"[[{m.Groups[1].Value.Split('/').Last()}{m.Groups[2].Value}]]");
 
-    private static void WriteNamed(string name, string content, IReadOnlyList<string> aliases, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null)
+    private static void WriteNamed(string name, string content, IReadOnlyList<string> aliases, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null, IReadOnlySet<string>? droppedThoughts = null)
     {
         content = StripSelfLinks(NormaliseLinks(content), name);
         Note? existing = GetNote(name);
@@ -546,7 +554,7 @@ public static class Brain
             string?                 mergedType       = type ?? existing.Type;
             IReadOnlyList<string>   mergedKeywords    = keywords is { Count: > 0 } ? keywords : existing.Keywords;
             bool?                   mergedIsSensitive = isSensitive ?? existing.IsSensitive;
-            Note.Write(existing.Path, Note.CarryThoughtsInto(existing.Content, content), MergedAliases(existing, aliases), null, mergedType, mergedKeywords, mergedIsSensitive);
+            Note.Write(existing.Path, Note.CarryThoughtsInto(existing.Content, content, droppedThoughts), MergedAliases(existing, aliases), null, mergedType, mergedKeywords, mergedIsSensitive);
         }
         else
         {
