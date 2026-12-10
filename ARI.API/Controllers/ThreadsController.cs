@@ -893,10 +893,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         bool isZip  = mime is "application/zip" or "application/x-zip-compressed"
                    || fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
 
-        string targetDir = FindThread(threadKey)?.FilesystemRoot is { } root
-                        && !root.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase)
-            ? root
-            : Paths.ScratchpadDir(threadKey);
+        string targetDir = UploadDir(threadKey);
     /// ##########################
 
 
@@ -967,6 +964,12 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         return Ok(new { name = fileName });
         /// ##########################
     }
+
+    // Where a thread's uploaded files go: its project folder, or its own scratchpad.
+    private string UploadDir(string threadKey) =>
+        FindThread(threadKey)?.FilesystemRoot is { } root && !root.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase)
+            ? root
+            : Paths.ScratchpadDir(threadKey);
 
     private static bool IsSkippedZipPath(string fullName) =>
         ProjectStore.IsProtectedPath(fullName) ||
@@ -1554,6 +1557,17 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 ? $"[{fileNotes[0]} was uploaded to your workspace — use read_file to inspect it.]"
                 : "[The following files were uploaded to your workspace — use read_file to inspect them: "
                   + string.Join(", ", fileNotes) + "]";
+            // A document's text comes with the message that brought it, so Ari can answer about it straight away
+            // instead of only seeing its name. Long ones are cut, and read_document still has the rest.
+            string workspace = UploadDir(threadKey);
+            foreach (string name in fileNotes)
+            {
+                string? text = null;
+                try { text = BrainFeed.DocumentText(Path.Combine(workspace, name)); }
+                catch (Exception ex) { Shared.Logger.LogInformation("[Threads] couldn't read {File} for Ari: {Error}", name, ex.Message); }
+                if (!string.IsNullOrWhiteSpace(text))
+                    noteLines += $"\n[The text of {name}, as sent (use read_document for anything cut off):]\n{text.Trim()}\n[End of {name}]";
+            }
             platformContext = string.IsNullOrEmpty(platformContext)
                 ? noteLines
                 : platformContext + "\n" + noteLines;

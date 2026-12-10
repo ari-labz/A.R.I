@@ -80,6 +80,37 @@ public static class BrainFeed
         return text.Length > MAX_SOURCE_CHARS ? text[..MAX_SOURCE_CHARS] + "\n[… the rest was cut]" : text;
     }
 
+    // A document's text, read once and shared: Ari is handed it with the message that brought it, and Engram files it later.
+    private static readonly ConcurrentDictionary<string, string> documentText = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The text of an uploaded PDF, Word, Excel or PowerPoint file, capped; null for other files or one that can't be read.</summary>
+    public static string? DocumentText(string path)
+    {
+        string ext = Path.GetExtension(path).TrimStart('.');
+        if (!DocumentReader.Extensions.Contains(ext))
+            return null;
+        if (documentText.TryGetValue(path, out string? cached))
+            return cached;
+        FileInfo info = new(path);
+        if (!info.Exists || info.Length == 0 || info.Length > MAX_UPLOAD_BYTES)
+            return null;
+        Doc doc = DocumentReader.Open(File.ReadAllBytes(path), ext.ToLowerInvariant());
+        StringBuilder sb = new();
+        foreach (DocPart part in doc.Parts)
+        {
+            if (part.Text.Trim().Length == 0)
+                continue;
+            sb.AppendLine($"── {part.Label} ──").AppendLine(part.Text.Trim());
+            if (sb.Length > MAX_SOURCE_CHARS)
+                break;
+        }
+        string text = Cap(sb.ToString());
+        if (documentText.Count > 200)
+            documentText.Clear();
+        documentText[path] = text;
+        return text;
+    }
+
     private static string? ReadUpload(string path)
     {
         try
@@ -87,21 +118,8 @@ public static class BrainFeed
             FileInfo info = new(path);
             if (!info.Exists || info.Length == 0 || info.Length > MAX_UPLOAD_BYTES)
                 return null;
-            string ext = info.Extension.TrimStart('.');
-            if (DocumentReader.Extensions.Contains(ext))
-            {
-                Doc doc = DocumentReader.Open(File.ReadAllBytes(path), ext.ToLowerInvariant());
-                StringBuilder sb = new();
-                foreach (DocPart part in doc.Parts)
-                {
-                    if (part.Text.Trim().Length == 0)
-                        continue;
-                    sb.AppendLine($"── {part.Label} ──").AppendLine(part.Text.Trim());
-                    if (sb.Length > MAX_SOURCE_CHARS)
-                        break;
-                }
-                return sb.ToString();
-            }
+            if (DocumentReader.Extensions.Contains(info.Extension.TrimStart('.')))
+                return DocumentText(path);
             return textExtensions.Contains(info.Extension) ? File.ReadAllText(path) : null;
         }
         catch (Exception ex)

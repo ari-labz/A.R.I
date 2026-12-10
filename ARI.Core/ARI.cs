@@ -140,6 +140,7 @@ public class ARI : BackgroundService, IModuleLifecycle
         modelsPath = !string.IsNullOrEmpty(config.Modules.LLM.ModelsPath)
             ? Paths.ResolveOverride(config.Modules.LLM.ModelsPath)
             : Paths.Models;
+        logger.LogInformation("Models folder: {Path}", modelsPath);
 
         if (config.Modules.LLM.Enabled)
             CreateLlmModule();

@@ -3,7 +3,9 @@ namespace ARI.LLM;
 public class LLMConfig
 {
     public bool Enabled { get; init; }
-    public string                  ModelsPath { get; init; } = "Models";
+    // Empty means the standard models folder (~/ARI/Models, or MODELS_PATH), which survives updates. A relative path here
+    // is taken from the install folder, so a config missing this key must not default to one.
+    public string                  ModelsPath { get; init; } = "";
     public List<LlamaServerConfig> Servers { get; init; } = new();
 }
 
