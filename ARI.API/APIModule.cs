@@ -93,7 +93,10 @@ public class APIModule : IAsyncDisposable
                 options.Filters.Add<ResponseShapeFilter>();
                 options.Filters.Add<SafeNames.Filter>();
             })
-            .AddApplicationPart(typeof(ThreadsController).Assembly);
+            .AddApplicationPart(typeof(ThreadsController).Assembly)
+            // The framework's own messages name internal parameters ("The req field is required"), so callers get one plain message.
+            .ConfigureApiBehaviorOptions(o => o.InvalidModelStateResponseFactory = _ =>
+                new Microsoft.AspNetCore.Mvc.BadRequestObjectResult(new { error = "The request was not in the expected format." }));
 
         // Every route sits behind ARI's own auth; a reverse proxy in front is still good defence.
 
@@ -150,6 +153,37 @@ public class APIModule : IAsyncDisposable
             }
         };
 
+        // Browser hardening on every response, static files and API alike. No HSTS: that belongs to the HTTPS proxy.
+        // The content security policy lets pages run only A·R·I's own script files and the few inline scripts written
+        // into its pages (allowed by their exact hash, worked out once at startup), so injected script can't run and
+        // reach this device's key. Ari's visuals get their own looser policy in a sandboxed frame page instead.
+        // A policy already set (uploaded SVGs) is left alone.
+        string inlineHashes = InlineScriptHashes(Paths.WwwRoot);
+        app.Use(async (ctx, next) =>
+        {
+            ctx.Response.OnStarting(() =>
+            {
+                IHeaderDictionary headers = ctx.Response.Headers;
+                string path = ctx.Request.Path.Value ?? "";
+                bool visualFrame = path.Equals("/visual-frame.html", StringComparison.OrdinalIgnoreCase);
+                headers["X-Content-Type-Options"] = "nosniff";
+                headers["Referrer-Policy"]        = "no-referrer";
+                // The visuals frame is sandboxed with no origin, which X-Frame-Options SAMEORIGIN would refuse; its policy's
+                // frame-ancestors, naming the app's own address, does that job instead.
+                if (!visualFrame)
+                    headers["X-Frame-Options"] = "DENY";
+                if (!headers.ContainsKey("Content-Security-Policy"))
+                    headers["Content-Security-Policy"] = visualFrame
+                        // In a sandboxed frame 'self' matches nothing, so the app's own address is named instead.
+                        ? VISUAL_FRAME_POLICY + $"http://{ctx.Request.Host.Value} https://{ctx.Request.Host.Value}"
+                        : PagePolicy(ctx, inlineHashes,
+                        // The control panel loads its chart and markdown libraries and a code theme from CDNs, so it picks up their updates.
+                        path.Equals("/controlpanel.html", StringComparison.OrdinalIgnoreCase));
+                return Task.CompletedTask;
+            });
+            await next();
+        });
+
         // Before the static files, so an uploaded logo replaces the built-in one.
         app.Use(BrandingStore.Middleware);
 
@@ -171,6 +205,8 @@ public class APIModule : IAsyncDisposable
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
         app.Use(async (ctx, next) =>
         {
+            E2ee.Keys? socketKeys = null;
+            string?    socketNonce = null;
             if (ctx.Request.Path == "/api/v1/client" || ctx.Request.Path == "/api/v1/listener/stream")
             {
                 // A page on another site or port must not open these sockets with the visitor's cookie.
@@ -192,7 +228,7 @@ public class APIModule : IAsyncDisposable
                     return;
                 }
                 ctx.User = principal;
-                if (!E2eeMiddleware.SocketAllowed(ctx))
+                if (!E2eeMiddleware.SocketAllowed(ctx, out socketKeys, out socketNonce))
                 {
                     ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     await ctx.Response.WriteAsJsonAsync(new { error = "This device must prove its key to open this connection. Reload the app.", e2eeRequired = true });
@@ -222,7 +258,7 @@ public class APIModule : IAsyncDisposable
                     return;
                 }
 
-                WebSocket ws  = await ctx.WebSockets.AcceptWebSocketAsync();
+                WebSocket ws  = E2eeMiddleware.Wrap(await ctx.WebSockets.AcceptWebSocketAsync(), socketKeys, socketNonce);
                 ILogger log = ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ARI.Client");
                 await ClientWebSocket.HandleAsync(ws, ctx, llmSvc, log);
                 return;
@@ -259,7 +295,7 @@ public class APIModule : IAsyncDisposable
                 string? userId   = ctx.User.FindFirst("displayName")?.Value ?? ctx.User.Identity?.Name;
                 ListenerSessionContext context      = new ListenerSessionContext(source, threadKey, userId);
 
-                WebSocket ws = await ctx.WebSockets.AcceptWebSocketAsync();
+                WebSocket ws = E2eeMiddleware.Wrap(await ctx.WebSockets.AcceptWebSocketAsync(), socketKeys, socketNonce);
                 await listener.HandleConnectionAsync(ws, context, ctx.RequestAborted);
                 return;
             }
@@ -289,6 +325,39 @@ public class APIModule : IAsyncDisposable
         await app.StartAsync(cancellationToken);
 
         loggerFactory.CreateLogger("ARI.API").LogInformation("ARI.API is ready. Listening on http://0.0.0.0:{Port}", config.Port);
+    }
+
+    private const string VISUAL_FRAME_POLICY =
+        "default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+        "style-src 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+        "img-src data: blob:; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+        "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors ";
+
+    private static string PagePolicy(HttpContext ctx, string inlineHashes, bool controlPanel)
+    {
+        string host = ctx.Request.Host.Value ?? "";
+        return $"default-src 'self'; script-src 'self'{inlineHashes}{(controlPanel ? " https://cdn.jsdelivr.net" : "")}; " +
+               $"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com{(controlPanel ? " https://cdnjs.cloudflare.com" : "")}; font-src 'self' data: https://fonts.gstatic.com; " +
+               "img-src 'self' data: blob:; media-src 'self' data: blob:; " +
+               $"connect-src 'self' ws://{host} wss://{host}; worker-src 'self'; manifest-src 'self'; frame-src 'self'; " +
+               "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    }
+
+    // " 'sha256-…'" for every inline <script> in the built pages, so exactly those may run and nothing injected later can.
+    private static string InlineScriptHashes(string wwwRoot)
+    {
+        System.Text.StringBuilder sb = new();
+        if (!Directory.Exists(wwwRoot))
+            return "";
+        foreach (string file in Directory.GetFiles(wwwRoot, "*.html"))
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                         File.ReadAllText(file), @"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            {
+                string hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(m.Groups[1].Value)));
+                if (!sb.ToString().Contains(hash))
+                    sb.Append(" 'sha256-").Append(hash).Append('\'');
+            }
+        return sb.ToString();
     }
 
     public async Task Stop(CancellationToken cancellationToken)

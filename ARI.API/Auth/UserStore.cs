@@ -89,6 +89,11 @@ public class UserStore
         AddColumnIfMissing(conn, "Users",    "SrpSalt",     "TEXT NOT NULL DEFAULT ''");
         AddColumnIfMissing(conn, "Users",    "SrpVerifier", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfMissing(conn, "Sessions", "E2eeKey",     "BLOB");
+
+        // Every session must have a device key, so any made before encrypted sign-in is signed out at startup.
+        using SqliteCommand purge = conn.CreateCommand();
+        purge.CommandText = "DELETE FROM Sessions WHERE E2eeKey IS NULL";
+        purge.ExecuteNonQuery();
     }
 
     private static void AddColumnIfMissing(SqliteConnection conn, string table, string column, string type)

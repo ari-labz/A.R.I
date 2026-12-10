@@ -97,9 +97,9 @@ function AccountStep({ onDone }: { onDone: (u: AuthUser, token: string) => void 
             <h2 style={h2}>Welcome to {aiName}</h2>
             <p style={p}>Create the admin account. The <b>Setup Token</b> is printed in ARI's log — in Docker or Portainer, open the container's logs and look for the boxed token.</p>
             <input style={input} placeholder="Setup Token (XXXX-XXXX-XXXX)" value={token} onChange={e => setTok(e.target.value)} autoFocus disabled={busy} />
-            <input style={input} placeholder="Choose a username" autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} disabled={busy} />
-            <input style={input} type="password" placeholder="Choose a password (8+ characters)" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
-            <input style={input} type="password" placeholder="Confirm password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} disabled={busy} />
+            <input style={input} placeholder="Choose a username" maxLength={50} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} disabled={busy} />
+            <input style={input} type="password" placeholder="Choose a password (8+ characters)" maxLength={50} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
+            <input style={input} type="password" placeholder="Confirm password" maxLength={50} autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} disabled={busy} />
             {error && <p style={errorStyle}>{error}</p>}
             <button type="submit" style={btn(busy)} disabled={busy || !token || !username || !password}>{busy ? "Creating…" : "Create account"}</button>
         </form>

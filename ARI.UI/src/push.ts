@@ -23,9 +23,9 @@ export async function unregisterPush(): Promise<void> {
     } catch { /* best-effort */ }
 }
 
+// Requests sign in with the HttpOnly session cookie; no token is kept where scripts can read it.
 function bearer(): Record<string, string> {
-    const t = sessionStorage.getItem("ari_token")
-    return t ? { Authorization: `Bearer ${t}` } : {}
+    return {}
 }
 
 // The server files each device under the user who registered it.

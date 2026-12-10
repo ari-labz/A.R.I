@@ -75,6 +75,7 @@
 
     // A new salt and verifier for a password. Only these go to the server, never the password.
     async function makeVerifier(password) {
+        if (password.length < 8 || password.length > 50) throw new Error("Passwords must be 8 to 50 characters.")
         const salt = randomBytes(16)
         const x = await privateX(salt, password, PBKDF2_ITERATIONS)
         return { salt: bytesToHex(salt), verifier: bigToHex(modPow(G, x, N)) }
@@ -171,7 +172,6 @@
         const loginKeys = await deriveKeys(p.key, start.challengeId)
         const result = JSON.parse(dec.decode(await open(loginKeys.s2c, unb64(done.sealedLogin), `${VERSION}|login|${start.challengeId}`)))
         await saveKeys(await deriveKeys(p.key, result.sessionId))
-        refillProofs()
         return result
     }
 
@@ -192,6 +192,15 @@
     async function sealRequest(method, url, contentType, body) {
         const meta = { t: Date.now(), q: url.search, ct: contentType || null }
         return seal(keys.c2s, frame(meta, body), `${VERSION}|req|${method.toUpperCase()}|${url.pathname}`)
+    }
+
+    // Requests go through one fixed address with their real method and path sealed inside, so someone watching the
+    // connection can't tell which feature or chat is in use. Only paths in plain form can (the server checks the same).
+    const TUNNEL = "/api/v1/e2ee"
+    const tunnelable = path => /^(\/[A-Za-z0-9_\-~]+(\.[A-Za-z0-9_\-~]+)*)+\/?$/.test(path) && path !== TUNNEL
+    async function sealTunnelled(method, url, contentType, body) {
+        const meta = { t: Date.now(), q: url.search, ct: contentType || null, m: method.toUpperCase(), p: url.pathname }
+        return seal(keys.c2s, frame(meta, body), `${VERSION}|req|TUNNEL|${TUNNEL}`)
     }
 
     function streamOpener(res, requestNonce) {
@@ -222,21 +231,33 @@
         await ready
         const req = new Request(input, init)
         const url = new URL(req.url)
-        if (!shouldSeal(url)) return nativeFetch(input, init)
+        if (!shouldSeal(url)) {
+            const plainRes = await nativeFetch(input, init)
+            // No key here but the server holds one for this sign-in (the key was lost): sign out so the device can sign in again.
+            if (!keys && url.origin === location.origin && url.pathname.startsWith("/api/") && (plainRes.status === 401 || plainRes.status === 403)) {
+                const data = await plainRes.clone().json().catch(() => null)
+                if (data && data.e2eeSignOut) window.dispatchEvent(new CustomEvent("ari-e2ee-refused", { detail: data }))
+            }
+            return plainRes
+        }
 
         const method = req.method
         const hasBody = !["GET", "HEAD"].includes(method)
         const body = hasBody ? new Uint8Array(await req.arrayBuffer()) : new Uint8Array(0)
-        const sealed = await sealRequest(method, url, req.headers.get("Content-Type"), body)
+        const tunnel = tunnelable(url.pathname)
+        const sealed = tunnel
+            ? await sealTunnelled(method, url, req.headers.get("Content-Type"), body)
+            : await sealRequest(method, url, req.headers.get("Content-Type"), body)
         const requestNonce = b64(sealed.subarray(0, 12))
 
         const headers = new Headers(req.headers)
         headers.delete("Content-Type")
-        if (hasBody) { headers.set("X-ARI-E2EE", "1"); headers.set("Content-Type", "application/octet-stream") }
+        const sendBody = hasBody || tunnel
+        if (sendBody) { headers.set("X-ARI-E2EE", "1"); headers.set("Content-Type", "application/octet-stream") }
         else headers.set("X-ARI-E2EE-Env", b64(sealed))
 
-        const res = await nativeFetch(url.pathname, {
-            method, headers, body: hasBody ? sealed : undefined,
+        const res = await nativeFetch(tunnel ? TUNNEL : url.pathname, {
+            method: tunnel ? "POST" : method, headers, body: sendBody ? sealed : undefined,
             signal: req.signal, credentials: req.credentials, cache: req.cache, redirect: req.redirect, keepalive: init?.keepalive,
         })
 
@@ -252,9 +273,9 @@
             const h = new Headers(res.headers); h.delete("X-ARI-E2EE")
             return new Response(streamOpener(res, requestNonce), { status: res.status, statusText: res.statusText, headers: h })
         }
-        if (res.status === 403) {
+        if (res.status === 403 || res.status === 401) {
             const data = await res.clone().json().catch(() => null)
-            if (data && data.e2eeRequired) window.dispatchEvent(new CustomEvent("ari-e2ee-refused", { detail: data }))
+            if (data && data.e2eeSignOut) window.dispatchEvent(new CustomEvent("ari-e2ee-refused", { detail: data }))
         }
         return res
     }
@@ -276,11 +297,12 @@
         get CONNECTING() { return 0 } get OPEN() { return 1 } get CLOSED() { return 2 }
         async _connect() {
             const url = new URL(this.url)
-            const sealed = await sealRequest("GET", url, null, new Uint8Array(0))
+            const tunnel = tunnelable(url.pathname)
+            const sealed = tunnel ? await sealTunnelled("GET", url, null, new Uint8Array(0)) : await sealRequest("GET", url, null, new Uint8Array(0))
             if (this._closed) return
             const nonce = b64(sealed.subarray(0, 12))
             let seq = 0
-            const es = new NativeEventSource(`${url.pathname}?_e2ee=${b64url(sealed)}`, { withCredentials: this.withCredentials })
+            const es = new NativeEventSource(`${tunnel ? TUNNEL : url.pathname}?_e2ee=${b64url(sealed)}`, { withCredentials: this.withCredentials })
             this._es = es
             es.onopen = () => { this.readyState = 1; this._emit(new Event("open")) }
             es.onmessage = async e => {
@@ -374,33 +396,122 @@
     }, true)
 
     /* ── WebSockets ─────────────────────────────────────────────────── */
-    // A socket opens synchronously but sealing is async, so a few fresh proofs per socket path are kept ready.
-    // The proof only shows this device holds its key; the frames themselves are not sealed yet.
+    // A stand-in for WebSocket on A·R·I's sockets. Sealing is async, so the native socket opens once a proof is ready:
+    // a fresh sealed envelope for "GET <path>" that also carries the real query, so the thread key never travels in the clear.
+    // Every message is then one sealed binary frame: [type byte: 0 text, 1 binary][payload], sealed with
+    // "ws|openNonce|direction|sequence", so frames can't be altered, dropped, reordered, replayed or moved to another socket.
     const SOCKET_PATHS = ["/api/v1/client", "/api/v1/listener/stream"]
-    const proofs = new Map()
-    async function refillProofs() {
-        if (!keys) return
-        for (const p of SOCKET_PATHS) {
-            const list = []
-            for (let i = 0; i < 3; i++) list.push(b64url(await sealRequest("GET", new URL(p, location.href), null, new Uint8Array(0))))
-            proofs.set(p, list)
+    const NativeWebSocket = window.WebSocket
+
+    class SealedWebSocket extends EventTarget {
+        static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3
+        constructor(url, protocols) {
+            super()
+            this.url = url.href
+            this.protocol = ""
+            this.extensions = ""
+            this.binaryType = "blob"
+            this.readyState = 0
+            this.bufferedAmount = 0
+            this.onopen = this.onmessage = this.onerror = this.onclose = null
+            this._sendSeq = 0; this._recvSeq = 0
+            this._sendChain = Promise.resolve(); this._recvChain = Promise.resolve()
+            this._closeWanted = null
+            this._open(url, protocols).catch(() => this._fail(1006, "could not encrypt the connection"))
+        }
+        get CONNECTING() { return 0 } get OPEN() { return 1 } get CLOSING() { return 2 } get CLOSED() { return 3 }
+        async _open(url, protocols) {
+            await ready
+            if (!keys) throw new Error("no device key")
+            const proof = await sealRequest("GET", url, null, new Uint8Array(0))
+            this._nonce = b64(proof.subarray(0, 12))
+            if (this._closeWanted) { this._finish(this._closeWanted[0], this._closeWanted[1]); return }
+            const wire = new URL(url.pathname, url.href)
+            wire.searchParams.set("_e2ee", b64url(proof))
+            const ws = protocols === undefined ? new NativeWebSocket(wire.href) : new NativeWebSocket(wire.href, protocols)
+            ws.binaryType = "arraybuffer"
+            this._ws = ws
+            ws.onopen = () => { this.protocol = ws.protocol; this.readyState = 1; this._emit(new Event("open")) }
+            ws.onmessage = e => {
+                const seq = this._recvSeq++
+                this._recvChain = this._recvChain.then(async () => {
+                    let plain
+                    try { plain = await open(keys.s2c, new Uint8Array(e.data), `${VERSION}|ws|${this._nonce}|s2c|${seq}`) }
+                    catch { ws.close(4001, "message could not be decrypted"); return }
+                    const body = plain.subarray(1)
+                    const data = plain[0] === 0 ? dec.decode(body)
+                        : this.binaryType === "arraybuffer" ? body.slice().buffer : new Blob([body])
+                    this._emit(new MessageEvent("message", { data, origin: location.origin }))
+                })
+            }
+            ws.onerror = () => this._emit(new Event("error"))
+            ws.onclose = e => this._recvChain.then(() => this._finish(e.code, e.reason, e.wasClean))
+        }
+        send(data) {
+            if (this.readyState !== 1) throw new DOMException("WebSocket is not open", "InvalidStateError")
+            const seq = this._sendSeq++
+            this._sendChain = this._sendChain.then(async () => {
+                let type = 1, bytes
+                if (typeof data === "string") { type = 0; bytes = enc.encode(data) }
+                else if (data instanceof Blob) bytes = new Uint8Array(await data.arrayBuffer())
+                else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+                else bytes = new Uint8Array(data)
+                const sealed = await seal(keys.c2s, concat(new Uint8Array([type]), bytes), `${VERSION}|ws|${this._nonce}|c2s|${seq}`)
+                if (this._ws && this._ws.readyState === 1) this._ws.send(sealed)
+            }).catch(() => { })
+        }
+        close(code, reason) {
+            if (this.readyState >= 2) return
+            this.readyState = 2
+            if (!this._ws) { this._closeWanted = [code || 1000, reason || ""]; return }
+            this._sendChain.then(() => this._ws.close(code, reason))
+        }
+        _fail(code, reason) { this._emit(new Event("error")); this._finish(code, reason, false) }
+        _finish(code, reason, wasClean) {
+            if (this.readyState === 3) return
+            this.readyState = 3
+            this._emit(new CloseEvent("close", { code: code || 1006, reason: reason || "", wasClean: !!wasClean }))
+        }
+        _emit(evt) {
+            const handler = this["on" + evt.type]
+            if (typeof handler === "function") handler.call(this, evt)
+            this.dispatchEvent(evt)
         }
     }
-    ready.then(refillProofs)
-    setInterval(refillProofs, 45000)
-    const NativeWebSocket = window.WebSocket
+
     function PatchedWebSocket(url, protocols) {
         const u = new URL(url, location.href)
         const asHttp = new URL(u.href.replace(/^ws/, "http"))
-        if (keys && asHttp.host === location.host && SOCKET_PATHS.includes(u.pathname)) {
-            const proof = (proofs.get(u.pathname) || []).shift()
-            if (proof) u.searchParams.set("_e2ee", proof)
-            refillProofs()
-        }
-        return protocols === undefined ? new NativeWebSocket(u.href) : new NativeWebSocket(u.href, protocols)
+        if (keys && asHttp.host === location.host && SOCKET_PATHS.includes(u.pathname))
+            return new SealedWebSocket(asHttp, protocols)
+        return protocols === undefined ? new NativeWebSocket(url) : new NativeWebSocket(url, protocols)
     }
     PatchedWebSocket.prototype = NativeWebSocket.prototype
     for (const k of ["CONNECTING", "OPEN", "CLOSING", "CLOSED"]) PatchedWebSocket[k] = NativeWebSocket[k]
+
+    /* ── Desktop app ───────────────────────────────────────────────── */
+    // Project sync runs in the Desktop app's main process, which can't reach this device's key, so it asks this page
+    // to make its requests through the sealed fetch.
+    if (window.electronBridge && window.electronBridge.onSealedFetch) {
+        window.electronBridge.onSealedFetch(async ({ url, method, headers, body }) => {
+            const res = await sealedFetch(url, { method, headers, body: body ? new Uint8Array(body) : undefined })
+            return { status: res.status, contentType: res.headers.get("Content-Type"), body: new Uint8Array(await res.arrayBuffer()) }
+        })
+    }
+
+    /* ── lost or mismatched key ─────────────────────────────────────── */
+    // When the server can't open this device's requests (its key was lost, or belongs to another session), the device
+    // forgets its key, signs out and reloads, which lands on the sign-in screen. Once per page, so it can never loop.
+    let recovering = false
+    window.addEventListener("ari-e2ee-refused", async () => {
+        if (recovering) return
+        recovering = true
+        try { if (sessionStorage.getItem("ari-e2ee-recovered") === String(Math.floor(Date.now() / 60000))) return } catch { }
+        try { sessionStorage.setItem("ari-e2ee-recovered", String(Math.floor(Date.now() / 60000))) } catch { }
+        await clearKeys()
+        await nativeFetch("/api/v1/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => { })
+        location.reload()
+    })
 
     window.fetch = sealedFetch
     window.EventSource = PatchedEventSource

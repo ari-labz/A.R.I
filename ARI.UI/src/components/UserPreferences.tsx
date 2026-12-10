@@ -229,7 +229,7 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
                                 style={inputStyle}
                                 value={displayName}
                                 onChange={e => setDisplayName(e.target.value)}
-                                maxLength={40}
+                                maxLength={50}
                                 disabled={nameLoading}
                             />
                             <button type="submit" style={saveBtn(nameLoading)} disabled={nameLoading}>
@@ -250,8 +250,8 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
                         {pwOpen && (
                             <form onSubmit={savePassword} style={pwForm}>
                                 <input style={inputStyle} type="password" placeholder="Current password" autoComplete="current-password" value={currentPw} onChange={e => setCurrentPw(e.target.value)} disabled={pwLoading} />
-                                <input style={inputStyle} type="password" placeholder="New password"     autoComplete="new-password"     value={newPw}     onChange={e => setNewPw(e.target.value)}     disabled={pwLoading} />
-                                <input style={inputStyle} type="password" placeholder="Confirm password" autoComplete="new-password"     value={confirmPw} onChange={e => setConfirmPw(e.target.value)} disabled={pwLoading} />
+                                <input style={inputStyle} type="password" placeholder="New password"     maxLength={50} autoComplete="new-password"     value={newPw}     onChange={e => setNewPw(e.target.value)}     disabled={pwLoading} />
+                                <input style={inputStyle} type="password" placeholder="Confirm password" maxLength={50} autoComplete="new-password"     value={confirmPw} onChange={e => setConfirmPw(e.target.value)} disabled={pwLoading} />
                                 {pwError  && <p style={errorStyle}>{pwError}</p>}
                                 {pwSaved  && <p style={successStyle}>Password changed.</p>}
                                 <button type="submit" style={saveBtn(pwLoading)} disabled={pwLoading}>

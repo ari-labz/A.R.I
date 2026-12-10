@@ -9,39 +9,25 @@ export interface AuthUser {
     role:               UserRole
     displayName:        string
     mustChangePassword: boolean
+    setupComplete?:     boolean | null
+    tutorialComplete?:  boolean | null
 }
 
 // ── Token storage ─────────────────────────────────────────────────────────────
-// Desktop (electronBridge): persisted across restarts via the bridge (30-day JWT).
-// Browser: sessionStorage for the life of the tab, backed by the HttpOnly `ari_session`
-// cookie the server sets at login. The cookie is what keeps the user signed in after the
-// tab is closed — requests with no token still authenticate on it.
-
-type BridgeWithAuth = typeof window.electronBridge & {
-    getToken(): string | null
-    setToken(token: string): void
-    clearToken(): void
-}
-
-function bridge(): BridgeWithAuth | null {
-    const b = window.electronBridge as BridgeWithAuth | undefined
-    return b && typeof b.getToken === "function" ? b : null
-}
+// The sign-in token is never kept where page scripts can read it: the server sets it as the HttpOnly `ari_session`
+// cookie, and every request authenticates on that (plus this device's key). These stay so callers needn't change,
+// and to clear a copy an older version left behind.
 
 export function getToken(): string | null {
-    return bridge()?.getToken() ?? sessionStorage.getItem(TOKEN_KEY)
+    return null
 }
 
-export function setToken(token: string): void {
-    const b = bridge()
-    if (b) b.setToken(token)
-    else   sessionStorage.setItem(TOKEN_KEY, token)
+export function setToken(_token: string): void {
+    clearToken()
 }
 
 export function clearToken(): void {
-    const b = bridge()
-    if (b) b.clearToken()
-    else   sessionStorage.removeItem(TOKEN_KEY)
+    try { sessionStorage.removeItem(TOKEN_KEY) } catch { /* storage blocked */ }
 }
 
 // ── Fetch helpers ─────────────────────────────────────────────────────────────

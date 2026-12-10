@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using ARI.API.Auth;
+using ARI.API.Setup;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ARI.API.Controllers;
@@ -21,6 +22,8 @@ public class MeController(UserStore users) : ControllerBase
             Role = user.Role.ToString(),
             user.DisplayName,
             user.MustChangePassword,
+            SetupComplete    = user.Role == Role.Admin ? SetupState.SetupComplete : (bool?)null,
+            TutorialComplete = user.Role == Role.Admin ? SetupState.TutorialComplete : (bool?)null,
             Sessions = users.GetSessionsForUser(user.Id).Select(s => new
             {
                 s.SessionId,

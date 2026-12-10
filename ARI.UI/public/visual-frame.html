@@ -1,0 +1,11 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body><script>
+// Ari's visuals (charts, diagrams, small pages) are drawn in here, apart from the app. The frame is sandboxed with no
+// origin of its own, and the server gives this page its own looser security policy, so the app's strict one can stay strict.
+// The parent sends the finished document once; it replaces this page.
+addEventListener("message", e => {
+    if (e.source !== parent || !e.data || typeof e.data.ariVisualDocument !== "string") return
+    document.open(); document.write(e.data.ariVisualDocument); document.close()
+}, { once: true })
+parent.postMessage({ ariVisualFrameReady: true }, "*")
+</script></body></html>

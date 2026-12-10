@@ -87,6 +87,7 @@ public static class E2ee
     public static string ResponseAad(string requestNonce)              => $"{VERSION}|res|{requestNonce}";
     public static string StreamAad(string requestNonce, long sequence) => $"{VERSION}|sse|{requestNonce}|{sequence}";
     public static string LoginAad(string challengeId)                  => $"{VERSION}|login|{challengeId}";
+    public static string SocketAad(string openNonce, string direction, long sequence) => $"{VERSION}|ws|{openNonce}|{direction}|{sequence}";
     /// ##########################
 
 

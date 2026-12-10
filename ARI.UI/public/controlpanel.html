@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/gridstack.min.css" />
   <link rel="stylesheet" href="/css/gridstack-extra.min.css" />
   <!-- Seals every /api call with this device's key; must load before anything that calls fetch. -->
-  <script src="/e2ee.js?v=2"></script>
+  <script src="/e2ee.js?v=6"></script>
   <script src="/js/gridstack-all.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3/dist/chartjs-plugin-annotation.min.js"></script>
@@ -597,6 +597,9 @@ body.cp-win32 #cp-win-controls { display: flex; }
 .pr-chip { display: inline-block; margin: 0 6px 4px 0; padding: 1px 7px; border-radius: 5px; background: var(--user-bubble); font: 12px ui-monospace, Menlo, monospace; cursor: help; }
 .cu-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 12px 14px; font-size: 13px; font-weight: 600; color: var(--text-dim); cursor: pointer; }
 .cu-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  /* Hover by CSS, since the page's security policy allows no inline event handlers. */
+  .dbg-refresh { color: var(--text-dim); }
+  .dbg-refresh:hover { color: var(--text); }
 </style>
 <link rel="stylesheet" href="/css/colours.css?v=3">
 <script src="/js/theme.js?v=3"></script>
@@ -1071,7 +1074,7 @@ body.cp-win32 #cp-win-controls { display: flex; }
         <div id="um-reset-panel" style="display:none;margin-top:24px;padding:16px 18px;border:1px solid var(--border);border-radius:10px;background:var(--user-bubble);">
           <div style="font-size:13px;font-weight:600;margin-bottom:10px;">Reset password for <span id="um-reset-name"></span></div>
           <div style="display:flex;gap:10px;align-items:center;">
-            <input id="um-reset-pw" class="vs-input" type="text" placeholder="New temporary password (min. 6 chars)" style="flex:1;">
+            <input id="um-reset-pw" class="vs-input" type="text" maxlength="50" placeholder="New temporary password (8 to 50 characters)" style="flex:1;">
             <button class="vs-btn-primary" id="um-reset-save" type="button">Set password</button>
             <button class="vs-btn-outline" id="um-reset-cancel" type="button">Cancel</button>
           </div>
@@ -1086,11 +1089,11 @@ body.cp-win32 #cp-win-controls { display: flex; }
         <div style="display:flex;flex-direction:column;gap:12px;">
           <div>
             <label style="font-size:12px;font-weight:600;color:var(--text-dim);display:block;margin-bottom:4px;">Username</label>
-            <input id="nu-username" class="vs-input" type="text" placeholder="e.g. alice" style="width:100%;">
+            <input id="nu-username" class="vs-input" type="text" maxlength="50" placeholder="e.g. alice" style="width:100%;">
           </div>
           <div>
             <label style="font-size:12px;font-weight:600;color:var(--text-dim);display:block;margin-bottom:4px;">Temporary password</label>
-            <input id="nu-password" class="vs-input" type="text" placeholder="min. 6 characters" style="width:100%;">
+            <input id="nu-password" class="vs-input" type="text" maxlength="50" placeholder="8 to 50 characters" style="width:100%;">
           </div>
           <div>
             <label style="font-size:12px;font-weight:600;color:var(--text-dim);display:block;margin-bottom:4px;">Role</label>
@@ -1777,7 +1780,7 @@ body.cp-win32 #cp-win-controls { display: flex; }
         <div class="dbg-sidebar">
           <div class="dbg-sidebar-head">
             <span class="dbg-sidebar-title">Threads</span>
-            <button id="dbg-refresh-btn" title="Refresh thread list" style="background:none;border:none;cursor:pointer;color:var(--text-dim);padding:3px 5px;border-radius:5px;font-size:16px;line-height:1;transition:color .1s;" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--text-dim)'">↻</button>
+            <button id="dbg-refresh-btn" title="Refresh thread list" class="dbg-refresh" style="background:none;border:none;cursor:pointer;padding:3px 5px;border-radius:5px;font-size:16px;line-height:1;transition:color .1s;">↻</button>
           </div>
           <div class="dbg-thread-list" id="dbg-thread-list">
             <div class="cp-placeholder" style="padding:10px 12px;">Select a tab to load threads</div>

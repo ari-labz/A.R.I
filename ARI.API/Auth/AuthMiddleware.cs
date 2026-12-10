@@ -73,6 +73,13 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
                 return;
             }
 
+            // A personal token isn't covered by the device encryption, so from another machine it only works over HTTPS.
+            if (sessionId.StartsWith(PAT_SESSION_PREFIX, StringComparison.Ordinal) && !ClientAddress.IsHttps(ctx) && !ClientAddress.IsLocal(ctx))
+            {
+                await Deny(ctx, StatusCodes.Status403Forbidden, "Personal access tokens only work over HTTPS from another machine.");
+                return;
+            }
+
             ctx.User = principal;
             store.TouchSession(sessionId);
 
@@ -80,28 +87,33 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
             if (int.TryParse(subStr, out int userId))
                 store.TouchLastActive(userId);
 
-            string path = ctx.Request.Path.Value ?? "";
-
-            // A temporary password must be replaced first: only reading who you are, changing it and signing out work until then.
-            if (int.TryParse(subStr, out int mustId) && store.GetById(mustId)?.MustChangePassword == true
-                && !(path.Equals("/api/v1/me", StringComparison.OrdinalIgnoreCase) && (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsPatch(ctx.Request.Method)))
-                && !path.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase))
+            // A tunnelled request's real path is only known once E2eeMiddleware opens it, and it runs this check then.
+            if (!(ctx.Request.Path.Value ?? "").Equals(E2eeMiddleware.TUNNEL_PATH, StringComparison.OrdinalIgnoreCase)
+                && PathRefusal(ctx, principal, store) is { } refusal)
             {
-                await Deny(ctx, StatusCodes.Status403Forbidden, "Change your temporary password first.");
+                await Deny(ctx, StatusCodes.Status403Forbidden, refusal);
                 return;
-            }
-
-            if (IsAdminOnly(path))
-            {
-                if (!principal.IsAdmin())
-                {
-                    await Deny(ctx, StatusCodes.Status403Forbidden, "Only an admin can do this.");
-                    return;
-                }
             }
         }
 
         await next(ctx);
+    }
+
+    // The rules that depend on where a request is going. E2eeMiddleware runs them again once it has opened a request
+    // whose real path was hidden inside the encryption, so a hidden path gets exactly the same checks.
+    public static string? PathRefusal(HttpContext ctx, ClaimsPrincipal principal, UserStore store)
+    {
+        string path = ctx.Request.Path.Value ?? "";
+
+        // A temporary password must be replaced first: only reading who you are, changing it and signing out work until then.
+        if (int.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out int mustId) && store.GetById(mustId)?.MustChangePassword == true
+            && !(path.Equals("/api/v1/me", StringComparison.OrdinalIgnoreCase) && (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsPatch(ctx.Request.Method)))
+            && !path.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase))
+            return "Change your temporary password first.";
+
+        if (IsAdminOnly(path) && !principal.IsAdmin())
+            return "Only an admin can do this.";
+        return null;
     }
 
     public const string PAT_PREFIX = "ari_pat_";
@@ -109,27 +121,37 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
 
     public static string HashToken(string token) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
 
-    // A personal token carries its owner's permissions as they are now: the role is read fresh, so a demoted owner's tokens are demoted too.
+    // Both kinds carry their owner's permissions as they are now: the role and name are read fresh on every request,
+    // so a demoted or renamed user is demoted or renamed straight away, not when their sign-in expires.
     private static ClaimsPrincipal? ResolvePrincipal(string token, UserStore store, AuthService auth)
     {
         if (!token.StartsWith(PAT_PREFIX, StringComparison.Ordinal))
-            return auth.ValidateToken(token);
+        {
+            ClaimsPrincipal? signedIn = auth.ValidateToken(token);
+            string? sessionClaim = signedIn?.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
+            if (signedIn is null || sessionClaim is null
+                || !int.TryParse(signedIn.FindFirstValue(ClaimTypes.NameIdentifier), out int userId) || store.GetById(userId) is not { } user)
+                return null;
+            return Fresh(user, sessionClaim, "Jwt");
+        }
 
         PersonalToken? pat = store.FindTokenByHash(HashToken(token));
         if (pat is null || store.GetById(pat.UserId) is not { } owner)
             return null;
         store.TouchToken(pat.Id, pat.LastUsedAt);
-        return new ClaimsPrincipal(new ClaimsIdentity(
-        [
-            new Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, owner.Id.ToString()),
-            new Claim(ClaimTypes.NameIdentifier,                                   owner.Id.ToString()),
-            new Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti, PAT_SESSION_PREFIX + pat.Id),
-            new Claim(ClaimTypes.Name,                                             owner.Username),
-            new Claim(ClaimTypes.Role,                                             owner.Role.ToString()),
-            new Claim("displayName",                                               owner.DisplayName),
-            new Claim("mustChangePassword",                                        owner.MustChangePassword ? "true" : "false"),
-        ], "PersonalToken"));
+        return Fresh(owner, PAT_SESSION_PREFIX + pat.Id, "PersonalToken");
     }
+
+    private static ClaimsPrincipal Fresh(User user, string sessionId, string kind) => new(new ClaimsIdentity(
+    [
+        new Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+        new Claim(ClaimTypes.NameIdentifier,                                   user.Id.ToString()),
+        new Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti, sessionId),
+        new Claim(ClaimTypes.Name,                                             user.Username),
+        new Claim(ClaimTypes.Role,                                             user.Role.ToString()),
+        new Claim("displayName",                                               user.DisplayName),
+        new Claim("mustChangePassword",                                        user.MustChangePassword ? "true" : "false"),
+    ], kind, ClaimTypes.Name, ClaimTypes.Role));
 
     public static bool UsedPersonalToken(ClaimsPrincipal user)
         => user.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti)?.StartsWith(PAT_SESSION_PREFIX, StringComparison.Ordinal) == true;
@@ -181,6 +203,8 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
 
         string? sessionId = principal.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
         if (sessionId is null || (!sessionId.StartsWith(PAT_SESSION_PREFIX, StringComparison.Ordinal) && store.GetSession(sessionId) is null))
+            return null;
+        if (sessionId.StartsWith(PAT_SESSION_PREFIX, StringComparison.Ordinal) && !ClientAddress.IsHttps(ctx) && !ClientAddress.IsLocal(ctx))
             return null;
 
         // Same rule as the REST routes: a temporary password has to be replaced first.

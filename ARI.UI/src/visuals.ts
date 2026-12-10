@@ -15,6 +15,9 @@ function baseStyle(host: HTMLElement): string {
 const cache = new Map<string, string>()
 let nextId = 1
 const frames = new Map<string, HTMLIFrameElement>()
+// Each frame loads /visual-frame.html, which has its own looser security policy, and is sent its document once ready.
+// srcdoc would inherit the app's strict policy and stop the visual's scripts.
+const pending = new Map<HTMLIFrameElement, string>()
 
 function wrap(html: string, id: string, host: HTMLElement): string {
     // So the frame grows to fit.
@@ -44,7 +47,8 @@ async function mount(el: HTMLElement) {
         frame.setAttribute("referrerpolicy", "no-referrer")
         frame.title = el.dataset.visualName ?? "Visual"
         frame.style.cssText = "width:100%;height:260px;border:0;display:block;background:transparent;color-scheme:normal"
-        frame.srcdoc = wrap(html, id, el)
+        pending.set(frame, wrap(html, id, el))
+        frame.src = "/visual-frame.html?v=1"
         frames.set(id, frame)
         el.replaceChildren(frame)
     } catch {
@@ -58,6 +62,11 @@ export function startVisuals() {
     started = true
     window.addEventListener("message", e => {
         const d = e.data
+        if (d && typeof d === "object" && d.ariVisualFrameReady === true) {
+            for (const [f, doc] of pending)
+                if (e.source === f.contentWindow) { pending.delete(f); f.contentWindow!.postMessage({ ariVisualDocument: doc }, "*") }
+            return
+        }
         if (!d || typeof d !== "object" || typeof d.ariVisual !== "string" || typeof d.height !== "number") return
         const f = frames.get(d.ariVisual)
         if (f && e.source === f.contentWindow) f.style.height = Math.min(Math.max(d.height, 60), 1400) + "px"

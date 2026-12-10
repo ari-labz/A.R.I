@@ -22,6 +22,10 @@ public static class ClientAddress
         => ctx.Request.IsHttps
            || (Trusts(ctx) && ctx.Request.Headers["X-Forwarded-Proto"].ToString().Equals("https", StringComparison.OrdinalIgnoreCase));
 
+    // True when the request comes from this machine itself rather than over the network.
+    public static bool IsLocal(HttpContext ctx)
+        => System.Net.IPAddress.TryParse(Of(ctx), out System.Net.IPAddress? ip) && System.Net.IPAddress.IsLoopback(ip);
+
     private static bool Trusts(HttpContext ctx)
         => ctx.RequestServices.GetService<APIConfig>()?.TrustForwardedHeaders == true;
 }

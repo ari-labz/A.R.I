@@ -15,12 +15,14 @@ namespace ARI.API.Auth;
 //           seal(c2s, [u32 metaLength][meta JSON {t, q, ct}][body], "req|METHOD|path")
 // Response: seal(s2c, [u32 metaLength][meta JSON {ct}][body], "res|requestNonce"), or for event streams one sealed
 //           "data:" line per event, sealed with "sse|requestNonce|sequence".
-public partial class E2eeMiddleware(RequestDelegate next)
+public class E2eeMiddleware(RequestDelegate next)
 {
-    [System.Text.RegularExpressions.GeneratedRegex(@"^/api/v1/projects/[^/]+/sync/[a-z]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
-    private static partial System.Text.RegularExpressions.Regex DesktopSyncPath();
+    // M and P are the real method and path of a request sent through the tunnel; they are null for one sent to its own path.
+    private record RequestMeta(long T, string? Q, string? Ct, string? M = null, string? P = null);
 
-    private record RequestMeta(long T, string? Q, string? Ct);
+    // Every sealed request can go here, with its real method and path inside the encryption, so someone watching the
+    // connection sees only that this device talked to A·R·I, not which feature or which chat.
+    public const string TUNNEL_PATH = "/api/v1/e2ee";
 
     public async Task InvokeAsync(HttpContext ctx)
     {
@@ -37,15 +39,21 @@ public partial class E2eeMiddleware(RequestDelegate next)
         UserSession? session = store.GetSession(sessionId);
         if (session?.E2eeKey is null)
         {
-            await next(ctx);
+            // A session from before encrypted sign-in: it is signed out, so the device comes back through the encrypted sign-in.
+            if (session is not null)
+                store.RevokeSession(sessionId);
+            AuthCookie.Clear(ctx.Response);
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Sign in again to turn on encryption for this device.", e2eeRequired = true, e2eeSignOut = true });
             return;
         }
 
         E2ee.Keys keys = E2ee.For(session);
         byte[]? sealedRequest = await ReadEnvelope(ctx);
-        if (sealedRequest is null && session.IsDesktop && DesktopSyncPath().IsMatch(path))
+        // A device that lost its key can still sign itself out, so it can come back through the encrypted sign-in.
+        // Someone holding only a stolen cookie can do no more with this than end that session.
+        if (sealedRequest is null && HttpMethods.IsPost(ctx.Request.Method) && path.Equals("/api/v1/auth/logout", StringComparison.OrdinalIgnoreCase))
         {
-            // Known gap: the Desktop app's project sync runs in its main process, which can't reach the key kept in the window.
             await next(ctx);
             return;
         }
@@ -55,7 +63,8 @@ public partial class E2eeMiddleware(RequestDelegate next)
             return;
         }
 
-        byte[]? plain = E2ee.Open(keys.ClientToServer, sealedRequest, E2ee.RequestAad(ctx.Request.Method, path));
+        bool tunnelled = path.Equals(TUNNEL_PATH, StringComparison.OrdinalIgnoreCase);
+        byte[]? plain = E2ee.Open(keys.ClientToServer, sealedRequest, E2ee.RequestAad(tunnelled ? "TUNNEL" : ctx.Request.Method, tunnelled ? TUNNEL_PATH : path));
         if (plain is null || !TrySplit(plain, out RequestMeta? meta, out byte[] body) || meta is null)
         {
             await Refuse(ctx, "This request could not be decrypted. Sign in again on this device.");
@@ -64,8 +73,28 @@ public partial class E2eeMiddleware(RequestDelegate next)
         string requestNonce = E2ee.NonceOf(sealedRequest);
         if (!E2ee.Fresh(sessionId, requestNonce, meta.T))
         {
-            await Refuse(ctx, "This request is stale or was already used. Check the device's clock, or reload.");
+            await Refuse(ctx, "This request is stale or was already used. Check the device's clock, or reload.", signOut: false);
             return;
+        }
+
+        if (tunnelled)
+        {
+            string realPath = meta.P ?? "";
+            if (string.IsNullOrEmpty(meta.M) || !realPath.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+                || realPath.Equals(TUNNEL_PATH, StringComparison.OrdinalIgnoreCase) || !PlainPath(realPath))
+            {
+                await Refuse(ctx, "This request could not be decrypted. Sign in again on this device.");
+                return;
+            }
+            ctx.Request.Method = meta.M.ToUpperInvariant();
+            ctx.Request.Path   = realPath;
+            // The checks AuthMiddleware made were against the tunnel's address; make them again against the real one.
+            if (AuthMiddleware.PathRefusal(ctx, ctx.User, store) is { } refusal)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await ctx.Response.WriteAsJsonAsync(new { error = refusal });
+                return;
+            }
         }
 
         ctx.Request.QueryString   = string.IsNullOrEmpty(meta.Q) ? QueryString.Empty : new QueryString(meta.Q.StartsWith('?') ? meta.Q : "?" + meta.Q);
@@ -92,17 +121,21 @@ public partial class E2eeMiddleware(RequestDelegate next)
     /// ##########################
     ///     WebSockets
     /// ##########################
-    // The two sockets are opened before this middleware runs and their frames are not sealed yet (a known gap), but a session
-    // with a key must still prove it holds the key to open one, so a stolen cookie can't. The proof is a fresh sealed envelope
-    // for "GET <path>" in the _e2ee query value.
-    public static bool SocketAllowed(HttpContext ctx)
+    // The two sockets are opened before this middleware runs. A session with a key must prove it holds the key to open one
+    // (a fresh sealed envelope for "GET <path>" in the _e2ee query value), and then every frame is sealed by SealedWebSocket.
+    // Returns false to refuse; keys and openNonce are null for a session that has no key (a personal access token).
+    public static bool SocketAllowed(HttpContext ctx, out E2ee.Keys? keys, out string? openNonce)
     {
+        keys = null;
+        openNonce = null;
         string? sessionId = ctx.User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
-        if (sessionId is null || sessionId.StartsWith(AuthMiddleware.PAT_SESSION_PREFIX, StringComparison.Ordinal))
+        if (sessionId is null)
+            return false;
+        if (sessionId.StartsWith(AuthMiddleware.PAT_SESSION_PREFIX, StringComparison.Ordinal))
             return true;
         UserSession? session = ctx.RequestServices.GetRequiredService<UserStore>().GetSession(sessionId);
         if (session?.E2eeKey is null)
-            return true;
+            return false;
         string raw = ctx.Request.Query[E2ee.QUERY_PARAM].ToString();
         if (raw.Length == 0)
             return false;
@@ -115,10 +148,21 @@ public partial class E2eeMiddleware(RequestDelegate next)
         {
             return false;
         }
-        byte[]? plain = E2ee.Open(E2ee.For(session).ClientToServer, sealedProof, E2ee.RequestAad("GET", ctx.Request.Path.Value ?? ""));
-        return plain is not null && TrySplit(plain, out RequestMeta? meta, out _) && meta is not null
-            && E2ee.Fresh(sessionId, E2ee.NonceOf(sealedProof), meta.T);
+        E2ee.Keys sessionKeys = E2ee.For(session);
+        byte[]? plain = E2ee.Open(sessionKeys.ClientToServer, sealedProof, E2ee.RequestAad("GET", ctx.Request.Path.Value ?? ""));
+        if (plain is null || !TrySplit(plain, out RequestMeta? meta, out _) || meta is null
+            || !E2ee.Fresh(sessionId, E2ee.NonceOf(sealedProof), meta.T))
+            return false;
+        // The socket's real query (thread key, source) travels inside the proof, so it is sealed too.
+        if (!string.IsNullOrEmpty(meta.Q))
+            ctx.Request.QueryString = new QueryString(meta.Q.StartsWith('?') ? meta.Q : "?" + meta.Q);
+        keys = sessionKeys;
+        openNonce = E2ee.NonceOf(sealedProof);
+        return true;
     }
+
+    public static System.Net.WebSockets.WebSocket Wrap(System.Net.WebSockets.WebSocket ws, E2ee.Keys? keys, string? openNonce) =>
+        keys is null || openNonce is null ? ws : new SealedWebSocket(ws, keys, openNonce);
     /// ##########################
 
 
@@ -147,6 +191,11 @@ public partial class E2eeMiddleware(RequestDelegate next)
         }
     }
 
+    // A hidden path must already be in plain, normal form (no empty or dot segments, no escapes), so the admin check
+    // and the router can't read it differently.
+    private static bool PlainPath(string p) =>
+        System.Text.RegularExpressions.Regex.IsMatch(p, @"^(/[A-Za-z0-9_\-~]+(\.[A-Za-z0-9_\-~]+)*)+/?$");
+
     private static bool TrySplit(byte[] plain, out RequestMeta? meta, out byte[] body)
     {
         meta = null;
@@ -168,10 +217,12 @@ public partial class E2eeMiddleware(RequestDelegate next)
         return true;
     }
 
-    private static async Task Refuse(HttpContext ctx, string message)
+    // signOut tells the device its key doesn't match this session, so it should sign out and sign in again;
+    // a stale or repeated request is refused without that, since the key itself is fine.
+    private static async Task Refuse(HttpContext ctx, string message, bool signOut = true)
     {
         ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
-        await ctx.Response.WriteAsJsonAsync(new { error = message, e2eeRequired = true });
+        await ctx.Response.WriteAsJsonAsync(new { error = message, e2eeRequired = true, e2eeSignOut = signOut });
     }
     /// ##########################
 

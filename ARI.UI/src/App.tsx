@@ -284,13 +284,13 @@ export default function App() {
     useEffect(() => {
         Promise.all([
             fetchMe(),
-            fetch("/api/v1/setup/status").then(r => r.json()).catch(() => null) as Promise<{ needsAccount: boolean; setupComplete: boolean; tutorialComplete: boolean } | null>,
+            fetch("/api/v1/setup/status").then(r => r.json()).catch(() => null) as Promise<{ needsAccount: boolean } | null>,
         ]).then(([user, setup]) => {
             if (setup?.needsAccount) {
                 setSetupStart("account")
                 setAuthState("needsSetup")
             }
-            else if (user && setup && !setup.setupComplete && user.role === "Admin") {
+            else if (user && user.setupComplete === false && user.role === "Admin") {
                 setAuthUser(user)
                 setSetupStart("model")
                 setAuthState("needsSetup")
@@ -298,7 +298,7 @@ export default function App() {
             else if (user) {
                 setAuthUser(user)
                 setAuthState("authed")
-                if (setup && !setup.tutorialComplete && user.role === "Admin") startTour()
+                if (user.tutorialComplete === false && user.role === "Admin") startTour()
             }
             else       setAuthState("needsLogin")
             // Dismisses the splash whether or not a thread loads.

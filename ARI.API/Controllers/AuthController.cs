@@ -58,13 +58,8 @@ public class AuthController(UserStore users, AuthService auth) : ControllerBase
             return Ok(new { upgraded = true });
         }
 
-        string      sessionId = Guid.NewGuid().ToString();
-        string      hint      = req.DeviceHint ?? (req.IsDesktop ? "ARI Desktop" : "Browser");
-        (string token, UserSession session)  = auth.IssueToken(user, sessionId, hint, req.IsDesktop);
-        users.CreateSession(session);
-        AuthCookie.Set(Response, token, req.IsDesktop, ClientAddress.IsHttps(HttpContext));
-
-        return Ok(new LoginResponse(token, user.Role.ToString(), user.DisplayName, user.MustChangePassword));
+        // The old sign-in only switches an account to encrypted sign-in now; it never makes an unencrypted session.
+        return StatusCode(StatusCodes.Status426UpgradeRequired, new { error = "Update or reload the app to sign in.", encryptedSignIn = true });
     }
     /// ##########################
 
@@ -82,6 +77,9 @@ public class AuthController(UserStore users, AuthService auth) : ControllerBase
         string username = (req.Username ?? "").Trim();
         if (username.Length == 0)
             return BadRequest(new { error = "Username is required." });
+        // Every real username fits; anything longer gets no challenge, so it can't be used to pile up server state.
+        if (username.Length > AccountRules.MAX_USERNAME_LENGTH)
+            return BadRequest(new { error = $"Usernames are at most {AccountRules.MAX_USERNAME_LENGTH} characters." });
         User? user = users.GetByUsername(username);
         SrpChallenges.Start start = SrpChallenges.Begin(user, username);
         bool legacy = user is { UsesSrp: false };

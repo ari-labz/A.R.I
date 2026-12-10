@@ -20,12 +20,8 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
     private readonly ILogger log = loggerFactory.CreateLogger("ARI.Setup");
 
     [HttpGet("status")]
-    public IActionResult Status() => Ok(new
-    {
-        needsAccount     = users.CountUsers() == 0,
-        setupComplete    = SetupState.SetupComplete,
-        tutorialComplete = SetupState.TutorialComplete,
-    });
+    // Anyone may ask, so it only says whether the first account still has to be made; signed-in admins read the rest from /api/v1/me.
+    public IActionResult Status() => Ok(new { needsAccount = users.CountUsers() == 0 });
 
     private static readonly object accountGate = new();
 
@@ -68,15 +64,8 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         SetupState.SetMaster(user.Id);
         log.LogInformation("[Setup] Admin account '{User}' created.", name);
 
-        // A device that sent a verifier signs in through the encrypted sign-in next, so no unencrypted session is made for it.
-        if (req.Verifier is not null)
-            return Ok(new { token = "", role = user.Role.ToString(), displayName = user.DisplayName, mustChangePassword = false });
-
-        string sessionId = Guid.NewGuid().ToString();
-        (string token, UserSession session) = auth.IssueToken(user, sessionId, "Browser", false);
-        users.CreateSession(session);
-        AuthCookie.Set(Response, token, false, ClientAddress.IsHttps(HttpContext));
-        return Ok(new { token, role = user.Role.ToString(), displayName = user.DisplayName, mustChangePassword = false });
+        // The device signs in through the encrypted sign-in next, so no unencrypted session is ever made here.
+        return Ok(new { token = "", role = user.Role.ToString(), displayName = user.DisplayName, mustChangePassword = false });
         }
     }
 }
