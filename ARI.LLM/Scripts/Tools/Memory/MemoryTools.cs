@@ -96,12 +96,12 @@ internal sealed class SearchBrain(Thread? thread = null) : Tool
         }
     };
 
-    internal override Task<ToolResult> Execute(string argsJson)
+    internal override async Task<ToolResult> Execute(string argsJson)
     {
         JsonElement a = Args.Parse(argsJson);
         string query = a.Str("query").Trim();
         if (query.Length == 0)
-            return Task.FromResult<ToolResult>("Error: 'query' is required.");
+            return "Error: 'query' is required.";
         int limit = Math.Clamp(a.Int("limit", DEFAULT_LIMIT), 1, 50);
 
         Brain.Index();
@@ -111,13 +111,33 @@ internal sealed class SearchBrain(Thread? thread = null) : Tool
             .Where(t => t.Length > 0)
             .ToList();
         List<SearchResult> hits = Brain.Search(terms, limit);
-        if (hits.Count == 0)
-            return Task.FromResult<ToolResult>($"No notes found for '{query}'. It likely has no note yet.");
-        if (thread is not null)
+        if (thread is not null && hits.Count > 0)
             hits = MoodAnchors.Rank(thread.Key, hits);
 
-        return Task.FromResult<ToolResult>(string.Join('\n', hits.Select(h => $"{h.Note.Title} — {h.Note.Name}")));
+        // Notes that say it in other words, which the keywords missed.
+        HashSet<string> found = hits.Select(h => h.Note.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<Note> byMeaning = new();
+        try
+        {
+            using CancellationTokenSource timeout = new(MEANING_TIMEOUT_MS);
+            byMeaning = (await NoteVectors.NearestAsync(query, MEANING_LIMIT, MEANING_FLOOR, timeout.Token))
+                .Select(n => n.Note)
+                .Where(n => !found.Contains(n.Name))
+                .Where(n => thread?.IsGuarded != true || !n.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+        catch (OperationCanceledException) { }
+
+        if (hits.Count == 0 && byMeaning.Count == 0)
+            return $"No notes found for '{query}'. It likely has no note yet.";
+        IEnumerable<string> lines = hits.Select(h => $"{h.Note.Title} — {h.Note.Name}")
+            .Concat(byMeaning.Select(n => $"{n.Title} — {n.Name} (close in meaning)"));
+        return string.Join('\n', lines);
     }
+
+    private const int MEANING_LIMIT = 5;
+    private const double MEANING_FLOOR = 0.28;
+    private const int MEANING_TIMEOUT_MS = 2000;
 }
 /// ##########################
 

@@ -466,6 +466,7 @@ function FeedbackButtons({ threadKey, item, msgIndex, feedback, onChange }: {
 interface Props {
     items:         ThreadItem[]
     isRemembering: boolean
+    rememberingAt?: number | null
     activeThread:  string | null
     isInternal:    boolean
     agentName:     string | null
@@ -957,7 +958,7 @@ function MemoryMarker({ done }: { done: boolean }) {
     )
 }
 
-export default function Messages({ items, isRemembering, activeThread, isInternal, agentName, processing, threadStatus }: Props) {
+export default function Messages({ items, isRemembering, rememberingAt, activeThread, isInternal, agentName, processing, threadStatus }: Props) {
     const aiName = useAssistantName()
     const bottomRef  = useRef<HTMLDivElement>(null)
     const messagesEl = useRef<HTMLDivElement>(null)
@@ -968,26 +969,43 @@ export default function Messages({ items, isRemembering, activeThread, isInterna
 
     const { byTimestamp: feedback, set: setFeedback, parts: partFeedback, setPart, enabled: feedbackOn } = useFeedback(activeThread)
 
-    const [markers, setMarkers] = useState<{ at: number; done: boolean }[]>([])
-    const itemCount = useRef(0)
-    itemCount.current = items.length
-    const wasRemembering = useRef(false)
-    useEffect(() => {
-        setMarkers([])
-        wasRemembering.current = false
-    }, [activeThread])
-    useEffect(() => {
-        if (isRemembering && !wasRemembering.current) {
-            setMarkers(m => {
-                const last = m[m.length - 1]
-                if (last && last.done && last.at === itemCount.current) return [...m.slice(0, -1), { at: last.at, done: false }]
-                return [...m, { at: itemCount.current === 0 ? -1 : itemCount.current, done: false }]
-            })
-        } else if (!isRemembering && wasRemembering.current) {
-            setMarkers(m => m.length ? [...m.slice(0, -1), { ...m[m.length - 1], done: true }] : m)
+    const [markers, setMarkers] = useState<{ at: number; done: boolean; snap: number | null }[]>([])
+    const itemsRef = useRef(items)
+    itemsRef.current = items
+    useEffect(() => { setMarkers([]) }, [activeThread])
+
+    // The server counts only prompts and replies, so map its count to the item after the last one it covers.
+    const positionFor = (snap: number | null): number => {
+        const list = itemsRef.current
+        if (snap === null) return list.length === 0 ? -1 : list.length
+        let seen = 0
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].type === "userMessage" || list[i].type === "ariResponse") seen++
+            if (seen >= snap) return i + 1
         }
-        wasRemembering.current = isRemembering
-    }, [isRemembering])
+        return list.length
+    }
+
+    useEffect(() => {
+        const snap = isRemembering ? (rememberingAt ?? null) : null
+        setMarkers(m => {
+            const last = m[m.length - 1]
+            const active = last && !last.done ? last : undefined
+            if (!isRemembering)
+                return active ? [...m.slice(0, -1), { ...active, done: true }] : m
+            // Same sweep: only move it once the snapshot size is known.
+            if (active && (active.snap === snap || snap === null))
+                return m
+            if (active && active.snap === null)
+                return [...m.slice(0, -1), { at: positionFor(snap), done: false, snap }]
+            const at = positionFor(snap)
+            const closed = active ? [...m.slice(0, -1), { ...active, done: true }] : m
+            // A finished notice at the same spot is reused rather than stacked.
+            const prev = closed[closed.length - 1]
+            if (prev && prev.done && prev.at === at) return [...closed.slice(0, -1), { at, done: false, snap }]
+            return [...closed, { at, done: false, snap }]
+        })
+    }, [isRemembering, rememberingAt])
 
     // Within 80px of the bottom keeps auto-scrolling.
     useEffect(() => {

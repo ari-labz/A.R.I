@@ -233,6 +233,7 @@ export default function App() {
     const [items,            setItems]             = useState<ThreadItem[]>([])
     const [isStreaming,      setIsStreaming]        = useState(false)
     const [isRemembering,    setIsRemembering]      = useState(false)
+    const [rememberingAt,    setRememberingAt]      = useState<number | null>(null)
     const [threadStatus,     setThreadStatus]       = useState<ThreadStatus>("idle")
     const [unreadThreads,    setUnreadThreads]      = useState<Set<string>>(new Set())
     const [personas,         setPersonas]           = useState<{ id: string; name: string; description: string }[]>([])
@@ -359,6 +360,8 @@ export default function App() {
 
     const globalEsRef      = useRef<EventSource | null>(null)
     const abortRef         = useRef<AbortController | null>(null)
+    // Held from tapping send until the server takes the message, so a second tap can't send it twice.
+    const sendLockRef      = useRef(false)
     const pendingMsgRef    = useRef<string | null>(null)
     const preSendCountRef  = useRef(0)
     const activeThreadRef  = useRef<string | null>(null)
@@ -987,6 +990,7 @@ export default function App() {
                 if (!isSyncingRef.current) setThreadStatus(e.status)
             }
             if (e.remembering !== undefined || e.status) setIsRemembering(e.remembering ?? e.status === "remembering")
+            if (e.remembering !== undefined) setRememberingAt(e.rememberingAt ?? null)
             if (e.isCodeMode !== undefined) setCodeMode(e.isCodeMode)
             // Reuses the run_command prompt.
             if (e.approval && e.approval.id !== shownApprovalRef.current) {
@@ -1182,6 +1186,7 @@ export default function App() {
     // ── send ──────────────────────────────────────────────
     const send = useCallback(async (prompt: string) => {
         if (!prompt && pendingAttach.length === 0) return
+        if (sendLockRef.current) return
 
         // So the toggle doesn't silently re-arm.
         const isApprove = prompt.trim() === "[approve-plan]"
@@ -1377,6 +1382,7 @@ export default function App() {
         const ctrl = new AbortController()
         abortRef.current = ctrl
         const keyForStream = key!
+        const sendClientId = crypto.randomUUID()
 
         function showSendError(text: string) {
             abortRef.current = null
@@ -1392,20 +1398,55 @@ export default function App() {
             })
         }
 
+        // The connection can drop after the server already has the message, so check before calling it unsent.
+        async function recoverAfterDrop(sentAt: number) {
+            const landed = (hist: ThreadItem[]) => hist.some(it => it.type === "userMessage" && it.content === prompt && Date.parse(it.timestamp) >= sentAt - 60_000)
+            for (let attempt = 0; attempt < 4; attempt++) {
+                await new Promise(r => setTimeout(r, 1500 * (attempt + 1)))
+                if (activeThreadRef.current !== keyForStream) return
+                const detail = await fetchThread(keyForStream)
+                if (!detail) continue
+                if (!landed(detail.history)) continue
+                setItems(withPendingInterjections(detail.history))
+                if (detail.state !== "streaming") {
+                    abortRef.current = null
+                    setIsStreaming(false)
+                    return
+                }
+                stopPollRef.current?.()
+                stopPollRef.current = pollThreadWhileStreaming(keyForStream, d => {
+                    if (activeThreadRef.current !== keyForStream) return
+                    setItems(withPendingInterjections(d.history))
+                    if (d.state !== "streaming") {
+                        abortRef.current = null
+                        setIsStreaming(false)
+                        loadThreads()
+                        stopPollRef.current = null
+                    }
+                })
+                return
+            }
+            showSendError("couldn't reach A·R·I, so this message wasn't sent. check your connection and try again.")
+        }
+
         async function runStream() {
             let resp: Response
+            const sentAt = Date.now()
+            sendLockRef.current = true
             try {
                 resp = await apiFetch(`/api/v1/threads/${keyForStream}/messages`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ prompt, ...(localPath ? { localPath } : {}), ...(safetyMode && !isApprove ? { safeMode: true } : {}) }),
+                    body: JSON.stringify({ prompt, clientId: sendClientId, ...(localPath ? { localPath } : {}), ...(safetyMode && !isApprove ? { safeMode: true } : {}) }),
                     signal: ctrl.signal,
                 })
             } catch (err: unknown) {
+                sendLockRef.current = false
                 if (err instanceof Error && err.name === "AbortError") return
-                showSendError("couldn't reach A·R·I. she isn't running right now, so this message wasn't sent.")
+                void recoverAfterDrop(sentAt)
                 return
             }
+            sendLockRef.current = false
             if (!resp.ok || !resp.body) {
                 const err = await resp.json().catch(() => null) as { error?: string } | null
                 showSendError(err?.error ?? `A·R·I couldn't take that message (error ${resp.status}).`)
@@ -1729,6 +1770,7 @@ export default function App() {
                     planProposed={!isStreaming && items[items.length - 1]?.type === "ariResponse"
                         && (items[items.length - 1]?.blocks ?? []).some(b => (b as { type?: string }).type === "plan")}
                     isRemembering={isRemembering}
+                    rememberingAt={rememberingAt}
                     isStreaming={isStreaming}
                     threadStatus={threadStatus}
                     activeThread={activeThread}

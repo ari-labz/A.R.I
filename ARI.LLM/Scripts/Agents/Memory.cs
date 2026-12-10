@@ -22,6 +22,12 @@ internal class Memory : Agent
     private const int EXTRACT_BUDGET = 300;
     private const int SNIPPET_LENGTH = 160;
     private const int MAX_SEARCH_TERMS = 15;
+    // Notes found by meaning that keywords missed, added after the keyword candidates.
+    private const int MEANING_LIMIT = 4;
+    // Measured on a real brain: the right note scored 0.27–0.51, unrelated ones mostly under 0.30.
+    // A loose extra costs little, since the Recall model picks from the list.
+    private const double MEANING_FLOOR = 0.28;
+    private const int MEANING_TIMEOUT_MS = 1500;
 
     internal override bool SuppressLog => true;
 
@@ -133,8 +139,10 @@ internal class Memory : Agent
             ? recall.Candidates.Where(c => !c.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase)).ToList()
             : recall.Candidates.ToList();
 
-        Shared.Logger.LogInformation("[Memory] terms [{Terms}] → {Candidates} candidate(s), {Paths} path(s)",
-            string.Join(", ", terms), candidates.Count, recall.Paths.Count);
+        int byMeaning = AddMeaningMatches(candidates, incomingPrompt, privacyMode);
+
+        Shared.Logger.LogInformation("[Memory] terms [{Terms}] → {Candidates} candidate(s) ({Meaning} by meaning), {Paths} path(s)",
+            string.Join(", ", terms), candidates.Count, byMeaning, recall.Paths.Count);
 
         if (candidates.Count == 0)
         {
@@ -192,6 +200,36 @@ internal class Memory : Agent
 
         return new MemoryPrep(false, "", pinnedBlock, transcript, prompt, candidates.Select(c => c.Note.Name).ToList(),
             userNote?.Name, terms, candidates.Count, recall.Paths.Count, threadKey, incomingPrompt, contextSummary, candidateBlock + pathBlock);
+    }
+
+    // Keywords miss a note that says the same thing in other words; these are the closest by meaning that keywords didn't find.
+    // Bounded, so a slow or missing embedding server only costs keyword recall, never the reply.
+    private static int AddMeaningMatches(List<SearchResult> candidates, string incomingPrompt, PrivacyMode privacyMode)
+    {
+        if (NoteVectors.Embed is null)
+            return 0;
+        List<(Note Note, double Similarity)> near;
+        try
+        {
+            using CancellationTokenSource timeout = new(MEANING_TIMEOUT_MS);
+            near = NoteVectors.NearestAsync(incomingPrompt, MEANING_LIMIT * 2, MEANING_FLOOR, timeout.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Shared.Logger.LogInformation("[Memory] meaning search skipped: {Error}", ex.Message);
+            return 0;
+        }
+        HashSet<string> have = candidates.Select(c => c.Note.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        List<(Note Note, double Similarity)> added = near
+            .Where(n => !have.Contains(n.Note.Name))
+            .Where(n => privacyMode != PrivacyMode.Guarded || !n.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase))
+            .Take(MEANING_LIMIT)
+            .ToList();
+        foreach ((Note note, double sim) in added)
+            candidates.Add(new SearchResult(note, sim, 0));
+        if (near.Count > 0)
+            Shared.Logger.LogInformation("[Memory] by meaning: {Hits}", string.Join(", ", near.Select(n => $"{n.Note.Title} {n.Similarity:0.00}{(have.Contains(n.Note.Name) ? " (already found)" : "")}")));
+        return added.Count;
     }
 
     // So the same second half can run on the Memory agent or another.

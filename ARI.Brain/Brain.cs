@@ -376,6 +376,9 @@ public static class Brain
     public static Note AddNote(string name, string content, IReadOnlyList<string> aliases, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null)
     {
         name = StripMdExtension(name);
+        // A project, person or place named without a folder goes in its own.
+        if (!name.Contains('/') && FolderForType(type) is { } folder)
+            name = $"{folder}/{name}";
         WriteNamed(name, content, aliases, type, keywords, isSensitive);
         Index();
         return GetNote(name)!;
@@ -465,6 +468,32 @@ public static class Brain
     }
 
     public static void DeleteNote(string name) => GetNote(name)?.Delete();
+
+    // Only these kinds own a folder outright; anything else stays where it was put.
+    public static string? FolderForType(string? type) => type?.ToLowerInvariant() switch
+    {
+        "project" => "Projects", "person" => "People", "place" => "Places",
+        _ => null,
+    };
+
+    /// <summary>Moves a note whose type owns a folder into it. Links are by title, so nothing else changes. Returns true if it moved.</summary>
+    public static bool FileByType(string name)
+    {
+        Note? note = GetNote(name);
+        if (note is null || FolderForType(note.Type) is not { } folder)
+            return false;
+        string top = note.Path.Contains('/') ? note.Path[..note.Path.IndexOf('/')] : "";
+        // A note already filed under its folder (or a facet inside a person's folder) is left alone.
+        if (top.Equals(folder, StringComparison.OrdinalIgnoreCase))
+            return false;
+        string target = Path.Combine(VaultRoot, folder, Path.GetFileName(note.Path));
+        if (File.Exists(target))
+            return false;
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Move(Path.Combine(VaultRoot, note.Path), target);
+        Index();
+        return true;
+    }
 
     public static int PurgeAllNotes()
     {

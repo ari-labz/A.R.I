@@ -40,8 +40,11 @@ internal partial class Engram
             if (notes.Count < 4)
                 return changedAll;
             (string report, bool good, int scoreBefore) = ShapeReport(notes);
-            if (good && pass > 1)
+            List<string> twins = LikelyDuplicates(notes);
+            if (good && pass > 1 && twins.Count == 0)
                 break;
+            if (twins.Count > 0)
+                report += "\n\nPossibly the same thing under two names (merge only the ones that certainly are; a part, product or sub-project is not its whole):\n" + string.Join("\n", twins);
             // A pass may only improve the brain, so a worse result can be undone.
             Commit($"Curate: before pass {pass}");
             (int _, string head, string _) = AriGit.Run(Brain.VaultRoot, ["rev-parse", "HEAD"]);
@@ -89,6 +92,20 @@ internal partial class Engram
         (string final, _, _) = ShapeReport(Brain.AllNotes().Where(n => !IsLogNote(n)).ToList());
         Shared.Logger.LogInformation("[Engram] curate done:\n{Report}", final);
         return changedAll;
+    }
+
+    private const int MAX_TWINS = 15;
+
+    // Found by name in code, so the model only has to judge them, never spot them.
+    private static List<string> LikelyDuplicates(List<Note> notes)
+    {
+        List<string> pairs = new();
+        List<Note> candidates = notes.Where(n => n.Type != NoteTypes.GROUP && !n.Name.StartsWith("Groups/", StringComparison.OrdinalIgnoreCase)).ToList();
+        for (int i = 0; i < candidates.Count && pairs.Count < MAX_TWINS; i++)
+            for (int j = i + 1; j < candidates.Count && pairs.Count < MAX_TWINS; j++)
+                if (BrainNames.Close(candidates[i].Title, candidates[j].Title))
+                    pairs.Add($"- {candidates[i].Title} ↔ {candidates[j].Title}");
+        return pairs;
     }
 
     private static int NormaliseGroupNames()
@@ -385,7 +402,9 @@ internal partial class Engram
         }
         string fa = a.Name.Contains('/') ? a.Name[..a.Name.IndexOf('/')] : "", fb = b.Name.Contains('/') ? b.Name[..b.Name.IndexOf('/')] : "";
         bool relIntoPerson = fa.Equals("Relationships", StringComparison.OrdinalIgnoreCase) && fb.Equals("People", StringComparison.OrdinalIgnoreCase) && a.Title.Contains(b.Title, StringComparison.OrdinalIgnoreCase);
-        if (!fa.Equals(fb, StringComparison.OrdinalIgnoreCase) && !relIntoPerson)
+        // Two names for one thing may have landed in different folders.
+        bool sameName = BrainNames.Close(a.Title, b.Title);
+        if (!fa.Equals(fb, StringComparison.OrdinalIgnoreCase) && !relIntoPerson && !sameName)
         {
             Shared.Logger.LogInformation("[Engram] curate: refused to merge '{From}' into '{Into}' (different kinds of note).", a.Name, b.Name);
             return false;

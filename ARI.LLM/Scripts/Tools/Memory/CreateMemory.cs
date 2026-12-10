@@ -27,6 +27,7 @@ internal sealed class CreateMemory : Tool
                     keywords       = new { type = "array", items = new { type = "string" }, description = "Search keywords beyond the title/aliases. Keywords starting with # are mood anchors: the mood or context the note belongs to, e.g. #intimate, #work, #late-night. In a conversation where a mood is active, notes sharing it come up first." },
                     is_sensitive   = new { type = "boolean", description = "True if the note is entirely about a user's private life. For a note that's mostly ordinary with just one sensitive line or section, leave this false and mark that span with a `> [!sensitive]` callout in content instead." },
                     commit_message = new { type = "string", description = "One-line summary of what this note captures and why it's being added now." },
+                    @new           = new { type = "boolean", description = "Only when create_memory was refused because a note with a close name exists and this really is a different person or thing." },
                     different_event = new { type = "boolean", description = "Only for an event: true when an existing event it was matched with really is a different moment. Events are never duplicated; new detail goes on the existing event." }
                 },
                 required = new[] { "name", "content", "commit_message" }
@@ -46,12 +47,29 @@ internal sealed class CreateMemory : Tool
             if (doc.RootElement.TryGetProperty("name", out JsonElement n) && n.GetString() is { Length: > 0 } name
                 && Brain.GetNote(name) is not null)
                 return $"[Blocked] A note named '{name}' already exists. Use edit_memory to change it instead of create_memory.";
+            if (CloseExisting(doc.RootElement) is { Count: > 0 } close)
+                return $"[Blocked] The brain already has a note with a close name: {string.Join(", ", close.Select(c => $"'{c}'"))}. " +
+                       "If it's the same person or thing, read it and add to it with edit_memory (put this name in its aliases). " +
+                       "Only if it really is something different, call create_memory again with new: true.";
             if (LooksLikeExistingEvent(doc.RootElement) is { } existing)
                 return $"[Blocked] This looks like an event the brain already has: '{existing}'. An event is one slice in time and is never duplicated: read it with recall_memory and add the new detail with edit_memory. " +
                        "If it truly is a different moment, call create_memory again with different_event: true.";
         }
         catch { }
         return null;
+    }
+
+    // Variants like "Example App" and "Example-App-C-Sharp" are one thing; events have their own check below.
+    private static List<string>? CloseExisting(JsonElement root)
+    {
+        if (root.TryGetProperty("new", out JsonElement fresh) && fresh.ValueKind == JsonValueKind.True)
+            return null;
+        string name = root.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "" : "";
+        string type = root.TryGetProperty("type", out JsonElement t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? "" : "";
+        if (name.Length == 0 || type.Equals(NoteTypes.EVENT, StringComparison.OrdinalIgnoreCase) || name.StartsWith("Events/", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("Conversations/", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return BrainNames.CloseTo(name).Take(3).ToList();
     }
 
     private static readonly HashSet<string> filler = new(StringComparer.OrdinalIgnoreCase) { "the", "a", "an", "and", "of", "to", "in", "on", "at", "for", "with", "from", "his", "her", "their", "up" };

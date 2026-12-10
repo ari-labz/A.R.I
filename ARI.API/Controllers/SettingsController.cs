@@ -83,7 +83,22 @@ public class SettingsController(PersistentData persistentData, ILogger<SettingsC
         if (patch.FeedbackEnabled is { } feedbackOn)
             UserSettings.Feedback.Set(feedbackOn);
         if (patch.DevMode is { } dev)
+        {
             Llm?.SetDevMode(dev);
+            // Saved, so a restart comes back in the mode that was chosen.
+            try
+            {
+                if (ReadRoot() is { } root)
+                {
+                    root["DevMode"] = dev;
+                    ConfigFile.Write(Paths.AriConfig, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("[Settings] Dev Mode is {State} but could not be saved to {Path}: {Error}", dev ? "on" : "off", Paths.AriConfig, ex.Message);
+            }
+        }
         if (patch.EngramOthers is { } others)
             UserSettings.EngramOthers.Set(others);
         if (patch.ReasoningEffort is { } effort)

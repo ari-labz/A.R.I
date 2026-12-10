@@ -716,13 +716,14 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     {
         // Remembering is reported separately, so a reply can show as done while Engram still works.
         bool remembering = Llm?.IsEngramSweeping(threadKey) ?? false;
+        int? rememberingAt = remembering ? Llm?.EngramSweepingAt(threadKey) : null;
         string status = ThreadStatusFor(threadKey);
         bool isCodeMode = Llm?.Threads.TryGetValue(threadKey, out LLM.Thread? wt) == true && wt?.Pipeline == ThreadPipeline.Code;
         object? approval = ToolApprovals.Get(threadKey) is { } pending
             ? new { id = pending.Id, title = pending.Title, command = pending.Command,
                     segment = pending.Segment is { } seg ? new { text = seg.Text, key = seg.Key, tier = seg.Tier.ToString().ToLowerInvariant(), reason = seg.Reason, threadScoped = seg.ThreadScoped } : null }
             : null;
-        string payload  = JsonSerializer.Serialize(new { status, remembering, isCodeMode, approval });
+        string payload  = JsonSerializer.Serialize(new { status, remembering, rememberingAt, isCodeMode, approval });
         await Response.WriteAsync($"data: {payload}\n\n", ct);
         await Response.Body.FlushAsync(ct);
     }
@@ -961,6 +962,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         await using FileStream destFs = System.IO.File.Create(fileDest);
         await file.CopyToAsync(destFs);
         pendingFileNotes.GetOrAdd(threadKey, _ => new()).Add(fileName);
+        BrainFeed.QueueUploads(threadKey, [fileDest]);
 
         return Ok(new { name = fileName });
         /// ##########################
@@ -1142,6 +1144,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             if (ProjectStore.PassesThroughLink(Paths.ScratchpadDir(threadKey), destPath))
                 return BadRequest(new { error = "That file name is not allowed." });
             await System.IO.File.WriteAllTextAsync(destPath, content);
+            BrainFeed.QueueUploads(threadKey, [destPath]);
             return Ok(new { name = fileName, isImage = false, mimeType = mime, promoted = true });
         }
 
@@ -1352,6 +1355,23 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         return closed ? Ok() : NotFound();
     }
 
+    private static readonly ConcurrentDictionary<string, DateTime> recentSends = new();
+    private const int REPEAT_SEND_MINUTES = 10;
+
+    private static bool IsRepeatSend(string threadKey, string? clientId)
+    {
+        if (string.IsNullOrWhiteSpace(clientId))
+            return false;
+        DateTime now = DateTime.UtcNow;
+        foreach (KeyValuePair<string, DateTime> old in recentSends)
+            if (now - old.Value > TimeSpan.FromMinutes(REPEAT_SEND_MINUTES))
+                recentSends.TryRemove(old.Key, out _);
+        bool repeat = !recentSends.TryAdd($"{threadKey}|{clientId}", now);
+        if (repeat)
+            Shared.Logger.LogInformation("[Threads] [{ThreadKey}] dropped a repeated send ({ClientId}).", threadKey, clientId);
+        return repeat;
+    }
+
     [HttpPost("{id}/messages")]
     public async Task Stream([FromRoute(Name = "id")] string threadKey, [FromBody] StreamRequest body, CancellationToken cancellationToken)
     {
@@ -1381,6 +1401,14 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 ? (kind == "error" ? events.Format("error", new { message }) : events.Format("message.done", new { message = (object?)null }))
                 : (kind == "error" ? $"data: [ERROR] {message}\n\n" : "data: [DONE]\n\n");
             await Response.WriteAsync(line, ct);
+        }
+
+        // A phone that loses signal mid-send can replay the same POST; the repeat must not become a second message.
+        if (IsRepeatSend(threadKey, body.ClientId))
+        {
+            await Control("done", null, cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
+            return;
         }
 
         if (Llm is null)
@@ -1622,7 +1650,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
     }
 }
 
-public record StreamRequest(string Prompt, string? LocalPath = null, bool SafeMode = false);
+public record StreamRequest(string Prompt, string? LocalPath = null, bool SafeMode = false, string? ClientId = null);
 public record InterjectRequest(string? Text, string? ClientId = null);
 public record PersonaChoice(string? PersonaId);
 public record ApprovalAnswer(bool Allow, string? Decision = null);

@@ -50,13 +50,15 @@ internal abstract class Pipeline
         }
         else
         {
-            thread.AddItem(new Prompt
+            Prompt said = new()
             {
                 AuthorName  = username,
                 Text        = prompt,
                 Timestamp   = DateTime.Now,
                 Attachments = messageAttachments is { Count: > 0 } ? messageAttachments : null,
-            });
+            };
+            thread.AddItem(said);
+            BrainFeed.Gather(thread, threadKey, said);
             SessionRecorder.ChatLine(thread, threadKey, username, prompt, messageAttachments);
         }
 
