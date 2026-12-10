@@ -107,6 +107,9 @@ public interface IWebPushModule
 
     // A null ownerUserId sends nothing: an ownerless thread has nobody to notify. A shared tag replaces the older notification.
     Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null);
+
+    // Removes the notification with this tag from the owner's devices (the chat was read elsewhere).
+    Task ClearPushNotification(string tag, string? ownerUserId);
 }
 
 public interface IListenerModule

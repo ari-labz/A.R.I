@@ -367,6 +367,8 @@ export default function Main({
                         onHeartbeatStart={onHeartbeatStart}
                         onHeartbeatStop={onHeartbeatStop}
                         codeMode={shieldMode}
+                        activeThread={activeThread}
+                        tasksRefreshKey={items.length}
                         safetyMode={safetyMode}
                         onToggleSafety={onToggleSafety}
                         personas={personas}

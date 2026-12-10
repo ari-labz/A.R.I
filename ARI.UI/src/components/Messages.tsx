@@ -498,13 +498,28 @@ function MdBubble({ content, baseClass = "bubble", msgIndex = 0, blocks }: { con
 
 // They are for ARI, so the app draws them as report chips.
 const REPORT_AUTHOR = "Report"
+const IMAGE_TOOLS = new Set(["generate_image", "edit_image"])
+const plural = (n: number, one: string, many: string) => n === 1 ? one : `${n} ${many}`
 function reportLabel(text: string): string {
+    let images = 0, tasks = 0, failed = 0, cancelled = 0
+    for (const m of text.matchAll(/\[Result of (\w+) #\d+, which you started in the background\]\n(.*)/g)) {
+        if (/^it (failed|ran past)/.test(m[2])) failed++
+        else if (IMAGE_TOOLS.has(m[1])) images++
+        else tasks++
+    }
+    for (const m of text.matchAll(/Agent \d+ ".+?" (finished|failed|was cancelled)/g)) {
+        if (m[1] === "finished") tasks++
+        else if (m[1] === "failed") failed++
+        else cancelled++
+    }
     const parts: string[] = []
-    for (const m of text.matchAll(/Agent \d+ "(.+?)" (finished|failed|was cancelled)/g))
-        parts.push(m[2] === "finished" ? `Agent ${m[1]} reported back` : `Agent ${m[1]} ${m[2]}`)
+    if (images) parts.push(plural(images, "Image generation complete", "images generated"))
+    if (tasks) parts.push(plural(tasks, "Task complete", "tasks completed"))
+    if (failed) parts.push(plural(failed, "1 task failed", "tasks failed"))
+    if (cancelled) parts.push(plural(cancelled, "1 task cancelled", "tasks cancelled"))
     for (const m of text.matchAll(/\[Report from your DM conversation with (.+?)(?:; it has closed itself)?\]/g)) parts.push(`${m[1]} replied via DM`)
     for (const m of text.matchAll(/\[Your DM conversation with (.+?) closed/g)) parts.push(`DM with ${m[1]} timed out`)
-    return parts.length > 0 ? parts.join(" · ") : "Reports came back"
+    return parts.length > 0 ? parts.join(" · ") : "Task complete"
 }
 
 function ReportMessage({ item }: { item: ThreadItem }) {

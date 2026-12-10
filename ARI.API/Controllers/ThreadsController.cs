@@ -1271,6 +1271,17 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         return Ok();
     }
 
+    // Background work still running in this chat (images, subagents, other async tools).
+    [HttpGet("{id}/tasks")]
+    public IActionResult RunningTasks([FromRoute(Name = "id")] string threadKey)
+    {
+        if (FindThread(threadKey) is not { } thread)
+            return Ok(new { tasks = Array.Empty<object>() });
+        if (!CanAccessThread(thread))
+            return Forbid();
+        return Ok(new { tasks = Llm!.RunningTasks(threadKey).Select(t => new { kind = t.Kind, label = t.Label, started = t.Started }) });
+    }
+
     // The model reads it on every turn.
     [HttpGet("{id}/context")]
     public IActionResult GetApiContext([FromRoute(Name = "id")] string threadKey) =>

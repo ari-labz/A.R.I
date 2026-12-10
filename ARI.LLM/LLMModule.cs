@@ -1764,6 +1764,21 @@ public class LLMModule : ILLMModule, IDisposable
         }
     }
 
+    public sealed record RunningTask(string Kind, string Label, DateTime Started);
+
+    // Background work the chat shows as "running tasks": images get their own wording.
+    public List<RunningTask> RunningTasks(string threadKey)
+    {
+        List<RunningTask> list = AsyncToolJobs.For(threadKey)
+            .Where(j => j.State == AsyncToolJobs.JobState.Running)
+            .Select(j => j.ToolName is "generate_image" or "edit_image"
+                ? new RunningTask("image", j.ToolName == "edit_image" ? "Editing image" : "Generating image", j.Started)
+                : new RunningTask("task", j.ToolName.Replace('_', ' '), j.Started))
+            .ToList();
+        list.AddRange(SubagentManager.Running(threadKey).Select(r => new RunningTask("task", r.Title, r.Started)));
+        return list.OrderBy(t => t.Started).ToList();
+    }
+
     public bool IsThreadProcessing(string threadKey) => processingThreads.ContainsKey(threadKey);
 
     public void NotifyThreadUpdated(string threadKey)
@@ -1967,6 +1982,12 @@ public class LLMModule : ILLMModule, IDisposable
         catch (Exception ex) { logger.LogWarning("[Push] notification failed for thread '{Key}': {Msg}", threadKey, ex.Message); }
     }
 
+    private async Task ClearProactivePush(string threadKey, string? ownerId)
+    {
+        try { await (Modules.WebPush?.ClearPushNotification($"ari-{threadKey}", ownerId) ?? Task.CompletedTask); }
+        catch (Exception ex) { logger.LogWarning("[Push] clearing the notification failed for thread '{Key}': {Msg}", threadKey, ex.Message); }
+    }
+
     // Not at once: someone may be about to look.
     private void PushIfUnwatched(Thread thread, string threadKey)
     {
@@ -1976,7 +1997,8 @@ public class LLMModule : ILLMModule, IDisposable
             key => threads.TryGetValue(key, out Thread? t)
                 ? (t.OwnerId, t.History.OfType<Response>().LastOrDefault(r => r.State == State.Complete)?.ContextText)
                 : null,
-            (key, text, owner) => SendProactivePush(text, key, owner));
+            (key, text, owner) => SendProactivePush(text, key, owner),
+            ClearProactivePush);
         unreadNotifier.ReplyFinished(threadKey, thread.OwnerId);
     }
 

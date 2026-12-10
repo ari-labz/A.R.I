@@ -6,6 +6,7 @@ import type { Project } from "../hooks/useThreads"
 import PipelineSelector from "./PipelineSelector"
 import ThinkingEffort from "./ThinkingEffort"
 import type { PersonaOption } from "./PersonaPicker"
+import RunningTasks from "./RunningTasks"
 
 interface Command { cmd: string; desc: string }
 
@@ -35,6 +36,9 @@ interface Props {
     personas:         PersonaOption[]
     personaId:        string
     onChoosePersona:  (id: string) => void
+    // The chat whose background tasks show above the composer.
+    activeThread?:    string | null
+    tasksRefreshKey?: number
 }
 
 function fileExtLabel(name: string) {
@@ -49,6 +53,7 @@ export default function InputArea({
     onSend, onUploadFiles, onRemoveAttach,
     onHeartbeatStart, onHeartbeatStop,
     codeMode, safetyMode, onToggleSafety,
+    activeThread = null, tasksRefreshKey = 0,
 }: Props) {
     const aiName = useAssistantName()
     const [input, setInput]         = useState("")
@@ -167,6 +172,7 @@ export default function InputArea({
 
     return (
         <div id="input-area">
+            <RunningTasks threadId={activeThread} refreshKey={tasksRefreshKey} />
             {!threadLocked && (
                 <div id="input-pipeline-row">
                     <PipelineSelector

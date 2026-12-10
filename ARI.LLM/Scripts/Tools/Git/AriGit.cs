@@ -8,7 +8,7 @@ internal static class AriGit
     private const string REJECTED_TOKEN = "Invalid username or token";
 
     internal const string NAME  = "A.R.I";
-    internal const string EMAIL = "ari@xywren.net";
+    internal const string EMAIL = "A.R.I@Xywren.net";
     internal static string Identity => $"{NAME} <{EMAIL}>";
 
     internal static (int Code, string Out, string Err) Commit(string workDir, string message, IEnumerable<string>? extraArgs = null)

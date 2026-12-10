@@ -9,10 +9,14 @@ internal sealed class UnreadNotifier
     private readonly Func<string, bool> hasWatchers;
     private readonly Func<string, (string? OwnerId, string? Text)?> latest;
     private readonly Func<string, string, string?, Task> send;
+    private readonly Func<string, string?, Task> clear;
     private readonly ConcurrentDictionary<string, DateTime> unreadSince = new();
+    // Chats whose notification is still showing on the owner's devices.
+    private readonly ConcurrentDictionary<string, string?> notified = new();
 
-    internal UnreadNotifier(TimeSpan delay, Func<string, bool> hasWatchers, Func<string, (string? OwnerId, string? Text)?> latest, Func<string, string, string?, Task> send)
+    internal UnreadNotifier(TimeSpan delay, Func<string, bool> hasWatchers, Func<string, (string? OwnerId, string? Text)?> latest, Func<string, string, string?, Task> send, Func<string, string?, Task> clear)
     {
+        this.clear = clear;
         this.delay = delay;
         this.hasWatchers = hasWatchers;
         this.latest = latest;
@@ -46,11 +50,19 @@ internal sealed class UnreadNotifier
             string snippet = Snippet(now.Text);
             // A reply that was only tool use has nothing to say.
             if (snippet.Length > 0)
+            {
                 await send(threadKey, snippet, now.OwnerId);
+                notified[threadKey] = now.OwnerId;
+            }
         });
     }
 
-    internal void Read(string threadKey) => unreadSince.TryRemove(threadKey, out _);
+    internal void Read(string threadKey)
+    {
+        unreadSince.TryRemove(threadKey, out _);
+        if (notified.TryRemove(threadKey, out string? owner))
+            _ = clear(threadKey, owner);
+    }
 
     // Her words only, as plain text.
     internal static string Snippet(string text)

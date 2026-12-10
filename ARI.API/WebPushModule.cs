@@ -67,6 +67,22 @@ public sealed class WebPushModule : IWebPushModule
 
     public async Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null)
     {
+        string payload = JsonSerializer.Serialize(new
+        {
+            title = string.IsNullOrWhiteSpace(title) ? "Ari" : title,
+            body  = text,
+            url,
+            tag,
+        });
+        await Deliver(payload, ownerUserId);
+    }
+
+    // Takes a chat's notification off the owner's devices once it has been read somewhere.
+    public Task ClearPushNotification(string tag, string? ownerUserId) =>
+        Deliver(JsonSerializer.Serialize(new { type = "clear", tag }), ownerUserId);
+
+    private async Task Deliver(string payload, string? ownerUserId)
+    {
         // A thread with no owner (a public Discord chat, an integration) has nobody to ring.
         StoredSubscription[] targets = int.TryParse(ownerUserId, out int owner)
             ? subs.Values.Where(s => s.UserId == owner).ToArray()
@@ -76,14 +92,6 @@ public sealed class WebPushModule : IWebPushModule
             log.LogInformation("[WebPush] no matching subscription — nothing to notify.");
             return;
         }
-
-        string payload = JsonSerializer.Serialize(new
-        {
-            title = string.IsNullOrWhiteSpace(title) ? "Ari" : title,
-            body  = text,
-            url,
-            tag,
-        });
 
         log.LogInformation("[WebPush] sending to {Count} subscription(s)…", targets.Length);
         List<string> dead = new();

@@ -248,6 +248,14 @@ internal static class SubagentManager
         return sb.ToString().TrimEnd();
     }
 
+    internal static List<(string Title, DateTime Started)> Running(string threadKey)
+    {
+        if (!byThread.TryGetValue(threadKey, out ThreadRuns? state))
+            return new();
+        lock (state)
+            return state.Runs.Where(r => !r.Finished).Select(r => (r.Title, r.Started)).ToList();
+    }
+
     internal static List<string> Titles(Thread parent, IReadOnlyList<int>? ids)
     {
         if (!byThread.TryGetValue(parent.Key, out ThreadRuns? state))
