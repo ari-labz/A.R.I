@@ -81,10 +81,13 @@ function AccountStep({ onDone }: { onDone: (u: AuthUser, token: string) => void 
         setBusy(true)
         setError(null)
         try {
-            const r = await json<{ token: string; role: UserRole; displayName: string }>("/api/v1/setup/account", {
+            // Only a verifier made here is sent; then the normal encrypted sign-in gives this device its key.
+            const verifier = await window.ARIE2EE.makeVerifier(password)
+            await json<{ token: string; role: UserRole; displayName: string }>("/api/v1/setup/account", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ token, username, password }),
+                body: JSON.stringify({ token, username, verifier }),
             })
+            const r = await window.ARIE2EE.login(username.trim(), password, false, "Browser")
             onDone({ id: 0, username: username.trim(), role: r.role, displayName: r.displayName, mustChangePassword: false }, r.token)
         } catch (err) { setError(err instanceof Error ? err.message : "Failed") } finally { setBusy(false) }
     }

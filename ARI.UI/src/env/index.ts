@@ -31,6 +31,15 @@ export interface AriEnvironment {
 
 declare global {
   interface Window {
+    // public/e2ee.js: encrypted sign-in and this device's sealed /api traffic.
+    ARIE2EE: {
+      ready: Promise<void>
+      active: boolean
+      login(username: string, password: string, isDesktop: boolean, deviceHint: string): Promise<{ token: string; sessionId: string; role: "Admin" | "Guest"; displayName: string; mustChangePassword: boolean }>
+      makeVerifier(password: string): Promise<{ salt: string; verifier: string }>
+      reauth(username: string, password: string): Promise<{ challengeId: string; a: string; proof: string }>
+      clear(): Promise<void>
+    }
     electronBridge?: {
       platform: string
       readFile(root: string, path: string): Promise<string>

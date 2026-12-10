@@ -85,6 +85,22 @@ public class UserStore
             );
             """;
         cmd.ExecuteNonQuery();
+
+        AddColumnIfMissing(conn, "Users",    "SrpSalt",     "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfMissing(conn, "Users",    "SrpVerifier", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfMissing(conn, "Sessions", "E2eeKey",     "BLOB");
+    }
+
+    private static void AddColumnIfMissing(SqliteConnection conn, string table, string column, string type)
+    {
+        using SqliteCommand check = conn.CreateCommand();
+        check.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $c";
+        check.Parameters.AddWithValue("$c", column);
+        if (Convert.ToInt32(check.ExecuteScalar()) > 0)
+            return;
+        using SqliteCommand alter = conn.CreateCommand();
+        alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {type}";
+        alter.ExecuteNonQuery();
     }
 
     // Runs on every boot, so a missed log line is never fatal.
@@ -94,9 +110,9 @@ public class UserStore
         if (admin is null || !admin.MustChangePassword)
             return;
 
-        string password = AuthService.GenerateRandomPassword(8);
-        string hash     = BCrypt.Net.BCrypt.HashPassword(password);
-        SetPassword(admin.Id, hash, mustChange: true);
+        string password = AuthService.GenerateRandomPassword(12);
+        (byte[] salt, System.Numerics.BigInteger verifier) = Srp.Default.MakeVerifier(password);
+        SetVerifier(admin.Id, Convert.ToHexString(salt).ToLowerInvariant(), Srp.ToHex(verifier), mustChange: true);
 
         log.LogWarning("Admin password has not been changed. Temporary password: {Password}", password);
     }
@@ -171,6 +187,26 @@ public class UserStore
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = "UPDATE Users SET PasswordHash = $ph, MustChangePassword = $mc WHERE Id = $id";
         cmd.Parameters.AddWithValue("$ph", passwordHash);
+        cmd.Parameters.AddWithValue("$mc", mustChange ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", userId);
+        cmd.ExecuteNonQuery();
+    }
+
+    // For the rare place a plain password still reaches the server (an older client): it is turned into a verifier at once and never stored.
+    public void SetPasswordAsVerifier(int userId, string password, bool mustChange)
+    {
+        (byte[] salt, System.Numerics.BigInteger verifier) = Srp.Default.MakeVerifier(password);
+        SetVerifier(userId, Convert.ToHexString(salt).ToLowerInvariant(), Srp.ToHex(verifier), mustChange);
+    }
+
+    // Only the SRP salt and verifier are kept; the old bcrypt hash is wiped so a password can never be checked the old way again.
+    public void SetVerifier(int userId, string saltHex, string verifierHex, bool mustChange)
+    {
+        using SqliteConnection conn = Open();
+        using SqliteCommand cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE Users SET SrpSalt = $s, SrpVerifier = $v, PasswordHash = '', MustChangePassword = $mc WHERE Id = $id";
+        cmd.Parameters.AddWithValue("$s",  saltHex);
+        cmd.Parameters.AddWithValue("$v",  verifierHex);
         cmd.Parameters.AddWithValue("$mc", mustChange ? 1 : 0);
         cmd.Parameters.AddWithValue("$id", userId);
         cmd.ExecuteNonQuery();
@@ -321,9 +357,10 @@ public class UserStore
         using SqliteConnection conn = Open();
         using SqliteCommand cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO Sessions (SessionId, UserId, ExpiresAt, DeviceHint, IsDesktop, LastUsedAt)
-            VALUES ($sid, $uid, $exp, $dh, $id, $lu)
+            INSERT INTO Sessions (SessionId, UserId, ExpiresAt, DeviceHint, IsDesktop, LastUsedAt, E2eeKey)
+            VALUES ($sid, $uid, $exp, $dh, $id, $lu, $key)
             """;
+        cmd.Parameters.AddWithValue("$key", (object?)session.E2eeKey ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$sid", session.SessionId);
         cmd.Parameters.AddWithValue("$uid", session.UserId);
         cmd.Parameters.AddWithValue("$exp", session.ExpiresAt);
@@ -502,6 +539,8 @@ public class UserStore
         Role               = Enum.Parse<Role>(r.GetString(r.GetOrdinal("Role"))),
         DisplayName        = r.GetString(r.GetOrdinal("DisplayName")),
         MustChangePassword = r.GetInt32(r.GetOrdinal("MustChangePassword")) == 1,
+        SrpSalt            = r.GetString(r.GetOrdinal("SrpSalt")),
+        SrpVerifier        = r.GetString(r.GetOrdinal("SrpVerifier")),
         CreatedAt          = r.GetInt64(r.GetOrdinal("CreatedAt")),
         LastActiveAt       = r.GetInt64(r.GetOrdinal("LastActiveAt")),
     };
@@ -514,6 +553,7 @@ public class UserStore
         DeviceHint = r.GetString(r.GetOrdinal("DeviceHint")),
         IsDesktop  = r.GetInt32(r.GetOrdinal("IsDesktop")) == 1,
         LastUsedAt = r.GetInt64(r.GetOrdinal("LastUsedAt")),
+        E2eeKey    = r.IsDBNull(r.GetOrdinal("E2eeKey")) ? null : (byte[])r["E2eeKey"],
     };
     /// ##########################
 }

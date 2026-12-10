@@ -63,24 +63,25 @@ export interface LoginResult {
     mustChangePassword:  boolean
 }
 
+// Encrypted sign-in (public/e2ee.js): the password never leaves the device, and this device gets its own key.
 export async function login(username: string, password: string, isDesktop: boolean): Promise<LoginResult> {
-    const res = await fetch("/api/v1/auth/login", {
-        method:  "POST",
-        headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ username, password, isDesktop, deviceHint: isDesktop ? "ARI Desktop" : "Browser" }),
-    })
-    if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error((data as { error?: string }).error ?? `Login failed (${res.status})`)
-    }
-    return res.json()
+    return window.ARIE2EE.login(username, password, isDesktop, isDesktop ? "ARI Desktop" : "Browser")
 }
 
+async function myUsername(): Promise<string> {
+    const me = await fetchMe()
+    if (!me) throw new Error("Sign in again first.")
+    return me.username
+}
+
+// The current password is proved with a fresh exchange and the new one goes as a verifier, so neither is sent.
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    const reauth      = await window.ARIE2EE.reauth(await myUsername(), currentPassword)
+    const newVerifier = await window.ARIE2EE.makeVerifier(newPassword)
     const res = await apiFetch("/api/v1/me", {
         method:  "PATCH",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ currentPassword, newPassword }),
+        body:    JSON.stringify({ reauth, newVerifier }),
     })
     if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -104,4 +105,5 @@ export async function logout(): Promise<void> {
     await unregisterPush()
     await apiFetch("/api/v1/auth/logout", { method: "POST" }).catch(() => {})
     clearToken()
+    await window.ARIE2EE.clear()
 }

@@ -33,7 +33,11 @@ public class MeController(UserStore users) : ControllerBase
     }
 
     // Changing the username or the password needs the current password.
-    public record MePatch(string? DisplayName, string? Username, string? NewPassword, string? CurrentPassword);
+    // On an encrypted-sign-in account the current password is proved with a fresh SRP exchange (Reauth) and the new one arrives
+    // as a verifier, so neither password is ever sent. NewPassword/CurrentPassword remain for accounts not yet upgraded.
+    public record ReauthProof(string ChallengeId, string A, string Proof);
+    public record MePatch(string? DisplayName, string? Username, string? NewPassword, string? CurrentPassword,
+                          ReauthProof? Reauth = null, AuthController.VerifierRequest? NewVerifier = null);
 
     [HttpPatch]
     public IActionResult Patch([FromBody] MePatch req)
@@ -50,9 +54,12 @@ public class MeController(UserStore users) : ControllerBase
             return Conflict(new { error = "Another person already uses that name." });
 
         string? username = req.Username?.Trim();
-        bool changesLogin = username is not null || req.NewPassword is not null;
-        if (changesLogin && !AuthService.VerifyPassword(req.CurrentPassword ?? "", user.PasswordHash))
+        bool changesPassword = req.NewPassword is not null || req.NewVerifier is not null;
+        bool changesLogin = username is not null || changesPassword;
+        if (changesLogin && !ProvesCurrentPassword(user, req))
             return BadRequest(new { error = "Current password is incorrect." });
+        if (req.NewVerifier is not null && !SrpChallenges.ValidVerifier(req.NewVerifier.Salt, req.NewVerifier.Verifier))
+            return BadRequest(new { error = "That password setup is not valid." });
 
         if (username is not null && AccountRules.CheckUsername(username) is { } usernameProblem)
             return BadRequest(new { error = usernameProblem });
@@ -60,7 +67,7 @@ public class MeController(UserStore users) : ControllerBase
             return BadRequest(new { error = passwordProblem });
 
         // With a temporary password the one thing to do is replace it.
-        if (user.MustChangePassword && req.NewPassword is null)
+        if (user.MustChangePassword && !changesPassword)
             return BadRequest(new { error = "Choose a new password first." });
         // A name must not be anyone else's username or display name.
         if (username is not null && !username.Equals(user.Username, StringComparison.OrdinalIgnoreCase)
@@ -74,9 +81,12 @@ public class MeController(UserStore users) : ControllerBase
             users.SetDisplayName(user.Id, displayName);
 
         string? mySession = User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
-        if (req.NewPassword is not null)
+        if (changesPassword)
         {
-            users.SetPassword(user.Id, AuthService.HashPassword(req.NewPassword), mustChange: false);
+            if (req.NewVerifier is not null)
+                users.SetVerifier(user.Id, req.NewVerifier.Salt.ToLowerInvariant(), req.NewVerifier.Verifier.ToLowerInvariant(), mustChange: false);
+            else
+                users.SetPasswordAsVerifier(user.Id, req.NewPassword!, mustChange: false);
             // The new password is enforced everywhere, so every other device is signed out.
             foreach (UserSession s in users.GetSessionsForUser(user.Id))
                 if (s.SessionId != mySession)
@@ -175,4 +185,15 @@ public class MeController(UserStore users) : ControllerBase
         return true;
     }
     /// ##########################
+
+    // An SRP account proves its password with a fresh exchange; an account not yet upgraded still sends it.
+    private static bool ProvesCurrentPassword(User user, MePatch req)
+    {
+        if (!user.UsesSrp)
+            return AuthService.VerifyPassword(req.CurrentPassword ?? "", user.PasswordHash);
+        if (req.Reauth is null)
+            return false;
+        (int userId, byte[] key, byte[] serverProof)? done = SrpChallenges.Finish(req.Reauth.ChallengeId, req.Reauth.A, req.Reauth.Proof);
+        return done is not null && done.Value.userId == user.Id;
+    }
 }

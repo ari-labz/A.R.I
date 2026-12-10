@@ -92,8 +92,9 @@ public class AuthService
     public static string HashPassword(string password) =>
         BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
 
+    // An account that moved to SRP has no bcrypt hash left, so the old check always fails for it.
     public static bool VerifyPassword(string password, string hash) =>
-        BCrypt.Net.BCrypt.Verify(password, hash);
+        hash.Length > 0 && BCrypt.Net.BCrypt.Verify(password, hash);
 
     public static string GenerateRandomPassword(int length = 8)
     {

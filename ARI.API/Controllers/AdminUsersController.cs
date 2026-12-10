@@ -33,7 +33,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
     /// ##########################
     ///     Create user
     /// ##########################
-    public record CreateUserRequest(string Username, string Password, string Role);
+    public record CreateUserRequest(string Username, string? Password, string Role, AuthController.VerifierRequest? Verifier = null);
 
     [HttpPost]
     public IActionResult CreateUser([FromBody] CreateUserRequest req)
@@ -43,13 +43,18 @@ public class AdminUsersController(UserStore users) : ControllerBase
         string username = (req.Username ?? "").Trim();
         if (AccountRules.CheckUsername(username) is { } usernameProblem)
             return BadRequest(new { error = usernameProblem });
-        if (AccountRules.CheckPassword(req.Password) is { } passwordProblem)
+        if (req.Verifier is null && AccountRules.CheckPassword(req.Password) is { } passwordProblem)
             return BadRequest(new { error = passwordProblem });
+        if (req.Verifier is not null && !SrpChallenges.ValidVerifier(req.Verifier.Salt, req.Verifier.Verifier))
+            return BadRequest(new { error = "That password setup is not valid." });
         if (users.GetByUsername(username) is not null || users.GetAll().Any(u => u.DisplayName.Equals(username, StringComparison.OrdinalIgnoreCase)))
             return Conflict(new { error = "A user with that username already exists." });
 
-        string hash = AuthService.HashPassword(req.Password);
-        User   user = users.CreateUser(username, hash, role, displayName: username);
+        User user = users.CreateUser(username, "", role, displayName: username);
+        if (req.Verifier is not null)
+            users.SetVerifier(user.Id, req.Verifier.Salt.ToLowerInvariant(), req.Verifier.Verifier.ToLowerInvariant(), mustChange: true);
+        else
+            users.SetPasswordAsVerifier(user.Id, req.Password!, mustChange: true);
         return Ok(new { user.Id, user.Username, Role = user.Role.ToString() });
     }
     /// ##########################
@@ -58,7 +63,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
     /// ##########################
     ///     Change a person's account (today: an admin sets a new temporary password)
     /// ##########################
-    public record ChangeUserRequest(string? NewPassword);
+    public record ChangeUserRequest(string? NewPassword, AuthController.VerifierRequest? NewVerifier = null);
 
     [HttpPatch("{id:int}")]
     public IActionResult ChangeUser(int id, [FromBody] ChangeUserRequest req)
@@ -70,13 +75,20 @@ public class AdminUsersController(UserStore users) : ControllerBase
         if (id.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != id.ToString())
             return BadRequest(new { error = "Only the Master can change the Master's password." });
 
-        if (req.NewPassword is null)
+        if (req.NewPassword is null && req.NewVerifier is null)
             return BadRequest(new { error = "Nothing to change." });
-        if (AccountRules.CheckPassword(req.NewPassword) is { } passwordProblem)
-            return BadRequest(new { error = passwordProblem });
-
-        string hash = AuthService.HashPassword(req.NewPassword);
-        users.SetPassword(id, hash, mustChange: true);
+        if (req.NewVerifier is not null)
+        {
+            if (!SrpChallenges.ValidVerifier(req.NewVerifier.Salt, req.NewVerifier.Verifier))
+                return BadRequest(new { error = "That password setup is not valid." });
+            users.SetVerifier(id, req.NewVerifier.Salt.ToLowerInvariant(), req.NewVerifier.Verifier.ToLowerInvariant(), mustChange: true);
+        }
+        else
+        {
+            if (AccountRules.CheckPassword(req.NewPassword) is { } passwordProblem)
+                return BadRequest(new { error = passwordProblem });
+            users.SetPasswordAsVerifier(id, req.NewPassword!, mustChange: true);
+        }
         users.RevokeAllSessionsForUser(id);
         return Ok();
     }

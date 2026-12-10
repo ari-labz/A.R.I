@@ -192,6 +192,12 @@ public class APIModule : IAsyncDisposable
                     return;
                 }
                 ctx.User = principal;
+                if (!E2eeMiddleware.SocketAllowed(ctx))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await ctx.Response.WriteAsJsonAsync(new { error = "This device must prove its key to open this connection. Reload the app.", e2eeRequired = true });
+                    return;
+                }
             }
 
             if (ctx.Request.Path == "/api/v1/client")
@@ -261,6 +267,7 @@ public class APIModule : IAsyncDisposable
         });
 
         app.UseMiddleware<AuthMiddleware>();
+        app.UseMiddleware<E2eeMiddleware>();
         app.UseRouting();
 
         app.MapControllers();

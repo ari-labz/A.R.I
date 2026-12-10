@@ -29,7 +29,8 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
 
     private static readonly object accountGate = new();
 
-    public record AccountRequest(string Token, string Username, string Password);
+    // A current client sends a verifier made on the device; an older one sends the password, which becomes a verifier here.
+    public record AccountRequest(string Token, string Username, string? Password, AuthController.VerifierRequest? Verifier = null);
 
     [HttpPost("account")]
     public IActionResult CreateAccount([FromBody] AccountRequest req)
@@ -52,17 +53,24 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         string name = (req.Username ?? "").Trim();
         if (AccountRules.CheckUsername(name) is { } usernameProblem)
             return BadRequest(new { error = usernameProblem });
-        if (AccountRules.CheckPassword(req.Password) is { } passwordProblem)
-            return BadRequest(new { error = passwordProblem });
+        if (req.Verifier is not null ? !SrpChallenges.ValidVerifier(req.Verifier.Salt, req.Verifier.Verifier) : AccountRules.CheckPassword(req.Password) is not null)
+            return BadRequest(new { error = req.Verifier is not null ? "That password setup is not valid." : AccountRules.CheckPassword(req.Password) });
 
-        User user = users.CreateUser(name, AuthService.HashPassword(req.Password!), Role.Admin, name);
-        users.SetPassword(user.Id, user.PasswordHash, mustChange: false);
+        User user = users.CreateUser(name, "", Role.Admin, name);
+        if (req.Verifier is not null)
+            users.SetVerifier(user.Id, req.Verifier.Salt.ToLowerInvariant(), req.Verifier.Verifier.ToLowerInvariant(), mustChange: false);
+        else
+            users.SetPasswordAsVerifier(user.Id, req.Password!, mustChange: false);
         user = users.GetById(user.Id)!;
         users.ClearFailedAttempts(ip);
         SetupState.ClearToken();
         // The account made here is the Master, for good.
         SetupState.SetMaster(user.Id);
         log.LogInformation("[Setup] Admin account '{User}' created.", name);
+
+        // A device that sent a verifier signs in through the encrypted sign-in next, so no unencrypted session is made for it.
+        if (req.Verifier is not null)
+            return Ok(new { token = "", role = user.Role.ToString(), displayName = user.DisplayName, mustChangePassword = false });
 
         string sessionId = Guid.NewGuid().ToString();
         (string token, UserSession session) = auth.IssueToken(user, sessionId, "Browser", false);

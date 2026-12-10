@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/vs2015.min.css" />
   <link rel="stylesheet" href="/css/gridstack.min.css" />
   <link rel="stylesheet" href="/css/gridstack-extra.min.css" />
+  <!-- Seals every /api call with this device's key; must load before anything that calls fetch. -->
+  <script src="/e2ee.js?v=2"></script>
   <script src="/js/gridstack-all.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3/dist/chartjs-plugin-annotation.min.js"></script>
@@ -4822,7 +4824,8 @@ document.getElementById('nu-create-btn').addEventListener('click', async () => {
         const r = await cpFetch('/api/v1/admin/users', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password, role }),
+            // Only a verifier is sent; the temporary password never reaches the server.
+            body: JSON.stringify({ username, role, verifier: await window.ARIE2EE.makeVerifier(password) }),
         });
         const d = await r.json();
         if (!r.ok) {
@@ -4904,7 +4907,7 @@ document.getElementById('um-reset-save').addEventListener('click', async () => {
         const r = await cpFetch(`/api/v1/admin/users/${umResetUserId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ newPassword: pw }),
+            body: JSON.stringify({ newVerifier: await window.ARIE2EE.makeVerifier(pw) }),
         });
         if (!r.ok) {
             const d = await r.json();

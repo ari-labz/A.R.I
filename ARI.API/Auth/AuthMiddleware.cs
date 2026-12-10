@@ -11,6 +11,8 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
     private static readonly HashSet<string> anonPaths =
     [
         "/api/v1/auth/login",
+        "/api/v1/auth/srp/start",
+        "/api/v1/auth/srp/finish",
         "/api/v1/health",
         "/api/v1/theme",
         "/api/v1/branding",

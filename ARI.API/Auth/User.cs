@@ -10,6 +10,10 @@ public class User
     public Role Role { get; set; } = Role.Guest;
     public string DisplayName        { get; set; } = "";
     public bool MustChangePassword { get; set; }
+    // SRP-6a salt and verifier (hex). Empty until the account moves off its old bcrypt hash.
+    public string SrpSalt            { get; set; } = "";
+    public string SrpVerifier        { get; set; } = "";
+    public bool UsesSrp => SrpVerifier.Length > 0;
     public long CreatedAt { get; set; }
     public long LastActiveAt { get; set; }
 }
@@ -34,6 +38,8 @@ public class UserSession
     public string DeviceHint { get; set; } = "";
     public bool IsDesktop { get; set; }
     public long LastUsedAt { get; set; }
+    // The SRP shared key for this device; null for sessions made the old way. Every request on a session with a key must be encrypted.
+    public byte[]? E2eeKey { get; set; }
 }
 
 public class BlockedIp

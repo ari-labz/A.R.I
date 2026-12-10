@@ -172,7 +172,7 @@ export default function UserPreferences({ user, onClose, onLogout, onUserUpdated
             const res = await apiFetch("/api/v1/me", {
                 method:  "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body:    JSON.stringify({ username: name, currentPassword: unPassword }),
+                body:    JSON.stringify({ username: name, reauth: await window.ARIE2EE.reauth(user.username, unPassword) }),
             })
             const d = await res.json().catch(() => ({}))
             if (!res.ok) {
