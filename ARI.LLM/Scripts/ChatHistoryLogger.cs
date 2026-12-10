@@ -49,8 +49,23 @@ internal static class ChatHistoryLogger
         _ => null,
     };
 
-    private static string Attachments(Prompt u) =>
-        u.Attachments is { Count: > 0 } a ? $"  [attachments: {string.Join(", ", a.Select(x => x.Name))}]" : "";
+    // The text inside, not just the names, so a replay of this log can learn from what was sent.
+    private static string Attachments(Prompt u)
+    {
+        StringBuilder sb = new();
+        if (u.Attachments is { Count: > 0 } a)
+        {
+            sb.Append($"  [attachments: {string.Join(", ", a.Select(x => x.Name))}]");
+            foreach (Attachment x in a.Where(x => !x.IsImage && !string.IsNullOrWhiteSpace(x.Content)))
+                sb.Append($"\n[text of {x.Name}]\n{Capped(x.Content)}\n[end of {x.Name}]");
+        }
+        foreach (SourceText s in u.Sources)
+            sb.Append($"\n[{(s.Kind == "link" ? "page" : "text of")} {s.Name}]\n{s.Text}\n[end of {s.Name}]");
+        return sb.ToString();
+    }
+
+    private static string Capped(string text) =>
+        text.Length > BrainFeed.MAX_SOURCE_CHARS ? text[..BrainFeed.MAX_SOURCE_CHARS].TrimEnd() + "\n[… the rest was cut]" : text.Trim();
 
     private static string Sanitize(string name)
     {

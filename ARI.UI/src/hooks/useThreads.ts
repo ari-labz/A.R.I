@@ -250,6 +250,8 @@ export interface WatchEvent {
     status?:     ThreadStatus
     // Separate from status, so a reply can stream while it saves.
     remembering?: boolean
+    // Messages the snapshot being saved covers, so its notice sits where it was taken.
+    rememberingAt?: number | null
     isCodeMode?: boolean
     // Null once answered.
     approval?:   { id: string; title: string; command: string; segment?: import("../commandApproval").SegmentInfo | null } | null

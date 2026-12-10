@@ -22,6 +22,7 @@ interface Props {
     planProposed:  boolean
     items:         ThreadItem[]
     isRemembering: boolean
+    rememberingAt?: number | null
     isStreaming:   boolean
     threadStatus?: "idle" | "prefilling" | "thinking" | "typing" | "remembering" | "researching" | "syncing" | "generating" | "waiting" | "working"
     activeThread:  string | null
@@ -68,7 +69,7 @@ interface Props {
 }
 
 export default function Main({
-    mode, codeMode, shieldMode, planProposed, items, isRemembering, isStreaming, threadStatus,
+    mode, codeMode, shieldMode, planProposed, items, isRemembering, rememberingAt, isStreaming, threadStatus,
     activeThread, isInternal, agentName,
     sidebarCollapsed, onOpenSidebar, onSetSidebarCollapsed,
     pendingAttach, threadAttach,
@@ -316,6 +317,7 @@ export default function Main({
                         <Messages
                             items={items}
                             isRemembering={isRemembering}
+                            rememberingAt={rememberingAt}
                             activeThread={activeThread}
                             isInternal={isInternal}
                             agentName={agentName}

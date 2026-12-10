@@ -163,10 +163,12 @@ internal partial class Engram
     {
         try
         {
+            int folded = BrainShape.FoldStubs();
+            int filed = BrainShape.FileByType();
             (int repointed, int created) = BrainShape.GrowPendingLinks();
             int linked = BrainShape.AutoLink();
             BrainShape.SyncGroups();
-            Commit($"{message} ({repointed} link(s) fixed, {created} topic(s) made, {linked} note(s) linked)");
+            Commit($"{message} ({repointed} link(s) fixed, {created} topic(s) made, {folded} stub(s) folded into fuller notes, {filed} note(s) moved to their type's folder, {linked} note(s) linked)");
         }
         catch (Exception ex) { Shared.Logger.LogWarning("[Engram] shape pass failed: {Err}", ex.Message); }
     }

@@ -42,7 +42,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     internal static int ConversationCount(IEnumerable<ThreadItem> items) => items.Count(i => i is LLM.Prompt or Response);
     private readonly SemaphoreSlim engramLock = new(1, 1);
     private readonly SemaphoreSlim reflexLock = new(1, 1);
-    private readonly ConcurrentDictionary<string, byte> sweepingThreads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, int> sweepingThreads = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> pendingQueue = new(StringComparer.OrdinalIgnoreCase);
     private readonly HttpClient httpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
@@ -62,6 +62,9 @@ internal partial class Engram : MemoryAgent, IDisposable
     internal bool IsSweeping(string threadKey) => sweepingThreads.ContainsKey(threadKey);
 
     internal bool IsSaving(string threadKey) => IsSweeping(threadKey) || reflexDraining.ContainsKey(threadKey);
+
+    // How many messages the sweep's snapshot covers, so the chat can mark where it was taken; null while unknown or not sweeping.
+    internal int? SweepingAt(string threadKey) => sweepingThreads.TryGetValue(threadKey, out int at) && at > 0 ? at : null;
 
     // At xhigh it wanders for thousands of tokens on a simple save.
     public Engram() { ReasoningEffortOverride = "medium"; }
@@ -224,6 +227,8 @@ internal partial class Engram : MemoryAgent, IDisposable
             List<ThreadItem> allItems = dialogueThread is not null ? SnapshotHistory(dialogueThread) : new List<ThreadItem>();
             List<ThreadItem> conversationItems = allItems.Where(i => i is LLM.Prompt or Response).ToList();
             snapshotCount = conversationItems.Count;
+            sweepingThreads[threadKey] = snapshotCount;
+            Notify?.Invoke(threadKey);
 
             bool    code    = dialogueThread?.Pipeline == ThreadPipeline.Code;
             string? project = code ? ProjectNameFor(dialogueThread!) : null;
@@ -1141,6 +1146,9 @@ internal partial class Engram : MemoryAgent, IDisposable
                     // Without it a message with only an attachment reads as empty.
                     string attached = string.Join("\n\n", (u.Attachments ?? new()).Where(a => !a.IsImage && !string.IsNullOrWhiteSpace(a.Content)).Select(a => a.Content.Trim()));
                     string said = string.IsNullOrWhiteSpace(attached) ? text : $"{attached}\n\n{text}".Trim();
+                    // Documents and pages they sent, read after the message arrived.
+                    foreach (SourceText source in u.Sources)
+                        said += $"\n\n[{(source.Kind == "link" ? "the page they linked" : "the file they sent")}: {source.Name}]\n{source.Text}";
                     if (said.Length > 0 && lastSaid.TryGetValue(u.AuthorName ?? "", out string? previous) && previous == said)
                         break;
                     lastSaid[u.AuthorName ?? ""] = said;

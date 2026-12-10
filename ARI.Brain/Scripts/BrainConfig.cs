@@ -16,4 +16,8 @@ public class BrainConfig
 
     [JsonPropertyName("MaxBackups")]
     public int MaxBackups { get; set; } = 5;
+
+    // Finds notes by meaning as well as by keyword, using a small embedding model ARI downloads and runs.
+    [JsonPropertyName("MeaningSearch")]
+    public bool MeaningSearch { get; set; } = true;
 }

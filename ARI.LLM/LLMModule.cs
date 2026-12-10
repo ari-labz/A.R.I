@@ -163,7 +163,7 @@ public class LLMModule : ILLMModule, IDisposable
 
 
         // A copy: DevMode points brainConfig at the sandbox, and switching it off must find the real brain.
-        realBrainConfig = brainConfig is null ? null : new BrainConfig { Enabled = brainConfig.Enabled, VaultPath = brainConfig.VaultPath, BackupPath = brainConfig.BackupPath, MaxBackups = brainConfig.MaxBackups };
+        realBrainConfig = brainConfig is null ? null : new BrainConfig { Enabled = brainConfig.Enabled, VaultPath = brainConfig.VaultPath, BackupPath = brainConfig.BackupPath, MaxBackups = brainConfig.MaxBackups, MeaningSearch = brainConfig.MeaningSearch };
         if (Shared.DevMode)
             ClearDevThreads();
         if (brainConfig is not null)
@@ -924,6 +924,8 @@ public class LLMModule : ILLMModule, IDisposable
         await Task.WhenAll(boots);
 
         dreamOrchestrator?.Start();
+        if (!string.IsNullOrEmpty(Brain.VaultRoot) && realBrainConfig?.MeaningSearch != false)
+            Embeddings.Start(modelsPath);
         _ = WarmDialogueAsync();
         _ = WarmRecallAsync();
         if (engram is not null)
@@ -1091,13 +1093,40 @@ public class LLMModule : ILLMModule, IDisposable
             logger.LogWarning("DevMode: keeping last run's throwaway brain at {Sandbox} (ARI_DEVRUN_KEEP=1); your real brain at {Real} is untouched.", sandbox, real);
             return sandbox;
         }
-        // Only ever our own .devrun copy.
+        // Only ever our own .devrun copy. A dev brain can hold hours of Engram work, so it's zipped before it's replaced.
         if (Directory.Exists(sandbox))
+        {
+            // Without a copy it's kept as it is rather than lost.
+            if (!BackUpDevSandbox(sandbox))
+                return sandbox;
             Directory.Delete(sandbox, recursive: true);
+        }
         if (Directory.Exists(real))
             CopyDirectory(real, sandbox);
         logger.LogWarning("DevMode: the brain for this run is a throwaway copy at {Sandbox}. Engram runs in full and its notes are written there; your real brain at {Real} is untouched.", sandbox, real);
         return sandbox;
+    }
+
+    private const int DEV_SANDBOX_COPIES = 5;
+
+    private bool BackUpDevSandbox(string sandbox)
+    {
+        try
+        {
+            string dir = Paths.ServerDir("BrainCopies");
+            Directory.CreateDirectory(dir);
+            string zip = Path.Combine(dir, $"Brain.devrun-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+            System.IO.Compression.ZipFile.CreateFromDirectory(sandbox, zip, System.IO.Compression.CompressionLevel.Fastest, includeBaseDirectory: false);
+            foreach (string old in Directory.GetFiles(dir, "Brain.devrun-*.zip").OrderByDescending(f => f).Skip(DEV_SANDBOX_COPIES))
+                File.Delete(old);
+            logger.LogWarning("DevMode: last run's throwaway brain was saved to {Zip} before being replaced.", zip);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError("DevMode: could not back up the throwaway brain at {Sandbox}, so it is kept for this run: {Error}", sandbox, ex.Message);
+            return false;
+        }
     }
 
     private static void CopyDirectory(string from, string to)
@@ -1120,6 +1149,7 @@ public class LLMModule : ILLMModule, IDisposable
         engram?.Dispose();
         foreach (Server server in _servers)
             server.Dispose();
+        Embeddings.Stop();
     }
     /// ##########################
 
@@ -1743,6 +1773,7 @@ public class LLMModule : ILLMModule, IDisposable
     }
 
     public bool IsEngramSweeping(string threadKey) => engram?.IsSaving(threadKey) ?? false;
+    public int? EngramSweepingAt(string threadKey) => engram?.SweepingAt(threadKey);
 
 
     // 0 disables interval sweeping.

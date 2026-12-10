@@ -17,6 +17,13 @@ public class Prompt : ThreadItem
 
     public List<Attachment>? Attachments { get; init; }
 
+    // The words inside documents uploaded to the workspace and pages linked in the message, read after it arrives.
+    // Only Engram and the chat log use them: the model opens the files and pages itself.
+    [JsonIgnore]
+    public IReadOnlyList<SourceText> Sources { get { lock (sources) return sources.ToList(); } }
+    private readonly List<SourceText> sources = new();
+    public void AddSource(SourceText source) { lock (sources) sources.Add(source); }
+
     [JsonIgnore]
     public override string? Message => Text;
 
@@ -33,6 +40,8 @@ public class Prompt : ThreadItem
     public override string ToString() =>
         $"[{Timestamp:HH:mm}] {AuthorName}: {Text}";
 }
+
+public sealed record SourceText(string Name, string Kind, string Text);
 
 public class InternalPrompt : ThreadItem
 {

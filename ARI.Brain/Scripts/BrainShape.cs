@@ -84,6 +84,13 @@ public static class BrainShape
                 continue;
             if (Brain.GetNote(target) is not null)
                 continue;
+            // A short name for a note that already exists under a fuller one ("Mac Studio" for "Mac Studio M1 Ultra") is that note.
+            if (BrainNames.LongerFormOf(target) is { } fuller && Brain.GetNote(fuller) is { } fullNote)
+            {
+                Brain.EditNote(fullNote.Name, fullNote.Content, fullNote.Aliases.Append(target).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+                repointed += Brain.RepointReferences(target, fullNote.Title).Count;
+                continue;
+            }
             string body = $"# {target}\n\n**Mentioned in:** {string.Join(", ", from.OrderBy(x => x).Select(x => $"[[{x}]]"))}\n";
             Note.Write($"Topics/{Brain.PathFor(target)}", body, Array.Empty<string>(), null, type: "topic");
             created++;
@@ -93,6 +100,35 @@ public static class BrainShape
         return (repointed, created);
     }
 
+
+    private static readonly Regex stubBody = new(@"^\s*(#[^\n]*\n+)?\*\*Mentioned in:\*\*[^\n]*\s*$", RegexOptions.Compiled);
+
+    // Stubs made before the check above existed: each one that only lists mentions and has a fuller note is folded into it.
+    public static int FoldStubs()
+    {
+        int folded = 0;
+        foreach (Note stub in Database.AllNotes().ToList())
+        {
+            if (IsLog(stub.Path) || !stubBody.IsMatch(stub.Content))
+                continue;
+            try
+            {
+                if (BrainNames.LongerFormOf(stub.Title) is { } fuller && Brain.MergeNotes(stub.Name, fuller))
+                    folded++;
+            }
+            catch (InvalidOperationException) { }
+        }
+        return folded;
+    }
+
+    public static int FileByType()
+    {
+        int moved = 0;
+        foreach (Note note in Database.AllNotes().ToList())
+            if (!IsLog(note.Path) && Brain.FileByType(note.Name))
+                moved++;
+        return moved;
+    }
 
     // So what the text says connects the graph.
     public static int AutoLink()
