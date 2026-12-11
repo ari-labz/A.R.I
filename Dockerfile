@@ -76,6 +76,33 @@ COPY --from=llama-build /opt/llama.cpp /opt/llama.cpp
 FROM ${LLAMA_IMAGE} AS llama
 
 
+# ── 1b. llama.cpp with Vulkan ────────────────────────────────────────────────────────────────────────
+# For AMD and Intel GPUs, and for machines with no GPU (it falls back to the CPU). The entrypoint picks this build
+# or the CUDA one from ARI_GPU, so one image runs on any hardware.
+FROM ubuntu:24.04 AS llama-vulkan
+ARG LLAMA_CPP_REF
+ARG LLAMA_JOBS=""
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake git ca-certificates libcurl4-openssl-dev libvulkan-dev glslc spirv-headers \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch "${LLAMA_CPP_REF}" https://github.com/ggml-org/llama.cpp /src/llama.cpp
+RUN set -eux; \
+    cmake -S /src/llama.cpp -B /build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DGGML_VULKAN=ON \
+        -DGGML_NATIVE=OFF \
+        # ARI talks to llama-server's API only, so skip downloading its built-in web page.
+        -DLLAMA_USE_PREBUILT_UI=OFF \
+        -DLLAMA_CURL=ON \
+        -DLLAMA_BUILD_TESTS=OFF \
+        -DLLAMA_BUILD_EXAMPLES=OFF \
+        -DLLAMA_BUILD_SERVER=ON; \
+    cmake --build /build --config Release -j"${LLAMA_JOBS:-$(nproc)}" --target llama-server llama-cli llama-bench; \
+    mkdir -p /opt/llama-vulkan/bin; \
+    cp /build/bin/llama-server /build/bin/llama-cli /build/bin/llama-bench /opt/llama-vulkan/bin/; \
+    cp -a /build/bin/*.so* /opt/llama-vulkan/bin/ 2>/dev/null || true
+
+
 # ── 2. ARI.Core + the web UI ─────────────────────────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION}-noble AS build
 ARG TARGETARCH
@@ -105,7 +132,7 @@ FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04 AS runtime
 
 ARG ARI_VERSION=dev
 LABEL org.opencontainers.image.title="A·R·I" \
-      org.opencontainers.image.description="A·R·I server with llama.cpp (CUDA) and the web UI" \
+      org.opencontainers.image.description="A·R·I server with llama.cpp (CUDA and Vulkan) and the web UI" \
       org.opencontainers.image.source="https://github.com/ari-labz/A.R.I" \
       org.opencontainers.image.version="${ARI_VERSION}"
 
@@ -116,12 +143,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl git tini tzdata \
         libicu74 libssl3t64 libgomp1 libcurl4t64 \
         espeak-ng python3 python3-venv python3-pip \
+        libvulkan1 mesa-vulkan-drivers \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=llama /opt/llama.cpp /opt/llama.cpp
+COPY --from=llama-vulkan /opt/llama-vulkan /opt/llama-vulkan
 COPY --from=build /out /opt/ari
 # Some asset files are checked out owner-only; the app runs as an unprivileged user and must be able to read everything.
-RUN chmod -R a+rX /opt/ari /opt/llama.cpp
+RUN chmod -R a+rX /opt/ari /opt/llama.cpp /opt/llama-vulkan
 COPY docker/entrypoint.sh /usr/local/bin/ari-entrypoint
 
 # Dedicated user; the entrypoint fixes ownership of /data and then drops to PUID/PGID (default below).
@@ -144,6 +173,7 @@ json.dump(c, open(p, "w"), indent=2)
 PY
 
 # LD_LIBRARY_PATH: the llama.cpp binaries were linked in another directory and find their .so files by absolute rpath.
+# PATH and LD_LIBRARY_PATH point at the CUDA build; the entrypoint switches them to the Vulkan one when ARI_GPU says so.
 ENV PATH="/opt/llama.cpp/bin:${PATH}" \
     LD_LIBRARY_PATH=/opt/llama.cpp/bin \
     APP_INSTALL_ROOT=/opt/ari \

@@ -1,10 +1,15 @@
-# A·R·I — default Docker Compose stack (NVIDIA GPU, e.g. DGX Spark or any Linux box with the NVIDIA Container Toolkit).
+# A·R·I — Docker Compose stack for any Linux host: NVIDIA, AMD or Intel GPU, or none.
 #
 #   docker compose up -d            start / update
 #   docker compose logs -f ari      follow the log (the first-run admin password is printed here)
 #
-# In Portainer: Stacks → Add stack → paste this file, and set the variables from docker/.env.example
-# in the "Environment variables" box (or just leave the defaults).
+# GPU: set ARI_GPU to nvidia (the default), vulkan (AMD or Intel) or cpu. Nothing else changes between machines;
+# hwaccel.yml (next to this file) holds the few lines each one needs.
+#
+# In Portainer: Stacks → Add stack → Repository, point it at this repository and this file, and set the
+# variables from docker/.env.example in the "Environment variables" box (or just leave the defaults).
+# Pasting into the web editor instead? It can't see hwaccel.yml: copy your GPU's lines from it into the ari
+# service below, in place of the "extends" block.
 #
 # Native apps exist for Windows, macOS and Linux; this stack is the recommended way to run A·R·I everywhere
 # except macOS (Docker on a Mac can't use the GPU, so the native app is much faster there).
@@ -16,6 +21,10 @@ services:
   # manages itself (model switching, slots and sampler settings all stay in the control panel).
   ari:
     image: ghcr.io/ari-labz/ari:${ARI_TAG:-latest}
+    # The GPU passed in: nvidia, vulkan (AMD or Intel) or cpu. See hwaccel.yml.
+    extends:
+      file: hwaccel.yml
+      service: ${ARI_GPU:-nvidia}
     container_name: ari
     restart: unless-stopped
     pull_policy: always
@@ -26,19 +35,14 @@ services:
       # Run as this user on the host (matters when /data is a bind mount instead of the named volume).
       PUID: ${PUID:-10001}
       PGID: ${PGID:-10001}
+      # Tells the image which llama.cpp build to run.
+      ARI_GPU: ${ARI_GPU:-nvidia}
     volumes:
       # Everything A·R·I keeps: configs, the brain, models, logs, keys. Named volume by default;
       # use a path like /srv/ari:/data to keep it somewhere you can browse and back up.
       - ${ARI_DATA:-ari-data}:/data
       # Projects A·R·I may work on (Code mode). Create the folder first, or remove this line.
       # - ${ARI_PROJECTS:-/srv/ari-projects}:/projects
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
     ulimits:
       memlock: -1          # lets llama.cpp pin memory
     stop_grace_period: 45s # time for the model servers to shut down cleanly

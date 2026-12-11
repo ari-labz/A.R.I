@@ -1,0 +1,25 @@
+# GPU settings for docker-compose.yml. Don't edit this file: choose one of these by setting ARI_GPU
+# (in .env, or Portainer's "Environment variables" box). The image is the same for all of them.
+#
+#   nvidia  NVIDIA GPU. Needs the NVIDIA Container Toolkit on the host.
+#   vulkan  AMD or Intel GPU, through Vulkan.
+#   cpu     No GPU. Runs on the processor (much slower).
+#
+# Can't use two files (Portainer's web editor, Unraid)? Copy the lines under your choice into the
+# ari service in docker-compose.yml, in place of its "extends" block.
+
+services:
+  nvidia:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  vulkan:
+    devices:
+      - /dev/dri:/dev/dri
+
+  cpu: {}

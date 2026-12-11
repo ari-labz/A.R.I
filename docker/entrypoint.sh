@@ -15,6 +15,37 @@ DATA="${APP_DATA_ROOT:-/data}"
 MODELS="${MODELS_PATH:-$DATA/Models}"
 mkdir -p "$DATA" "$MODELS"
 
+# Which llama.cpp build runs the models. ARI_GPU comes from the compose file (nvidia, vulkan or cpu); anything else,
+# or nothing, means look at what the container was given: an NVIDIA GPU, otherwise Vulkan (which uses an AMD or
+# Intel GPU when /dev/dri is passed in, and the CPU when it isn't). The CUDA build can't start without the NVIDIA
+# driver, so it is only used when an NVIDIA GPU is actually there.
+GPU="${ARI_GPU:-auto}"
+case "$GPU" in
+    nvidia|vulkan|cpu) ;;
+    *) if [ -e /dev/nvidiactl ]; then GPU=nvidia; else GPU=vulkan; fi ;;
+esac
+if [ "$GPU" = "nvidia" ] && [ ! -e /dev/nvidiactl ]; then
+    echo "[entrypoint] ARI_GPU=nvidia but no NVIDIA GPU was passed into the container; using the CPU instead."
+    GPU=cpu
+fi
+if [ "$GPU" = "nvidia" ]; then
+    LLAMA=/opt/llama.cpp/bin
+else
+    LLAMA=/opt/llama-vulkan/bin
+fi
+export PATH="$LLAMA:$(printf '%s' "$PATH" | sed 's#/opt/llama.cpp/bin:##')"
+export LD_LIBRARY_PATH="$LLAMA"
+echo "[entrypoint] GPU: $GPU (llama.cpp from $LLAMA)"
+
+# The GPU device files belong to groups (video, render) whose numbers differ between Linux distributions, so ARI
+# joins whatever groups own the ones passed in rather than relying on names.
+GPU_GROUPS=""
+for dev in /dev/dri/renderD* /dev/dri/card*; do
+    [ -e "$dev" ] || continue
+    gid="$(stat -c '%g' "$dev")"
+    case ",$GPU_GROUPS," in *",$gid,"*) ;; *) GPU_GROUPS="${GPU_GROUPS:+$GPU_GROUPS,}$gid" ;; esac
+done
+
 if [ "$(id -u)" = "0" ]; then
     # Only walk the whole tree when ownership is actually wrong, so a multi-hundred-GB models folder
     # doesn't get re-chowned on every start. (Checked before the folders created above are handed over.)
@@ -35,6 +66,9 @@ if [ "$(id -u)" = "0" ]; then
         fi
     fi
     export HOME="$DATA"
+    if [ -n "$GPU_GROUPS" ]; then
+        exec setpriv --reuid="$PUID" --regid="$PGID" --groups="$GPU_GROUPS" "$@"
+    fi
     exec setpriv --reuid="$PUID" --regid="$PGID" --clear-groups "$@"
 fi
 
