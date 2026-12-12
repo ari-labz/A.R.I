@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
+using ARI.BrainVault;
 using ARI.Common;
 using Microsoft.Extensions.Logging;
 
@@ -168,7 +169,9 @@ internal sealed class GraphPipeline : Pipeline
                 string agentName = node.Agent!;
                 Stopwatch sw = Stopwatch.StartNew();
 
-                string? threadCode = node.ThreadCode;
+                string? threadCode = node.ThreadCode, quickMessage = null;
+                NoteLines? lines = null;
+                HashSet<(int, int)>? shownBefore = null;
                 if (agentName.Equals("Memory", StringComparison.OrdinalIgnoreCase))
                 {
                     thread.MemoryDeltaThisTurn = false;
@@ -178,6 +181,14 @@ internal sealed class GraphPipeline : Pipeline
                         return null;
                     threadCode ??= RECALL_CODE;
                     Thread recall = thread.GetOrCreateChild(threadCode, walker.Name, () => NewOwnThread(thread, threadCode, walker));
+                    if (AnswersWithLines(thread))
+                    {
+                        lines = recall.Lines ??= new NoteLines();
+                        lines.WindowAt(recall.ContextStart);
+                        shownBefore = lines.Snapshot();
+                        thread.MemoryDeltaThisTurn = thread.MemoryBlockStart >= 0 && thread.MemoryBlockStart == thread.ContextStart;
+                        quickMessage = new MemoryApi(memory, thread, contextSummary, privacy).QuickMessage(VoiceNotes.Strip(message), SinceText(thread.GetChatHistory(), recall), lines);
+                    }
                     StartingPoints start = new MemoryApi(memory, thread, contextSummary, privacy).Start(message, recall);
                     if (start.Text is null)
                         return null;
@@ -248,9 +259,9 @@ internal sealed class GraphPipeline : Pipeline
                     int checkpoint = own?.History.Count ?? 0;
                     List<ThreadMessage> chat = thread.GetChatHistory();
                     filled["since"] = own is null ? history : SinceText(chat, own);
-                    using IDisposable _ = CustomAgent.Resolve(PipelineGraph.Fill(agent.AgentPrompt, filled));
-                    string userText = string.IsNullOrWhiteSpace(agent.MessagePrompt) ? message : PipelineGraph.Fill(agent.MessagePrompt, filled);
-                    if (agentName == SystemAgents.Walker && inputs.GetValueOrDefault("task") is { } task)
+                    using IDisposable _ = CustomAgent.Resolve(quickMessage is not null ? SystemAgents.QUICK_RECALL_PROMPT : PipelineGraph.Fill(agent.AgentPrompt, filled));
+                    string userText = quickMessage ?? (string.IsNullOrWhiteSpace(agent.MessagePrompt) ? message : PipelineGraph.Fill(agent.MessagePrompt, filled));
+                    if (quickMessage is null && agentName == SystemAgents.Walker && inputs.GetValueOrDefault("task") is { } task)
                         userText = WithTask(agent, userText, task);
                     if (isReply)
                     {
@@ -278,17 +289,32 @@ internal sealed class GraphPipeline : Pipeline
                         {
                             if (own is not null && own.History.Count > checkpoint)
                                 own.History.RemoveRange(checkpoint, own.History.Count - checkpoint);
+                            if (shownBefore is not null)
+                                lines?.Restore(shownBefore);
                             throw;
                         }
                         // The chat's display markers must not reach the next agent.
                         result = System.Text.RegularExpressions.Regex.Replace(result, @"<!--ari-[^>]*-->", "").Trim();
                         if (agentName == SystemAgents.Walker)
                             result = WithoutEcho(result, username);
-                        // Recall copies a Nothing new. left in its thread next time.
-                        bool forgettable = agentName == SystemAgents.Walker && Agent.IsNothingNew(result)
-                                           && own is not null && OpenedNotes(own.History.Skip(checkpoint)).Count == 0;
+                        if (lines is not null && quickMessage is not null)
+                        {
+                            string answer = result;
+                            // What she was really sent, so a turn they cut short doesn't count as told.
+                            List<string> sent = thread.MemoryDeltaThisTurn
+                                ? thread.History.Skip(thread.ContextStart).OfType<Prompt>().Select(p => p.SentText ?? "").Where(t => t.Length > 0).ToList() : [];
+                            result = lines.Expand(answer, line => sent.Any(t => t.Contains(line, StringComparison.Ordinal)))
+                                     ?? (thread.MemoryDeltaThisTurn ? Agent.NOTHING_NEW : Agent.NOTHING_YET);
+                            Shared.Logger.LogInformation("[Recall] ({Thread}) chose {Answer} → {Chars} characters of notes.", threadKey, answer.ReplaceLineEndings(" "), result.Length);
+                        }
+                        // Recall copies an empty answer left in its thread next time, even with the right note open, so none is kept.
+                        bool forgettable = agentName == SystemAgents.Walker && own is not null && Agent.FoundNothing(result);
                         if (forgettable)
+                        {
                             own!.History.RemoveRange(checkpoint, own.History.Count - checkpoint);
+                            if (shownBefore is not null)
+                                lines?.Restore(shownBefore);
+                        }
                         else if (own is not null)
                             own.LastChatCount = chat.Count;
                     }
@@ -347,6 +373,12 @@ internal sealed class GraphPipeline : Pipeline
     /// ##########################
     ///     Recall
     /// ##########################
+    // Off, spoken turns use the same Recall as typed ones: slower, and it writes the memories up itself.
+    internal static bool QuickRecall { get; set; } = true;
+
+    // Only where the whole note may be quoted: a guarded conversation needs its answer worded with care.
+    private static bool AnswersWithLines(Thread thread) => QuickRecall && thread.Pipeline is ThreadPipeline.Speech && !thread.IsGuarded;
+
     // Messages saved before {task} existed end without it.
     private static string WithTask(CustomAgent walker, string userText, string task)
     {
@@ -403,6 +435,43 @@ internal sealed class GraphPipeline : Pipeline
         await walker.Prompt(recall, PipelineGraph.Fill(walker.MessagePrompt ?? "", filled), new PromptOptions { Username = username, WarmOnly = true });
     }
 
+    /// <summary>Puts the notes Recall opens in every conversation (ARI's own and the speaker's) in front of it before the first words, so that turn doesn't wait for them.</summary>
+    internal async Task PrepareRecallAsync(Thread thread, string username, CancellationToken ct = default)
+    {
+        if (memory is null || !thread.HasMemoryAccess || !customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker))
+            return;
+        Thread recall = thread.GetOrCreateChild(RECALL_CODE, walker.Name, () => NewOwnThread(thread, RECALL_CODE, walker));
+        // Held throughout, so a first message sent early waits for this rather than reading the same notes again beside it.
+        await recall.RunLock.WaitAsync(ct);
+        try
+        {
+            if (recall.History.Count > 0 || recall.OpenNotes is not null)
+                return;
+            List<Note> notes = new[] { "ARI", username }
+                .Where(n => !string.IsNullOrEmpty(n)).Select(n => Brain.GetNote(n!)).OfType<Note>()
+                .Where(n => !(thread.IsGuarded && n.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase)))
+                .DistinctBy(n => n.Path).ToList();
+            if (notes.Count == 0)
+                return;
+            Dictionary<string, string> filled = new(StringComparer.OrdinalIgnoreCase) { ["audience"] = "", ["since"] = "", ["starting"] = "", ["task"] = "", ["message"] = "" };
+            bool quick = AnswersWithLines(thread);
+            if (quick)
+                recall.Lines ??= new NoteLines();
+            using IDisposable _ = CustomAgent.Resolve(quick ? SystemAgents.QUICK_RECALL_PROMPT : PipelineGraph.Fill(walker.AgentPrompt, filled));
+            // In its opening context rather than as a message, where the "already open" check looks and nothing later rewrites it.
+            recall.OpenNotes = "NOTES ALREADY OPEN\n\n" + string.Join("\n\n", notes.Select(n => recall.Lines?.ShowAll(n) ?? $"# {n.Title}\n\n{n.SensitivityNotice}{n.Content}"));
+            recall.Lines?.Pin();
+            await walker.Prompt(recall, ".", new PromptOptions { Username = username, Ct = ct, WarmOnly = true });
+        }
+        finally
+        {
+            // The warming message was never part of the conversation.
+            if (recall.OpenNotes is not null && recall.LastChatCount == 0)
+                recall.History.Clear();
+            recall.RunLock.Release();
+        }
+    }
+
     private static Thread NewScratch(CustomAgent agent)
     {
         Thread scratch = new(ThreadPipeline.Dialogue, $"graph:{Guid.NewGuid():N}") { Internal = true, ReadOnlyTools = true };
@@ -423,15 +492,20 @@ internal sealed class GraphPipeline : Pipeline
 
     private static void EquipThread(Thread thread, CustomAgent agent)
     {
-        new ListTools(thread).Register(thread);
-        new RequestTools(thread).Register(thread);
+        // Recall only remembers. Able to load more, it went and did the user's task itself, and each load re-read its whole context.
+        if (agent.Name != SystemAgents.Walker)
+        {
+            new ListTools(thread).Register(thread);
+            new RequestTools(thread).Register(thread);
+        }
         foreach (string group in agent.PreloadedTools ?? [])
             ToolFactories.LoadGroup(group, thread);
     }
 
+    private const int FIRST_LOOK = 12;
+
     private static string SinceText(List<ThreadMessage> chat, Thread sub)
     {
-        const int FIRST_LOOK = 12;
         IEnumerable<ThreadMessage> fresh = sub.History.Count == 0 || sub.LastChatCount > chat.Count ? chat.TakeLast(FIRST_LOOK) : chat.Skip(sub.LastChatCount);
         return string.Join("\n", fresh.Select(m => $"{m.Username}: {m.Content}"));
     }

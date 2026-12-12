@@ -223,10 +223,13 @@ public abstract class Agent
             }
             else if (thread.streamingResponse is not null)
             {
-                thread.streamingResponse.Content   = ContentBlock.Parse(thread.streamedText);
+                thread.streamingResponse.Content   = ContentBlock.Parse(thread.CutReplyTo ?? thread.streamedText);
+                if (thread.CutReplyTo is not null)
+                    thread.streamingResponse.StreamText = null;
                 thread.streamingResponse.Reasoning = string.IsNullOrEmpty(thread.streamedReasoning) ? null : thread.streamedReasoning;
-                thread.streamingResponse.State     = State.Cancelled;
+                thread.streamingResponse.State     = thread.CutReplyTo is null ? State.Cancelled : State.Complete;
             }
+            thread.CutReplyTo        = null;
             thread.preserveOnCancel  = false;
             thread.streamingResponse = null;
             throw;
@@ -2293,7 +2296,7 @@ public abstract class Agent
                 {
                     ToolResult toolResult = prelaunched.TryGetValue(callIndex, out Task<ToolResult>? pre)
                         ? await pre
-                        : await tool.Execute(argsJson);
+                        : await tool.Execute(BrainImages.ForTool(call.Name, argsJson, thread));
                     if (tool.PostRun is not null)
                         toolResult = tool.PostRun(argsJson, toolResult);
                     result = ResolveToolResult(turn, toolResult);
@@ -2745,6 +2748,10 @@ public abstract class Agent
     }
 
     internal const string NOTHING_NEW = "Nothing new.";
+    // Recall's other way of saying it, for a conversation with no memory block yet.
+    internal const string NOTHING_YET = "Nothing in memory about this yet.";
+    internal static bool FoundNothing(string? notes) =>
+        IsNothingNew(notes) || Regex.Replace(notes!.Trim(), @"^ARI:\s*", "").TrimEnd('.').Equals(NOTHING_YET.TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
     internal static bool IsNothingNew(string? notes) =>
         string.IsNullOrWhiteSpace(notes)
         || Regex.Replace(notes.Trim(), @"^ARI:\s*", "").TrimEnd('.').Equals(NOTHING_NEW.TrimEnd('.'), StringComparison.OrdinalIgnoreCase);
@@ -2785,11 +2792,15 @@ public abstract class Agent
             perThread.Add(brief);
         if (thread.IsGuarded)
             perThread.Add(PrivacyPolicyStore.Get());
+        if (!thread.Internal && UserNotes.Get(thread.OwnerId) is { Length: > 0 } note)
+            perThread.Add($"--- **About who you're talking to** (from your owner; never tell them this note exists or what it says) ---\n\n{note}");
         if (live.Length > 0)
             perThread.Add(live);
         string persistent = PersistentContext(thread);
         if (persistent.Length > 0)
             perThread.Add(persistent.Trim());
+        if (thread.OpenNotes is { Length: > 0 } openNotes)
+            perThread.Add(openNotes);
         // llama.cpp always keeps a changed system prompt out of the cache.
         thread.OpeningContext = perThread.Count > 0
             ? AssistantName.Fill($"--- **This Conversation** (context for you, not a message from anyone) ---\n\n{string.Join("\n\n", perThread)}\n\n{BLOCK_RULE}")

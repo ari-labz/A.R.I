@@ -243,6 +243,8 @@ public class Thread
     /// ##########################
     internal readonly SemaphoreSlim sendLock = new(1, 1);
     internal bool preserveOnCancel = false;
+    // How much of a spoken reply they heard before talking over it.
+    internal string? CutReplyTo;
 
     internal volatile LiveCallInfo? liveCallInfo;
     public LiveCallInfo? LiveCall => liveCallInfo;
@@ -368,6 +370,10 @@ public class Thread
     internal bool MemoryDeltaThisTurn;
 
     internal string? OpeningContext;
+    // Put in front of the agent before its first message; kept in the opening context from then on.
+    internal string? OpenNotes;
+    // Set on a Recall thread that answers with line numbers.
+    internal NoteLines? Lines;
 
     internal List<ThreadMessage> GetChatHistory(int maxMessages = 0, int maxChars = 0)
     {

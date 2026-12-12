@@ -1,3 +1,4 @@
+using ARI.Common;
 using System.Security.Claims;
 using ARI.API.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +23,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
             Role = u.Role.ToString(),
             u.DisplayName,
             u.MustChangePassword,
+            Note         = UserNotes.Get(u.Id.ToString()),
             IsMaster     = u.Id.ToString() == Common.Shared.MasterUserId,
             CreatedAt    = DateTimeOffset.FromUnixTimeSeconds(u.CreatedAt).ToString("o"),
             LastActiveAt = u.LastActiveAt == 0 ? null : (string?)DateTimeOffset.FromUnixTimeSeconds(u.LastActiveAt).ToString("o"),
@@ -63,7 +65,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
     /// ##########################
     ///     Change a person's account (today: an admin sets a new temporary password)
     /// ##########################
-    public record ChangeUserRequest(string? NewPassword, AuthController.VerifierRequest? NewVerifier = null);
+    public record ChangeUserRequest(string? NewPassword, AuthController.VerifierRequest? NewVerifier = null, string? Note = null);
 
     [HttpPatch("{id:int}")]
     public IActionResult ChangeUser(int id, [FromBody] ChangeUserRequest req)
@@ -74,6 +76,13 @@ public class AdminUsersController(UserStore users) : ControllerBase
         // Resetting the Master's password would hand over the account that owns the brain, dreams and Discord link.
         if (id.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != id.ToString())
             return BadRequest(new { error = "Only the Master can change the Master's password." });
+
+        if (req.Note is { Length: > UserNotes.MAX_CHARS })
+            return BadRequest(new { error = $"That note is too long ({UserNotes.MAX_CHARS} characters at most)." });
+        if (req.Note is not null)
+            UserNotes.Set(id.ToString(), req.Note);
+        if (req.NewPassword is null && req.NewVerifier is null && req.Note is not null)
+            return Ok();
 
         if (req.NewPassword is null && req.NewVerifier is null)
             return BadRequest(new { error = "Nothing to change." });
@@ -113,6 +122,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
 
         users.RevokeAllSessionsForUser(id);
         users.DeleteUser(id);
+        UserNotes.Set(id.ToString(), "");
         return Ok();
     }
     /// ##########################

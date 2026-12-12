@@ -217,9 +217,13 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
         string name = Args.Parse(argsJson).Str("name").Trim();
         if (name.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (Brain.IsImageTarget(name))
+            return Task.FromResult<ToolResult>($"'{name}' is a picture, not a note: see it with read_file, or show it with present_image, using the path from the note.");
 
         Brain.Index();
         Note? note = Brain.GetNote(name);
+        if (note is null && ToolFactories.AllNames().Contains(name, StringComparer.OrdinalIgnoreCase))
+            return Task.FromResult<ToolResult>($"'{name}' is a tool, not a note. {(thread?.tools.ContainsKey(name) == true ? "You already have it: call it directly." : $"Load it with request_tools (name: \"{name}\"), then call it.")}");
         if (note is null)
             return Task.FromResult<ToolResult>($"No note found for '{name}'. Use search_brain to find the correct name.");
 
@@ -228,6 +232,8 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
             return Task.FromResult<ToolResult>($"'{note.Title}' exists but has no content yet.");
         if (thread is not null)
             MoodAnchors.Light(thread.Key, note);
+        if (thread?.Lines is { } numbered)
+            return Task.FromResult<ToolResult>(numbered.ShowAll(note));
         if (thread?.HasInView(content) == true)
             return Task.FromResult<ToolResult>($"{note.Title} is already open above, unchanged.");
         // The memory keeper edits by line number, so it sees them; everyone else reads the note plain.

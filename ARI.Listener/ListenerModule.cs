@@ -16,6 +16,7 @@ public sealed class ListenerModule : IListenerModule, IDisposable
         this.llm    = llm;
         this.logger = logger;
         worker      = new WhisperWorker(config, logger);
+        LLMModule.QuickVoiceRecall = config.QuickRecall;
     }
 
     public bool IsReady => worker.Running;

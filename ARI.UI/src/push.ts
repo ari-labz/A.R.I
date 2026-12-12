@@ -28,6 +28,18 @@ function bearer(): Record<string, string> {
     return {}
 }
 
+// What someone would call this device out loud ("ring my phone"), so Ari can be asked for it by name.
+function deviceName(): string {
+    const ua = navigator.userAgent
+    if (/iPhone/.test(ua)) return "iPhone"
+    // An iPad says it is a Mac, but a Mac has no touch screen.
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "iPad"
+    if (/Android/.test(ua)) return /Mobile/.test(ua) ? "Android phone" : "Android tablet"
+    if (/Macintosh/.test(ua)) return "Mac"
+    if (/Windows/.test(ua)) return "Windows PC"
+    return "Linux PC"
+}
+
 // The server files each device under the user who registered it.
 export async function initPush(): Promise<void> {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return
@@ -62,7 +74,7 @@ export async function initPush(): Promise<void> {
         await fetch("/api/v1/push/subscriptions", {
             method: "POST",
             headers: { "Content-Type": "application/json", ...bearer() },
-            body: JSON.stringify(sub.toJSON()),
+            body: JSON.stringify({ ...sub.toJSON(), device: deviceName() }),
         })
     } catch (e) {
         console.warn("[Push] subscription failed", e)

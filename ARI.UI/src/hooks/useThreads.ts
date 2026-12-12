@@ -258,7 +258,7 @@ export interface WatchEvent {
 }
 
 export interface AppEvent {
-    type:       "newThread" | "streaming" | "streamingFinished" | "threadDeleted" | "threadExpired" | "threadUpdated" | "threadBound" | "projectsChanged" | "imageReady"
+    type:       "newThread" | "streaming" | "streamingFinished" | "threadDeleted" | "threadExpired" | "threadUpdated" | "threadBound" | "projectsChanged" | "imageReady" | "incomingCall" | "callEnded"
     threadKey:  string
     text?:      string | null
 }

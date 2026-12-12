@@ -17,6 +17,10 @@ public static class Brain
     private const double PATH_BONUS = 60.0;
 
     private static readonly Regex wikiLink = new(@"\[\[([^\]|]+?)(?:\|[^\]]*)?\]\]", RegexOptions.Compiled);
+    // Pictures kept in the brain, linked from notes as ![[Images/name.png]]. They are files, not notes, so links to them are never graph edges or dead links.
+    public static readonly string[] ImageExtensions = [".png", ".jpg", ".jpeg", ".webp", ".gif"];
+    public const string IMAGES_FOLDER = "Images";
+    public static bool IsImageTarget(string target) => ImageExtensions.Any(e => target.Trim().EndsWith(e, StringComparison.OrdinalIgnoreCase));
     private static readonly Regex invalidFileChars = new(@"[/\\:""?*|<>]", RegexOptions.Compiled);
 
     public static bool Ready { get; private set; }
@@ -155,6 +159,8 @@ public static class Brain
         foreach (Match match in wikiLink.Matches(markdown))
         {
             string target = match.Groups[1].Value.Trim();
+            if (IsImageTarget(target))
+                continue;
             if (target.Length > 0 && !links.Contains(target, StringComparer.OrdinalIgnoreCase))
                 links.Add(target);
         }
@@ -209,7 +215,7 @@ public static class Brain
             string updated = link.Replace(text, match =>
             {
                 string target = match.Groups[1].Value.Trim();
-                if (known.Contains(target))
+                if (known.Contains(target) || IsImageTarget(target))
                     return match.Value;
                 return match.Groups[2].Success ? match.Groups[2].Value.TrimStart('|') : target;
             });

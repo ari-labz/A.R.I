@@ -1,7 +1,7 @@
 
 import { HUD_BANDS } from "ari-hud"
 
-export type ListenerEventType = "ready" | "partial" | "attending" | "transcript" | "thinking" | "speaking" | "say" | "done" | "played" | "error"
+export type ListenerEventType = "ready" | "partial" | "attending" | "transcript" | "thinking" | "speaking" | "say" | "filler" | "done" | "played" | "hangup" | "error"
 
 export interface ListenerEvent {
     type: ListenerEventType
@@ -114,9 +114,33 @@ export async function startListening(
     const active = new Set<AudioBufferSourceNode>()
     let playChain: Promise<void> = Promise.resolve()
     let replyDone = false
-    const checkPlayed = () => { if (replyDone && active.size === 0) { replyDone = false; onEvent({ type: "played" }) } }
+    // Her reply's own chunks, fillers left out, so cutting in can be placed at the word they heard.
+    let replyChunks: { start: number; end: number }[] = []
+    let nextIsFiller = false
+    let hangUpWhenQuiet = false
+    const tell = (msg: object) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg)) }
+    const checkPlayed = () => {
+        if (active.size > 0) return
+        if (replyDone) {
+            replyDone = false
+            tell({ type: "played" })
+            onEvent({ type: "played" })
+        }
+        if (hangUpWhenQuiet) {
+            hangUpWhenQuiet = false
+            onEvent({ type: "hangup" })
+        }
+    }
+    const reportCutIn = () => {
+        const now = ctx.currentTime
+        const at = replyChunks.filter(c => c.start <= now).length - 1
+        if (at < 0) return
+        const { start, end } = replyChunks[at]
+        tell({ type: "interrupted", chunk: at, part: Math.min(1, (now - start) / Math.max(0.01, end - start)) })
+        replyChunks = []
+    }
 
-    const playWav = (data: ArrayBuffer) => {
+    const playWav = (data: ArrayBuffer, filler: boolean) => {
         playChain = playChain.then(async () => {
             const buf = await ctx.decodeAudioData(data.slice(0))
             const src = ctx.createBufferSource()
@@ -126,6 +150,7 @@ export async function startListening(
             const start = Math.max(ctx.currentTime + 0.02, nextStart)
             src.start(start)
             nextStart = start + buf.duration
+            if (!filler) replyChunks.push({ start, end: nextStart })
             active.add(src)
             src.onended = () => {
                 active.delete(src)
@@ -139,18 +164,40 @@ export async function startListening(
         nextStart = ctx.currentTime
     }
 
+    // Two soft notes the moment her ears close, so a pause never feels like she missed it.
+    const heardTone = () => {
+        [660, 880].forEach((hz, i) => {
+            const osc = ctx.createOscillator(), vol = ctx.createGain()
+            const at = ctx.currentTime + i * 0.07
+            osc.frequency.value = hz
+            vol.gain.setValueAtTime(0, at)
+            vol.gain.linearRampToValueAtTime(0.05, at + 0.015)
+            vol.gain.exponentialRampToValueAtTime(0.0001, at + 0.14)
+            osc.connect(vol).connect(ctx.destination)
+            osc.start(at)
+            osc.stop(at + 0.15)
+        })
+    }
+
     ws.onmessage = e => {
         // Binary is audio.
         if (typeof e.data !== "string") {
-            playWav(e.data as ArrayBuffer)
+            playWav(e.data as ArrayBuffer, nextIsFiller)
+            nextIsFiller = false
             return
         }
         try {
             const evt = JSON.parse(e.data)
             // A new turn supersedes queued speech.
-            if (evt.type === "thinking") { flushAudio(); replyDone = false }
+            if (evt.type === "thinking") { flushAudio(); replyDone = false; replyChunks = [] }
+            if (evt.type === "filler") nextIsFiller = true
+            if (evt.type === "transcript" && evt.addressed) heardTone()
             // Short backchannels don't count as barging in.
-            if (evt.type === "partial" && active.size > 0 && String(evt.text ?? "").trim().split(/\s+/).length >= 3) flushAudio()
+            if (evt.type === "partial" && active.size > 0 && String(evt.text ?? "").trim().split(/\s+/).length >= 3) {
+                reportCutIn()
+                flushAudio()
+            }
+            if (evt.type === "hangup") { hangUpWhenQuiet = true; void playChain.then(checkPlayed); return }
             onEvent(evt)
             if (evt.type === "done") { replyDone = true; void playChain.then(checkPlayed) }
         } catch { /* ignore */ }

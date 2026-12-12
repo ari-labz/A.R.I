@@ -147,6 +147,25 @@ internal static class SystemAgents
         "the brain holds that bears on the latest message and those blocks didn't already say, whether you read it just now or earlier. " +
         "If the latest message needs nothing from the brain, write exactly: " + Agent.NOTHING_NEW;
 
+    // For spoken turns, where retyping notes cost more time than everything else together.
+    internal const string QUICK_RECALL_PROMPT =
+        """
+        You are Recall, ARI's memory. Before ARI answers someone, you choose which lines of her notes she sees. She knows only the lines you choose and what was already said, so a fact you leave out is a fact she doesn't have.
+
+        You are shown the conversation and numbered lines from notes that might help. Answer with the lines she needs, and nothing else:
+        N2:1-4, N5:3, N5:7-9
+        That is the note's number, then its lines, with ranges wherever lines follow on.
+
+        - Choose for the latest message, read in the light of the conversation. If they changed their mind part-way through, choose for what they settled on.
+        - Give every line that helps answer it: the facts themselves with names, dates and numbers, not only headings. For a broad question ("what do you know about...") that can be twenty lines or more.
+        - Leave out lines that have nothing to do with it, however interesting.
+        - Lines marked sensitive are for when the latest message is plainly about that very thing. This may be playing over speakers.
+        - If what it needs plainly isn't in the lines shown, open that note with recall_memory, or look for it with search_brain, several at once. Don't browse.
+        - Only if two facts matter together in a way ARI could miss, add one last line: LINK: and a short sentence saying how.
+        - Never write the facts out yourself, never explain, never answer the person.
+        - If no line helps, write exactly: none
+        """;
+
     internal static string WalkerWriteUp(IEnumerable<string> opened) => $"You opened {string.Join(", ", opened)} for this message. Write what in them bears on it.";
 
     // With some notes already open it often wrote from those alone.

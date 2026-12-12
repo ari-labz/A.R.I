@@ -48,6 +48,10 @@ internal sealed class CodePipeline : Pipeline
 
         Shared.Logger.LogInformation("[Code] ({Thread}) prompt\n\"{Prompt}\"", threadKey, effectivePrompt);
 
+        bool spoken = onTextDelta is not null;
+        if (spoken && thread.PlanProposed && IsSpokenYes(VoiceNotes.Strip(effectivePrompt)))
+            effectivePrompt = "[approve-plan]";
+
         string? contextSummary = context?.GetContext(threadKey);
         string? recallBlock    = null;
         double? recallSeconds  = null;
@@ -105,14 +109,18 @@ internal sealed class CodePipeline : Pipeline
 
         HashSet<string> touchedBefore = new(thread.TouchedFiles, StringComparer.OrdinalIgnoreCase);
         string report = await coder.RunLoop(thread, threadKey, effectivePrompt, username, resolvedRoot, snapshots, cts, onDelta, remote,
-            recallBlock, recallSeconds, contextSummary);
+            recallBlock, recallSeconds, contextSummary, onTextDelta);
+
+        // The plan is only on screen, and silence would sound like nothing happened.
+        if (spoken && thread.PlanProposed)
+            await onTextDelta!("The plan is on your screen. Say go ahead and I'll build it, or tell me what to change.");
 
         if (thread.TouchedFiles.Any(f => !touchedBefore.Contains(f)))
         {
             try
             {
                 await CodeReview.Run(thread, effectivePrompt, report, remote ? null : resolvedRoot, () => thread.TouchedFiles.Where(f => !touchedBefore.Contains(f)).ToList(),
-                    again => coder.RunLoop(thread, threadKey, again, username, resolvedRoot, snapshots, cts, onDelta, remote, null, null, contextSummary),
+                    again => coder.RunLoop(thread, threadKey, again, username, resolvedRoot, snapshots, cts, onDelta, remote, null, null, contextSummary, onTextDelta),
                     name => LLMModule.CustomAgentByName?.Invoke(name), cts.Token);
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested) { throw; }
@@ -120,6 +128,16 @@ internal sealed class CodePipeline : Pipeline
         }
         return report;
     }
+
+    // "Yes, go ahead" said out loud does what the Accept button does. Anything longer, or with a "but", is a change to the plan.
+    private const int SPOKEN_YES_MAX_WORDS = 8;
+    private static readonly System.Text.RegularExpressions.Regex spokenYes = new(
+        @"^\W*(\w+\W+)?(yes|yeah|yep|yup|sure|okay|ok|go ahead|go for it|do it|build it|approved?|accept(ed)?|sounds good|looks good|that's (fine|good|great))\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex spokenChange = new(@"\b(but|don't|do not|not|no|wait|except|instead|change|without|stop|only|first)\b|\?",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    internal static bool IsSpokenYes(string said) =>
+        said.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= SPOKEN_YES_MAX_WORDS && spokenYes.IsMatch(said) && !spokenChange.IsMatch(said);
 
     private static string? LocalRoot(string? localPath, string? boundRoot)
     {

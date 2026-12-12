@@ -293,7 +293,7 @@ public class APIModule : IAsyncDisposable
 
                 string source    = ctx.Request.Query["source"].ToString() is { Length: > 0 } s ? s : "web";
                 string? userId   = ctx.User.FindFirst("displayName")?.Value ?? ctx.User.Identity?.Name;
-                ListenerSessionContext context      = new ListenerSessionContext(source, threadKey, userId);
+                ListenerSessionContext context      = new ListenerSessionContext(source, threadKey, userId, IsOwner: ctx.User.IsAdmin());
 
                 WebSocket ws = E2eeMiddleware.Wrap(await ctx.WebSockets.AcceptWebSocketAsync(), socketKeys, socketNonce);
                 await listener.HandleConnectionAsync(ws, context, ctx.RequestAborted);
@@ -320,7 +320,8 @@ public class APIModule : IAsyncDisposable
         });
 
         // Built now rather than on the first request, so a fresh install's setup token is in the boot log.
-        app.Services.GetRequiredService<UserStore>();
+        UserStore accounts = app.Services.GetRequiredService<UserStore>();
+        Modules.People = () => accounts.GetAll().Select(u => new Person(u.Id.ToString(), u.DisplayName.Length > 0 ? u.DisplayName : u.Username, u.Username)).ToList();
 
         await app.StartAsync(cancellationToken);
 

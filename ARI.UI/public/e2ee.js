@@ -29,6 +29,8 @@
     const PLAIN_PATHS = [
         "/api/v1/auth/login", "/api/v1/auth/srp/start", "/api/v1/auth/srp/finish",
         "/api/v1/health", "/api/v1/theme", "/api/v1/branding", "/api/v1/setup/",
+        // Also sent by the notification handler of a locked phone, which has no key; the call's own secret allows it.
+        "/api/v1/calls/state",
     ]
 
     const subtle = crypto.subtle

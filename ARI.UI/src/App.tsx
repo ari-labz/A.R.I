@@ -9,6 +9,8 @@ import {
 } from "./hooks/useThreads"
 import { usePipelines } from "./hooks/usePipelines"
 import { startListening, type ListenerHandle } from "./hooks/useListener"
+import { reportCall } from "./ring"
+import IncomingCall from "./components/IncomingCall"
 import { HUD_BANDS } from "ari-hud"
 
 type SpeechState = "idle" | "listening" | "thinking" | "speaking"
@@ -323,6 +325,17 @@ export default function App() {
         globalEsRef.current?.close()
     }
 
+    const [incomingCall, setIncomingCall] = useState<{ token: string; thread: string } | null>(null)
+    // A call taken in a chat goes back to that chat when it ends; one started with Call Ari goes back to a new chat.
+    const callInChatRef = useRef(false)
+    const ringRef = useRef<(token: string, thread: string) => void>(() => { /* set below */ })
+    ringRef.current = (token, thread) => {
+        // Told twice, by the open connection and by the notification.
+        if (incomingCall?.token === token || listenerRef.current) return
+        // Also how the server learns this device is ringing; refused when it is already over.
+        reportCall(token, "shown").then(ringing => { if (ringing) setIncomingCall({ token, thread }) })
+    }
+
     const stopListening = () => {
         listenerRef.current?.stop()
         listenerRef.current = null
@@ -468,6 +481,12 @@ export default function App() {
                             if (!streamingRef.current)
                                 loadHistory(data.threadKey).then(hist => setItems(withPendingInterjections(hist))).catch(() => {})
                         }
+                        break
+                    case "incomingCall":
+                        if (data.text) ringRef.current(data.text, data.threadKey)
+                        break
+                    case "callEnded":
+                        setIncomingCall(c => c?.token === data.text ? null : c)
                         break
                     case "threadExpired":
                         // Persistent Threads kept it, so the sidebar shows it greyed.
@@ -1083,6 +1102,8 @@ export default function App() {
         if (!key) return
         deepLinkedRef.current = true
         openThread(key).catch(() => {})
+        const call = new URLSearchParams(window.location.search).get("call")
+        if (call) ringRef.current(call, key)
         // So a later refresh doesn't re-open it.
         window.history.replaceState({}, "", window.location.pathname)
     }, [connState, openThread])
@@ -1091,8 +1112,10 @@ export default function App() {
     useEffect(() => {
         if (!("serviceWorker" in navigator)) return
         const onMessage = (ev: MessageEvent) => {
+            if (ev.data?.type === "ari-call" && ev.data.token) { ringRef.current(String(ev.data.token), String(ev.data.thread)); return }
             if (ev.data?.type !== "ari-open-thread" || !ev.data.thread) return
             ev.ports?.[0]?.postMessage("ok")
+            if (ev.data.call) ringRef.current(String(ev.data.call), String(ev.data.thread))
             setPushThread(String(ev.data.thread))
         }
         navigator.serviceWorker.addEventListener("message", onMessage)
@@ -1106,8 +1129,9 @@ export default function App() {
     }, [pushThread, connState, openThread])
 
     // So she knows what you were just discussing.
-    const beginSpeech = useCallback(async () => {
-        const key = activeThread ?? await createThread(selectedProject, "speech")
+    const beginSpeech = useCallback(async (inChat?: string) => {
+        callInChatRef.current = !!inChat
+        const key = inChat ?? activeThread ?? await createThread(selectedProject, "speech")
         // Clears any previous listener.
         await openThread(key, false, null, false, null)
         loadThreads()
@@ -1145,14 +1169,41 @@ export default function App() {
                     break
                     // A follow-up: she listens briefly.
                     case "played":    if (speechStateRef.current === "speaking") { lastHeardRef.current = Date.now(); setSpeech("listening") } break
+                    // She hung up.
+                    case "hangup":    hangUpRef.current()
+                    break
                 }
             }, speechLevels, speechMic)
             setSpeechInCall(true)
+            // Code stays in view, with the call in a bar above the message box.
+            const opened = await fetchThread(key).catch(() => null) as { isCodeMode?: boolean } | null
+            setSpeechMode(!opened?.isCodeMode)
         } catch (err) {
             console.warn("[Listener] mic start failed", err)
             setSpeechCaption("Microphone unavailable")
         }
     }, [selectedProject, activeThread, openThread, loadThreads])
+
+    const hangUpRef = useRef(() => { /* set below */ })
+    hangUpRef.current = () => {
+        stopListening()
+        if (!callInChatRef.current) { newChat(); return }
+        setSpeechMode(false)
+        const key = activeThreadRef.current
+        if (key) loadHistory(key).then(setItems).catch(() => { /* the next update fills it in */ })
+    }
+
+    const answerCall = async () => {
+        const call = incomingCall
+        if (!call) return
+        setIncomingCall(null)
+        if (!await reportCall(call.token, "answered")) {
+            showToast("That call has already ended")
+            openThread(call.thread).catch(() => { /* the chat is still in the sidebar */ })
+            return
+        }
+        await beginSpeech(call.thread)
+    }
 
     // ── new chat ──────────────────────────────────────────
     function newChat() {
@@ -1801,17 +1852,21 @@ export default function App() {
                     selectedPipeline={selectedPipeline}
                     onPipelineChange={setSelectedPipeline}
                     speechMode={speechMode}
-                    onBeginSpeech={beginSpeech}
+                    onBeginSpeech={() => beginSpeech(activeThread ?? undefined)}
                     speechCaption={speechCaption}
                     speechState={speechState}
                     speechInCall={speechInCall}
                     speechMuted={speechMuted}
                     speechCallStart={speechCallStart}
                     onSpeechMute={() => { const m = !speechMuted; setSpeechMuted(m); listenerRef.current?.setMuted(m) }}
-                    onHangUp={() => { stopListening(); newChat() }}
+                    onHangUp={() => hangUpRef.current()}
                     speechLevels={speechLevels}
                     speechMic={speechMic}
                 />
+            )}
+            {incomingCall && (
+                <IncomingCall name="Ari" onAnswer={answerCall}
+                    onDecline={() => { void reportCall(incomingCall.token, "declined"); setIncomingCall(null) }} />
             )}
             {toasts.map(t => (
                 <div key={t.id} className="toast toast-visible">{t.msg}</div>

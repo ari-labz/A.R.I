@@ -57,6 +57,31 @@ public class Channels : IDisposable
         return null;
     }
 
+    /// <summary>Messages the owner on a chat service, in the conversation their reply there will land in. False when none is connected.</summary>
+    internal async Task<bool> MessageOwner(string text, string context)
+    {
+        foreach ((string service, string id) in owners)
+        {
+            if (Find(service) is not { } channel)
+                continue;
+            string threadKey = $"dm:{id}";
+            try { await channel.Deliver(new Reply { Conversation = new Conversation { Service = service, Id = id, Target = id, IsDirect = true }, Text = text }); }
+            catch (Exception ex)
+            {
+                Shared.Logger.LogWarning("[Channels] couldn't message the owner on {Service}: {Error}", service, ex.Message);
+                continue;
+            }
+            llm.RecordAriMessage(threadKey, text);
+            Thread thread = llm.ConversationThread(threadKey);
+            thread.ChannelService = service;
+            thread.OwnerId ??= Shared.MasterUserId;
+            if (context.Trim().Length > 0)
+                thread.Brief = context.Trim();
+            return true;
+        }
+        return false;
+    }
+
     public string? NameOf(string service, string id) => Find(service)?.NameOf(id);
 
     public async Task Receive(Message message, Handling handling)

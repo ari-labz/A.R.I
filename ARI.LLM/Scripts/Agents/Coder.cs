@@ -239,10 +239,15 @@ internal sealed class Coder : Agent
     private sealed record CodePlan(List<string> Decisions, List<CodeStep> Steps);
     private sealed record CodeStep(string File, string Range, string Change);
 
+    private const string SPOKEN_NUDGE =
+        "\n\nVOICE CALL. The user is talking to you and your words are read aloud; code, diffs and plans stay on their screen. " +
+        "Say what you did or found in one or two plain sentences. No code, file listings, markdown or paths read out letter by letter. Before work that takes a while, say so in a few words.";
+
     internal async Task<string> RunLoop(
         Thread parent, string threadKey, string prompt, string username,
         string? root, FileSnapshots snapshots, CancellationTokenSource cts, Func<string, Task>? onDelta,
-        bool remote = false, string? recallNotes = null, double? recallSeconds = null, string? contextSummary = null)
+        bool remote = false, string? recallNotes = null, double? recallSeconds = null, string? contextSummary = null,
+        Func<string, Task>? onTextDelta = null)
     {
         parent.FilesystemRoot     = remote
             ? (parent.FilesystemRoot is { } bound && Directory.Exists(bound) ? bound : null)
@@ -328,6 +333,8 @@ internal sealed class Coder : Agent
             : "";
         string? modePrompt = ModePromptFor(parent);
         string modeNudge   = modePrompt is not null ? $"{modePrompt}\n\n{nudge}" : nudge;
+        if (onTextDelta is not null)
+            modeNudge += SPOKEN_NUDGE;
         string response = await Prompt(parent, prompt, new PromptOptions
         {
             Username            = username,
@@ -339,6 +346,7 @@ internal sealed class Coder : Agent
             Ct                  = cts.Token,
             UserMessagePreadded = true,
             OnDelta             = onDelta,
+            OnTextDelta         = onTextDelta,
         });
 
         // A safety net, not a content heuristic.

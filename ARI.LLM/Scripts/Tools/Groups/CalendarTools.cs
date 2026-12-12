@@ -103,6 +103,7 @@ internal sealed class CreateReminder : Tool
                     prompt       = new { type = "string", description = "A complete instruction for the turn that runs when this fires, which won't see this conversation: what to tell or ask the owner, in so many words, and anything to do first. E.g. \"Tell the owner it's 5pm and time for the call they planned; ask if they're ready.\" Not a to-do or a note about them." },
                     context      = new { type = "string", description = "Optional background the next turn needs to do it well (why it matters, what was agreed), written for that turn, not for the owner." },
                     notes        = new { type = "string", description = "Optional free-text detail, not shown to the owner." },
+                    reach_by     = new { type = "string", @enum = ReachBy.Options, description = ReachBy.Describe("'call' rings them even at night, so only when they asked to be called or agreed it must not be missed.") },
                     repeat          = new { type = "string", @enum = new[] { "none", "daily", "weekly", "monthly", "yearly" }, description = "How this repeats. 'none' (default) never repeats." },
                     repeat_interval = new { type = "integer", description = "Repeat every N units of `repeat` (e.g. 2 with 'weekly' = every 2 weeks). Defaults to 1." },
                     repeat_days     = new { type = "array", items = new { type = "string", @enum = new[] { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" } }, description = "Only for 'weekly': which days it lands on, e.g. every weekday = [Monday..Friday]." },
@@ -137,8 +138,10 @@ internal sealed class CreateReminder : Tool
         // So the reminder answers in the conversation it was set in.
         if (Agent.CurrentThreadKey.Value is { Length: > 0 } from)
             context = LLMModule.TagReminderThread(context, from);
+        string reach = ToolArgs.Str(root, "reach_by");
+        context = ReachBy.Tag(context, reach);
         long id = calendar.CreateReminder(title, triggerTime, prompt, context, notes, CalendarRecurrence.FromArgs(root));
-        return Task.FromResult<ToolResult>($"Created reminder '{title}' [{id}] for {triggerTime:g}.");
+        return Task.FromResult<ToolResult>($"Created reminder '{title}' [{id}] for {triggerTime:g}{(reach == ReachBy.CALL ? ", by calling them" : reach == ReachBy.DISCORD ? ", on Discord" : "")}.");
     }
 }
 
@@ -222,6 +225,14 @@ internal static class ToolArgs
 
     internal static string Str(JsonElement el, string prop, string fallback = "")
         => el.TryGetProperty(prop, out JsonElement v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? fallback).Trim() : fallback;
+
+    // Models send numbers as numbers or as strings.
+    internal static bool TryInt(JsonElement el, string prop, out int value)
+    {
+        value = 0;
+        return el.ValueKind == JsonValueKind.Object && el.TryGetProperty(prop, out JsonElement v)
+               && (v.ValueKind == JsonValueKind.Number ? v.TryGetInt32(out value) : int.TryParse(v.ToString(), out value));
+    }
 
     internal static bool TryDateTime(JsonElement el, string prop, out DateTime value)
     {

@@ -668,6 +668,7 @@ internal partial class Engram : MemoryAgent, IDisposable
             new CreateMemory().Register(t);
             new EditMemory().Register(t);
             new DeleteMemory().Register(t);
+            new SaveImage(parent, threadKey).Register(t);
             new MergeNotesTool().Register(t);
             return t;
         }
@@ -1127,8 +1128,6 @@ internal partial class Engram : MemoryAgent, IDisposable
         return prose.Length <= CODE_TURN_MAX_CHARS ? prose : prose[..CODE_TURN_MAX_CHARS] + " […]";
     }
 
-    private static readonly System.Text.RegularExpressions.Regex voiceNote =
-        new(@"^\[Voice: .*$\n?", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.Compiled);
     private const string GARBLED_NOTE = "[Voice: this came through badly garbled";
 
     private static string BuildTranscript(IEnumerable<ThreadItem> items, bool code = false)
@@ -1142,10 +1141,13 @@ internal partial class Engram : MemoryAgent, IDisposable
                 case Prompt u:
                     if (u.Text.Contains(GARBLED_NOTE, StringComparison.Ordinal))
                         break;
-                    string text = voiceNote.Replace(u.Text, "").Trim();
+                    string text = VoiceNotes.Strip(u.Text);
                     // Without it a message with only an attachment reads as empty.
                     string attached = string.Join("\n\n", (u.Attachments ?? new()).Where(a => !a.IsImage && !string.IsNullOrWhiteSpace(a.Content)).Select(a => a.Content.Trim()));
                     string said = string.IsNullOrWhiteSpace(attached) ? text : $"{attached}\n\n{text}".Trim();
+                    // By name only, so save_image can keep one they want remembered.
+                    foreach (Attachment picture in (u.Attachments ?? new()).Where(a => a.IsImage))
+                        said += $"\n[picture they sent: {picture.Name}]";
                     // Documents and pages they sent, read after the message arrived.
                     foreach (SourceText source in u.Sources)
                         said += $"\n\n[{(source.Kind == "link" ? "the page they linked" : "the file they sent")}: {source.Name}]\n{source.Text}";

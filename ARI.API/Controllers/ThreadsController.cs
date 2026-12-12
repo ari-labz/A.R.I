@@ -624,6 +624,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                 continue;
             }
 
+            // A call rings only the person it is for, not every admin.
+            if (evt.Type is "incomingCall" or "callEnded" && evt.OwnerId != User.FindFirstValue(ClaimTypes.NameIdentifier))
+                continue;
+
             // Guests only receive events for threads they own.
             if (!evtCallerIsAdmin)
             {

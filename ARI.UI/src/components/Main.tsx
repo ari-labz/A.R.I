@@ -8,6 +8,7 @@ import DropOverlay from "./DropOverlay"
 import BrowserPane, { BrowserButton, BrowserNeedsYou } from "./BrowserPane"
 import { useBrowserSession } from "../hooks/useBrowserSession"
 import Hud, { type HudWindow } from "./Hud"
+import CallBar from "./CallBar"
 import EditWindows, { editWindowsFrom, pageWindow, type EditWin } from "./EditWindows"
 import type { AppMode, PendingAttachment } from "../App"
 import type { ThreadItem, Attachment, Project } from "../hooks/useThreads"
@@ -346,6 +347,9 @@ export default function Main({
 
                 <BrowserNeedsYou session={browser} />
 
+                {speechInCall && !speechMode && (
+                    <CallBar state={speechState} caption={speechCaption} muted={speechMuted} onMute={onSpeechMute} onHangUp={onHangUp} />
+                )}
                 {!isInternal && !(speechMode && activeThread) && (
                     <InputArea
                         isStreaming={isStreaming}
@@ -359,6 +363,7 @@ export default function Main({
                         selectedPipeline={selectedPipeline}
                         onPipelineChange={onPipelineChange}
                         onBeginSpeech={onBeginSpeech}
+                        inCall={speechInCall}
                         threadLocked={activeThread !== null}
                         serverReady={serverReady}
                         onSend={onSend}

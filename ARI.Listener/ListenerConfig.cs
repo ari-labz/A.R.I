@@ -14,4 +14,6 @@ public class ListenerConfig
     public int CpuThreads { get; init; } = 10;
     // Lower is snappier but splits sentences on pauses.
     public int SilenceMs { get; init; } = 300;
+    // Recall picks lines from the likeliest notes in one step. Off, it opens notes one by one and writes them up, as for typed messages.
+    public bool QuickRecall { get; init; } = true;
 }

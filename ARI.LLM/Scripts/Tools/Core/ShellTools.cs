@@ -139,10 +139,10 @@ public class Jobs : Tool
     [Param("Which job, as the list names it: e.g. \"write_pdf #2\" or \"shell #1\". A bare number works when it is unambiguous. Not needed for list.", Optional = true)]
     public string Id;
 
-    // So a quick job answers in one call.
+    // So a quick job answers in one call, without holding up the reply (a spoken one most of all) for a slow one whose result arrives as a report anyway.
     private async Task<string> StatusOf(AsyncToolJobs.Job tool)
     {
-        for (int waited = 0; tool.State == AsyncToolJobs.JobState.Running && waited < 60 && !Cancelled.IsCancellationRequested; waited++)
+        for (int waited = 0; tool.State == AsyncToolJobs.JobState.Running && waited < 10 && !Cancelled.IsCancellationRequested; waited++)
             await Task.Delay(500, Cancelled).ContinueWith(_ => { });
         return $"{tool.Summary}\n" + (tool.State == AsyncToolJobs.JobState.Running
             ? "Still running. Its result will reach you on its own when it finishes: rather than asking again, do something else or end your reply."

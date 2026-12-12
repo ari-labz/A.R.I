@@ -97,16 +97,25 @@ public interface ICalendarModule
     bool DeleteEntry(long id);
 }
 
+// Someone with an account here.
+public sealed record Person(string Id, string Name, string Username);
+
 public interface IWebPushModule
 {
     string VapidPublicKey { get; }
 
-    void AddSubscription(string endpoint, string p256dh, string auth, int userId, bool isAdmin);
+    void AddSubscription(string endpoint, string p256dh, string auth, int userId, bool isAdmin, string device = "");
 
     void RemoveSubscription(string endpoint, int userId);
 
     // A null ownerUserId sends nothing: an ownerless thread has nobody to notify. A shared tag replaces the older notification.
     Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null);
+
+    // Marked urgent and dropped by the push service once ringSeconds are up, so a call never arrives late. False when no device accepted it.
+    Task<bool> SendCall(string ownerUserId, string threadKey, string token, string tag, int ringSeconds, string? device = null);
+
+    // What each of their devices is called, e.g. "iPhone".
+    IReadOnlyList<string> DevicesOf(string ownerUserId);
 
     // Removes the notification with this tag from the owner's devices (the chat was read elsewhere).
     Task ClearPushNotification(string tag, string? ownerUserId);
@@ -136,6 +145,8 @@ public static class Modules
     public static IBrainModule? Brain { get; set; }
     public static IListenerModule? Listener { get; set; }
     public static IWebPushModule? WebPush { get; set; }
+    // Everyone with an account, so a tool can find someone by name without knowing about sign-in.
+    public static Func<IReadOnlyList<Person>>? People { get; set; }
     public static IProjectService? Projects { get; set; }
     public static IImageGenModule? ImageGen { get; set; }
     public static ICalendarModule? Calendar { get; set; }

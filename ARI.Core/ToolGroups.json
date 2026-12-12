@@ -26,7 +26,7 @@
         "build_project", "code_rule"]
     },
     "memory_tools": {
-      "Description": "Read and write Ari's personal brain (memory graph) \u2014 never through the generic filesystem tools. search_brain finds notes by title/alias/content \u2014 returns 'title \u2014 name' pairs. recall_memory reads the full content of a note by that name. create_memory adds a new note (fails if the name already exists); edit_memory replaces an existing note's content (fails if the name does NOT exist \u2014 and optionally renames/retypes it); delete_memory removes one. All three take a commit_message explaining what changed and why, and commit to the brain git repo immediately, one commit per note. neighbours shows graph connections around a note. memories_on gives everything stored for one calendar day. These tools access Ari's own stored memories, not a project filesystem.",
+      "Description": "Read and write Ari's personal brain (memory graph) \u2014 never through the generic filesystem tools. search_brain finds notes by title/alias/content \u2014 returns 'title \u2014 name' pairs. recall_memory reads the full content of a note by that name. create_memory adds a new note (fails if the name already exists); edit_memory replaces an existing note's content (fails if the name does NOT exist \u2014 and optionally renames/retypes it); delete_memory removes one. All three take a commit_message explaining what changed and why, and commit to the brain git repo immediately, one commit per note. neighbours shows graph connections around a note. memories_on gives everything stored for one calendar day. save_image keeps a picture from the conversation in a note as ![[Images/name.png]] with a caption; present_image, read_file, edit_image and generate_image then take it by that path. These tools access Ari's own stored memories, not a project filesystem.",
       "Tools": [
         "search_brain",
         "recall_memory",
@@ -34,6 +34,7 @@
         "create_memory",
         "edit_memory",
         "delete_memory",
+        "save_image",
         "neighbours"
       ]
     },

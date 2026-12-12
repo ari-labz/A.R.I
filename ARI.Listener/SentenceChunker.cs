@@ -11,6 +11,10 @@ internal sealed class SentenceChunker
     private const int MAX_CHUNK_SENTENCES = 4;
     // The opening chunk ends at the first clause: for a first line, latency matters more than prosody.
     private const int MIN_FIRST_CLAUSE_CHARS = 20;
+    // With no clause in sight, the opening chunk ends before a joining word: a voice can take over a second to make a longer one.
+    private const int FIRST_CHUNK_SOFT_CHARS = 40;
+    private static readonly System.Text.RegularExpressions.Regex joiningWord =
+        new(@"\G\s(and|but|so|because|which|while|when|with|for|then|after|before|since|until|where)\s", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
     private int chunksEmitted;
 
     private readonly Action<string> onSentence;
@@ -24,6 +28,7 @@ internal sealed class SentenceChunker
     {
         if (string.IsNullOrEmpty(cumulative))
             return;
+        cumulative = WithoutMarkers(cumulative);
         if (cumulative.Length < emitted)
         {
             full = "";
@@ -37,9 +42,10 @@ internal sealed class SentenceChunker
         {
             char c = full[i];
             bool clause = chunksEmitted == 0 && pendingSentences.Count == 0 && c is ',' or ';' or ':' or '—';
-            if (c is not ('.' or '!' or '?' or '\n') && !clause)
+            bool join = chunksEmitted == 0 && pendingSentences.Count == 0 && c == ' ' && i - emitted >= FIRST_CHUNK_SOFT_CHARS && joiningWord.IsMatch(full, i);
+            if (c is not ('.' or '!' or '?' or '\n') && !clause && !join)
                 continue;
-            if (i + 1 >= full.Length || !char.IsWhiteSpace(full[i + 1]))
+            if (!join && (i + 1 >= full.Length || !char.IsWhiteSpace(full[i + 1])))
                 continue;
 
             string candidate = full.Substring(emitted, i - emitted + 1).Trim();
@@ -58,6 +64,24 @@ internal sealed class SentenceChunker
 
             TryEmitChunk(force: false);
         }
+    }
+
+    // The screen's own markers (a failed tool, an image) travel in the text and were read aloud; one still arriving waits.
+    // Code blocks belong on the screen too.
+    private static string WithoutMarkers(string text)
+    {
+        if (text.Contains("```", StringComparison.Ordinal))
+        {
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"```.*?```", " ", System.Text.RegularExpressions.RegexOptions.Singleline);
+            int fence = text.IndexOf("```", StringComparison.Ordinal);
+            if (fence >= 0)
+                text = text[..fence];
+        }
+        if (!text.Contains("<!", StringComparison.Ordinal))
+            return text;
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"<!--.*?-->", "", System.Text.RegularExpressions.RegexOptions.Singleline);
+        int open = text.IndexOf("<!", StringComparison.Ordinal);
+        return open < 0 ? text : text[..open];
     }
 
     public void Flush()

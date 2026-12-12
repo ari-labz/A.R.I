@@ -65,6 +65,10 @@ internal static class ToolFactories
         ["list_events"]     = _ => Modules.Calendar is not null ? new ListEvents()     : null,
         ["delete_entry"]    = _ => Modules.Calendar is not null ? new DeleteEntry()    : null,
 
+        ["call"]    = t => t.Internal || t.Pipeline is ThreadPipeline.Speech ? null : new CallTool(t),
+        ["settings"] = t => t.Internal ? null : new SettingsTool(t),
+        ["hang_up"] = t => !t.Internal && t.Pipeline is ThreadPipeline.Speech ? new HangUpTool(t) : null,
+
         // The persona is global, not project-bound.
         ["propose_persona_edit"] = t => new ProposePersonaEdit(t),
 
@@ -75,6 +79,7 @@ internal static class ToolFactories
         ["create_memory"]  = _ => Brain.Ready ? new CreateMemory() : null,
         ["edit_memory"]    = _ => Brain.Ready ? new EditMemory() : null,
         ["delete_memory"]  = _ => Brain.Ready ? new DeleteMemory() : null,
+        ["save_image"]     = t => Brain.Ready ? new SaveImage(t) : null,
         ["get_time"]       = _ => new GetTime(),
         ["recent_activity"] = _ => new RecentActivity(),
 
@@ -120,7 +125,7 @@ internal static class ToolFactories
         ["browser"]        = t => new BrowserTool(t),
 
         ["generate_image"] = t => Modules.ImageGen?.IsReady == true ? new GenerateImage(t) : null,
-        ["present_image"]  = t => ImagesAvailable ? new PresentImage(t)  : null,
+        ["present_image"]  = t => ImagesAvailable || Brain.Ready ? new PresentImage(t)  : null,
     };
 
     internal static bool ImagesAvailable =>
@@ -163,7 +168,10 @@ internal static class ToolFactories
                 tool.Register(t);
         }
         foreach (string name in t.tools.Keys.ToList())
-            if (PluginTools.Find(name) is { } owned && !PluginTools.IsAvailable(owned.Plugin))
+            // A chat gets its first tools before it is known whose it is.
+            if (Withheld(name, t))
+                t.UnregisterTool(name);
+            else if (PluginTools.Find(name) is { } owned && !PluginTools.IsAvailable(owned.Plugin))
                 t.UnregisterTool(name);
     }
 
@@ -220,8 +228,8 @@ internal static class ToolFactories
     // So anyone else she talks to never gets them.
     private static readonly HashSet<string> masterOnlyTools = new(StringComparer.OrdinalIgnoreCase)
     {
-        "search_brain", "recall_memory", "ask_memory", "memories_on", "create_memory", "edit_memory", "delete_memory", "neighbours",
-        "create_event", "create_reminder", "list_events", "delete_entry", "propose_persona_edit",
+        "search_brain", "recall_memory", "ask_memory", "memories_on", "create_memory", "edit_memory", "delete_memory", "save_image", "neighbours",
+        "create_event", "create_reminder", "list_events", "delete_entry", "propose_persona_edit", "call", "settings", "recent_activity",
         "list_projects", "create_project", "rename_project", "bind_project", "set_project_path",
         "git", "git_clone",
         "build_project",   // runs the project's own build scripts on this machine

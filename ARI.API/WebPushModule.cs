@@ -9,7 +9,7 @@ namespace ARI.API;
 public sealed class WebPushModule : IWebPushModule
 {
     // A record saved before UserId existed has 0 and is dropped on load, since nobody can tell whose it was.
-    private sealed record StoredSubscription(string Endpoint, string P256dh, string Auth, int UserId = 0, bool IsAdmin = false);
+    private sealed record StoredSubscription(string Endpoint, string P256dh, string Auth, int UserId = 0, bool IsAdmin = false, string Device = "");
     private sealed record VapidKeys(string PublicKey, string PrivateKey);
 
     private static readonly JsonSerializerOptions jsonOpts = new() { WriteIndented = true };
@@ -32,7 +32,7 @@ public sealed class WebPushModule : IWebPushModule
         subsPath = Path.Combine(storageDir, "PushSubscriptions.json");
 
         VapidKeys keys = LoadOrCreateVapidKeys(Path.Combine(storageDir, "VapidKeys.json"));
-        vapid = new VapidDetails(subject, keys.PublicKey, keys.PrivateKey);
+        vapid = new VapidDetails(this.subject, keys.PublicKey, keys.PrivateKey);
 
         List<StoredSubscription> loaded = LoadSubscriptions();
         foreach (StoredSubscription s in loaded.Where(x => x.UserId > 0))
@@ -45,12 +45,12 @@ public sealed class WebPushModule : IWebPushModule
         log.LogInformation("[WebPush] ready — {Count} subscription(s) loaded.", subs.Count);
     }
 
-    public void AddSubscription(string endpoint, string p256dh, string auth, int userId, bool isAdmin)
+    public void AddSubscription(string endpoint, string p256dh, string auth, int userId, bool isAdmin, string device = "")
     {
         if (string.IsNullOrWhiteSpace(endpoint) || userId <= 0)
             return;
         // Keyed by endpoint, so a different user signing in on the same browser takes the device over.
-        subs[endpoint] = new StoredSubscription(endpoint, p256dh, auth, userId, isAdmin);
+        subs[endpoint] = new StoredSubscription(endpoint, p256dh, auth, userId, isAdmin, device);
         Save();
         log.LogInformation("[WebPush] subscription registered ({Count} total).", subs.Count);
     }
@@ -77,44 +77,61 @@ public sealed class WebPushModule : IWebPushModule
         await Deliver(payload, ownerUserId);
     }
 
+    public Task<bool> SendCall(string ownerUserId, string threadKey, string token, string tag, int ringSeconds, string? device = null) =>
+        Deliver(JsonSerializer.Serialize(new { type = "call", title = AssistantName.Name, body = $"{AssistantName.Name} is calling", url = $"/?thread={threadKey}&call={token}", token, tag }),
+            ownerUserId, ringSeconds, device);
+
+    // A device that registered before it gave a name is left out until it next opens the app.
+    public IReadOnlyList<string> DevicesOf(string ownerUserId) =>
+        int.TryParse(ownerUserId, out int owner) ? subs.Values.Where(s => s.UserId == owner && s.Device.Length > 0).Select(s => s.Device).Distinct().Order().ToList() : [];
+
     // Takes a chat's notification off the owner's devices once it has been read somewhere.
     public Task ClearPushNotification(string tag, string? ownerUserId) =>
         Deliver(JsonSerializer.Serialize(new { type = "clear", tag }), ownerUserId);
 
-    private async Task Deliver(string payload, string? ownerUserId)
+    // With a limit it is urgent: a sleeping phone is woken for it, and it is dropped if it can't be delivered in time.
+    private async Task<bool> Deliver(string payload, string? ownerUserId, int? withinSeconds = null, string? device = null)
     {
         // A thread with no owner (a public Discord chat, an integration) has nobody to ring.
         StoredSubscription[] targets = int.TryParse(ownerUserId, out int owner)
-            ? subs.Values.Where(s => s.UserId == owner).ToArray()
+            ? subs.Values.Where(s => s.UserId == owner && (device is null || s.Device.Equals(device, StringComparison.OrdinalIgnoreCase))).ToArray()
             : [];
         if (targets.Length == 0)
         {
             log.LogInformation("[WebPush] no matching subscription — nothing to notify.");
-            return;
+            return false;
         }
 
         log.LogInformation("[WebPush] sending to {Count} subscription(s)…", targets.Length);
         List<string> dead = new();
+        bool accepted = false;
+        Dictionary<string, object> options = new() { ["vapidDetails"] = vapid };
+        if (withinSeconds is { } seconds)
+        {
+            options["TTL"] = seconds;
+            options["headers"] = new Dictionary<string, object> { ["Urgency"] = "high" };
+        }
         foreach (StoredSubscription s in targets)
         {
             // The token tells subscriptions apart without dumping the whole endpoint URL.
-            string device = s.Endpoint.Length > 24 ? s.Endpoint[^24..] : s.Endpoint;
+            string endpointTail = s.Endpoint.Length > 24 ? s.Endpoint[^24..] : s.Endpoint;
             try
             {
-                await client.SendNotificationAsync(new PushSubscription(s.Endpoint, s.P256dh, s.Auth), payload, vapid);
+                await client.SendNotificationAsync(new PushSubscription(s.Endpoint, s.P256dh, s.Auth), payload, options);
+                accepted = true;
                 // Acceptance is as far as the server can ever confirm; whether the device shows it is out of our hands.
-                log.LogInformation("[WebPush] accepted by push service ({Tag}).", device);
+                log.LogInformation("[WebPush] accepted by push service ({Tag}).", endpointTail);
             }
             catch (WebPushException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Gone
                                                             or System.Net.HttpStatusCode.NotFound)
             {
                 // 404 or 410: the browser dropped this subscription.
-                log.LogWarning("[WebPush] subscription gone ({Tag}, {Status}) — pruning.", device, ex.StatusCode);
+                log.LogWarning("[WebPush] subscription gone ({Tag}, {Status}) — pruning.", endpointTail, ex.StatusCode);
                 dead.Add(s.Endpoint);
             }
             catch (Exception ex)
             {
-                log.LogWarning("[WebPush] send failed ({Tag}): {Msg}", device, ex.Message);
+                log.LogWarning("[WebPush] send failed ({Tag}): {Msg}", endpointTail, ex.Message);
             }
         }
 
@@ -125,6 +142,7 @@ public sealed class WebPushModule : IWebPushModule
             Save();
             log.LogInformation("[WebPush] pruned {Count} expired subscription(s).", dead.Count);
         }
+        return accepted;
     }
 
     /// ##########################

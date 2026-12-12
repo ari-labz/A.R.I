@@ -21,7 +21,7 @@ internal sealed class PresentImage : Tool
         function = new
         {
             name        = "present_image",
-            description = "Show an image from the scratchpad to the user — typically one generate_image just saved. " +
+            description = "Show an image to the user: one from the scratchpad, typically one generate_image just saved, or one kept in your brain. " +
                           "Only call this after you've actually looked at the image and are satisfied with it.",
             parameters = new
             {
@@ -31,7 +31,7 @@ internal sealed class PresentImage : Tool
                     filename = new
                     {
                         type        = "string",
-                        description = "The scratchpad filename to show (e.g. the one generate_image just gave you)."
+                        description = "The scratchpad filename to show (e.g. the one generate_image just gave you), or a picture kept in your brain by its path, e.g. Images/name.png."
                     }
                 },
                 required = new[] { "filename" }

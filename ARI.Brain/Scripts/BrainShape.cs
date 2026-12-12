@@ -62,7 +62,7 @@ public static class BrainShape
             string updated = linkPattern.Replace(text, m =>
             {
                 string target = m.Groups[1].Value.Trim();
-                if (known.Contains(target))
+                if (known.Contains(target) || Brain.IsImageTarget(target))
                     return m.Value;
                 if (titleByNormalised.TryGetValue(Normalise(target), out string? real) && !real.Equals(self, StringComparison.OrdinalIgnoreCase))
                 {

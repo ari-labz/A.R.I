@@ -27,6 +27,7 @@ internal sealed class Wake : Tool
                     context = new { type = "string", description = "Private briefing injected into the new thread's system prompt so your waking self already knows the context. The user does not see this." },
                     send_at = new { type = "string", description = "Optional. When to send it instead of now, as a local time like \"09:00\" (the next time it's that time) or a date and time like \"2026-11-25 09:00\". At most a day ahead." },
                     asks    = new { type = "integer", description = "Optional. The id of the saved question this message asks, so it's taken off the list." },
+                    reach_by = new { type = "string", @enum = ReachBy.Options, description = ReachBy.Describe("'call' rings their phone, only for something that can't wait and that they'd want to be interrupted for. Between 11pm and 8am it is sent as a message instead.") },
                     title   = new { type = "string", description = "Short title for the conversation thread (3-6 words). Shown in the thread list — make it specific to what you're asking or saying, e.g. 'Pronoun inconsistency in brain' or 'Checking in on you'." },
                 }
             }
@@ -59,7 +60,7 @@ internal sealed class Wake : Tool
             && (a.ValueKind == JsonValueKind.Number ? a.TryGetInt32(out int asks) : int.TryParse(a.ToString(), out asks)))
             DreamQuestions.Close(asks);
 
-        return Task.FromResult(ToolResult.AsWake(content, context, title, topic, sendAt));
+        return Task.FromResult(ToolResult.AsWake(content, ReachBy.Tag(context, args.TryGetProperty("reach_by", out JsonElement r) ? r.GetString() ?? "" : ""), title, topic, sendAt));
     }
 
     internal static DateTime? ParseSendAt(string when, DateTime now)

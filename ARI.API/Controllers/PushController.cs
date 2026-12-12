@@ -13,7 +13,7 @@ public class PushController : ControllerBase
     private static IWebPushModule? Push => Modules.WebPush;
 
     public sealed record SubscriptionKeys(string P256dh, string Auth);
-    public sealed record SubscribeRequest(string Endpoint, SubscriptionKeys Keys);
+    public sealed record SubscribeRequest(string Endpoint, SubscriptionKeys Keys, string? Device = null);
     public sealed record UnsubscribeRequest(string Endpoint);
 
     [HttpGet("key")]
@@ -44,7 +44,7 @@ public class PushController : ControllerBase
 
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int userId))
             return Unauthorized();
-        Push.AddSubscription(req.Endpoint, req.Keys.P256dh, req.Keys.Auth, userId, User.IsAdmin());
+        Push.AddSubscription(req.Endpoint, req.Keys.P256dh, req.Keys.Auth, userId, User.IsAdmin(), req.Device is { Length: <= 40 } device ? device.Trim() : "");
         return Ok(new { ok = true });
     }
 

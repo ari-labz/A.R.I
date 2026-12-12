@@ -8,14 +8,14 @@ internal sealed class DreamPipeline : Pipeline
 {
     private readonly Dreamer dreamer;
     // Content, context and title to a new thread key.
-    private readonly Func<string, string, string, string> onWake;
+    private readonly Action<string, string, string> onWake;
 
     protected override Agent PrimaryAgent => dreamer;
     protected override string PipelineName => "Dream";
 
     internal DreamPipeline(
         Dreamer                                                dreamer,
-        Func<string, string, string, string>                   onWake,
+        Action<string, string, string>                         onWake,
         ConcurrentDictionary<string, CancellationTokenSource> processingThreads,
         ConcurrentDictionary<string, LiveCallInfo>             liveCalls,
         Action<string>                                          notifyWatchers)

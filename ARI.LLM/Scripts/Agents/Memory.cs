@@ -106,8 +106,10 @@ internal class Memory : Agent
         // Only when the message has no other words to search: the speaker's own note is offered separately, and their
         // name matches nearly every note title in an owner's brain, so seeding it alongside real words ("remind me to
         // sort my car insurance") buried the insurance under the speaker's whole cluster (health, family, history).
+        // Voice notes would be searched as if they were said: "microphone", "room", "name".
+        string spoken = VoiceNotes.Strip(incomingPrompt);
         List<string> selfSeed = new();
-        if (selfReference.IsMatch(incomingPrompt) && Tokenize(incomingPrompt).Count == 0)
+        if (selfReference.IsMatch(spoken) && Tokenize(spoken).Count == 0)
         {
             if (!string.IsNullOrWhiteSpace(speakerName))
                 selfSeed.Add(speakerName);
@@ -115,7 +117,7 @@ internal class Memory : Agent
 
         // Not the full transcript, to avoid noisy seeds from ARI's own words.
         List<string> terms = selfSeed
-            .Concat(Tokenize(incomingPrompt))
+            .Concat(Tokenize(spoken))
             .Concat(Tokenize(contextSummary ?? string.Empty).Where(t => !summaryLabels.Contains(t)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MAX_SEARCH_TERMS)
@@ -139,7 +141,7 @@ internal class Memory : Agent
             ? recall.Candidates.Where(c => !c.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase)).ToList()
             : recall.Candidates.ToList();
 
-        int byMeaning = AddMeaningMatches(candidates, incomingPrompt, privacyMode);
+        int byMeaning = AddMeaningMatches(candidates, spoken, privacyMode);
 
         Shared.Logger.LogInformation("[Memory] terms [{Terms}] → {Candidates} candidate(s) ({Meaning} by meaning), {Paths} path(s)",
             string.Join(", ", terms), candidates.Count, byMeaning, recall.Paths.Count);

@@ -327,7 +327,12 @@ public class LLMModule : ILLMModule, IDisposable
             }
 
             // Approval prompts ride the thread's watch stream.
-            ToolApprovals.Notify = NotifyWatchers;
+            ToolApprovals.Notify = threadKey =>
+            {
+                NotifyWatchers(threadKey);
+                if (ToolApprovals.Get(threadKey) is not null)
+                    ApprovalWaiting?.Invoke(threadKey);
+            };
 
             commands = new CommandService(engram);
         }
@@ -418,9 +423,7 @@ public class LLMModule : ILLMModule, IDisposable
             dreamPipeline = new DreamPipeline(
                 dreamer,
                 onWake: (content, context, title) =>
-                    CreateProactiveDialogueThread(content,
-                        title: string.IsNullOrWhiteSpace(title) ? "Wake" : title,
-                        dreamContext: context),
+                    _ = ReachOwner(content, string.IsNullOrWhiteSpace(title) ? "Wake" : title, context, mayRingAtNight: false),
                 processingThreads, liveCalls, NotifyWatchers);
             dreamOrchestrator = new DreamOrchestrator(
                 dreamPipeline,
@@ -689,6 +692,11 @@ public class LLMModule : ILLMModule, IDisposable
         converted.PersonaId      = existing.PersonaId;
         existing.Retire();
         ReloadUsedTools(converted);
+        // Typing and talking are the same conversation, so what one loaded the other keeps.
+        if (existing.Pipeline is (ThreadPipeline.Dialogue or ThreadPipeline.Speech) && type is (ThreadPipeline.Dialogue or ThreadPipeline.Speech))
+            foreach (string name in existing.tools.Keys.ToList())
+                if (!converted.tools.ContainsKey(name) && ToolFactories.TryBuild(name, converted, out Tool kept))
+                    kept.Register(converted);
         return converted;
     }
     /// ##########################
@@ -999,11 +1007,56 @@ public class LLMModule : ILLMModule, IDisposable
         catch (Exception ex) { logger.LogWarning(ex, "Warming Recall's opening failed; the first message will read it instead."); }
     }
 
-    private async Task Warm(Agent agent, ThreadPipeline type, string key)
+    // The tool list sits at the top of the prompt, and the model can only call what is in it, so loading a group mid-call
+    // re-reads the whole conversation. What a call is likely to need is loaded as it connects instead.
+    private static readonly string[] callToolGroups = ["browser_tools", "calendar_tools", "comfyui_tools", "discord_tools"];
+
+    public static bool QuickVoiceRecall { set => GraphPipeline.QuickRecall = value; }
+
+    public async Task PrepareCall(string threadKey, bool isOwner, string platformContext, string? username)
+    {
+        // A chat nobody has opened yet is set up by its first message.
+        if (!threads.TryGetValue(threadKey, out Thread? thread) || IsThreadProcessing(threadKey))
+            return;
+        if (isOwner)
+            thread.IsAdminChat = true;
+        // Converted now rather than on the first spoken words, which would drop what is loaded here.
+        if (thread.Pipeline is ThreadPipeline.Dialogue)
+            thread = Recategorise(ThreadPipeline.Speech, threadKey, platformContext);
+        ToolFactories.SyncPinned(thread);
+        // Code keeps the tools it works with; what it needs beyond them is loaded when it asks.
+        if (thread.Pipeline is ThreadPipeline.Code)
+            return;
+        foreach (string group in callToolGroups)
+            ToolFactories.LoadGroup(group, thread);
+
+        if (talkingAgent is not { Server.Status: ServerStatus.Online })
+            return;
+        if (username is { Length: > 0 } && speechGraph is not null)
+            try { await speechGraph.PrepareRecallAsync(thread, username); }
+            catch (Exception ex) { logger.LogWarning(ex, "Preparing Recall for the call failed; the first message will read its notes instead."); }
+        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        await Warm(talkingAgent, ThreadPipeline.Speech, $"{WARMUP_KEY_PREFIX}call-{Guid.NewGuid():N}", thread, platformContext);
+        logger.LogInformation("[Call] ({Thread}) ready with {Tools} tools in {Sec:F1}s.", threadKey, thread.tools.Count, sw.Elapsed.TotalSeconds);
+    }
+
+    // With a chat given, its tools, persona and setting are used, so its next message finds the same opening already read.
+    private async Task Warm(Agent agent, ThreadPipeline type, string key, Thread? chat = null, string? platformContext = null)
     {
         try
         {
-            Thread thread = GetOrCreateThread(type, key);
+            Thread thread = GetOrCreateThread(type, key, chat?.PlatformContext ?? platformContext);
+            if (chat is not null)
+            {
+                thread.PersonaId       = chat.PersonaId;
+                thread.IsAdminChat     = chat.IsAdminChat;
+                thread.HasMemoryAccess = chat.HasMemoryAccess;
+                thread.tools.Clear();
+                foreach (KeyValuePair<string, (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun)> tool in chat.tools.ToList())
+                    thread.tools[tool.Key] = tool.Value;
+                await agent.Prompt(thread, ".", new PromptOptions { Username = "ARI", WarmOnly = true });
+                return;
+            }
             // Its tool list is part of the shared prefix, so it must match real chats.
             thread.IsAdminChat     = true;
             thread.HasMemoryAccess = true;
@@ -1448,6 +1501,9 @@ public class LLMModule : ILLMModule, IDisposable
     /// ##########################
     public event Action<string, string>? ThreadWoke;
 
+    // She is waiting for a yes or no on screen.
+    public event Action<string>? ApprovalWaiting;
+
     // The app draws these as a report chip, not a user message.
     public const string REPORT_AUTHOR = "Report";
 
@@ -1555,7 +1611,7 @@ public class LLMModule : ILLMModule, IDisposable
                 Thread codeThread = Recategorise(ThreadPipeline.Code, threadKey, platformContext);
         // A message sent now folds into the Coder's turn instead of being refused.
         codeThread.OnUserSend();
-                return await (codePipeline ?? (Pipeline)graphPipeline!).ExecuteAsync(codeThread, threadKey, prompt, username, platformContext, onDelta, cts, messageAttachments, localPath);
+                return await (codePipeline ?? (Pipeline)graphPipeline!).ExecuteAsync(codeThread, threadKey, prompt, username, platformContext, onDelta, cts, messageAttachments, localPath, onTextDelta);
             }
             case "Speech":
             {
@@ -1929,7 +1985,8 @@ public class LLMModule : ILLMModule, IDisposable
         if (graphPipeline is null)
             throw new ModelNotFoundException("Dialogue model is not loaded or is not enabled.");
 
-        (context, string? fromThread) = UntagReminderThread(context);
+        (string untagged, string how) = ReachBy.Untag(context);
+        (context, string? fromThread) = UntagReminderThread(untagged);
         string scratchKey = $"reminder-scratch-{Guid.NewGuid():N}";
         Thread scratch = new Thread(ThreadPipeline.Dialogue, scratchKey, context) { Internal = true };
         threads[scratchKey] = scratch;
@@ -1946,8 +2003,11 @@ public class LLMModule : ILLMModule, IDisposable
         }
 
         // A reminder set in a conversation answers in that conversation while it is still open; otherwise it opens its own thread.
-        if (fromThread is not null && threads.TryGetValue(fromThread, out Thread? origin) && origin.State is not (ThreadState.Deleted or ThreadState.Dormant))
+        if (how != ReachBy.DISCORD && fromThread is not null && threads.TryGetValue(fromThread, out Thread? origin) && origin.State is not (ThreadState.Deleted or ThreadState.Dormant))
         {
+            // The reply is left in the chat when the ringing ends, answered or not.
+            if (how == ReachBy.CALL && origin.OwnerId is { Length: > 0 } caller && origin.Medium != ThreadMedium.Channel && Calls.Start(fromThread, caller, reply) is not null)
+                return;
             origin.AddItem(new Response { Content = ContentBlock.Parse(reply), Timestamp = DateTime.Now, State = State.Complete, IsVisible = true });
             origin.StartUnread();
             // An open window shows it at once.
@@ -1958,7 +2018,24 @@ public class LLMModule : ILLMModule, IDisposable
             logger.LogInformation("[Reminder] '{Title}' answered in the conversation it was set in ({Key}).", title, fromThread);
             return;
         }
-        CreateProactiveDialogueThread(reply, title, context);
+        await ReachOwner(reply, title, ReachBy.Tag(context, how), mayRingAtNight: true);
+    }
+
+    private const int QUIET_FROM_HOUR = 23, QUIET_UNTIL_HOUR = 8;
+
+    // Whatever was chosen, it always arrives: anything that can't be done that way becomes a message in the app.
+    private async Task ReachOwner(string text, string title, string taggedContext, bool mayRingAtNight)
+    {
+        (string context, string how) = ReachBy.Untag(taggedContext);
+        if (how == ReachBy.DISCORD && await Channels.MessageOwner(ContentBlock.PlainText(text), context))
+            return;
+        bool night = DateTime.Now.Hour is >= QUIET_FROM_HOUR or < QUIET_UNTIL_HOUR;
+        if (how == ReachBy.CALL && (mayRingAtNight || !night) && Shared.MasterUserId is { Length: > 0 } master && Calls.RingingFor(master) is null)
+        {
+            Calls.Start(CreateCallThread(master, title, context), master, ContentBlock.PlainText(text));
+            return;
+        }
+        CreateProactiveDialogueThread(text, title, context);
     }
 
     // On its own a to-do reminder reads as a job to carry out.
@@ -1975,6 +2052,138 @@ public class LLMModule : ILLMModule, IDisposable
         Match m = reminderThreadTag.Match(context);
         return m.Success ? (reminderThreadTag.Replace(context, "").Trim(), m.Groups["key"].Value) : (context, null);
     }
+
+    /// ##########################
+    ///     Calling people
+    /// ##########################
+    private PhoneCalls? calls;
+    public PhoneCalls Calls => calls ??= new PhoneCalls(Broadcast, LeaveCallMessage, logger);
+
+    // Threads with a voice call open, and what hangs each one up.
+    private readonly ConcurrentDictionary<string, Action> openCalls = new();
+    public bool InCall(string threadKey) => openCalls.ContainsKey(threadKey);
+    public string? TakeCallOpener(string threadKey) => Calls.TakeOpener(threadKey);
+
+    public IDisposable CallOpened(string threadKey, Action hangUp)
+    {
+        openCalls[threadKey] = hangUp;
+        return new CallHandle(() => 
+        {
+            openCalls.TryRemove(new KeyValuePair<string, Action>(threadKey, hangUp));
+            if (callsForOthers.ContainsKey(threadKey))
+                _ = ReportCall(threadKey);
+        });
+    }
+
+    private sealed class CallHandle(Action close) : IDisposable
+    {
+        public void Dispose() => close();
+    }
+
+    internal bool HangUp(string threadKey)
+    {
+        if (!openCalls.TryGetValue(threadKey, out Action? hangUp))
+            return false;
+        hangUp();
+        return true;
+    }
+
+    private static readonly TimeSpan reconnectGrace = TimeSpan.FromSeconds(30);
+    // Calls made to someone else, and the conversation each one answers to.
+    private readonly ConcurrentDictionary<string, (string ParentKey, string Name)> callsForOthers = new();
+
+    /// <summary>Rings another person for the conversation it was asked in. Their side is a conversation of their own, without the owner's memories. Null when they are already being rung.</summary>
+    internal PhoneCall? CallPerson(string parentKey, Person person, string? device, string opener, string brief)
+    {
+        if (Calls.RingingFor(person.Id) is not null)
+            return null;
+        string threadKey = CreateCallThread(person.Id, $"Call from {AssistantName.Name}", admin: false);
+        threads[threadKey].Brief = $"You rang {person.Name} because you were asked to, from another conversation. What they need to know and what is wanted from them:\n{brief.Trim()}\n" +
+                                   "What they say is passed back when the call ends, so tell them you'll pass it on. Say nothing else about the person who asked.";
+        callsForOthers[threadKey] = (parentKey, person.Name);
+        PhoneCall? call = Calls.Start(threadKey, person.Id, opener, device: device);
+        if (call is null)
+        {
+            callsForOthers.TryRemove(threadKey, out _);
+            return null;
+        }
+        _ = call.Ended.Task.ContinueWith(t =>
+        {
+            if (t.Result != CallState.Answered && callsForOthers.TryRemove(threadKey, out _))
+                ParentReports.Send(parentKey, threadKey, $"[Your call to {person.Name} was {(t.Result == CallState.Declined ? "declined" : "not answered")}. Your opening words were left for them as a message in A·R·I.]");
+        }, TaskScheduler.Default);
+        return call;
+    }
+
+    private async Task ReportCall(string threadKey)
+    {
+        // A lost signal isn't the end of the call.
+        await Task.Delay(reconnectGrace);
+        if (InCall(threadKey) || !callsForOthers.TryRemove(threadKey, out (string ParentKey, string Name) call))
+            return;
+        List<string> said = threads.TryGetValue(threadKey, out Thread? thread)
+            ? thread.History.OfType<Prompt>().Where(p => p.IsVisible).Select(p => "- " + VoiceNotes.Strip(p.Text ?? "").Replace("\n", " ")).TakeLast(12).ToList() : [];
+        ParentReports.Send(call.ParentKey, threadKey, $"[Your call with {call.Name} has ended.]\n" +
+            (said.Count > 0 ? "What they said, exactly as it was heard:\n" + string.Join("\n", said) : "They said nothing."));
+    }
+
+    private string CreateCallThread(string ownerId, string title, string? context = null, bool admin = true)
+    {
+        string threadKey = $"web-{Guid.NewGuid():N}";
+        Thread thread = GetOrCreateThread(ThreadPipeline.Dialogue, threadKey, platformContext: string.IsNullOrWhiteSpace(context) ? null : context);
+        thread.Title           = title;
+        thread.OwnerId         = ownerId;
+        thread.IsAdminChat     = admin;
+        thread.HasMemoryAccess = admin;
+        return threadKey;
+    }
+
+    public PhoneCall? StartTestCall(string ownerId, bool admin, int delaySeconds)
+    {
+        if (Calls.RingingFor(ownerId) is not null)
+            return null;
+        string threadKey = CreateCallThread(ownerId, "Test call", admin: admin);
+        PhoneCall? call = Calls.Start(threadKey, ownerId, "Hey, it works. This is just a test, so hang up whenever you like.", isTest: true, delaySeconds);
+        // Nobody picked up, so the empty chat goes too.
+        _ = call?.Ended.Task.ContinueWith(t => t.Result == CallState.Answered ? Task.CompletedTask : CloseThreadAsync(threadKey), TaskScheduler.Default);
+        return call;
+    }
+
+    /// <summary>They talked over her: her reply is kept only as far as they heard it, so she never thinks she told them the rest.</summary>
+    public void CutReply(string threadKey, string heard, bool stillWriting)
+    {
+        if (!threads.TryGetValue(threadKey, out Thread? thread))
+            return;
+        string? kept = heard.Length > 0 ? heard + "-" : null;
+        if (stillWriting)
+        {
+            thread.CutReplyTo        = kept;
+            thread.preserveOnCancel  = kept is not null;
+            return;
+        }
+        if (thread.History.LastOrDefault() is not Response last)
+            return;
+        if (kept is null)
+            thread.History.Remove(last);
+        else
+            last.Content = ContentBlock.Parse(kept);
+        thread.RaiseUpdated();
+    }
+
+    // Her first words belong in the chat whether or not they were heard, but never in the middle of a turn.
+    private async Task LeaveCallMessage(string threadKey, string text)
+    {
+        for (int waited = 0; IsThreadProcessing(threadKey) && waited < 60; waited++)
+            await Task.Delay(500);
+        if (!threads.TryGetValue(threadKey, out Thread? thread) || thread.State == ThreadState.Deleted)
+            return;
+        thread.AddItem(new Response { Content = ContentBlock.Parse(text), Timestamp = DateTime.Now, State = State.Complete, IsVisible = true });
+        if (!InCall(threadKey))
+            thread.StartUnread();
+        Broadcast(new AppEvent("threadUpdated", threadKey));
+        Broadcast(new AppEvent("streamingFinished", threadKey));
+    }
+    /// ##########################
 
     private async Task SendProactivePush(string body, string threadKey, string? ownerId)
     {

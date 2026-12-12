@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/gridstack.min.css" />
   <link rel="stylesheet" href="/css/gridstack-extra.min.css" />
   <!-- Seals every /api call with this device's key; must load before anything that calls fetch. -->
-  <script src="/e2ee.js?v=6"></script>
+  <script src="/e2ee.js?v=7"></script>
   <script src="/js/gridstack-all.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3/dist/chartjs-plugin-annotation.min.js"></script>
@@ -423,7 +423,10 @@ body.cp-win32 #cp-win-controls { display: flex; }
     #sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 200; height: 100dvh; width: var(--sidebar-w) !important; min-width: var(--sidebar-w) !important; transform: translateX(-100%); transition: transform .25s ease, box-shadow .25s ease; }
     #sidebar.mobile-open { transform: translateX(0); box-shadow: 4px 0 24px var(--col-sidebar-mobile-open-colour); }
     #sidebar.collapsed { transform: translateX(-100%); }
-    #topbar-toggle { display: flex !important; }
+    #topbar-toggle { display: flex !important; top: 20px; }
+    #cp-header { padding: 0 16px 0 52px; gap: 10px; }
+    #cp-logo { height: 22px; }
+    #cp-devmode { white-space: nowrap; }
 }
 
 /* ── debug thread view ───────────────────────────────────── */
@@ -1430,6 +1433,18 @@ body.cp-win32 #cp-win-controls { display: flex; }
       
 
       <div class="vs-section" style="margin-top:28px;">
+        <div class="vs-section-title">Calls</div>
+        <div style="padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--user-bubble,var(--col-control-panel-line-1656-colour));">
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px;">Check that Ari can reach your phone</div>
+          <div style="font-size:13px;color:var(--text-dim);line-height:1.45;">
+            Rings every device where you are signed in and have allowed notifications. Press it, then lock your phone and see if it comes through.
+          </div>
+          <button id="call-test" type="button" class="vs-btn-outline" style="margin-top:10px;font-size:12px;padding:5px 12px;">Test call in 10 seconds</button>
+          <div id="call-test-status" role="status" style="font-size:12px;color:var(--text-dim);margin-top:8px;min-height:16px;"></div>
+        </div>
+      </div>
+
+      <div class="vs-section" style="margin-top:28px;">
         <div class="vs-section-title">Dreaming</div>
         <div style="display:flex;align-items:flex-start;gap:16px;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--user-bubble,var(--col-control-panel-line-1656-colour));">
           <div style="flex:1;min-width:0;">
@@ -1857,7 +1872,30 @@ function cpFetch(url, opts) {
         return r;
     });
 }
-function cpGetSettings() { return cpFetch('/api/v1/admin/settings').then(r => r.ok ? r.json() : Promise.reject()); }
+// Reads only: a request that stalls (a weak phone signal) is dropped after 10 seconds and tried once more.
+async function cpRead(url) {
+    for (let attempt = 1; ; attempt++) {
+        const stop = new AbortController();
+        let timer;
+        const late = new Promise((_, reject) => { timer = setTimeout(() => { reject(new Error('timed out')); stop.abort(); }, 10000); });
+        try {
+            return await Promise.race([late, cpFetch(url, { signal: stop.signal }).then(r => r.ok ? r.json() : Promise.reject(new Error(r.statusText)))]);
+        } catch (e) {
+            if (attempt === 2) throw e;
+        } finally { clearTimeout(timer); }
+    }
+}
+function cpLoadFailed(status, retry) {
+    status.textContent = 'Could not load this setting. ';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'vs-btn-outline';
+    b.style.cssText = 'font-size:12px;padding:5px 12px;';
+    b.textContent = 'Try again';
+    b.addEventListener('click', retry);
+    status.appendChild(b);
+}
+function cpGetSettings() { return cpRead('/api/v1/admin/settings'); }
 function cpPatchSettings(changes) {
     return cpFetch('/api/v1/admin/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
 }
@@ -2881,15 +2919,21 @@ async function loadEngramOthers() {
 
 async function loadPersistedThreads() {
     const status = document.getElementById('pt-status'), del = document.getElementById('pt-delete'), slot = document.getElementById('pt-toggle');
+    if (!slot.firstChild) status.textContent = 'Loading…';
     try {
-        const r = await cpFetch('/api/v1/admin/persistedThreads');
-        if (!r.ok) throw new Error();
-        const s = await r.json();
+        const s = await cpRead('/api/v1/admin/persistedThreads');
         const enabled = (await cpGetSettings()).persistedThreadsEnabled;
         slot.innerHTML = '';
         slot.appendChild(buildToggle(enabled, async on => {
             status.textContent = 'Saving…';
-            await cpPatchSettings({ persistedThreadsEnabled: on });
+            try {
+                const r = await cpPatchSettings({ persistedThreadsEnabled: on });
+                if (!r.ok) throw new Error();
+            } catch {
+                await loadPersistedThreads();
+                status.textContent = 'Save failed.';
+                return;
+            }
             const now = await cpFetch('/api/v1/admin/persistedThreads').then(x => x.json());
             if (!on && now.count > 0 && confirm(`Persistent Threads is off. Delete the ${now.count} saved conversation(s) (${fmtBytes(now.bytes)}) too? This cannot be undone.`))
                 await cpFetch('/api/v1/admin/persistedThreads', { method: 'DELETE' });
@@ -2902,11 +2946,12 @@ async function loadPersistedThreads() {
             await cpFetch('/api/v1/admin/persistedThreads', { method: 'DELETE' });
             loadPersistedThreads();
         };
-    } catch { status.textContent = 'Could not load this setting.'; }
+    } catch { cpLoadFailed(status, loadPersistedThreads); }
 }
 
 async function loadLogging() {
     const rows = document.getElementById('lg-rows'), status = document.getElementById('lg-status');
+    if (!rows.firstChild) status.textContent = 'Loading…';
     try {
         const cfg = (await cpGetSettings()).logging;
         const save = async () => {
@@ -2951,7 +2996,7 @@ async function loadLogging() {
             row('Keep logs for (days)', 'Older log folders are deleted when ARI starts. 0 keeps them forever.', days),
         );
         status.textContent = '';
-    } catch { status.textContent = 'Could not load logging settings.'; }
+    } catch { cpLoadFailed(status, loadLogging); }
 }
 
 async function loadModules() {
@@ -3908,15 +3953,40 @@ async function deleteCalModal() {
     } catch { document.getElementById('cal-modal-status').textContent = 'Delete failed.'; }
 }
 
+// ── calls ─────────────────────────────────────────────────
+document.getElementById('call-test').addEventListener('click', async () => {
+    const btn = document.getElementById('call-test'), st = document.getElementById('call-test-status');
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    btn.disabled = true;
+    try {
+        const r = await cpFetch('/api/v1/calls/test?in=10', { method: 'POST' });
+        if (!r.ok) { st.textContent = await cpErrorText(r); return; }
+        const { token } = await r.json();
+        st.textContent = 'Calling in 10 seconds. Lock your phone now.';
+        for (let i = 0; i < 70; i++) {
+            await wait(1000);
+            const c = await cpFetch('/api/v1/calls/' + token).then(x => x.ok ? x.json() : null).catch(() => null);
+            if (!c || c.state === 'waiting') continue;
+            const seen = c.shownAfterSeconds === null ? null : `Reached a device after ${c.shownAfterSeconds} seconds`;
+            if (c.state === 'ringing') { st.textContent = seen ? seen + '. Still ringing.' : 'Calling…'; continue; }
+            st.textContent = seen ? `${seen}, then ${c.state}.` : 'No device confirmed the call. Check that notifications are allowed for A·R·I on your phone.';
+            return;
+        }
+    } catch { st.textContent = 'Could not start the test call.'; }
+    finally { btn.disabled = false; }
+});
+
 // ── dreaming ──────────────────────────────────────────────
 async function loadDreaming() {
     const host = document.getElementById('dream-toggle');
     const st   = document.getElementById('dream-status');
+    if (!host.firstChild) st.textContent = 'Loading…';
     let enabled = false;
     try {
         const d = await cpGetSettings();
         enabled = d.dreamingEnabled ?? false;
-    } catch { st.textContent = 'Failed to load settings.'; return; }
+    } catch { cpLoadFailed(st, loadDreaming); return; }
+    st.textContent = '';
 
     host.innerHTML = '';
     host.append(buildToggle(enabled, async on => {
@@ -3926,7 +3996,7 @@ async function loadDreaming() {
             if (!r.ok) throw new Error();
             st.textContent = on ? 'Dreaming enabled.' : 'Dreaming disabled.';
             setTimeout(() => { st.textContent = ''; }, 2000);
-        } catch { st.textContent = 'Save failed.'; loadDreaming(); }
+        } catch { await loadDreaming(); st.textContent = 'Save failed.'; }
     }));
 }
 
@@ -4863,13 +4933,16 @@ async function loadUserManagement() {
             row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:8px;background:var(--col-control-panel-line-3020-background);';
             const lastActive = u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleString() : 'Never';
             row.innerHTML = `
-                <div style="flex:1;min-width:0;">
+                <div style="flex:1 1 200px;min-width:0;">
                     <div style="font-size:13.5px;font-weight:600;color:var(--text);">${u.username}${u.displayName && u.displayName !== u.username ? ` <span style="font-weight:400;color:var(--text-dim);">(${u.displayName})</span>` : ''}</div>
                     <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">${u.role}${u.isMaster ? ' · <strong>Master</strong>' : ''} · Last active: ${lastActive}</div>
                 </div>
+                ${u.isMaster ? '' : `<button class="vs-btn-outline um-note-btn" type="button" style="font-size:12px;padding:5px 11px;">${u.note ? 'Edit note' : 'Add note'}</button>`}
                 <button class="vs-btn-outline um-reset-btn" data-id="${u.id}" data-name="${u.username}" type="button" style="font-size:12px;padding:5px 11px;">Reset password</button>
                 ${u.isMaster ? '' : `<button class="vs-btn-outline um-delete-btn" data-id="${u.id}" data-name="${u.username}" type="button" style="font-size:12px;padding:5px 11px;color:var(--col-control-panel-u-id-text);border-color:var(--col-control-panel-u-id-border);">Delete</button>`}
             `;
+            row.style.flexWrap = 'wrap';
+            row.querySelector('.um-note-btn')?.addEventListener('click', () => openUserNote(row, u));
             list.appendChild(row);
         });
 
@@ -4894,6 +4967,44 @@ async function loadUserManagement() {
             } catch { alert('Request failed.'); }
         }));
     } catch { list.innerHTML = '<span style="color:var(--col-control-panel-line-3049-text);font-size:13px;">Failed to load users.</span>'; }
+}
+
+// Built with the DOM, not markup: the note is whatever the owner typed.
+function openUserNote(row, u) {
+    if (row.querySelector('.um-note')) { row.querySelector('.um-note').remove(); return; }
+    const box = document.createElement('div');
+    box.className = 'um-note';
+    box.style.cssText = 'flex:1 0 100%;display:flex;flex-direction:column;gap:8px;';
+    const label = document.createElement('label');
+    label.style.cssText = 'font-size:12.5px;color:var(--text-dim);line-height:1.45;';
+    label.textContent = `What should Ari know about ${u.displayName || u.username}? She reads this in every chat with them, and never shows it to them. Her memories stay blocked either way.`;
+    const text = document.createElement('textarea');
+    text.className = 'vs-input';
+    text.rows = 4;
+    text.maxLength = 2000;
+    text.value = u.note || '';
+    text.placeholder = "For example: This is a family member. Keep it light, and never discuss my personal life with them.";
+    text.style.cssText = 'width:100%;font-size:13px;resize:vertical;margin-top:6px;';
+    label.appendChild(text);
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'vs-btn-primary';
+    save.style.cssText = 'align-self:flex-start;font-size:12px;padding:6px 14px;';
+    save.textContent = 'Save note';
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    status.style.cssText = 'font-size:12px;color:var(--text-dim);min-height:16px;';
+    save.addEventListener('click', async () => {
+        status.textContent = 'Saving…';
+        try {
+            const r = await cpFetch(`/api/v1/admin/users/${u.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: text.value }) });
+            status.textContent = r.ok ? 'Saved. Used from their next message.' : await cpErrorText(r);
+            if (r.ok) { u.note = text.value.trim(); row.querySelector('.um-note-btn').textContent = u.note ? 'Edit note' : 'Add note'; }
+        } catch { status.textContent = 'Could not save.'; }
+    });
+    box.append(label, save, status);
+    row.appendChild(box);
+    text.focus();
 }
 
 document.getElementById('um-refresh-btn').addEventListener('click', loadUserManagement);
