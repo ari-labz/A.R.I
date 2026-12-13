@@ -11,7 +11,7 @@ internal static class ReachBy
     private static readonly Regex tag = new(@"\n?\[reach by: (?<how>\w+)\]", RegexOptions.Compiled);
 
     internal static string Describe(string aboutCalls) =>
-        "How to reach them. 'message' (default) writes in the app and notifies their phone; 'discord' messages them there, when that's where they've been talking to you or they asked for it; " + aboutCalls;
+        "How to reach them. 'message' (the usual one) writes in the app and notifies their phone; 'discord' messages them there, when that's where they've been talking to you or they asked for it; " + aboutCalls;
 
     internal static string Tag(string? context, string how) =>
         how is CALL or DISCORD ? (context ?? "").TrimEnd() + $"\n[reach by: {how}]" : context ?? "";

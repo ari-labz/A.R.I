@@ -11,14 +11,6 @@ internal static class BrainImages
 {
     internal static string Folder => Path.Combine(Brain.VaultRoot, Brain.IMAGES_FOLDER);
 
-    internal static string MediaType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
-    {
-        ".jpg" or ".jpeg" => "image/jpeg",
-        ".webp"           => "image/webp",
-        ".gif"            => "image/gif",
-        _                 => "image/png",
-    };
-
     // Accepts "Images/x.png", "x.png" or the whole "![[Images/x.png]]".
     internal static string? Find(string reference)
     {
@@ -71,83 +63,57 @@ internal static class BrainImages
         return folders.Select(f => Path.Combine(f, name)).FirstOrDefault(File.Exists);
     }
 
-    internal static string SafeName(string wanted, string extension)
+    private static readonly Regex embeds = new(@"!\[\[([^\]|]+)(\|[^\]]*)?\]\]", RegexOptions.Compiled);
+
+    /// <summary>Copies any conversation picture a note's new text links to into the brain, and points the link at the copy. Says what is wrong when a picture can't be found.</summary>
+    internal static string? Keep(Thread? thread, string? conversationKey, ref string text, List<string> added)
     {
-        string stem = Regex.Replace(Path.GetFileNameWithoutExtension(wanted.Trim()), @"[^A-Za-z0-9 _.'-]+", "").Trim();
+        string? problem = null;
+        text = embeds.Replace(text, m =>
+        {
+            string wanted = m.Groups[1].Value.Trim();
+            if (problem is not null || !Brain.IsImageTarget(wanted))
+                return m.Value;
+            string? kept = Find(wanted);
+            bool inBrain = wanted.StartsWith(Brain.IMAGES_FOLDER + "/", StringComparison.OrdinalIgnoreCase) && kept is not null;
+            string? sent = inBrain ? null : FindInConversation(thread, conversationKey, wanted);
+            // The same name can be another picture ("image.png"), so only an identical one is reused.
+            if (sent is not null && (kept is null || !File.ReadAllBytes(kept).AsSpan().SequenceEqual(File.ReadAllBytes(sent))))
+            {
+                Directory.CreateDirectory(Folder);
+                kept = Path.Combine(Folder, FreeName(Path.GetFileName(sent)));
+                File.Copy(sent, kept);
+                added.Add($"{Brain.IMAGES_FOLDER}/{Path.GetFileName(kept)}");
+            }
+            if (kept is null)
+            {
+                problem = $"Error: '{wanted}' isn't among this conversation's pictures or in the brain, so nothing was saved. Use the exact file name it was shown or saved under.";
+                return m.Value;
+            }
+            return $"![[{Brain.IMAGES_FOLDER}/{Path.GetFileName(kept)}{m.Groups[2].Value}]]";
+        });
+        if (problem is not null)
+            Discard(added);
+        return problem;
+    }
+
+    // For a note that couldn't be written after all.
+    internal static void Discard(List<string> added)
+    {
+        foreach (string link in added)
+            File.Delete(Path.Combine(Brain.VaultRoot, link));
+        added.Clear();
+    }
+
+    private static string FreeName(string file)
+    {
+        string extension = Path.GetExtension(file).ToLowerInvariant();
+        string stem = Regex.Replace(Path.GetFileNameWithoutExtension(file), @"[^A-Za-z0-9 _.'-]+", "").Trim();
         if (stem.Length == 0)
             stem = $"image-{DateTime.Now:yyyyMMdd-HHmmss}";
-        string name = stem + extension.ToLowerInvariant();
+        string name = stem + extension;
         for (int i = 2; File.Exists(Path.Combine(Folder, name)); i++)
-            name = $"{stem} {i}{extension.ToLowerInvariant()}";
+            name = $"{stem} {i}{extension}";
         return name;
     }
 }
-
-
-/// ##########################
-///     save_image
-/// ##########################
-internal sealed class SaveImage(Thread? thread = null, string? conversationKey = null) : Tool
-{
-    internal override string Name => "save_image";
-
-    internal override object Schema => new
-    {
-        type     = "function",
-        function = new
-        {
-            name        = "save_image",
-            description = "Keep a picture from this conversation in the brain, inside a note. Use it when the owner asks you to save or remember a picture, or one is plainly meant to be kept (a reference of how you look, a photo they want remembered). " +
-                          "The picture is copied into the brain's Images folder and added to the note as ![[Images/name.png]] with the caption under it. The caption is what search finds and what you read later without opening the picture, so describe what is in it concretely. The note must already exist (create_memory first if needed). Commits immediately.",
-            parameters  = new
-            {
-                type       = "object",
-                properties = new
-                {
-                    image          = new { type = "string", description = "The picture's file name as it appeared in the conversation, e.g. ari-20261210-194515-928.png." },
-                    note           = new { type = "string", description = "The note to put it in, e.g. 'Topics/ARI's Appearance'." },
-                    caption        = new { type = "string", description = "One or two sentences saying what the picture shows and why it is kept." },
-                    name           = new { type = "string", description = "Short file name for it in the brain, without extension, e.g. 'ARI reference 2026-12-10'." },
-                    commit_message = new { type = "string", description = "One line: what was saved and why." }
-                },
-                required = new[] { "image", "note", "caption", "commit_message" }
-            }
-        }
-    };
-
-    internal override Task<ToolResult> Execute(string argsJson)
-    {
-        if (!Brain.Ready)
-            return Task.FromResult<ToolResult>("Brain is not available right now.");
-        JsonElement a;
-        try { a = JsonDocument.Parse(argsJson).RootElement; }
-        catch { return Task.FromResult<ToolResult>("Error: could not parse arguments."); }
-        string Str(string p) => a.TryGetProperty(p, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString()?.Trim() ?? "" : "";
-
-        string image = Str("image"), noteName = Str("note"), caption = Str("caption"), wanted = Str("name"), message = Str("commit_message");
-        if (image.Length == 0 || noteName.Length == 0 || caption.Length == 0 || message.Length == 0)
-            return Task.FromResult<ToolResult>("Error: image, note, caption and commit_message are all required.");
-        if (!Brain.IsImageTarget(image))
-            return Task.FromResult<ToolResult>($"Error: only pictures can be kept in the brain ({string.Join(", ", Brain.ImageExtensions)}).");
-        if (Brain.GetNote(noteName) is not { } note)
-            return Task.FromResult<ToolResult>($"Error: no note named '{noteName}'. Create it first with create_memory, or pick the note it belongs on.");
-        if (BrainImages.FindInConversation(thread, conversationKey, image) is not { } source)
-            return Task.FromResult<ToolResult>($"Error: '{image}' isn't among this conversation's pictures. Use the exact file name it was shown or saved under.");
-
-        Directory.CreateDirectory(BrainImages.Folder);
-        string fileName = BrainImages.SafeName(wanted.Length > 0 ? wanted : Path.GetFileNameWithoutExtension(image), Path.GetExtension(source));
-        File.Copy(source, Path.Combine(BrainImages.Folder, fileName));
-        string link = $"{Brain.IMAGES_FOLDER}/{fileName}";
-
-        string body = note.Content.TrimEnd() + $"\n\n![[{link}]]\n*{caption.Replace("\n", " ")}*\n";
-        try { Brain.EditNote(note.Name, body, []); }
-        catch (Exception ex)
-        {
-            File.Delete(Path.Combine(BrainImages.Folder, fileName));
-            return Task.FromResult<ToolResult>($"Failed to add it to '{note.Name}': {ex.Message}");
-        }
-        string commit = BrainGit.Commit(Brain.VaultRoot, message, note.Path, link);
-        return Task.FromResult<ToolResult>($"Saved as ![[{link}]] in '{note.Title}'.\n{commit}");
-    }
-}
-/// ##########################

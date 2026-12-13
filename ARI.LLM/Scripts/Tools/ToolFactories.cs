@@ -65,7 +65,7 @@ internal static class ToolFactories
         ["list_events"]     = _ => Modules.Calendar is not null ? new ListEvents()     : null,
         ["delete_entry"]    = _ => Modules.Calendar is not null ? new DeleteEntry()    : null,
 
-        ["call"]    = t => t.Internal || t.Pipeline is ThreadPipeline.Speech ? null : new CallTool(t),
+        ["ring_someone"] = t => t.Internal || t.Pipeline is ThreadPipeline.Speech ? null : new RingSomeone(t),
         ["settings"] = t => t.Internal ? null : new SettingsTool(t),
         ["hang_up"] = t => !t.Internal && t.Pipeline is ThreadPipeline.Speech ? new HangUpTool(t) : null,
 
@@ -76,10 +76,9 @@ internal static class ToolFactories
         ["memories_on"]    = _ => new MemoriesOn(),
         ["recall_memory"]  = t => new RecallMemory(t),
         ["ask_memory"]     = t => new AskMemory(t),
-        ["create_memory"]  = _ => Brain.Ready ? new CreateMemory() : null,
-        ["edit_memory"]    = _ => Brain.Ready ? new EditMemory() : null,
+        ["create_memory"]  = t => Brain.Ready ? new CreateMemory(t) : null,
+        ["edit_memory"]    = t => Brain.Ready ? new EditMemory(thread: t) : null,
         ["delete_memory"]  = _ => Brain.Ready ? new DeleteMemory() : null,
-        ["save_image"]     = t => Brain.Ready ? new SaveImage(t) : null,
         ["get_time"]       = _ => new GetTime(),
         ["recent_activity"] = _ => new RecentActivity(),
 
@@ -228,8 +227,8 @@ internal static class ToolFactories
     // So anyone else she talks to never gets them.
     private static readonly HashSet<string> masterOnlyTools = new(StringComparer.OrdinalIgnoreCase)
     {
-        "search_brain", "recall_memory", "ask_memory", "memories_on", "create_memory", "edit_memory", "delete_memory", "save_image", "neighbours",
-        "create_event", "create_reminder", "list_events", "delete_entry", "propose_persona_edit", "call", "settings", "recent_activity",
+        "search_brain", "recall_memory", "ask_memory", "memories_on", "create_memory", "edit_memory", "delete_memory", "neighbours",
+        "create_event", "create_reminder", "list_events", "delete_entry", "propose_persona_edit", "ring_someone", "settings", "recent_activity",
         "list_projects", "create_project", "rename_project", "bind_project", "set_project_path",
         "git", "git_clone",
         "build_project",   // runs the project's own build scripts on this machine

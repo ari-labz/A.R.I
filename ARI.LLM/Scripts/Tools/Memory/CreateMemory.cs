@@ -4,7 +4,7 @@ using ARI.BrainVault;
 namespace ARI.LLM;
 
 // Never a raw file write, so the index and git history stay right.
-internal sealed class CreateMemory : Tool
+internal sealed class CreateMemory(Thread? thread = null, string? conversationKey = null) : Tool
 {
     internal override string Name => "create_memory";
 
@@ -14,7 +14,7 @@ internal sealed class CreateMemory : Tool
         function = new
         {
             name        = "create_memory",
-            description = "Create a new note in Ari's brain. Fails with guidance if the note already exists — use edit_memory to change an existing one. Commits to the brain git repo immediately.",
+            description = "Create a new note in Ari's brain. Fails with guidance if the note already exists — use edit_memory to change an existing one. To keep a picture from this conversation, write ![[its exact file name]] in the text with a line under it saying what it shows: the picture is copied into the brain, and that line is how it is found later. Commits to the brain git repo immediately.",
             parameters  = new
             {
                 type       = "object",
@@ -132,11 +132,19 @@ internal sealed class CreateMemory : Tool
         if (string.IsNullOrWhiteSpace(type))
             type = FolderType(name);
 
+        List<string> pictures = new();
+        if (BrainImages.Keep(thread, conversationKey, ref content, pictures) is { } problem)
+            return Task.FromResult<ToolResult>(problem);
+
         Note note;
         try { note = Brain.AddNote(name, content, aliases, type, keywords.Count > 0 ? keywords : null, isSensitive); }
-        catch (Exception ex) { return Task.FromResult<ToolResult>($"Failed to create note: {ex.Message}"); }
+        catch (Exception ex)
+        {
+            BrainImages.Discard(pictures);
+            return Task.FromResult<ToolResult>($"Failed to create note: {ex.Message}");
+        }
 
-        string commitResult = BrainGit.Commit(Brain.VaultRoot, commitMessage, note.Path);
+        string commitResult = BrainGit.Commit(Brain.VaultRoot, commitMessage, [note.Path, .. pictures]);
         return Task.FromResult<ToolResult>($"Created '{note.Title}' at {note.Path}.\n{commitResult}");
     }
 

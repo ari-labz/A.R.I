@@ -37,7 +37,7 @@ public static class ToolRegistry
     private static readonly Dictionary<string, string> moduleOf = new(StringComparer.OrdinalIgnoreCase)
     {
         ["search_brain"] = "Brain", ["recall_memory"] = "Brain", ["ask_memory"] = "Brain", ["memories_on"] = "Brain", ["create_memory"] = "Brain",
-        ["edit_memory"] = "Brain", ["delete_memory"] = "Brain", ["neighbours"] = "Brain", ["save_image"] = "Brain",
+        ["edit_memory"] = "Brain", ["delete_memory"] = "Brain", ["neighbours"] = "Brain",
         ["create_event"] = "Calendar", ["create_reminder"] = "Calendar", ["list_events"] = "Calendar", ["delete_entry"] = "Calendar",
         ["generate_image"] = "ImageGen", ["present_image"] = "ImageGen",
     };
@@ -84,7 +84,10 @@ public static class ToolRegistry
     private static readonly HashSet<string> defaultPinned = new(StringComparer.OrdinalIgnoreCase)
     {
         "read_file", "write_file", "edit_file", "list_directory", "search_files", "find_files", "deliver_file", "jobs",
-        "fetch_page", "shell", "run_code", "todo", "show_visual", "search_brain", "recall_memory", "ask_memory", "call", "hang_up", "settings", "present_image",
+        "fetch_page", "shell", "run_code", "todo", "show_visual", "search_brain", "recall_memory", "ask_memory", "ring_someone", "hang_up", "settings", "present_image",
+        // Beside "ring_someone", or she rings at once when asked for a call later. All four, or she thinks she can't list or cancel what she sets.
+        // get_time as well, since they tell her to check it.
+        "create_event", "create_reminder", "list_events", "delete_entry", "get_time",
     };
 
     internal static bool IsPinned(string name)

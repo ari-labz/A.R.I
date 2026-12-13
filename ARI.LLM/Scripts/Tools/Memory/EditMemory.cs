@@ -12,8 +12,12 @@ internal sealed class EditMemory : Tool
     // ToolFactories default) means unrestricted.
     private readonly IReadOnlyCollection<string>? allowedNames;
     private readonly IReadOnlyCollection<string>? allowedPrefixes;
-    internal EditMemory(IReadOnlyCollection<string>? allowedNames = null, IReadOnlyCollection<string>? allowedPrefixes = null)
+    private readonly Thread? thread;
+    private readonly string? conversationKey;
+    internal EditMemory(IReadOnlyCollection<string>? allowedNames = null, IReadOnlyCollection<string>? allowedPrefixes = null, Thread? thread = null, string? conversationKey = null)
     {
+        this.thread = thread;
+        this.conversationKey = conversationKey;
         this.allowedNames = allowedNames;
         this.allowedPrefixes = allowedPrefixes;
     }
@@ -26,7 +30,7 @@ internal sealed class EditMemory : Tool
         function = new
         {
             name        = "edit_memory",
-            description = "Change lines of an existing brain note by the line numbers recall_memory shows: start_line, end_line, new_string replaces those lines (empty new_string deletes them); insert_after, new_string adds lines after that line (0 = at the top) without replacing any. The result shows the note again with fresh line numbers: use those for your next edit, never numbers from before it. (old_string, an exact unique piece of the text, still works when you have no line numbers.) Optionally rename the note, retype it, or change its alias/keyword/sensitivity fields in the same call — omitted fields are left as they are. Fails with guidance if old_string isn't found, matches more than once, or the note doesn't exist. Commits to the brain git repo immediately.",
+            description = "Change lines of an existing brain note by the line numbers recall_memory shows: start_line, end_line, new_string replaces those lines (empty new_string deletes them); insert_after, new_string adds lines after that line (0 = at the top) without replacing any. The result shows the note again with fresh line numbers: use those for your next edit, never numbers from before it. (old_string, an exact unique piece of the text, still works when you have no line numbers.) Optionally rename the note, retype it, or change its alias/keyword/sensitivity fields in the same call — omitted fields are left as they are. Fails with guidance if old_string isn't found, matches more than once, or the note doesn't exist. To keep a picture from this conversation, write ![[its exact file name]] in the text with a line under it saying what it shows: the picture is copied into the brain, and that line is how it is found later. Commits to the brain git repo immediately.",
             parameters  = new
             {
                 type       = "object",
@@ -100,6 +104,16 @@ internal sealed class EditMemory : Tool
 
         if (name.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'name' is required.");
+        if (commitMessage.Length == 0)
+            return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
+        List<string> pictures = new();
+        if (BrainImages.Keep(thread, conversationKey, ref newString, pictures) is { } problem)
+            return Task.FromResult<ToolResult>(problem);
+        Task<ToolResult> Fail(string why)
+        {
+            BrainImages.Discard(pictures);
+            return Task.FromResult<ToolResult>(why);
+        }
         // Line numbers become the exact text they cover (widened until it is unique), so the one PatchNote path does the edit.
         // Copying text back verbatim was where a local model failed: whitespace, nested quotes, a line it misremembered.
         int? startLine = root.TryGetProperty("start_line", out JsonElement sl) && sl.TryGetInt32(out int sv) ? sv : null;
@@ -116,7 +130,7 @@ internal sealed class EditMemory : Tool
             if (insertAfter is { } after)
             {
                 if (after < 0 || after > lines.Length)
-                    return Task.FromResult<ToolResult>($"Error: insert_after must be between 0 and {lines.Length}.");
+                    return Fail($"Error: insert_after must be between 0 and {lines.Length}.");
                 (a, b) = after == 0 ? (1, 1) : (after, after);
                 replacement = after == 0 ? [.. replacement, lines[0]] : [lines[after - 1], .. replacement];
             }
@@ -124,7 +138,7 @@ internal sealed class EditMemory : Tool
             {
                 (a, b) = (startLine!.Value, endLine ?? startLine.Value);
                 if (a < 1 || b < a || b > lines.Length)
-                    return Task.FromResult<ToolResult>($"Error: lines {a}-{b} aren't in this note (it has {lines.Length} lines).");
+                    return Fail($"Error: lines {a}-{b} aren't in this note (it has {lines.Length} lines).");
             }
             // Matched with at least one real neighbouring line, then widened until the text occurs once: a blank or
             // repeated line on its own matches all over the note.
@@ -141,9 +155,7 @@ internal sealed class EditMemory : Tool
             newString = string.Join("\n", lines[lo..(a - 1)].Concat(replacement).Concat(lines[b..(hi + 1)]));
         }
         if (oldString.Length == 0)
-            return Task.FromResult<ToolResult>("Error: give start_line and end_line (or insert_after) from recall_memory's numbered lines.");
-        if (commitMessage.Length == 0)
-            return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
+            return Fail("Error: give start_line and end_line (or insert_after) from recall_memory's numbered lines.");
 
         Note existing = Brain.GetNote(name)!;
         string oldPath = existing.Path;
@@ -151,10 +163,10 @@ internal sealed class EditMemory : Tool
         Note note;
         List<string> repointed = new();
         try { note = Brain.PatchNote(name, oldString, newString, aliases, newName, type, keywords, isSensitive, repointed); }
-        catch (Exception ex) { return Task.FromResult<ToolResult>($"Failed to edit note: {ex.Message}"); }
+        catch (Exception ex) { return Fail($"Failed to edit note: {ex.Message}"); }
 
         // A rename also repoints [[oldTitle]] in every referrer — stage those too, not just the note.
-        List<string> touched = new() { note.Path };
+        List<string> touched = new(pictures) { note.Path };
         if (note.Path != oldPath)
             touched.Add(oldPath);
         touched.AddRange(repointed);

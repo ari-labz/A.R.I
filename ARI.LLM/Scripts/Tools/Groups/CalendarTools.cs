@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ARI.Common;
 
 namespace ARI.LLM;
@@ -92,14 +93,14 @@ internal sealed class CreateReminder : Tool
         function = new
         {
             name        = "create_reminder",
-            description = "Schedule a reminder. When trigger_time arrives, ARI runs `prompt` through a real turn (briefed by `context`) and reaches out to the owner — it is not a canned message, so write `prompt` as a complete instruction for whoever handles it then (your future self, with none of this conversation in front of it): who to message, what to say or ask, and anything to do first. Never a bare to-do or a third-person note (\"he wants to talk about X\") — say what the message must do (\"Tell the owner it's time to talk about X and ask if now works\"). Call get_time FIRST, always — trigger_time is almost always relative to right now (\"at 6pm\", \"in an hour\", \"tomorrow morning\"), and a wrong date here means the reminder either never fires or fires immediately. A trigger_time in the past is rejected.",
+            description = "Schedule a reminder. When trigger_time arrives, ARI runs `prompt` through a real turn (briefed by `context`) and reaches out to the owner — it is not a canned message, so write `prompt` as a complete instruction for whoever handles it then (your future self, with none of this conversation in front of it): who to message, what to say or ask, and anything to do first. Never a bare to-do or a third-person note (\"he wants to talk about X\") — say what the message must do (\"Tell the owner it's time to talk about X and ask if now works\"). For a clock time or a day (\"at 6pm\", \"tomorrow morning\") call get_time FIRST: a wrong date means the reminder either never fires or fires immediately. A trigger_time in the past is rejected.",
             parameters  = new
             {
                 type       = "object",
                 properties = new
                 {
                     title        = new { type = "string", description = "Short name for the reminder, e.g. \"Check the post\"." },
-                    trigger_time = new { type = "string", description = "ISO date/time this reminder fires." },
+                    trigger_time = new { type = "string", description = "When it fires. For any delay write it as they said it, e.g. \"in 20 minutes\" or \"in 3 hours\"; otherwise a local ISO date/time with no time zone, e.g. 2026-01-31T18:00." },
                     prompt       = new { type = "string", description = "A complete instruction for the turn that runs when this fires, which won't see this conversation: what to tell or ask the owner, in so many words, and anything to do first. E.g. \"Tell the owner it's 5pm and time for the call they planned; ask if they're ready.\" Not a to-do or a note about them." },
                     context      = new { type = "string", description = "Optional background the next turn needs to do it well (why it matters, what was agreed), written for that turn, not for the owner." },
                     notes        = new { type = "string", description = "Optional free-text detail, not shown to the owner." },
@@ -110,7 +111,7 @@ internal sealed class CreateReminder : Tool
                     repeat_until    = new { type = "string", description = "Optional ISO date/time — the recurrence stops after this point." },
                     repeat_count    = new { type = "integer", description = "Optional — the recurrence stops after this many occurrences." },
                 },
-                required = new[] { "title", "trigger_time", "prompt" }
+                required = new[] { "title", "trigger_time", "prompt", "reach_by" }
             }
         }
     };
@@ -127,8 +128,8 @@ internal sealed class CreateReminder : Tool
             return Task.FromResult<ToolResult>("Error: 'title' is required.");
         if (prompt.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'prompt' is required.");
-        if (!ToolArgs.TryDateTime(root, "trigger_time", out DateTime triggerTime))
-            return Task.FromResult<ToolResult>("Error: 'trigger_time' must be a valid ISO date/time.");
+        if (!ToolArgs.TryDelay(root, "trigger_time", out DateTime triggerTime) && !ToolArgs.TryDateTime(root, "trigger_time", out triggerTime))
+            return Task.FromResult<ToolResult>("Error: 'trigger_time' must be a delay like \"in 20 minutes\" or a valid ISO date/time.");
         // A past trigger time almost always means the date was miscalculated.
         if (triggerTime <= DateTime.Now)
             return Task.FromResult<ToolResult>($"Error: trigger_time ({triggerTime:g}) is in the past — the current date/time is {DateTime.Now:g}. Call get_time and recompute.");
@@ -155,7 +156,7 @@ internal sealed class ListEvents : Tool
         function = new
         {
             name        = "list_events",
-            description = "List calendar events in a window around today. Positive days looks forward (e.g. 7 = the next week), negative looks backward (e.g. -7 = the last week).",
+            description = "List calendar events and reminders in a window around today. Positive days looks forward (e.g. 7 = the next week), negative looks backward (e.g. -7 = the last week).",
             parameters  = new
             {
                 type       = "object",
@@ -173,14 +174,13 @@ internal sealed class ListEvents : Tool
         if (!root.TryGetProperty("days", out JsonElement d) || d.ValueKind != JsonValueKind.Number)
             return Task.FromResult<ToolResult>("Error: 'days' is required.");
 
-        IReadOnlyList<CalendarEventSummary> events = calendar.ListEvents(d.GetInt32());
-        if (events.Count == 0)
-            return Task.FromResult<ToolResult>("No events in that window.");
-
-        IEnumerable<string> lines = events.Select(e => e.IsWholeDay
-            ? $"[{e.Id}] {e.Title} — {e.Start:d} (all day)"
-            : $"[{e.Id}] {e.Title} — {e.Start:g} to {e.End:g}");
-        return Task.FromResult<ToolResult>(string.Join("\n", lines));
+        int days = d.GetInt32();
+        IEnumerable<string> lines = calendar.ListEvents(days).Select(e => e.IsWholeDay
+                ? $"[{e.Id}] {e.Title} — {e.Start:d} (all day)"
+                : $"[{e.Id}] {e.Title} — {e.Start:g} to {e.End:g}")
+            .Concat(calendar.ListReminders(days).Select(r => $"[{r.Id}] Reminder: {r.Title} — {r.TriggerTime:g}"));
+        string list = string.Join("\n", lines);
+        return Task.FromResult<ToolResult>(list.Length > 0 ? list : "No events or reminders in that window.");
     }
 }
 
@@ -226,12 +226,21 @@ internal static class ToolArgs
     internal static string Str(JsonElement el, string prop, string fallback = "")
         => el.TryGetProperty(prop, out JsonElement v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? fallback).Trim() : fallback;
 
-    // Models send numbers as numbers or as strings.
-    internal static bool TryInt(JsonElement el, string prop, out int value)
+    private static readonly Regex delay = new(@"^\W*(?:in\s+|\+)?(?<n>\d+(?:\.\d+)?|an?|one)\s*(?<unit>m|mins?|minutes?|h|hrs?|hours?|days?|weeks?)(?:\s+(?:from now|time))?\W*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // "in 20 minutes": worked out here, as models get the sum wrong.
+    internal static bool TryDelay(JsonElement el, string prop, out DateTime value)
     {
-        value = 0;
-        return el.ValueKind == JsonValueKind.Object && el.TryGetProperty(prop, out JsonElement v)
-               && (v.ValueKind == JsonValueKind.Number ? v.TryGetInt32(out value) : int.TryParse(v.ToString(), out value));
+        value = default;
+        Match m = delay.Match(Str(el, prop));
+        if (!m.Success)
+            return false;
+        double n = double.TryParse(m.Groups["n"].Value, System.Globalization.CultureInfo.InvariantCulture, out double parsed) ? parsed : 1;
+        double minutes = n * char.ToLowerInvariant(m.Groups["unit"].Value[0]) switch { 'm' => 1, 'h' => 60, 'd' => 1440, _ => 10080 };
+        if (minutes is <= 0 or > 5_256_000)
+            return false;
+        value = DateTime.Now.AddMinutes(minutes);
+        return true;
     }
 
     internal static bool TryDateTime(JsonElement el, string prop, out DateTime value)

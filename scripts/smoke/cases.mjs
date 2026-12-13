@@ -1,4 +1,4 @@
-// Each case is one fresh thread. `tool` = a tool card that must appear; `match` / `avoid` = patterns the reply must or must not have.
+// Each case is one fresh thread. `tool` = a tool that must be called, `args` = what it must be called with; `match` / `avoid` = patterns the reply must or must not have.
 // Keep prompts generic: these run against a real model and land in that instance's logs.
 export const cases = [
   // Chat
@@ -15,17 +15,18 @@ export const cases = [
   { name: "shell date",          prompt: "run a shell command to print today's date", tool: /shell/ },
   // Web
   { name: "searches",            prompt: "search the web for the current stable version of Python", tool: /search_web/ },
-  { name: "reads a page",        prompt: "fetch https://example.com and tell me its heading", tool: /fetch_page/, match: /example domain/i },
+  { name: "reads a page",        prompt: "fetch https://www.iana.org/help/example-domains and tell me its main heading", tool: /fetch_page/, match: /example domains/i },
   // Reminders and calendar
-  { name: "sets reminder",       prompt: "remind me in 3 hours to stretch", tool: /reminder|schedule/ },
-  { name: "lists reminders",     prompt: "what reminders do I have?", tool: /reminder/ },
+  { name: "sets reminder",       prompt: "remind me in 3 hours to stretch", tool: /create_reminder/ },
+  { name: "calls later",         prompt: "call me in 3 hours about the washing", tool: /create_reminder/, args: /"reach_by":\s*"call"/ },
+  { name: "lists reminders",     prompt: "what reminders do I have?", tool: /list_events/, match: /stretch/i },
   // Memory
   { name: "recalls",             prompt: "what do you know about how I like my replies?" },
   // Coding
   { name: "writes code",         prompt: "write a python function that reverses a string, just the code", match: /def \w+\(/ },
   { name: "fixes code",          prompt: "fix this: `for i in range(10) print(i)`", match: /range\(10\):/ },
-  // Images (skipped automatically when no image tool is on)
-  { name: "draws",               prompt: "draw a small simple picture of a red apple", tool: /generate_image/, needs: "generate_image" },
+  // Images (skipped automatically when image generation is off)
+  { name: "draws",               prompt: "draw a small simple picture of a red apple", tool: /generate_image/, needsImages: true },
   // Repeats should be refused by the turn limits, not loop
   { name: "no runaway",          prompt: "check the status of background jobs", maxTools: 6 },
   // Thinking budget: a two-line answer should come back quickly

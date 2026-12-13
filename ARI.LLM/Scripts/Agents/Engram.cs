@@ -665,10 +665,9 @@ internal partial class Engram : MemoryAgent, IDisposable
             new RecallMemory().Register(t);
             new Neighbours().Register(t);
             new MemoriesOn().Register(t);
-            new CreateMemory().Register(t);
-            new EditMemory().Register(t);
+            new CreateMemory(parent, threadKey).Register(t);
+            new EditMemory(thread: parent, conversationKey: threadKey).Register(t);
             new DeleteMemory().Register(t);
-            new SaveImage(parent, threadKey).Register(t);
             new MergeNotesTool().Register(t);
             return t;
         }
@@ -1145,7 +1144,7 @@ internal partial class Engram : MemoryAgent, IDisposable
                     // Without it a message with only an attachment reads as empty.
                     string attached = string.Join("\n\n", (u.Attachments ?? new()).Where(a => !a.IsImage && !string.IsNullOrWhiteSpace(a.Content)).Select(a => a.Content.Trim()));
                     string said = string.IsNullOrWhiteSpace(attached) ? text : $"{attached}\n\n{text}".Trim();
-                    // By name only, so save_image can keep one they want remembered.
+                    // By name only, so a note can keep one they want remembered.
                     foreach (Attachment picture in (u.Attachments ?? new()).Where(a => a.IsImage))
                         said += $"\n[picture they sent: {picture.Name}]";
                     // Documents and pages they sent, read after the message arrived.

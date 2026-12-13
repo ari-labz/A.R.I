@@ -3,28 +3,28 @@ using ARI.Common;
 
 namespace ARI.LLM;
 
-internal sealed class CallTool(Thread thread) : Tool
+// Not named "call": meaning to "call get_time", she wrote that name and rang people.
+internal sealed class RingSomeone(Thread thread) : Tool
 {
-    internal override string Name => "call";
+    internal override string Name => "ring_someone";
     internal override object Schema => new
     {
         type = "function",
         function = new
         {
-            name        = "call",
-            description = "Ring someone for a voice call in the A·R·I app, when you are asked to call. With no 'person' it rings whoever you're talking to, in this conversation. This can't ring Discord or a phone number.",
+            name        = "ring_someone",
+            description = "Ring someone right now for a voice call in the A·R·I app, when you are asked to call or ring. For a call later (\"call me in ten minutes\") use create_reminder with reach_by 'call', and for \"remind me\" create_reminder too. With no 'person' it rings whoever you're talking to, in this conversation. This can't ring Discord or a phone number.",
             parameters  = new
             {
                 type       = "object",
                 properties = new
                 {
                     opener = new { type = "string", description = "The first thing you say when they pick up, one or two spoken sentences, word for word: real names, never a placeholder. If they don't pick up it is left for them as a message." },
-                    minutes_from_now = new { type = "integer", description = "0 to ring now. \"In ten minutes\" is 10; for a clock time, work it out with get_time first." },
                     person = new { type = "string", description = "Someone else with an account here, by name. Leave out for the person you're talking to." },
                     device = new { type = "string", description = "Ring only this one, e.g. 'phone' or 'Mac'. Leave out to ring everything they have." },
                     brief  = new { type = "string", description = "Needed with 'person': why you are calling, what to ask and what is wanted back. They see nothing from this conversation, so include only what may be told to them." },
                 },
-                required   = new[] { "opener", "minutes_from_now" }
+                required   = new[] { "opener" }
             }
         }
     };
@@ -69,18 +69,6 @@ internal sealed class CallTool(Thread thread) : Tool
             device = found[0];
         }
 
-        if (ToolArgs.TryInt(args, "minutes_from_now", out int wait) && wait > 0)
-        {
-            if (person is not null)
-                return "Error: only the person you're talking to can be called later. Nothing was set.";
-            if (Modules.Calendar is not { } calendar)
-                return "Error: the calendar isn't running, so a call can't be set for later. Nothing was set.";
-            DateTime at = DateTime.Now.AddMinutes(wait);
-            calendar.CreateReminder("Call", at, $"You promised to call them now. Your opening words: {opener}\nSay just that, in your own voice.",
-                ReachBy.Tag(LLMModule.TagReminderThread(null, thread.Key), ReachBy.CALL), null, null);
-            return $"Set: you'll ring them at {at:HH:mm}. You have NOT rung them yet.";
-        }
-
         PhoneCall? call = person is null ? llm.Calls.Start(thread.Key, owner, opener, device: device) : llm.CallPerson(thread.Key, person, device, opener, brief);
         if (call is null)
             return $"Error: {(person is null ? "they are" : name + " is")} already being rung.";
@@ -98,7 +86,7 @@ internal sealed class CallTool(Thread thread) : Tool
     }
 }
 
-// Only in a voice conversation, where "call" isn't offered: with both in front of her she tried to ring someone already talking to her.
+// Only in a voice conversation, where "ring_someone" isn't offered: with both in front of her she tried to ring someone already talking to her.
 internal sealed class HangUpTool(Thread thread) : Tool
 {
     internal override string Name => "hang_up";

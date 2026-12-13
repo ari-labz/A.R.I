@@ -1818,6 +1818,9 @@ public abstract class Agent
             return;
 
         turn.ResponseBuilder.Append(deltaText);
+        // Now and then the model ends its thinking a second time, inside the reply; CleanResponse is too late for what is already on screen or spoken.
+        if (deltaText.Contains('>') && !turn.ResponseBuilder.ToString().Contains("<think>"))
+            turn.ResponseBuilder.Replace("</think>", "");
         // Markers are written only by code when a tool really ran, so one from the model is fake.
         if (deltaText.Contains('>') && turn.ResponseBuilder.ToString() is var soFar && soFar.Contains("<!--ari-", StringComparison.Ordinal))
         {
