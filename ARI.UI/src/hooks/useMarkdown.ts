@@ -700,58 +700,101 @@ function splitHtmlSegments(html: string): Array<{ isCard: boolean; html: string 
     return result
 }
 
-function applySegments(el: HTMLElement, segs: Array<{ isCard: boolean; html: string }>) {
-    el.className = "blocks-container"
-    el.innerHTML = ""
-    for (const seg of segs) {
-        const div = document.createElement("div")
-        div.className = seg.isCard ? "block-seg-tool" : "bubble block-seg"
-        div.innerHTML = seg.html
-        el.appendChild(div)
+// A reply is redrawn many times while it streams. Rebuilding it would reload its pictures each time, and a picture has no height until it
+// has loaded, so the whole chat would shrink and jump. Parts whose HTML is the same as last time therefore stay exactly as they are.
+interface Segment { isCard: boolean; html: string; className: string }
+const sourceOf = new WeakMap<Node, string>()
+const MEDIA = "img,video,iframe"
+
+function nodeSource(node: Node): string {
+    return node instanceof Element ? node.outerHTML : `${node.nodeType}:${node.textContent}`
+}
+
+// Copy buttons and code headers are added before the source is compared against, so they never make a part look changed.
+function finished(node: Node, source: string): Node {
+    const holder = document.createElement("div")
+    holder.appendChild(document.importNode(node, true))
+    wrapCodeBlocks(holder)
+    attachCopyButtons(holder)
+    const ready = holder.firstChild!
+    sourceOf.set(ready, source)
+    return ready
+}
+
+// How many items match at the start and at the end, so only the middle needs work.
+function commonEnds(before: string[], after: string[]): [number, number] {
+    const most = Math.min(before.length, after.length)
+    let start = 0, end = 0
+    while (start < most && before[start] === after[start]) start++
+    while (end < most - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++
+    return [start, end]
+}
+
+function patchHtml(host: HTMLElement, html: string) {
+    // A template is inert: nothing in it loads until it is really used.
+    const template = document.createElement("template")
+    template.innerHTML = html
+    const before = Array.from(host.childNodes), after = Array.from(template.content.childNodes)
+    const sources = after.map(nodeSource)
+    const [start, end] = commonEnds(before.map(n => sourceOf.get(n) ?? ""), sources)
+    const old = before.slice(start, before.length - end)
+    const middle = after.slice(start, after.length - end).map((node, i) => {
+        const source = sources[start + i]
+        const at = node instanceof Element && (node.matches(MEDIA) || node.querySelector(MEDIA)) ? old.findIndex(o => sourceOf.get(o) === source) : -1
+        return at >= 0 ? old.splice(at, 1)[0] : finished(node, source)
+    })
+    for (const node of old) host.removeChild(node)
+    let next: Node | null = start > 0 ? before[start - 1].nextSibling : host.firstChild
+    for (const node of middle) {
+        if (node === next) next = next.nextSibling
+        else host.insertBefore(node, next)
     }
+}
+
+function patchSegments(host: HTMLElement, segments: Segment[]) {
+    const before = Array.from(host.children) as HTMLElement[]
+    const key = (s: Segment) => `${s.isCard}|${s.html}`
+    const [start, end] = commonEnds(before.map(n => sourceOf.get(n) ?? ""), segments.map(key))
+    const old = before.slice(start, before.length - end)
+    const after = end > 0 ? before[before.length - end] : null
+    const drawn = segments.slice(start, segments.length - end).map(segment => {
+        // The same part, grown or changed: patched inside.
+        const same = old[0] && (sourceOf.get(old[0]) ?? "").startsWith(`${segment.isCard}|`)
+        const div = same ? old.shift()! : document.createElement("div")
+        if (!same) host.insertBefore(div, old[0] ?? after)
+        patchHtml(div, segment.html)
+        sourceOf.set(div, key(segment))
+        return div
+    })
+    for (const node of old) node.remove()
+    const all = [...before.slice(0, start), ...drawn, ...before.slice(before.length - end)]
+    all.forEach((div, i) => { if (div.className !== segments[i].className) div.className = segments[i].className })
+}
+
+// Whether the bubble holds separate parts or plain HTML. Going from one to the other starts afresh.
+const drawnAs = new WeakMap<HTMLElement, "segments" | "html">()
+function drawAs(el: HTMLElement, kind: "segments" | "html", className: string) {
+    if (drawnAs.get(el) !== kind) el.innerHTML = ""
+    drawnAs.set(el, kind)
+    if (el.className !== className) el.className = className
 }
 
 export function setBubbleMd(el: HTMLElement, content: string, msgIndex = 0, baseClass = "bubble") {
     const html = renderMd(content, msgIndex)
-    const segs = splitHtmlSegments(html)
-    if (segs.some(s => s.isCard)) {
-        applySegments(el, segs)
+    const parts = splitHtmlSegments(html)
+    if (parts.some(s => s.isCard)) {
+        drawAs(el, "segments", "blocks-container")
+        patchSegments(el, parts.map(s => ({ ...s, className: s.isCard ? "block-seg-tool" : "bubble block-seg" })))
     } else {
-        el.className = baseClass
-        el.innerHTML = html
+        drawAs(el, "html", baseClass)
+        patchHtml(el, html)
     }
-    attachCopyButtons(el)
 }
 
 export function setBubbleBlocks(el: HTMLElement, blocks: BlockLike[], baseClass = "bubble") {
     const visible = blocks.filter(b => (b as { isVisible?: boolean }).isVisible !== false)
     const hasCards = visible.some(b => b.type !== "text" && b.type !== "thinking")
-
-    el.innerHTML = ""
-    if (!hasCards) {
-        el.className = baseClass
-        for (const b of visible) {
-            const html = renderBlockHtml(b)
-            if (!html.trim()) continue
-            const seg = document.createElement("div")
-            seg.className = "block-seg"
-            seg.innerHTML = html
-            el.appendChild(seg)
-        }
-        wrapCodeBlocks(el)
-        attachCopyButtons(el)
-        return
-    }
-
-    el.className = "blocks-container"
-    for (const b of visible) {
-        const html = renderBlockHtml(b)
-        if (!html.trim()) continue
-        const div = document.createElement("div")
-        div.className = (b.type === "text") ? "bubble block-seg" : "block-seg-tool"
-        div.innerHTML = html
-        el.appendChild(div)
-    }
-    wrapCodeBlocks(el)
-    attachCopyButtons(el)
+    const segments = visible.map(b => ({ isCard: b.type !== "text", html: renderBlockHtml(b) })).filter(s => s.html.trim())
+    drawAs(el, "segments", hasCards ? "blocks-container" : baseClass)
+    patchSegments(el, segments.map(s => ({ ...s, className: !hasCards ? "block-seg" : s.isCard ? "block-seg-tool" : "bubble block-seg" })))
 }

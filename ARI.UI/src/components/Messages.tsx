@@ -980,7 +980,13 @@ export default function Messages({ items, isRemembering, rememberingAt, activeTh
     // Flips off when the user scrolls up, so reading isn't interrupted.
     const stick = useRef(true)
 
-    useEffect(() => { stick.current = true }, [activeThread])
+    // Once they have scrolled up: what is at the top of their screen and how far down it starts, from the exact line out to its message.
+    const held = useRef<{ node: HTMLElement; top: number }[]>([])
+
+    useEffect(() => {
+        stick.current = true
+        held.current = []
+    }, [activeThread])
 
     const { byTimestamp: feedback, set: setFeedback, parts: partFeedback, setPart, enabled: feedbackOn } = useFeedback(activeThread)
 
@@ -1022,13 +1028,55 @@ export default function Messages({ items, isRemembering, rememberingAt, activeTh
         })
     }, [isRemembering, rememberingAt])
 
-    // Within 80px of the bottom keeps auto-scrolling.
+    // Within 80px of the bottom keeps auto-scrolling. Further up, the reader's place is held: when anything above it changes height
+    // (a picture arrives, a card opens) the list is scrolled by the same amount. Done here because Safari has no scroll anchoring.
     useEffect(() => {
         const el = messagesEl.current
         if (!el) return
-        const onScroll = () => { stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80 }
+        let height = el.scrollHeight, clicked = 0
+        const topOf = (node: HTMLElement) => node.getBoundingClientRect().top - el.getBoundingClientRect().top
+        const hold = () => {
+            const edge = el.getBoundingClientRect().top
+            held.current = []
+            let host: HTMLElement | undefined = el
+            while (host && held.current.length < 6) {
+                host = (Array.from(host.children) as HTMLElement[]).find(c => c.getBoundingClientRect().bottom > edge + 1)
+                if (host) held.current.unshift({ node: host, top: topOf(host) })
+            }
+            height = el.scrollHeight
+        }
+        const onScroll = () => {
+            // Content that shrank moves the list by itself. That isn't the reader scrolling, so it doesn't count.
+            if (!stick.current && el.scrollHeight !== height) return
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+            if (!stick.current) hold()
+        }
+        const onResize = () => {
+            if (stick.current) {
+                // Opening a card at the bottom shouldn't push its top out of sight.
+                if (performance.now() - clicked > 600) el.scrollTop = el.scrollHeight
+                return
+            }
+            // The exact line may have been redrawn: then the nearest part around it that is still there is used.
+            const place = held.current.find(h => h.node.isConnected)
+            const moved = place ? topOf(place.node) - place.top : 0
+            if (Math.abs(moved) > 1) el.scrollTop += moved
+            hold()
+        }
+        const onClick = () => { clicked = performance.now() }
+        const sizes = new ResizeObserver(onResize)
+        const watchRows = () => { for (const row of el.children) sizes.observe(row) }
+        const rows = new MutationObserver(watchRows)
+        watchRows()
+        rows.observe(el, { childList: true })
         el.addEventListener("scroll", onScroll, { passive: true })
-        return () => el.removeEventListener("scroll", onScroll)
+        el.addEventListener("click", onClick, true)
+        return () => {
+            sizes.disconnect()
+            rows.disconnect()
+            el.removeEventListener("scroll", onScroll)
+            el.removeEventListener("click", onClick, true)
+        }
     }, [])
 
     // scrollIntoView would also scroll every container above it.
