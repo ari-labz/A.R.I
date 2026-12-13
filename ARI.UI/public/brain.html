@@ -1,7 +1,8 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Brain · A.R.I</title>
 <script src="/e2ee.js?v=7"></script>
+<script src="/js/marked-12.min.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&display=swap">
 <style>
 :root{--ink:#05040c;--sky:#e9e4ff;--mist:#a49cc9;--panel:rgba(20,16,40,.78);--line:#3a3266;--display:"Space Grotesk",Arial,sans-serif;--body:"Inter",system-ui,sans-serif;color-scheme:dark}
@@ -48,20 +49,58 @@ canvas{display:block;cursor:grab;touch-action:none}
 #right .links{display:flex;flex-direction:column;gap:3px}
 #right .links button{border-radius:8px;padding:5px 8px}
 #right .crumbs button:hover,#right .links button:hover{background:#2a2350}
-#right .body{line-height:1.6;color:var(--sky);white-space:pre-wrap}
+#right .body{line-height:1.6;color:var(--sky);overflow-wrap:anywhere}
+#right .body>:first-child{margin-top:0}
+#right .body :is(p,ul,ol,blockquote,pre,table,figure){margin:0 0 10px}
+#right .body :is(h1,h2,h3,h4,h5,h6){margin:16px 0 6px;font:700 15px/1.3 var(--display);letter-spacing:0;text-transform:none;color:var(--sky)}
+#right .body h1{font-size:18px} #right .body h2{font-size:16px}
+#right .body :is(ul,ol){padding-left:20px}
+#right .body li:has(>input[type=checkbox]){list-style:none;margin-left:-18px}
+#right .body a,#right .body .wl{color:#b9aeff;text-decoration:underline;text-underline-offset:2px}
+#right .body .wl{all:unset;cursor:pointer;color:#b9aeff;text-decoration:underline;text-underline-offset:2px}
+#right .body .wl:focus-visible{outline:2px solid #7f72d8;border-radius:3px}
+#right .body img{display:block;max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
+#right .body figure{margin:0 0 12px} #right .body figcaption,#right .body .lost{color:var(--mist);font-size:12px;margin-top:4px}
+#right .body blockquote{padding-left:10px;border-left:2px solid var(--line);color:var(--mist)}
+#right .body code{font:12px ui-monospace,Menlo,monospace;background:rgba(5,4,12,.6);padding:1px 5px;border-radius:5px}
+#right .body pre{overflow-x:auto;padding:10px;border-radius:10px;background:rgba(5,4,12,.6)} #right .body pre code{padding:0;background:none}
+#right .body .scroll{overflow-x:auto;margin-bottom:10px} #right .body table{border-collapse:collapse;margin:0}
+#right .body :is(th,td){border:1px solid var(--line);padding:4px 8px;text-align:left;overflow-wrap:normal}
+#right .body hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+#rback{all:unset;cursor:pointer;display:block;margin:0 0 8px -2px;padding:4px 10px;width:max-content;border:1px solid var(--line);border-radius:999px;font:500 12px var(--body)}
+#rback[hidden]{display:none} #rback:hover{background:#2a2350}
 #rclose{position:absolute;top:12px;right:12px;width:26px;height:26px;border-radius:8px;border:0;background:transparent;color:var(--mist);cursor:pointer;font-size:16px}
-#stats{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;bottom:18px;font:11px var(--body);color:var(--mist)}
+#stats{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;font:11px var(--body);color:var(--mist)}
 /* desktop app: the window has no title bar, so a strip along the top drags it; panels sit below the strip and always take the click */
 #drag{display:none}
 body.desktop #drag{display:block;position:fixed;top:0;left:0;right:0;height:40px;z-index:1;-webkit-app-region:drag;app-region:drag}
 body.desktop #left,body.desktop #right{top:48px}
 body.desktop .tab{top:48px}
+/* phones: search is a bar along the top with its results dropping down, and a note is a sheet that rises from the bottom */
+@media (max-width:700px){
+  #left,#left.closed{--t:calc(8px + env(safe-area-inset-top,0px));top:var(--t);left:8px;right:8px;bottom:auto;width:auto;max-height:calc(100dvh - var(--t) - 8px);box-sizing:border-box;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:0 8px;padding:6px;transform:none;z-index:6}
+  #ltab,#stats,#home{display:none}
+  #back{align-self:center;padding:10px 8px;font-size:0} #back::before{content:"‹ Chat";font-size:14px}
+  #left input{font-size:16px;min-width:0}   /* smaller than 16px makes iPhones zoom the page */
+  #rework{display:contents}
+  #rw-open{grid-area:1/3;font-size:0!important;padding:8px 10px!important;border:0!important} #rw-open::before{content:"⋯";font-size:18px;line-height:1}
+  #q{grid-area:1/2} #back{grid-area:1/1}
+  #rework .ask,#rw-msg{grid-column:1/-1;margin-top:6px} #rw-msg:empty{display:none}
+  #count,#results{display:none;grid-column:1/-1}
+  #left.searching #count:not(:empty){display:block;padding:8px 4px 4px} #left.searching #results:not(:empty){display:flex;max-height:min(60dvh,440px)}
+  #results button{padding:11px 9px;font-size:15px}
+  #right{top:calc(66px + env(safe-area-inset-top,0px));left:0;right:0;bottom:0;width:auto;border-radius:18px 18px 0 0;border-width:1px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));background:rgba(20,16,40,.95);transform:translateY(calc(100% + 8px));font-size:15px;overscroll-behavior:contain}
+  #right.list{top:52dvh}
+  #right .links button{padding:10px;font-size:14px} #right .crumbs button{padding:7px 12px}
+  #rback{padding:8px 14px;font-size:14px} #rclose{width:40px;height:40px;top:8px;right:8px;font-size:22px}
+  .bar{bottom:calc(12px + env(safe-area-inset-bottom,0px))} .bar button{width:44px;height:38px}
+}
 #left,#right,.tab,.bar,button,a,input,select{-webkit-app-region:no-drag;app-region:no-drag}
 </style></head><body>
 <div id="drag"></div><script>if (/Electron/.test(navigator.userAgent) || window.electronBridge) document.body.classList.add("desktop");</script>
 <button class="tab open" id="ltab" title="Hide search">‹</button>
-<aside id="left"><a id="back" href="/">‹ Back to A.R.I</a><div id="rework"><button id="rw-open" title="Ask Engram to re-file the brain into small linked notes">Reshape brain…</button><div class="ask" id="rw-ask" hidden><span>Engram re-files every note into small, linked notes and groups them into themes while ARI is idle. Facts are moved word for word, never rewritten, and every step is a git commit you can undo.</span><div class="row"><button id="rw-go">Start</button><button id="rw-no">Cancel</button></div></div><span id="rw-msg"></span></div><input id="q" type="search" placeholder="Search notes and clusters" autocomplete="off"><div id="count"></div><div id="results"></div></aside>
-<aside id="right"><button id="rclose" title="Close">×</button><div id="rbody"></div></aside>
+<aside id="left"><a id="back" href="/">‹ Back to A.R.I</a><div id="rework"><button id="rw-open" title="Ask Engram to re-file the brain into small linked notes">Reshape brain…</button><div class="ask" id="rw-ask" hidden><span>Engram re-files every note into small, linked notes and groups them into themes while ARI is idle. Facts are moved word for word, never rewritten, and every step is a git commit you can undo.</span><div class="row"><button id="rw-go">Start</button><button id="rw-no">Cancel</button></div></div><span id="rw-msg"></span></div><input id="q" type="search" placeholder="Search notes" autocomplete="off"><div id="count"></div><div id="results"></div></aside>
+<aside id="right"><button id="rclose" title="Close" aria-label="Close">×</button><button id="rback" hidden>‹ Back</button><div id="rbody"></div></aside>
 <div class="bar"><a id="home" href="/" title="Back to A.R.I">⌂</a><button id="out" title="Zoom out">−</button><button id="in" title="Zoom in">+</button><button id="reset" title="Reset view">↺</button><button id="pause" title="Pause">❚❚</button></div>
 <div id="tip" hidden></div><div id="info" hidden><h3 id="it"></h3><div id="ik"></div><ul id="il"></ul></div>
 <div id="stats"></div>
@@ -620,9 +659,10 @@ function showInfo(title, kind, list) { const el = document.getElementById("rbody
   // each entry is [label, action]: a note opens it, a sub-cluster flies into it
   el.innerHTML = `<h2>${esc(title)}</h2><div class="meta">${esc(kind)}</div><h4>Inside</h4><div class="links">${list.map(([t], n) => `<button data-n="${n}">${esc(t)}</button>`).join("")}</div>`;
   el.querySelectorAll(".links button").forEach(b => b.onclick = () => list[+b.dataset.n][1]());
-  document.getElementById("right").classList.add("open");
+  openPanel(true);
   }
-function enter(c) { cur = c; focusHood = c >= 0 && C[c].level === 0 ? c : -1; select(-1, true);
+function openPanel(isList) { const el = document.getElementById("right"); el.classList.toggle("list", isList); el.classList.add("open"); el.scrollTop = 0; }
+function enter(c) { remember(); cur = c; focusHood = c >= 0 && C[c].level === 0 ? c : -1; select(-1, true);
   inCur.fill(c < 0 ? 1 : 0);
   kidOfNote.fill(-1);
   if (c >= 0) {
@@ -710,11 +750,77 @@ function pick(e) {
   if (cur >= 0) enter(C[cur].parent);                                // step back up one level
 }
 function select(i, quiet) {
+    remember();
     sel = i;
     if (i >= 0) goalDist = 6;
     paint();
     if (i < 0) { if (!quiet) document.getElementById("right").classList.remove("open"); return; } showNote(i);
 }
+// ── history: each note or cluster opened is a step, so the phone's Back button (or swipe) returns to the last one before leaving for the chat ──
+const VISIT = Math.random().toString(36).slice(2);   // clusters are numbered afresh on every load, so only notes can be restored after one
+let restoring = false, remembering = false, typing = false;
+function remember() {
+    if (restoring || remembering) return;
+    remembering = true;   // opening a note enters its cluster first: both are one step
+    queueMicrotask(() => {
+        remembering = false;
+        const was = history.state, note = sel >= 0 ? nodes[sel].name : null;
+        if (was && was.note === note && was.cur === cur && was.visit === VISIT) return;
+        const depth = was?.depth || 0;
+        // results flown to while typing share one step, or Back would replay every keystroke
+        const replace = typing && was?.typed;
+        history[replace ? "replaceState" : "pushState"]({ note, cur, visit: VISIT, typed: typing, depth: replace ? depth : depth + 1 }, "");
+        showBack();
+    });
+}
+function showBack() { document.getElementById("rback").hidden = !(history.state?.depth > 0); }
+function restore(s) {
+    restoring = true;
+    const i = s?.note ? nodes.findIndex(n => n.name === s.note) : -1, c = s?.visit === VISIT ? s.cur : i >= 0 ? hoodOf[i] : -1;
+    enter(c);
+    if (i >= 0) select(i);
+    restoring = false;
+    showBack();
+}
+addEventListener("popstate", e => restore(e.state));
+document.getElementById("rback").onclick = () => history.back();
+
+// ── note text: markdown, with the brain's own [[links]] and ![[pictures]] ──
+const byName = new Map();
+nodes.forEach((n, i) => { for (const k of [n.name, n.title, (n.name || "").split("/").pop()]) if (k && !byName.has(k.toLowerCase())) byName.set(k.toLowerCase(), i); });
+const attr = s => esc(String(s)).replace(/"/g, "&quot;");
+const isPicture = s => /\.(png|jpe?g|webp|gif)$/i.test(s.trim());
+const picture = (path, caption, width) => `<figure><img src="/api/v1/admin/brain/image?path=${encodeURIComponent(path.trim())}" alt="${attr(caption || path)}"${width ? ` width="${width}"` : ""}>${caption ? `<figcaption>${esc(caption)}</figcaption>` : ""}</figure>`;
+const md = new marked.Marked({
+    gfm: true, breaks: true,
+    extensions: [{
+        name: "brainLink", level: "inline",
+        start: src => src.match(/!?\[\[/)?.index,
+        tokenizer(src) {
+            const m = /^(!?)\[\[([^\[\]|\\]+)(?:\\?\|([^\[\]]*))?\]\]/.exec(src);
+            if (m) return { type: "brainLink", raw: m[0], embed: !!m[1], to: m[2].trim(), label: (m[3] || "").trim() };
+        },
+        renderer(t) {
+            if (isPicture(t.to)) { const size = /^(\d+)(x\d+)?$/.exec(t.label); return picture(t.to, size ? "" : t.label, size?.[1]); }
+            const i = byName.get(t.to.split("#")[0].trim().toLowerCase()), text = esc(t.label || t.to);
+            return i === undefined ? text : `<button class="wl" data-i="${i}">${text}</button>`;
+        },
+    }],
+    renderer: {
+        // a note can hold text from anywhere, so any HTML in it is shown, never run
+        html: raw => esc(raw),
+        link(href, title, text) { return /^(https?:|mailto:)/i.test(href) ? `<a href="${attr(href)}" target="_blank" rel="noopener noreferrer">${text}</a>` : text; },
+        image(href, title, text) { return /^[a-z][a-z0-9+.-]*:|^\/\//i.test(href) ? (/^https?:/i.test(href) ? `<a href="${attr(href)}" target="_blank" rel="noopener noreferrer">${esc(text || href)}</a>` : esc(text)) : picture(decode(href), text); },
+    },
+});
+const decode = s => { try { return decodeURIComponent(s); } catch { return s; } };
+function showText(el, text) {
+    el.innerHTML = md.parse(text);
+    el.querySelectorAll("table").forEach(t => { const d = document.createElement("div"); d.className = "scroll"; t.replaceWith(d); d.append(t); });
+    el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => openNote(+b.dataset.i));
+    el.querySelectorAll("img").forEach(img => img.addEventListener("error", () => { const d = document.createElement("div"); d.className = "lost"; d.textContent = `Picture not found: ${img.alt}`; (img.closest("figure") || img).replaceWith(d); }));
+}
+
 function openNote(i) {
     const h = hoodOf[i];
     if (h >= 0 && cur !== h) enter(h);
@@ -737,12 +843,14 @@ function showNote(i) { const n = nodes[i], el = document.getElementById("rbody")
     if (sel !== want) return;
     const t = document.getElementById("note-text");
     if (!t) return;
-    t.textContent = j ? (j.content || "").trim() || "(This note has no text.)" : "Couldn't load this note.";
+    const text = (j?.content || "").trim();
+    if (text) showText(t, text);
+    else t.textContent = j ? "(This note has no text.)" : "Couldn't load this note.";
     if (j?.sensitive) t.insertAdjacentHTML("beforebegin", '<div class="meta">Private note</div>');
     });
   el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => openNote(+b.dataset.i));
   el.querySelectorAll("[data-c]").forEach(b => b.onclick = () => enter(+b.dataset.c));
-  document.getElementById("right").classList.add("open");
+  openPanel(false);
   }
 const near = new Uint8Array(N);
 function paint() { near.fill(0); if (sel >= 0) {
@@ -776,6 +884,7 @@ function search(q) { q = q.trim().toLowerCase(); if (!q) return [];
   }
   return out.sort((a, b) => a.r - b.r).slice(0, 300);
   }
+const phone = matchMedia("(max-width:700px)"), leftEl = document.getElementById("left");
 const qEl = document.getElementById("q"), resEl = document.getElementById("results"), countEl = document.getElementById("count");
 function goTo(hit) {
     if (hit.c !== undefined) enter(hit.c);
@@ -790,16 +899,21 @@ qEl.addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = s
     const name = hit.c !== undefined ? cName(hit.c) : nodes[hit.i].title, kind = hit.c !== undefined ? `cluster · level ${C[hit.c].level + 1} · ${C[hit.c].notes.length.toLocaleString()} notes` : `note · ${deg[hit.i]} links`;
     b.innerHTML = `${esc(name)}<small>${kind}</small>`;
     b.onclick = () => {
+        leftEl.classList.remove("searching");
+        qEl.blur();
         resEl.querySelectorAll(".top").forEach(x => x.className = "");
         b.className = "top";
         goTo(hit);
     }
     resEl.appendChild(b);
     });
-  if (hits.length) goTo(hits[0]);                       // the top result is always flown to
+  // the top result is always flown to, except on a phone, where its sheet would cover the results
+  if (hits.length && !phone.matches) { typing = true; goTo(hits[0]); queueMicrotask(() => typing = false); }
 }, 220); });
-qEl.addEventListener("keydown", e => { if (e.key === "Enter") { const h = search(qEl.value)[0]; if (h) goTo(h); } });
-const leftEl = document.getElementById("left"), ltab = document.getElementById("ltab");
+qEl.addEventListener("focus", () => leftEl.classList.add("searching"));
+cv.addEventListener("pointerdown", () => { leftEl.classList.remove("searching"); qEl.blur(); });
+qEl.addEventListener("keydown", e => { if (e.key === "Enter") { const h = search(qEl.value)[0]; if (h) { if (phone.matches) { leftEl.classList.remove("searching"); qEl.blur(); } goTo(h); } } });
+const ltab = document.getElementById("ltab");
 ltab.onclick = () => {
     const open = leftEl.classList.toggle("closed");
     ltab.classList.toggle("open", !open);
@@ -895,6 +1009,8 @@ function frame() {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+if (history.state?.note) restore(history.state);   // a reload keeps the note that was open
+else history.replaceState({ note: null, cur: -1, visit: VISIT, depth: 0 }, "");
 
 // ── Reshape: queue a rework job for Engram ──
 {

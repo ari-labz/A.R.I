@@ -92,6 +92,20 @@ public class BrainController : ControllerBase
         return Ok(new { name = n.Name, title = n.Title, type = n.Type, sensitive = n.IsSensitive, aliases = n.Aliases, keywords = n.Keywords, content = n.Content });
     }
 
+    // Pictures sit in one folder, so only the file name counts and nothing outside it can be reached.
+    [HttpGet("image")]
+    public IActionResult Image([FromQuery] string path)
+    {
+        if (Llm is null || !Llm.BrainAvailable)
+            return BadRequest(new { error = "Brain is not available." });
+        string name = Path.GetFileName((path ?? "").Replace('\\', '/').Trim());
+        string file = Path.Combine(Brain.VaultRoot, Brain.IMAGES_FOLDER, name);
+        if (!Brain.IsImageTarget(name) || !System.IO.File.Exists(file))
+            return NotFound(new { error = "No such picture." });
+        string extension = Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
+        return PhysicalFile(file, $"image/{(extension == "jpg" ? "jpeg" : extension)}");
+    }
+
     public sealed record ReworkRequest(List<string>? Scope, string? Instructions);
 
     // Runs while Ari is idle.
