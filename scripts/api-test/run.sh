@@ -63,7 +63,8 @@ json.dump({"Servers": [{
     "slots": [{"id": str(uuid.uuid4()), "name": "Default", "contextLimit": 8192}],
     "currentModelName": "fake", "bootStartup": True}]}, open(f"{d}/Servers.json", "w"), indent=2)
 json.dump({"Models": [{"name": "fake", "path": "fake/fake.gguf", "downloadLink": ""}], "ModelNotes": {}}, open(f"{d}/Models.json", "w"), indent=2)
-agents = json.load(open(f"{server}/AppDataDefaults/Agents.json"))
+# The defaults may hold // comment lines, which Python's JSON reader refuses.
+agents = json.loads("".join(l for l in open(f"{server}/AppDataDefaults/Agents.json") if not l.lstrip().startswith("//")))
 for a in agents["Agents"]:
     a["ServerName"] = "Test Server"; a["SlotName"] = "Default"
 json.dump(agents, open(f"{d}/Agents.json", "w"), indent=2)

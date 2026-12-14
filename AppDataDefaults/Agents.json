@@ -28,10 +28,7 @@
       "Enabled": true,
       "Think": false,
       "SamplerSettings": {
-        // Was 0.85. Lowered 2026-12-03 because ARI was inventing small details ("lives up to the hype", "sofa all week")
-        // that appeared nowhere in her reasoning: the plan was plain and the extra fact was added while writing the reply,
-        // which is the sampling temperature at work. Expect the same voice with fewer made-up specifics; if replies turn
-        // flat or repetitive, try 0.7 before going back up. Judge it on the chat logs, not on one reply.
+        // Higher values made her add small details that appeared nowhere in her reasoning. If replies turn flat, try 0.7.
         "Temperature": 0.6,
         "TopP": 0.95,
         "TopK": 64,
