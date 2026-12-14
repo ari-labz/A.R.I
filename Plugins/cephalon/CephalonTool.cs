@@ -1,4 +1,4 @@
-[Tool("cephalon", "The Cephalon: an echo of the owner built from their words and their brain. Actions: status (how much it has learned), profile (read what it knows: voice, mind, life, people), ask (how would they answer this question, in their own words), update (rebuild it now).", Access = ToolAccess.Read)]
+[Tool("cephalon", "The Cephalon: a persona that mirrors the owner, learned from how they talk and how they feel. Actions: status (how much it has learned), profile (read what it knows: voice, mind, life, people), ask (how would they answer this question, in their own words), update (rebuild it now).", Access = ToolAccess.Read)]
 public class CephalonTool : Tool
 {
     [Param("status, profile, ask or update.")]

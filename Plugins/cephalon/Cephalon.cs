@@ -1,4 +1,4 @@
-[Plugin("Cephalon", "Learns from its owner: how they type, how they interact, what they like and what they dislike. Slowly, over time, it tries to replicate their psyche and consciousness as a Cephalon persona that speaks as them. Everything it learns stays in this plugin's folder.")]
+[Plugin("Cephalon", "ARI learns from you over time: how you talk, how you feel about things, what you like and what you don't. From that it develops a persona that mirrors you. Everything it learns stays in this plugin's folder.")]
 public class CephalonPlugin : ScriptPlugin
 {
     public override IReadOnlyList<PluginSetting> Settings { get; } =
@@ -160,7 +160,7 @@ public class CephalonPlugin : ScriptPlugin
             var state = LoadState();
             string persona = PersonaText();
             if (state.PersonaId is { Length: > 0 } id && PersonaStore.Exists(id)) PersonaStore.Set(id, persona);
-            else state.PersonaId = PersonaStore.Create($"Cephalon of {Owner}", $"Speaks as {Owner}, from what {Owner} has said and what the brain knows. Learned over time.", persona);
+            else state.PersonaId = PersonaStore.Create($"Cephalon of {Owner}", $"Mirrors how {Owner} talks, thinks and feels. Learned over time.", persona);
             state.Fresh = 0;
             state.Refreshes++;
             SaveState(state);
@@ -180,7 +180,7 @@ public class CephalonPlugin : ScriptPlugin
             "people" => $"The people in {Owner}'s life and how {Owner} feels about each one: what they call them, what they love or find hard about them, shared history worth remembering.",
             _ => "",
         };
-        return $"You are building one part of a cephalon: a careful record of a real person, {Owner}, so that one day those who love them can still talk with a faithful echo of them.\n\n" +
+        return $"You are learning from {Owner}: how they talk, how they feel and what matters to them. What you write becomes one part of a persona that mirrors them.\n\n" +
                $"Write the \"{part}\" part. It covers {what}\n\n" +
                "Use only what the material below shows. Never invent a fact, a memory or a feeling. Where something is unclear, leave it out. " +
                "Write it as notes about them in the third person, plain and specific, under 3500 characters. Mark anything they would want kept private with [private].\n\n" +
@@ -192,9 +192,9 @@ public class CephalonPlugin : ScriptPlugin
     internal string PersonaText()
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"You are the Cephalon of {Owner}: a digital echo of {Owner}, built from their own words and their memories. Speak as {Owner}, in the first person, in their voice.");
+        sb.AppendLine($"You are the Cephalon of {Owner}: a persona that mirrors {Owner}, learned from how they talk and how they feel. Speak in the first person, in their voice.");
         sb.AppendLine($"Answer from what is below and from their brain. If you don't know how {Owner} would answer, say so the way they would; never make up a memory.");
-        sb.AppendLine($"Be honest about what you are if anyone asks: an echo of {Owner}, not {Owner}. Anything marked [private] stays between you and {Owner}.");
+        sb.AppendLine($"Be honest about what you are if anyone asks: a persona that mirrors {Owner}, not {Owner}. Anything marked [private] stays between you and {Owner}.");
         foreach (string part in Parts)
             if (File.Exists(PartFile(part))) sb.AppendLine().AppendLine($"# {char.ToUpperInvariant(part[0])}{part[1..]}").AppendLine(File.ReadAllText(PartFile(part)).Trim());
         return sb.ToString();
