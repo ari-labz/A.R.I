@@ -232,6 +232,10 @@ def transcribe_final(pcm: bytes, partial: bool = False) -> dict:
 UNFINISHED_EXTRA_MS = 600
 UNFINISHED_TAIL = re.compile(r"(,|\b(and|but|so|or|um+|uh+|er+|like|because|the|a|to|of|with|if|that|my|your|i)\.?)\s*$", re.I)
 
+# This long into a pause the sentence is transcribed as if it had ended. If it has, the text is ready when the pause has lasted long
+# enough to be sure, instead of being started then; if they go on talking it is thrown away.
+EARLY_FINAL_MS = 128
+
 PARTIAL_EVERY_MS = 500  # re-transcribe the growing utterance this often, so Ari can start on it before it ends
 
 
@@ -239,6 +243,7 @@ async def handle(ws, *_):
     seg = Segmenter()
     loop = asyncio.get_event_loop()
     partial = {"task": None, "at_ms": 0}
+    early = {"task": None, "uid": -1, "speech_ms": -1}
 
     async def send_partial(pcm: bytes, uid: int):
         text = await loop.run_in_executor(None, transcribe, pcm)
@@ -247,8 +252,19 @@ async def handle(ws, *_):
             seg.extra_ms = UNFINISHED_EXTRA_MS if UNFINISHED_TAIL.search(text) else 0
             await ws.send(json.dumps({"type": "partial", "text": text}))
 
-    async def send_final(pcm: bytes):
+    async def transcribe_early(pcm: bytes, uid: int, speech_ms: int):
         r = await loop.run_in_executor(None, transcribe_final, pcm)
+        # Still the same pause: the whole sentence says better than the last partial whether it sounds finished.
+        if r["text"] and uid == seg.utterance_id and speech_ms == seg.speech_ms and not is_junk(r["text"]):
+            seg.extra_ms = UNFINISHED_EXTRA_MS if UNFINISHED_TAIL.search(r["text"]) else 0
+            await ws.send(json.dumps({"type": "partial", "text": r["text"]}))
+        return r
+
+    async def send_final(pcm: bytes, uid: int, speech_ms: int):
+        if early["task"] is not None and early["uid"] == uid and early["speech_ms"] == speech_ms:
+            r = await early["task"]
+        else:
+            r = await loop.run_in_executor(None, transcribe_final, pcm)
         if r["text"] and not is_junk(r["text"]):
             log(f'[whisper_serve] transcript: "{r["text"]}"')
             await ws.send(json.dumps({"type": "final", **r}))
@@ -258,25 +274,32 @@ async def handle(ws, *_):
     try:
         async for msg in ws:
             if isinstance(msg, (bytes, bytearray)):
+                uid, speech_ms = seg.utterance_id, seg.speech_ms
                 finals = seg.add(bytes(msg))
                 if partial.get("uid") != seg.utterance_id:
                     partial["uid"], partial["at_ms"] = seg.utterance_id, 0
-                if not finals and seg.had_speech and seg.speech_ms >= MIN_SPEECH_MS \
+                if not finals and seg.silence_ms >= EARLY_FINAL_MS and seg.speech_ms >= MIN_SPEECH_MS \
+                        and (early["uid"], early["speech_ms"]) != (seg.utterance_id, seg.speech_ms):
+                    early.update(uid=seg.utterance_id, speech_ms=seg.speech_ms,
+                                 task=asyncio.ensure_future(transcribe_early(bytes(seg.utter), seg.utterance_id, seg.speech_ms)))
+                # Not during a pause, where it would only hold up the one above.
+                if not finals and seg.had_speech and seg.silence_ms == 0 and seg.speech_ms >= MIN_SPEECH_MS \
                         and seg.utter_ms - partial["at_ms"] >= PARTIAL_EVERY_MS \
                         and (partial["task"] is None or partial["task"].done()):
                     partial["at_ms"] = seg.utter_ms
                     partial["task"] = asyncio.ensure_future(send_partial(bytes(seg.utter), seg.utterance_id))
                 for utter in finals:
-                    await send_final(utter)
+                    await send_final(utter, uid, speech_ms)
             else:
                 try:
                     obj = json.loads(msg)
                 except Exception:
                     continue
                 if obj.get("type") == "end":
+                    uid, speech_ms = seg.utterance_id, seg.speech_ms
                     u = seg.flush()
                     if u:
-                        await send_final(u)
+                        await send_final(u, uid, speech_ms)
     except websockets.ConnectionClosed:
         pass
 

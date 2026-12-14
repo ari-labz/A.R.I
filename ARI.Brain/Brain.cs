@@ -279,15 +279,17 @@ public static class Brain
     public static List<SearchResult> SearchNear(Note anchor, IReadOnlyList<string> terms, int maxJumps = 3, int resultLimit = 25) =>
         Database.SearchNear(anchor.id, terms, maxJumps, resultLimit);
 
-    // One recursive walk per seed, meet-in-the-middle on the intersection.
-    public static List<RecallPath> FindConnectingPaths(IReadOnlyList<Note> seeds, int maxJumps = 3)
+    public static List<RecallPath> FindConnectingPaths(IReadOnlyList<Note> seeds, int maxJumps = 3) => FindConnectingPaths(seeds, maxJumps, Database.Links());
+
+    // One walk per seed, meet-in-the-middle on the intersection.
+    private static List<RecallPath> FindConnectingPaths(IReadOnlyList<Note> seeds, int maxJumps, Dictionary<long, List<long>> links)
     {
         if (seeds.Count < 2)
             return new List<RecallPath>();
 
         Dictionary<Note, Dictionary<long, (int Depth, long? Predecessor)>> reach = new();
         foreach (Note seed in seeds)
-            reach[seed] = Database.Reachability(seed.id, maxJumps);
+            reach[seed] = Database.Walk(links, seed.id, maxJumps);
 
         List<RecallPath> paths = new();
         for (int i = 0; i < seeds.Count; i++)
@@ -314,18 +316,24 @@ public static class Brain
         if (terms.Count == 0)
             return new RecallResult(new List<SearchResult>(), new List<RecallPath>());
 
-        List<SearchResult> directResults = Search(terms, seedNearLimit);
+        // A note scores the same wherever the search starts, so it is searched for once and each starting point only filters.
+        List<SearchResult> everyHit = Search(terms, int.MaxValue);
+        List<SearchResult> directResults = everyHit.Take(seedNearLimit).ToList();
+        Dictionary<long, List<long>> links = Database.Links();
 
         List<SearchResult> indirectResults = new();
         foreach (SearchResult seed in directResults)
-            indirectResults.AddRange(SearchNear(seed.Note, terms, hopLimit, seedNearLimit));
+        {
+            Dictionary<long, (int Depth, long? Predecessor)> near = Database.Walk(links, seed.Note.id, hopLimit);
+            indirectResults.AddRange(everyHit.Where(hit => near.ContainsKey(hit.Note.id)).Take(seedNearLimit));
+        }
 
         List<SearchResult> combinedResults = new();
         combinedResults.AddRange(directResults);
         combinedResults.AddRange(indirectResults);
         List<SearchResult> allResults = Dedup(combinedResults);
 
-        (List<SearchResult> boosted, List<RecallPath> paths) = Pathfind(terms, hopLimit, allResults);
+        (List<SearchResult> boosted, List<RecallPath> paths) = Pathfind(terms, hopLimit, allResults, links);
 
         List<SearchResult> ranked = boosted.OrderByDescending(c => c.Score).ThenByDescending(c => c.TermsMatched).Take(topLimit).ToList();
         return new RecallResult(ranked, paths);
@@ -342,7 +350,7 @@ public static class Brain
     }
 
     // One anchor per term, not per result: cross-linking every match is mostly noise on a dense graph.
-    private static (List<SearchResult> Boosted, List<RecallPath> Paths) Pathfind(IReadOnlyList<string> terms, int hopLimit, List<SearchResult> results)
+    private static (List<SearchResult> Boosted, List<RecallPath> Paths) Pathfind(IReadOnlyList<string> terms, int hopLimit, List<SearchResult> results, Dictionary<long, List<long>> links)
     {
         List<Note> anchors = terms
             .Select(term => Search(new List<string> { term }, 1).FirstOrDefault()?.Note)
@@ -351,7 +359,7 @@ public static class Brain
             .DistinctBy(note => note.id)
             .ToList();
 
-        List<RecallPath> paths = FindConnectingPaths(anchors, hopLimit);
+        List<RecallPath> paths = FindConnectingPaths(anchors, hopLimit, links);
         HashSet<long> onPath = paths.SelectMany(path => path.Notes).Select(note => note.id).ToHashSet();
 
         List<SearchResult> boosted = results

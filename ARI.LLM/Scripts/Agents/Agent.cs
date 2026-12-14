@@ -23,6 +23,11 @@ public abstract class Agent
     public bool ReadOnly { get; init; }
     // Higher runs first and ties are FIFO.
     public int Priority { get; init; }
+
+    internal virtual string[] StopAt => [];
+
+    // Background work that stops while anyone is on a call.
+    internal virtual bool WaitsForCalls => false;
     public bool Enabled { get; init; }
     public int BudgetResponse { get; init; } = -1;
     public int MaxToolCalls { get; set; }
@@ -976,6 +981,8 @@ public abstract class Agent
                 // Summarising runs a request of its own, which needs the slot free.
                 await SummaryCompact(turn, thread);
 
+                CancellationToken callBegan = WaitsForCalls ? await CallQuiet.Wait(turn.Ct) : CancellationToken.None;
+
                 // Per step, so a long background turn doesn't hold the slot from live replies.
                 NamedSlot? lane = Floating && Server is not null ? Server.PickLane(thread.PoolLanes, turn.EstimatedTextTokens + turn.MaxTokens) : LaneFor(thread);
                 bool pooled = lane is not null && Server is not null && (Floating || Server.IsPooled(lane));
@@ -991,8 +998,8 @@ public abstract class Agent
                     throw;
                 }
                 using CancellationTokenSource stepCts = slot is null
-                    ? CancellationTokenSource.CreateLinkedTokenSource(turn.Ct)
-                    : CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, slot.Preempted);
+                    ? CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, callBegan)
+                    : CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, slot.Preempted, callBegan);
                 turn.StepCt = stepCts.Token;
                 int reasoningMark = turn.ReasoningBuilder.Length, contentMark = turn.ContentBuilder.Length;
 
@@ -1051,7 +1058,7 @@ public abstract class Agent
                                     break;
                             }
                     }
-                    catch (OperationCanceledException) when (slot is { Preempted.IsCancellationRequested: true } && !turn.Ct.IsCancellationRequested)
+                    catch (OperationCanceledException) when ((slot is { Preempted.IsCancellationRequested: true } || callBegan.IsCancellationRequested) && !turn.Ct.IsCancellationRequested)
                     {
                         // A live reply is waiting; llama.cpp keeps the prefix cached so the retry is cheap.
                         turn.ReasoningBuilder.Length = Math.Min(reasoningMark, turn.ReasoningBuilder.Length);
@@ -2051,6 +2058,13 @@ public abstract class Agent
             return;
         }
 
+        if (turn.EarlyAbort is { Error: Tool.NOT_NEEDED })
+        {
+            turn.EarlyAbort = null;
+            turn.PendingCalls.Clear();
+            turn.StreamingMarkers.Clear();
+        }
+
         if (turn.EarlyAbort is not null)
         {
             (string aId, string aName, string aArgs, string aErr) = turn.EarlyAbort.Value;
@@ -2827,7 +2841,7 @@ public abstract class Agent
         foreach (ThreadMessage m in chatHistory)
         {
             // Merging would lose which prose followed which calls.
-            if (collapsed.Count > 0 && collapsed[^1].Role == m.Role && collapsed[^1].ToolBatches is null && m.ToolBatches is null)
+            if (collapsed.Count > 0 && collapsed[^1].Role == m.Role && collapsed[^1].ToolBatches is null && m.ToolBatches is null && m.Source?.OnItsOwn != true && collapsed[^1].Source?.OnItsOwn != true)
                 collapsed[^1] = collapsed[^1] with { Content = collapsed[^1].Content + "\n" + m.Content, Source = null };
             else
                 collapsed.Add(m);
@@ -2972,6 +2986,8 @@ public abstract class Agent
 
         if (toolSchemas is not null)
             body["tools"] = toolSchemas;
+        if (StopAt.Length > 0)
+            body["stop"] = StopAt;
         if (LaneFor(thread) is { } lane)
         {
             int slotIndex = srv.Slots.FindIndex(sl => sl.Id == lane.Id);

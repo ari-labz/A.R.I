@@ -306,6 +306,39 @@ internal static class Database
         return Ranked(query, "nearHits", parameters, resultLimit);
     }
 
+    /// <summary>Every link, both ways. One search walks out from dozens of notes, and asking the database to walk each time took over a second.</summary>
+    internal static Dictionary<long, List<long>> Links()
+    {
+        Dictionary<long, List<long>> links = new();
+        void Add(long from, long to) => (links.TryGetValue(from, out List<long>? l) ? l : links[from] = []).Add(to);
+        using SqliteConnection db = Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = "SELECT noteIDFrom, noteIDTo FROM connections";
+        using SqliteDataReader reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            Add(reader.GetInt64(0), reader.GetInt64(1));
+            Add(reader.GetInt64(1), reader.GetInt64(0));
+        }
+        return links;
+    }
+
+    internal static Dictionary<long, (int Depth, long? Predecessor)> Walk(Dictionary<long, List<long>> links, long seedId, int maxJumps)
+    {
+        Dictionary<long, (int Depth, long? Predecessor)> reached = new() { [seedId] = (0, null) };
+        Queue<long> next = new([seedId]);
+        while (next.TryDequeue(out long at))
+        {
+            int depth = reached[at].Depth;
+            if (depth >= maxJumps || !links.TryGetValue(at, out List<long>? near))
+                continue;
+            foreach (long id in near)
+                if (reached.TryAdd(id, (depth + 1, at)))
+                    next.Enqueue(id);
+        }
+        return reached;
+    }
+
     internal static Dictionary<long, (int Depth, long? Predecessor)> Reachability(long seedId, int maxJumps)
     {
         using SqliteConnection db = Open();

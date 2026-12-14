@@ -374,6 +374,8 @@ public class Thread
     internal string? OpenNotes;
     // Set on a Recall thread that answers with line numbers.
     internal NoteLines? Lines;
+    // Recall still working when she started to answer; what it finds goes with the next message.
+    internal Task<string?>? LateRecall;
 
     internal List<ThreadMessage> GetChatHistory(int maxMessages = 0, int maxChars = 0)
     {

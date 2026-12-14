@@ -68,6 +68,7 @@ internal static class ToolFactories
         ["ring_someone"] = t => t.Internal || t.Pipeline is ThreadPipeline.Speech ? null : new RingSomeone(t),
         ["settings"] = t => t.Internal ? null : new SettingsTool(t),
         ["hang_up"] = t => !t.Internal && t.Pipeline is ThreadPipeline.Speech ? new HangUpTool(t) : null,
+        ["think"] = t => !t.Internal && t.Pipeline is ThreadPipeline.Speech ? new ThinkAloud(t) : null,
 
         // The persona is global, not project-bound.
         ["propose_persona_edit"] = t => new ProposePersonaEdit(t),

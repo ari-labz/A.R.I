@@ -26,6 +26,8 @@ internal partial class Engram : MemoryAgent, IDisposable
     [JsonIgnore] internal Context?     context        { get; set; }
     [JsonIgnore] internal string       PersistentDir  { get; set; } = string.Empty;
 
+    internal override bool WaitsForCalls => true;
+
     public int TurnsBeforeSweep { get; set; } = 10;
 
     private readonly Dictionary<string, DateTime> lastRun = new();

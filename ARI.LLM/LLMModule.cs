@@ -586,7 +586,12 @@ public class LLMModule : ILLMModule, IDisposable
             ToolFactories.LoadGroup("image_tools", thread);
         // Loading spawn_agent mid-turn would change the tool list and re-read the prompt.
         if (type is ThreadPipeline.Speech)
+        {
             ToolFactories.LoadGroup("subagent_tools", thread);
+            // For every spoken chat, so a call in a new one finds the prompt that was read at start-up and doesn't read it all again.
+            foreach (string group in callToolGroups)
+                ToolFactories.LoadGroup(group, thread);
+        }
         // The net under deterministic Code routing, for a coding request that lands on Dialogue.
         if (!isChannel && type is ThreadPipeline.Dialogue)
             new SwitchPipeline(thread).Register(thread);
@@ -636,6 +641,11 @@ public class LLMModule : ILLMModule, IDisposable
                 thread.ExchangeCompleted += (user, asst) =>
                 {
                     string uname = thread.History.OfType<Prompt>().LastOrDefault()?.AuthorName ?? "User";
+                    if (InCall(threadKey))
+                    {
+                        summariesOwed.GetOrAdd(threadKey, _ => new ConcurrentQueue<string>()).Enqueue($"{uname}: {VoiceNotes.Strip(user)}\nARI: {asst}");
+                        return;
+                    }
                     _ = context.Update(threadKey, user, asst, uname);
                 };
 
@@ -1027,21 +1037,36 @@ public class LLMModule : ILLMModule, IDisposable
         // Code keeps the tools it works with; what it needs beyond them is loaded when it asks.
         if (thread.Pipeline is ThreadPipeline.Code)
             return;
-        foreach (string group in callToolGroups)
-            ToolFactories.LoadGroup(group, thread);
 
         if (talkingAgent is not { Server.Status: ServerStatus.Online })
             return;
+        // Her own prompt first: she can start without Recall, but not without this.
+        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+        await Warm(talkingAgent, ThreadPipeline.Speech, $"{WARMUP_KEY_PREFIX}call-{Guid.NewGuid():N}", thread, platformContext);
         if (username is { Length: > 0 } && speechGraph is not null)
             try { await speechGraph.PrepareRecallAsync(thread, username); }
             catch (Exception ex) { logger.LogWarning(ex, "Preparing Recall for the call failed; the first message will read its notes instead."); }
-        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
-        await Warm(talkingAgent, ThreadPipeline.Speech, $"{WARMUP_KEY_PREFIX}call-{Guid.NewGuid():N}", thread, platformContext);
         logger.LogInformation("[Call] ({Thread}) ready with {Tools} tools in {Sec:F1}s.", threadKey, thread.tools.Count, sw.Elapsed.TotalSeconds);
     }
 
+    /// <summary>Starts Recall on a spoken message that isn't finished yet.</summary>
+    public Task RecallAhead(string threadKey, string heard, string username, CancellationToken ct) =>
+        speechGraph is not null && threads.TryGetValue(threadKey, out Thread? thread) && thread.Pipeline is ThreadPipeline.Speech && !IsThreadProcessing(threadKey)
+            ? speechGraph.RecallAhead(thread, username, heard, ct) : Task.CompletedTask;
+
+    /// <summary>Once she has answered on a call, reads that exchange while it is still being spoken. The model can only pick up again from the start
+    /// of the last message it was given, so it would otherwise read the exchange, memories and all, after they next speak.</summary>
+    public async Task GetReadyForNext(string threadKey, string username, CancellationToken ct)
+    {
+        if (talkingAgent is null || speechGraph is null || !threads.TryGetValue(threadKey, out Thread? thread) || thread.Pipeline is not ThreadPipeline.Speech || IsThreadProcessing(threadKey))
+            return;
+        await Warm(talkingAgent, ThreadPipeline.Speech, $"{WARMUP_KEY_PREFIX}call-{Guid.NewGuid():N}", thread, ct: ct);
+        if (!ct.IsCancellationRequested && !IsThreadProcessing(threadKey))
+            await speechGraph.GetReadyToRecall(thread, username, ct);
+    }
+
     // With a chat given, its tools, persona and setting are used, so its next message finds the same opening already read.
-    private async Task Warm(Agent agent, ThreadPipeline type, string key, Thread? chat = null, string? platformContext = null)
+    private async Task Warm(Agent agent, ThreadPipeline type, string key, Thread? chat = null, string? platformContext = null, CancellationToken ct = default)
     {
         try
         {
@@ -1054,7 +1079,14 @@ public class LLMModule : ILLMModule, IDisposable
                 thread.tools.Clear();
                 foreach (KeyValuePair<string, (object Schema, Func<string, Task<ToolResult>> Execute, Func<string, string>? Display, Func<string, string>? DisplayAfter, Func<string, string?>? StreamingDisplay, Func<string, string?>? StreamingPreCheck, Func<string, string?>? PreCheck, Func<string, ToolResult, ToolResult>? PostRun)> tool in chat.tools.ToList())
                     thread.tools[tool.Key] = tool.Value;
-                await agent.Prompt(thread, ".", new PromptOptions { Username = "ARI", WarmOnly = true });
+                // What was said so far too, as it was sent, and whose chat it is, which its opening depends on.
+                thread.History.AddRange(chat.History.ToList());
+                thread.ContextStart   = chat.ContextStart;
+                thread.OwnerId        = chat.OwnerId;
+                thread.Brief          = chat.Brief;
+                thread.FilesystemRoot = chat.FilesystemRoot;
+                thread.ProjectName    = chat.ProjectName;
+                await agent.Prompt(thread, ".", new PromptOptions { Username = "ARI", WarmOnly = true, Ct = ct });
                 return;
             }
             // Its tool list is part of the shared prefix, so it must match real chats.
@@ -1064,6 +1096,7 @@ public class LLMModule : ILLMModule, IDisposable
             ToolFactories.SyncPinned(thread);
             await agent.Prompt(thread, ".", new PromptOptions { Username = "ARI", WarmOnly = true });
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) { logger.LogWarning(ex, "Warming {Agent}'s shared prompt failed; the first message will read it instead.", agent.Name); }
         finally { threads.TryRemove(key, out _); }
     }
@@ -1315,6 +1348,9 @@ public class LLMModule : ILLMModule, IDisposable
 
     private bool IdleForMemory()
     {
+        // It shares the graphics chip with her voice and her answers.
+        if (!openCalls.IsEmpty)
+            return false;
         if (!IsIdle)
         {
             lastActivity = DateTime.UtcNow;
@@ -1468,7 +1504,6 @@ public class LLMModule : ILLMModule, IDisposable
 
     public Task<string> Prompt(string threadKey, string prompt, string username, string? platformContext = null, List<Attachment>? messageAttachments = null, InferencePriority priority = InferencePriority.Normal)
     {
-        wakeStreak.TryRemove(threadKey, out _);
         // Replying means they've read it.
         unreadNotifier?.Read(threadKey);
         return RouteThenWake(threadKey, prompt, username, platformContext, null, CancellationToken.None, messageAttachments, priority: priority);
@@ -1476,7 +1511,6 @@ public class LLMModule : ILLMModule, IDisposable
 
     public Task<string> PromptStreaming(string threadKey, string prompt, string username, string? platformContext, Func<string, Task> onDelta, CancellationToken ct = default, List<Attachment>? messageAttachments = null, string? localPath = null, InferencePriority priority = InferencePriority.Normal, SpeechSteeringContext? steering = null, Func<string, Task>? onTextDelta = null)
     {
-        wakeStreak.TryRemove(threadKey, out _);
         return RouteThenWake(threadKey, prompt, username, platformContext, onDelta, ct, messageAttachments, localPath, priority, steering, onTextDelta);
     }
 
@@ -1507,8 +1541,6 @@ public class LLMModule : ILLMModule, IDisposable
     // The app draws these as a report chip, not a user message.
     public const string REPORT_AUTHOR = "Report";
 
-    private const int MAX_WAKES_WITHOUT_USER = 5;
-    private readonly ConcurrentDictionary<string, int> wakeStreak = new();
     private readonly ConcurrentDictionary<string, byte> waking = new();
 
     internal void WakeIfPending(string threadKey)
@@ -1522,12 +1554,6 @@ public class LLMModule : ILLMModule, IDisposable
         if (!waking.TryAdd(threadKey, 0))
             return;
 
-        if (wakeStreak.AddOrUpdate(threadKey, 1, (_, n) => n + 1) > MAX_WAKES_WITHOUT_USER)
-        {
-            waking.TryRemove(threadKey, out _);
-            logger.LogWarning("[Wake] ({Thread}) not woken: {Max} wakes in a row without a user message. Reports wait for the next one.", threadKey, MAX_WAKES_WITHOUT_USER);
-            return;
-        }
         _ = Task.Run(() => WakeAsync(threadKey, thread));
     }
 
@@ -1541,11 +1567,8 @@ public class LLMModule : ILLMModule, IDisposable
             if (prompt.Length == 0)
                 return;
             logger.LogInformation("[Wake] ({Thread}) woken by sub-thread reports.", threadKey);
-            int startedBefore = AsyncToolJobs.StartedCount(threadKey) + SubagentManager.StartedCount(threadKey);
             // The thread's own platform context keeps its privacy as it was (a non-Master DM stays guarded).
             reply = await Route(threadKey, prompt, REPORT_AUTHOR, thread.PlatformContext, null, CancellationToken.None);
-            if (AsyncToolJobs.StartedCount(threadKey) + SubagentManager.StartedCount(threadKey) == startedBefore)
-                wakeStreak.AddOrUpdate(threadKey, 0, (_, n) => Math.Max(0, n - 1));
         }
         catch (OperationCanceledException) { return; }   // the user sent a message mid-wake; it carries on from there
         catch (Exception ex)
@@ -2057,22 +2080,82 @@ public class LLMModule : ILLMModule, IDisposable
     ///     Calling people
     /// ##########################
     private PhoneCalls? calls;
-    public PhoneCalls Calls => calls ??= new PhoneCalls(Broadcast, LeaveCallMessage, logger);
+    public PhoneCalls Calls => calls ??= new PhoneCalls(Broadcast, LeaveCallMessage, logger, GetReadyFor);
+
+    // The ringing is spent loading the conversation, so she isn't still reading it when they pick up.
+    private void GetReadyFor(PhoneCall call)
+    {
+        CallQuiet.Enter();
+        // A little longer than the ringing, as the app takes a moment to open once they answer.
+        _ = call.Ended.Task.ContinueWith(_ => Task.Delay(TimeSpan.FromSeconds(10))).Unwrap().ContinueWith(_ => CallQuiet.Leave());
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (Modules.Voice is { } voice)
+                    await voice.Synthesise("Hi.", CancellationToken.None);
+                if (threads.TryGetValue(call.ThreadKey, out Thread? thread))
+                    await PrepareCall(call.ThreadKey, thread.IsAdminChat, SPEECH_CONTEXT, call.OwnerId == Shared.MasterUserId ? Engram.ReadStoredUserName() : null);
+            }
+            catch (Exception ex) { logger.LogWarning("[Call] ({Thread}) getting ready while it rings failed: {Error}", call.ThreadKey, ex.Message); }
+        });
+    }
+
+    public const string SPEECH_CONTEXT =
+        "You are in a live, spoken voice conversation. Answer in a sentence or two unless they ask for more, easy to say aloud. " +
+        "Keep the wit dry and light: one quip at most, only when it fits. Don't guess at who they're with, why they're asking or what they're doing. " +
+        "Do not use markdown, lists, headings, or code blocks — plain spoken sentences only. Open with a short first sentence, so they hear you sooner. " +
+        "When they say goodbye or ask you to hang up, call hang_up: saying goodbye alone leaves the line open. " +
+        "You answer straight away, without thinking first. Only for a hard decision, a sum or a plan, call think, which tells them you're thinking and gives you time; everything else you just answer. " +
+        "Your memory has already been searched for what they just said. Search it yourself only for something specific they asked about that isn't there, twice at most, then answer with what you have. " +
+        "Before any tool but think, say in a few words that you're checking: they hear nothing while it runs. " +
+        "If something needs research or several tools, " +
+        "say in a few words that you're on it and hand it to spawn_agent, then keep talking; you'll get the result and can tell them.";
+
+    /// <summary>Added to a spoken message that looks hard: left to herself she did sums and weighed decisions off the top of her head, and got them wrong.</summary>
+    public static string ThinkFirst(string message) =>
+        ThinkAloud.LooksHard(message) ? "\n[Voice: if this takes working out (a sum, a decision, a plan), call think before you say anything.]" : "";
 
     // Threads with a voice call open, and what hangs each one up.
-    private readonly ConcurrentDictionary<string, Action> openCalls = new();
+    private readonly ConcurrentDictionary<string, (Action HangUp, Action<string> Say)> openCalls = new();
     public bool InCall(string threadKey) => openCalls.ContainsKey(threadKey);
     public string? TakeCallOpener(string threadKey) => Calls.TakeOpener(threadKey);
 
-    public IDisposable CallOpened(string threadKey, Action hangUp)
+    /// <summary>Speaks in her current reply, ahead of what she is still writing.</summary>
+    internal void SayOnCall(string threadKey, string text)
     {
-        openCalls[threadKey] = hangUp;
-        return new CallHandle(() => 
+        if (openCalls.TryGetValue(threadKey, out (Action HangUp, Action<string> Say) call))
+            call.Say(text);
+    }
+
+    public IDisposable CallOpened(string threadKey, Action hangUp, Action<string> say)
+    {
+        openCalls[threadKey] = (hangUp, say);
+        CallQuiet.Enter();
+        return new CallHandle(() =>
         {
-            openCalls.TryRemove(new KeyValuePair<string, Action>(threadKey, hangUp));
+            openCalls.TryRemove(new KeyValuePair<string, (Action, Action<string>)>(threadKey, (hangUp, say)));
+            _ = CatchUpAfterCall();
             if (callsForOthers.ContainsKey(threadKey))
                 _ = ReportCall(threadKey);
         });
+    }
+
+    // The summary is written by the same model on the same graphics chip, and after each reply it ran exactly while that reply was being spoken.
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> summariesOwed = new();
+
+    // People ring straight back when a call drops, and the work that had waited made her first answer take twenty seconds.
+    private static readonly TimeSpan quietAfterCall = TimeSpan.FromMinutes(1);
+
+    private async Task CatchUpAfterCall()
+    {
+        await Task.Delay(quietAfterCall);
+        CallQuiet.Leave();
+        if (context is null || !openCalls.IsEmpty)
+            return;
+        foreach (string threadKey in summariesOwed.Keys)
+            if (summariesOwed.TryRemove(threadKey, out ConcurrentQueue<string>? said) && !said.IsEmpty)
+                await context.RebuildFromTranscript(threadKey, string.Join("\n", said));
     }
 
     private sealed class CallHandle(Action close) : IDisposable
@@ -2082,9 +2165,9 @@ public class LLMModule : ILLMModule, IDisposable
 
     internal bool HangUp(string threadKey)
     {
-        if (!openCalls.TryGetValue(threadKey, out Action? hangUp))
+        if (!openCalls.TryGetValue(threadKey, out (Action HangUp, Action<string> Say) call))
             return false;
-        hangUp();
+        call.HangUp();
         return true;
     }
 

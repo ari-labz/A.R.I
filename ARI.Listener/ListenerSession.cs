@@ -14,24 +14,16 @@ internal sealed class ListenerSession
 {
     private const int FIRST_AUDIO_REPORT_SECONDS = 5;
 
-    private enum HeardAs { WakeWord, FollowUp, Gate }
+    private enum HeardAs { WakeWord, FollowUp, OnCall }
 
     private readonly WebSocket browser;
     private readonly WhisperWorker worker;
     private readonly LLMModule llm;
     private readonly ListenerSessionContext ctx;
     private readonly ILogger? logger;
-    private readonly List<string> transcript = new();
     private CancellationTokenSource? responseCts;
     private SpeechSteeringContext? activeSteering;
 
-    private const string SPEECH_CONTEXT =
-        "You are in a live, spoken voice conversation. Answer in a sentence or two unless they ask for more, easy to say aloud. " +
-        "Keep the wit dry and light: one quip at most, only when it fits. Don't guess at who they're with, why they're asking or what they're doing. " +
-        "Do not use markdown, lists, headings, or code blocks — plain spoken sentences only. Open with a short first sentence, so they hear you sooner. " +
-        "When they say goodbye or ask you to hang up, call hang_up: saying goodbye alone leaves the line open. " +
-        "You answer straight away, without thinking first. If something needs research, careful reasoning or several tools, " +
-        "say in a few words that you're on it and hand it to spawn_agent, then keep talking; you'll get the result and can tell them.";
     // Her spoken name anywhere in a line wakes her, like a smart speaker. Whisper spells the default "Ari" a few ways and
     // blurs "Hey Ari" into "Hey RE", so those count too.
     private static Regex WakeWord => wakeWord ??= BuildWakeWord();
@@ -65,9 +57,9 @@ internal sealed class ListenerSession
     // A line that began inside the follow-up window stays a follow-up however long Whisper takes to finish it.
     private DateTime followUpLineAt = DateTime.MinValue;
     private bool FollowUpLine => DateTime.UtcNow - followUpLineAt < wakeHold;
-    // A line without her name may be meant for someone else in the room, so she can choose not to answer.
+    // The microphone hears the whole room, so she can choose not to answer.
     private const string MAYBE_NOT_FOR_YOU =
-        $"\n[Voice: this didn't use your name and the microphone hears the whole room. If it wasn't meant for you, reply with only {SILENT}.]";
+        $"\n[Voice: you're on a call with them, so this is for you. Only if it is plainly said to someone else in the room, reply with only {SILENT}.]";
     private const string CUT_OFF = "\n[Voice: they spoke over you. Your last reply above stops where they stopped hearing it; don't repeat it unless they ask.]";
     // Never spoken.
     private const string SILENT = "[silent]";
@@ -92,8 +84,7 @@ internal sealed class ListenerSession
         if (Modules.Voice is { } voice)
             _ = Task.Run(async () => { try { await voice.Synthesise("Hi.", ct); } catch { /* the first real sentence will retry */ } }, ct);
 
-        _ = Task.Run(() => Fillers.Prepare(() => Volatile.Read(ref responding) > 0, logger, ct), ct);
-        _ = Task.Run(() => llm.PrepareCall(ctx.ThreadKey, ctx.IsOwner, SPEECH_CONTEXT, ctx.UserId), ct);
+        _ = Task.Run(() => llm.PrepareCall(ctx.ThreadKey, ctx.IsOwner, LLMModule.SPEECH_CONTEXT, ctx.UserId), ct);
 
         using IDisposable open = llm.CallOpened(ctx.ThreadKey, () =>
         {
@@ -101,7 +92,7 @@ internal sealed class ListenerSession
             // Otherwise the reply that asked for it ends the call once it has been said.
             if (Volatile.Read(ref responding) == 0)
                 _ = SendJson(new { type = "hangup" }, ct);
-        });
+        }, text => sayNow?.Invoke(text));
 
         Action<string> onApproval = threadKey =>
         {
@@ -313,6 +304,7 @@ internal sealed class ListenerSession
                 await SendJson(new { type = "attending" }, ct);
             await SendJson(new { type = "partial", text }, ct);
             activeSteering?.AddPartial(text!);
+            RecallAhead(text!, ct);
             return;
         }
 
@@ -323,23 +315,35 @@ internal sealed class ListenerSession
         activeSteering?.Finish();
         activeSteering = null;
 
-        transcript.Add(text!);
-        // Anything without her name or a follow-up goes through the awareness gate, which judges whether it was meant for her.
-        HeardAs heardAs = WokeThisLine || WakeWord.IsMatch(text!) ? HeardAs.WakeWord : FollowUpLine || InFollowUp ? HeardAs.FollowUp : HeardAs.Gate;
+        // She only listens while they are on a call with her, so everything said is for her unless she can tell otherwise.
+        HeardAs heardAs = WokeThisLine || WakeWord.IsMatch(text!) ? HeardAs.WakeWord : FollowUpLine || InFollowUp ? HeardAs.FollowUp : HeardAs.OnCall;
         wokeAt = followUpLineAt = DateTime.MinValue;
-        bool addressed = heardAs != HeardAs.Gate || await llm.EvaluateAwareness(text!, BuildAwarenessContext(), ct);
-        logger?.LogInformation("[Listener] ({Src}/{User}) {Verdict} ({Why}): \"{Text}\"",
-            ctx.Source, ctx.UserId ?? "?", addressed ? "ADDRESSED" : "overheard", heardAs, text);
-        await SendJson(new { type = "transcript", text, addressed }, ct);
+        recalledWords = 0;
+        logger?.LogInformation("[Listener] ({Src}/{User}) heard ({Why}): \"{Text}\"", ctx.Source, ctx.UserId ?? "?", heardAs, text);
+        await SendJson(new { type = "transcript", text, addressed = true }, ct);
 
-        if (addressed)
-        {
-            hangingUp = asksToHangUp.IsMatch(text!) && text!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= HANG_UP_MAX_WORDS;
-            string heard = UnMishear(text!), heardMarked = marked is null ? null : UnMishear(marked);
-            StartResponse(WithClarityNote(heard, clarity, heardMarked) + (heardAs == HeardAs.WakeWord ? "" : MAYBE_NOT_FOR_YOU)
-                + (wasCutOff ? CUT_OFF : ""), heardAs, ct);
-            wasCutOff = false;
-        }
+        hangingUp = asksToHangUp.IsMatch(text!) && text!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= HANG_UP_MAX_WORDS;
+        string? heardMarked = marked is null ? null : UnMishear(marked);
+        StartResponse(WithClarityNote(UnMishear(text!), clarity, heardMarked) + (heardAs == HeardAs.WakeWord ? "" : MAYBE_NOT_FOR_YOU)
+            + (wasCutOff ? CUT_OFF : "") + LLMModule.ThinkFirst(text!), ct);
+        wasCutOff = false;
+    }
+
+    // Enough words to search for, then again each time there are this many more.
+    private const int RECALL_AHEAD_WORDS = 3;
+    private int recalledWords;
+
+    // Her notes are found and read while they are still talking, so they rarely wait for it once they stop.
+    private void RecallAhead(string text, CancellationToken ct)
+    {
+        int words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        // Fewer than before: the last one never finished (a cough, a noise) and this is another.
+        if (words < recalledWords - RECALL_AHEAD_WORDS)
+            recalledWords = 0;
+        if (words < recalledWords + RECALL_AHEAD_WORDS)
+            return;
+        recalledWords = words;
+        _ = Task.Run(() => llm.RecallAhead(ctx.ThreadKey, UnMishear(text), ctx.UserId ?? "user", ct), ct);
     }
 
     // She gets the plain line plus the words Whisper was unsure of: marking them inline made her comment on the marks.
@@ -355,7 +359,7 @@ internal sealed class ListenerSession
             : $"{text}\n[Voice: the speech recogniser wasn't sure of: {string.Join(", ", unsure)}. Answer what they most likely meant without mentioning it; ask only if you can't tell.]";
     }
 
-    private void StartResponse(string transcript, HeardAs heardAs, CancellationToken sessionCt)
+    private void StartResponse(string transcript, CancellationToken sessionCt)
     {
         responseCts?.Cancel();
         CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(sessionCt);
@@ -365,7 +369,7 @@ internal sealed class ListenerSession
         SpeechSteeringContext steering = new();
         activeSteering = steering;
 
-        _ = Task.Run(() => RespondAsync(transcript, heardAs, steering, cts.Token), cts.Token);
+        _ = Task.Run(() => RespondAsync(transcript, steering, cts.Token), cts.Token);
     }
 
     private const int SPOKEN_REPORT_MAX_CHARS = 300;
@@ -417,36 +421,12 @@ internal sealed class ListenerSession
         catch (Exception ex) { logger?.LogWarning("[Listener] couldn't say it needs approval: {Err}", ex.Message); }
     }
 
-    private static readonly TimeSpan fillerAfter         = TimeSpan.FromSeconds(1.5);
-    // Longer without her name, as she may yet decide the line wasn't for her.
-    private static readonly TimeSpan fillerAfterFollowUp = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan fillerAgainAfter    = TimeSpan.FromSeconds(9);
+    // Set while she is replying: speaks at once, ahead of the rest of the reply.
+    private volatile Action<string>? sayNow;
+    // With nothing more written for this long, what she has written so far is said: before a tool runs, the last sentence used to wait for it.
+    private static readonly TimeSpan sayAfterPause = TimeSpan.FromMilliseconds(250);
 
-    // Heard but never written into the conversation.
-    private async Task FillSilence(HeardAs heardAs, string heard, Func<bool> replying, CancellationToken ct)
-    {
-        // Judged by the gate alone, so too unsure to make a sound over.
-        if (heardAs == HeardAs.Gate)
-            return;
-        try
-        {
-            TimeSpan wait = heardAs == HeardAs.WakeWord ? fillerAfter : fillerAfterFollowUp;
-            foreach (bool stillWaiting in new[] { false, true })
-            {
-                await Task.Delay(stillWaiting ? fillerAgainAfter : wait, ct);
-                if (replying())
-                    return;
-                if (Fillers.Pick(stillWaiting, heard) is not { } filler || browser.State != WebSocketState.Open)
-                    continue;
-                await SendJson(new { type = "filler", text = filler.Text }, ct);
-                await browser.SendAsync(filler.Wav, WebSocketMessageType.Binary, true, ct);
-            }
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { logger?.LogWarning("[Listener] filler failed: {Err}", ex.Message); }
-    }
-
-    private async Task RespondAsync(string userText, HeardAs heardAs, SpeechSteeringContext steering, CancellationToken ct)
+    private async Task RespondAsync(string userText, SpeechSteeringContext steering, CancellationToken ct)
     {
         // Streamed to the browser to play through its own audio session (issue #91): the host device clashes with the open mic (PortAudio -9986).
         Channel<string> sentences = Channel.CreateUnbounded<string>();
@@ -454,7 +434,6 @@ internal sealed class ListenerSession
         // Counted from the finished transcript, so every change to the voice path can be measured.
         Stopwatch turn = Stopwatch.StartNew();
         double? firstText = null, firstAudio = null;
-        bool written = false;
         Interlocked.Increment(ref responding);
         lock (sentAloud)
             sentAloud.Clear();
@@ -490,7 +469,6 @@ internal sealed class ListenerSession
         {
             // Reasoning before the first token.
             await SendJson(new { type = "thinking" }, ct);
-            _ = FillSilence(heardAs, userText, () => firstText is not null || written, ct);
             SentenceChunker chunker = new(sentence =>
             {
                 if (silentReply.IsMatch(sentence))
@@ -503,6 +481,12 @@ internal sealed class ListenerSession
                 _ = SendJson(new { type = "say", text = sentence }, ct);
                 sentences.Writer.TryWrite(sentence);
             });
+            sayNow = text =>
+            {
+                lock (chunker)
+                    chunker.SayNow(text);
+            };
+            long deltas = 0;
 
             // A safety net against timing edge cases: it should already be finished by now.
             steering.Finish();
@@ -510,24 +494,33 @@ internal sealed class ListenerSession
             await llm.PromptStreaming(
                 ctx.ThreadKey, userText,
                 username:        ctx.UserId ?? "user",
-                platformContext: SPEECH_CONTEXT,
+                platformContext: LLMModule.SPEECH_CONTEXT,
                 onDelta:         _ => Task.CompletedTask,
                 ct:              ct,
                 steering:        steering,
                 onTextDelta:     delta =>
                 {
                     firstText ??= turn.Elapsed.TotalSeconds;
-                    chunker.Feed(delta);
+                    lock (chunker)
+                        chunker.Feed(delta);
+                    long mine = Interlocked.Increment(ref deltas);
+                    _ = Task.Delay(sayAfterPause, ct).ContinueWith(_ =>
+                    {
+                        if (Interlocked.Read(ref deltas) == mine)
+                            lock (chunker)
+                                chunker.Paused();
+                    }, ct, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
                     return Task.CompletedTask;
                 });
 
-            chunker.Flush();
+            lock (chunker)
+                chunker.Flush();
         }
         catch (OperationCanceledException) { /* superseded by a newer turn or session ended */ }
         catch (Exception ex) { logger?.LogWarning(ex, "[Listener] response generation failed."); }
         finally
         {
-            written = true;
+            sayNow = null;
             sentences.Writer.TryComplete();
             try { await synthPump; } catch { /* ignore */ }
             logger?.LogInformation("[Listener] turn timing ({Thread}): first text {Text}, first audio {Audio}, finished {Total:F1}s{Cut}.",
@@ -537,17 +530,11 @@ internal sealed class ListenerSession
             if (spoke)
                 followUpUntil = DateTime.UtcNow + followUpWindow;
             await SendJson(new { type = "done", spoke }, ct);
+            if (!hangingUp && !ct.IsCancellationRequested)
+                _ = Task.Run(() => llm.GetReadyForNext(ctx.ThreadKey, ctx.UserId ?? "user", ct), ct);
             if (hangingUp && !ct.IsCancellationRequested)
                 await SendJson(new { type = "hangup" }, ct);
         }
-    }
-
-    // Recent lines help the gate tell cross-talk from direct address.
-    private string BuildAwarenessContext()
-    {
-        List<string> recent = transcript.Count > 4 ? transcript.GetRange(transcript.Count - 4, 4) : transcript;
-        string who = string.IsNullOrEmpty(ctx.UserId) ? "" : $"Speaker: {ctx.UserId}. ";
-        return recent.Count > 1 ? $"{who}Recent lines: {string.Join(" / ", recent)}" : who.TrimEnd();
     }
 
     private async Task SendJson(object payload, CancellationToken ct)

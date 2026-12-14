@@ -31,6 +31,10 @@ public class Prompt : ThreadItem
     [JsonIgnore]
     public string? SentText { get; set; }
 
+    // Sent as a message of its own, never joined to the one before it.
+    [JsonIgnore]
+    internal bool OnItsOwn { get; init; }
+
     // Chat history skips empty items, so it gets placeholder text.
     [JsonIgnore]
     public override string? ContextText => string.IsNullOrWhiteSpace(Text) && Attachments is { Count: > 0 }

@@ -5,6 +5,7 @@ internal sealed class Dreamer : Agent
     internal ToolResult? WakeRequest { get; private set; }
 
     internal override bool UseSystemContinuation => true;
+    internal override bool WaitsForCalls => true;
 
     internal override int SummaryCompactPct => 60;
     internal override string SummaryCompactInstruction =>

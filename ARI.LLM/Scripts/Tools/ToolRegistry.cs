@@ -84,7 +84,7 @@ public static class ToolRegistry
     private static readonly HashSet<string> defaultPinned = new(StringComparer.OrdinalIgnoreCase)
     {
         "read_file", "write_file", "edit_file", "list_directory", "search_files", "find_files", "deliver_file", "jobs",
-        "fetch_page", "shell", "run_code", "todo", "show_visual", "search_brain", "recall_memory", "ask_memory", "ring_someone", "hang_up", "settings", "present_image",
+        "fetch_page", "shell", "run_code", "todo", "show_visual", "search_brain", "recall_memory", "ask_memory", "ring_someone", "hang_up", "think", "settings", "present_image",
         // Beside "ring_someone", or she rings at once when asked for a call later. All four, or she thinks she can't list or cancel what she sets.
         // get_time as well, since they tell her to check it.
         "create_event", "create_reminder", "list_events", "delete_entry", "get_time",
@@ -307,8 +307,6 @@ internal static class AsyncToolJobs
 
     // So the tool stops when the job is stopped.
     internal static readonly AsyncLocal<CancellationToken> CurrentJob = new();
-
-    internal static int StartedCount(string threadKey) => nextId.TryGetValue(threadKey, out int n) ? n : 0;
 
     // Finished jobs stay so they can be listed.
     internal static List<Job> For(string threadKey) { lock (jobs) return jobs.TryGetValue(threadKey, out List<Job>? l) ? l.ToList() : new(); }

@@ -30,7 +30,7 @@ public sealed class PhoneCall
     internal TaskCompletionSource Shown { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
-public sealed class PhoneCalls(Action<AppEvent> broadcast, Func<string, string, Task> leaveMessage, ILogger logger)
+public sealed class PhoneCalls(Action<AppEvent> broadcast, Func<string, string, Task> leaveMessage, ILogger logger, Action<PhoneCall>? ringing = null)
 {
     public const int RING_SECONDS = 45;
     // With no word from any device by then, the notification is sent again.
@@ -107,6 +107,7 @@ public sealed class PhoneCalls(Action<AppEvent> broadcast, Func<string, string, 
                 call.StartedAt = DateTime.UtcNow;
                 call.State = CallState.Ringing;
             }
+            ringing?.Invoke(call);
             // An open window can't say which device it is on, so for one device only its own notification rings.
             if (call.Device is null)
                 broadcast(new AppEvent("incomingCall", call.ThreadKey, call.Token) { OwnerId = call.OwnerId });

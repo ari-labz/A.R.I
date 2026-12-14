@@ -72,8 +72,6 @@ internal static class SubagentManager
 
     private static readonly ConcurrentDictionary<string, ThreadRuns> byThread = new();
 
-    internal static int StartedCount(string threadKey) => byThread.TryGetValue(threadKey, out ThreadRuns? s) ? s.NextId : 0;
-
     // No nesting.
     internal static bool AvailableFor(Thread t) =>
         Agent is not null && !t.Internal && !t.IsSharedChannel;

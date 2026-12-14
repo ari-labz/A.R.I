@@ -21,8 +21,8 @@ internal static class ToolHistory
         {
             if (current.Count > 0)
                 batches.Add(current.Select(c => keepResults
-                    ? new HistoryToolCall(c.Name, c.Args, c.Result ?? "")
-                    : new HistoryToolCall(c.Name, ShrinkArgs(c.Args), Stub(c.Result ?? ""))).ToList());
+                    ? new HistoryToolCall(c.Name, Whole(c.Args), c.Result ?? "")
+                    : new HistoryToolCall(c.Name, Whole(ShrinkArgs(c.Args)), Stub(c.Result ?? ""))).ToList());
             current.Clear();
         }
 
@@ -60,6 +60,18 @@ internal static class ToolHistory
         if (first.Length > RESULT_FIRST_LINE_CHARS)
             first = first[..RESULT_FIRST_LINE_CHARS] + "…";
         return $"{first} … [earlier output, {lines.Length} lines — not kept; re-run the tool if you need it]";
+    }
+
+    // A call stopped while it was being written is kept half-finished, and the model server refuses a conversation with one in it, so every later
+    // message in that chat failed.
+    private static string Whole(string args)
+    {
+        try
+        {
+            using JsonDocument _ = JsonDocument.Parse(args);
+            return args;
+        }
+        catch (JsonException) { return "{}"; }
     }
 
     internal static string ShrinkArgs(string argsJson)

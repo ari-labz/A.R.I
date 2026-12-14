@@ -12,24 +12,37 @@ internal sealed class NoteLines
 
     private readonly List<Numbered> notes = [];
     private HashSet<(int Note, int Line)> shown = [];
-    // Recall's window can move on, and what left it has to be shown again.
-    private int windowStart;
     private HashSet<(int Note, int Line)> pinned = [];
 
     private const int WHOLE_NOTE_CHARS = 1400;
     private const int LONG_NOTE_CHARS  = 1800;
     private const int OPENING_LINES    = 3;
+    // It sometimes lists nearly every line of a note, whatever was asked, and she has to read them all before she can answer.
+    private const int MAX_ANSWER_CHARS = 3000;
 
-    public void WindowAt(int start)
+    /// <summary>What was put in front of Recall for the message being spoken now, one entry each time. Only ever added to, so what
+    /// was already read stays read.</summary>
+    public List<string> LaidOut { get; } = [];
+    private readonly HashSet<string> searched = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Notes what was searched for. False when none of it is new for this message.</summary>
+    public bool SearchFor(IReadOnlyList<string> terms)
     {
-        if (start == windowStart)
-            return;
-        windowStart = start;
-        shown = [.. pinned];
+        LastTerms = terms;
+        int before = searched.Count;
+        searched.UnionWith(terms);
+        return searched.Count > before;
     }
+    public IReadOnlyList<string> LastTerms { get; private set; } = [];
+    public int LaidOutChars => LaidOut.Sum(t => t.Length);
 
-    public HashSet<(int Note, int Line)> Snapshot() => [.. shown];
-    public void Restore(HashSet<(int Note, int Line)> before) => shown = before;
+    /// <summary>Back to what is always in view. Every message starts here: carried over, the notes of earlier ones filled the window, and the
+    /// whole of it was read again each time it moved on.</summary>
+    public void StartOver()
+    {
+        shown = [.. pinned];
+        LaidOut.Clear();
+        searched.Clear();
+    }
 
     /// <summary>What has been shown so far sits in the opening context and never scrolls away.</summary>
     public void Pin() => pinned = [.. shown];
@@ -110,25 +123,37 @@ internal sealed class NoteLines
             fresh++;
             text.Append(i + 1).Append(": ").AppendLine(n.Lines[i].Trim());
         }
-        string more = hidden > 0 ? $"({hidden} more lines: recall_memory \"{n.Title}\")\n" : "";
+        string more = hidden > 0 ? $"({hidden} more lines: OPEN: {n.Title})\n" : "";
         return fresh == 0 ? $"N{n.Id} {n.Title} (lines shown above)\n" : $"N{n.Id} {n.Title}\n{text}{more}";
     }
 
     // "N3:1-4, 7", and the ways it gets written instead: no colon, or the note's title in between.
     private static readonly Regex pointer = new(@"\bN(?<note>\d+)\b(?:\s*:?\s*(?<lines>\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*))?", RegexOptions.Compiled);
-    private static readonly Regex link    = new(@"\bLINK:\s*(?<text>.+)$", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex request = new(@"^\W*OPEN:\s*(?<what>.+)$", RegexOptions.Multiline | RegexOptions.Compiled);
+
+    /// <summary>The notes or words it asked to see more of.</summary>
+    public static List<string> Requests(string answer) =>
+        request.Matches(answer).SelectMany(m => m.Groups["what"].Value.Split(';')).Select(w => w.Trim().Trim('"', '.', '[', ']')).Where(w => w.Length > 1).Distinct().ToList();
+
+    /// <summary>How many lines an answer points at.</summary>
+    public static int LinesIn(string answer) => pointer.Matches(answer).SelectMany(m => m.Groups["lines"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        .Sum(r => r.Split('-', '–') is [var a, var b] && int.TryParse(a, out int from) && int.TryParse(b, out int to) ? Math.Max(1, to - from + 1) : 1);
+
+    /// <summary>The title behind a bare note number, which it sometimes asks for instead.</summary>
+    public string TitleOf(string asked) =>
+        Regex.Match(asked, @"^N(\d+)\b") is { Success: true } m && notes.FirstOrDefault(n => n.Id == int.Parse(m.Groups[1].Value)) is { } note ? note.Title : asked;
 
     /// <summary>The lines an answer points at, as the block ARI reads, without those she still has in front of her. Null when it points at nothing.</summary>
     public string? Expand(string answer, Func<string, bool> alreadyHas)
     {
-        string links = string.Join("\n", link.Matches(answer).Select(m => m.Groups["text"].Value.Trim()));
-        answer = link.Replace(answer, "");
+        answer = request.Replace(answer, "");
         // Where a title is given it is right more often than the number beside it. Longest first: one title can begin another.
         foreach (Numbered n in notes.OrderByDescending(n => n.Title.Length).ThenByDescending(n => n.Id))
             answer = Regex.Replace(answer, $@"\bN\d+\s+{Regex.Escape(n.Title)}(?!\w)", $"N{n.Id} ", RegexOptions.IgnoreCase);
 
         StringBuilder block = new();
         bool pointed = false;
+        int room = MAX_ANSWER_CHARS;
         foreach (IGrouping<int, Match> group in pointer.Matches(answer).GroupBy(m => int.TryParse(m.Groups["note"].Value, out int id) ? id : 0))
         {
             if (notes.FirstOrDefault(n => n.Id == group.Key) is not { } note)
@@ -146,7 +171,13 @@ internal sealed class NoteLines
                 for (int i = Math.Max(1, from); i <= Math.Min(to, note.Lines.Length); i++)
                     wanted.Add(i - 1);
             }
-            List<string> lines = wanted.Where(i => shown.Contains((note.Id, i))).Select(i => Plain(note, i)).Where(l => !alreadyHas(l)).ToList();
+            List<string> lines = [];
+            foreach (string line in wanted.Where(i => shown.Contains((note.Id, i))).Select(i => Plain(note, i)).Where(l => !alreadyHas(l)))
+            {
+                if ((room -= line.Length) < 0)
+                    break;
+                lines.Add(line);
+            }
             if (lines.Count > 0)
                 block.Append("From \"").Append(note.Title).AppendLine("\":").AppendLine(string.Join("\n", lines)).AppendLine();
         }
@@ -154,9 +185,7 @@ internal sealed class NoteLines
             return null;
         if (block.Length == 0)
             return Agent.NOTHING_NEW;
-        // It names lines by number, which mean nothing to her.
-        links = Regex.Replace(links, @"\s*\(?\bN\d+(?::[\d,\s–-]+)?\)?", "");
-        return (block + links).TrimEnd();
+        return block.ToString().TrimEnd();
     }
 
     // A hunch inside a callout is only marked on the callout's first line.

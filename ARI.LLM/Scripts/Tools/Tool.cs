@@ -42,6 +42,9 @@ public abstract partial class Tool
     // Null is none.
     internal virtual Func<string, string?>? StreamingDisplay => null;
 
+    // Returned to drop the call and end the turn with what is already written.
+    internal const string NOT_NEEDED = "not needed";
+
     // Return a message to block the call, null to allow.
     internal virtual string? StreamingPreCheck(Thread thread, string partialArgs) => null;
     internal virtual string? PreCheck(Thread thread, string argsJson) => null;

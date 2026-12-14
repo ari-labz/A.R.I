@@ -9,19 +9,38 @@ internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSum
     private const int TOP_LEADS = 3;
 
     private const int QUICK_NOTES = 10;
-    // About what the model reads in two or three seconds.
-    private const int QUICK_CHARS = 9000;
+    // About what the model reads in two seconds, most of it while they are still talking.
+    private const int QUICK_CHARS = 6000;
     private const int QUICK_OTHER_NAMES = 12;
+    // Kept free for what is said next, as most of it is filled between turns from what was said last.
+    private const int QUICK_NEW_CHARS = 3000;
+    private const int QUICK_LATE_CHARS = 1500;
+    // Asked for by name, so more than a look, but a whole long note takes seconds to read.
+    private const int FETCH_CHARS = 4000;
+    private List<string> others = [];
 
-    /// <summary>The message for a Recall that answers with line numbers: the conversation, the likeliest lines, and what else there is by name.</summary>
-    public string? QuickMessage(string message, string since, NoteLines lines)
+    // Between turns, while they are still talking, or once the message is finished.
+    internal enum When { Between, Talking, Finished }
+
+    /// <summary>Adds the likeliest lines for these words to what Recall has in front of it, after the conversation so far. False when there was nothing to add.</summary>
+    public bool LayOut(string message, string soFar, NoteLines lines, When when)
     {
         if (memory.HopLimit <= 0 || !thread.HasMemoryAccess)
-            return null;
+            return false;
         Memory.MemoryPrep prep = memory.Prepare(thread.GetChatHistory(), message, contextSummary, privacy);
+        // The same words find the same notes, and reading more of them at the end is a wait.
+        if (!lines.SearchFor(prep.Terms) && lines.LaidOut.Count > 0)
+            return false;
         StringBuilder shown = new();
-        List<string> others = [];
-        int notes = 0;
+        others = [];
+        int notes = 0, room = when switch
+        {
+            When.Between => QUICK_CHARS - QUICK_NEW_CHARS,
+            When.Talking => QUICK_CHARS - lines.LaidOutChars,
+            _            => Math.Max(QUICK_LATE_CHARS, QUICK_CHARS - lines.LaidOutChars),
+        };
+        if (room <= 0)
+            return false;
         List<Note> offered = prep.Offered.Select(n => Brain.GetNote(n)).OfType<Note>().Where(n => n.Content.Trim().Length > 0).ToList();
         Dictionary<System.Text.RegularExpressions.Regex, double> terms = NoteLines.Weigh(prep.Terms, offered);
         // What was just said counts most: words carried over from earlier in the chat kept the last topic's notes on top.
@@ -30,27 +49,67 @@ internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSum
             .OrderByDescending(n => n.Score).Select(n => n.Note).ToList();
         foreach (Note note in offered)
         {
-            if (notes >= QUICK_NOTES || shown.Length >= QUICK_CHARS)
+            if (notes >= QUICK_NOTES || shown.Length >= room || lines.ShowRelevant(note, terms) is not { } relevant)
             {
                 others.Add(note.Title);
                 continue;
             }
-            if (lines.ShowRelevant(note, terms) is not { } relevant)
-            {
-                others.Add(note.Title);
+            // One already in view is a line on its own, worth a mention once.
+            bool fresh = relevant.IndexOf('\n') < relevant.Length - 1;
+            if (!fresh && lines.LaidOut.Any(t => t.Contains($" {note.Title}\n", StringComparison.Ordinal)))
                 continue;
-            }
             shown.Append(relevant).AppendLine();
-            // One already in view costs nothing to mention.
-            if (relevant.Contains('\n', StringComparison.Ordinal) && relevant.IndexOf('\n') < relevant.Length - 1)
+            if (fresh)
                 notes++;
         }
+        if (shown.Length == 0)
+            return false;
+        string before = lines.LaidOut.Count == 0 && soFar.Length > 0 ? $"THE CONVERSATION SO FAR:\n{soFar}\n\n" : "";
+        lines.LaidOut.Add($"{before}LINES THAT MIGHT HELP WITH WHAT IS SAID NEXT:\n{shown.ToString().TrimEnd()}");
+        return true;
+    }
+
+    /// <summary>What follows the lines: the finished message, and what is asked.</summary>
+    public string Question(string message, string username, string soFar, NoteLines lines)
+    {
         StringBuilder text = new();
-        text.Append("SAID SINCE YOU LAST LOOKED:\n").AppendLine(since).AppendLine();
-        text.AppendLine(notes > 0 ? "LINES THAT MIGHT HELP, BEST MATCH FIRST:\n" + shown.ToString().TrimEnd() : "No note matched the words used. Search for what the message is about, if it is about anything ARI might have notes on.").AppendLine();
+        if (lines.LaidOut.Count == 0)
+            text.Append(soFar.Length > 0 ? $"THE CONVERSATION SO FAR:\n{soFar}\n\n" : "").AppendLine("No note matched the words used.").AppendLine();
         if (others.Count > 0)
             text.AppendLine("OTHER NOTES, BY NAME: " + string.Join("; ", others.Take(QUICK_OTHER_NAMES))).AppendLine();
+        text.AppendLine("THE LATEST MESSAGE:").Append(username).Append(": ").AppendLine(message).AppendLine();
         return text.Append("Which lines does ARI need to answer the latest message?").ToString();
+    }
+
+    /// <summary>The notes it asked to see, whole, or the best matches for words that name no note. Null when there was nothing to show.</summary>
+    public string? Fetch(List<string> requests, IReadOnlyList<string> words, NoteLines lines)
+    {
+        StringBuilder text = new();
+        foreach (string asked in requests.Select(lines.TitleOf))
+        {
+            Note? named = Brain.GetNote(asked);
+            if (named is not null && thread.IsGuarded && named.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (text.Length >= FETCH_CHARS)
+                break;
+            if (named is not null && named.Content.Length <= FETCH_CHARS)
+            {
+                text.Append(lines.ShowAll(named)).AppendLine();
+                continue;
+            }
+            if (named is not null)
+            {
+                text.Append(lines.ShowRelevant(named, NoteLines.Weigh(asked.Split(' ').Concat(words), [named])) ?? "").AppendLine();
+                continue;
+            }
+            Memory.MemoryPrep prep = memory.Prepare(thread.GetChatHistory(), asked, null, privacy);
+            List<Note> found = prep.Offered.Select(n => Brain.GetNote(n)).OfType<Note>().ToList();
+            Dictionary<System.Text.RegularExpressions.Regex, double> terms = NoteLines.Weigh(prep.Terms, found);
+            foreach (Note note in found.Take(TOP_LEADS))
+                if (lines.ShowRelevant(note, terms) is { } relevant)
+                    text.Append(relevant).AppendLine();
+        }
+        return text.Length == 0 ? null : $"WHAT YOU ASKED FOR:\n{text}\nWhich of these lines does ARI need? Nothing more can be opened for this message.";
     }
 
     // Notes already in front of it are marked, so it doesn't re-open them.
