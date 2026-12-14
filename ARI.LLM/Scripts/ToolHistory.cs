@@ -7,7 +7,7 @@ namespace ARI.LLM;
 internal static class ToolHistory
 {
     private const int RESULT_FIRST_LINE_CHARS = 160;
-    private const int ARG_VALUE_CHARS = 160;
+    private const int ARG_VALUE_CHARS = 1500;
     private static readonly JsonSerializerOptions relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // Calls issued together stay together.
@@ -20,9 +20,13 @@ internal static class ToolHistory
         void Flush()
         {
             if (current.Count > 0)
-                batches.Add(current.Select(c => keepResults
-                    ? new HistoryToolCall(c.Name, Whole(c.Args), c.Result ?? "")
-                    : new HistoryToolCall(c.Name, Whole(ShrinkArgs(c.Args)), Stub(c.Result ?? ""))).ToList());
+                batches.Add(current.Select(c =>
+                {
+                    if (keepResults)
+                        return new HistoryToolCall(c.Name, Whole(c.Args), c.Result ?? "");
+                    (string args, string leftOut) = TrimArgs(c.Args);
+                    return new HistoryToolCall(c.Name, args, Stub(c.Result ?? "") + leftOut);
+                }).ToList());
             current.Clear();
         }
 
@@ -74,21 +78,28 @@ internal static class ToolHistory
         catch (JsonException) { return "{}"; }
     }
 
-    internal static string ShrinkArgs(string argsJson)
+    // A long value is left out whole and named beside the result instead. ARI writes new calls in the style of the ones she sees here, so a value
+    // cut short with a note in it came back as the real argument: picture prompts were sent ending in "… (708 chars)".
+    internal static (string Args, string LeftOut) TrimArgs(string argsJson)
     {
         try
         {
             // Tolerates repeated keys, unlike JsonNode.
             using JsonDocument doc = JsonDocument.Parse(argsJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
-                return argsJson;
-            JsonObject obj = new();
+                return (argsJson, "");
+            JsonObject kept = new();
+            List<string> leftOut = new();
             foreach (JsonProperty p in doc.RootElement.EnumerateObject())
-                obj[p.Name] = p.Value.ValueKind == JsonValueKind.String && p.Value.GetString() is { Length: > ARG_VALUE_CHARS } s
-                    ? $"{s[..ARG_VALUE_CHARS]}… ({s.Length} chars)"
-                    : JsonNode.Parse(p.Value.GetRawText());
-            return obj.ToJsonString(relaxed);
+            {
+                if (p.Value.GetRawText().Length > ARG_VALUE_CHARS)
+                    leftOut.Add(p.Name);
+                else
+                    kept[p.Name] = JsonNode.Parse(p.Value.GetRawText());
+            }
+            return (kept.ToJsonString(relaxed), leftOut.Count == 0 ? "" : $" [too long to keep here: {string.Join(", ", leftOut)}]");
         }
-        catch (Exception) { return argsJson.Length > ARG_VALUE_CHARS ? argsJson[..ARG_VALUE_CHARS] + "…" : argsJson; }
+        // A call stopped while it was being written is kept half-finished, and the model server refuses a conversation with one in it.
+        catch (JsonException) { return ("{}", ""); }
     }
 }
