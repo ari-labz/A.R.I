@@ -75,7 +75,7 @@ public class ShellJob : Tool
         {
             // Stopped on purpose, so it doesn't wake her.
             job.Stopped = true;
-            if (job.Running) try { job.Process.Kill(entireProcessTree: true); } catch { }
+            OwnProcess.Stop(job.Process);
             return Task.FromResult($"Stopped job {job.Id}.");
         }
         return Task.FromResult($"{ShellJobs.Describe(job)}\n\n{ShellJobs.Tail(job)}");
@@ -182,7 +182,7 @@ public class Jobs : Tool
                 return Task.FromResult("[Error: only the owner, chatting in the app, can manage commands.]");
             if (Action == "cancel")
             {
-                if (shell.Running) try { shell.Process.Kill(entireProcessTree: true); } catch { }
+                OwnProcess.Stop(shell.Process);
                 return Task.FromResult($"shell #{shell.Id} stopped.");
             }
             return Task.FromResult($"{ShellLine(shell)}\n\n{ShellJobs.Tail(shell)}");
@@ -207,17 +207,17 @@ internal static class ShellSessions
     private const int MAX_CHARS = 30_000;
     private static readonly TimeSpan idleLimit = TimeSpan.FromMinutes(30);
 
-    static ShellSessions() => AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (Session s in sessions.Values) try { s.Process.Kill(entireProcessTree: true); } catch { } };
+    static ShellSessions() => AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (Session s in sessions.Values) OwnProcess.Stop(s.Process); };
 
     private static Session Get(string key, string cwd)
     {
         foreach ((string k, Session old) in sessions.Where(kv => DateTime.UtcNow - kv.Value.LastUsed > idleLimit || kv.Value.Process.HasExited).ToList())
-        { try { old.Process.Kill(entireProcessTree: true); } catch { } sessions.TryRemove(k, out _); }
+        { OwnProcess.Stop(old.Process); sessions.TryRemove(k, out _); }
         return sessions.GetOrAdd(key, _ =>
         {
             System.Diagnostics.ProcessStartInfo psi = OperatingSystem.IsWindows() ? new("cmd.exe") : new("/bin/bash");
             if (!OperatingSystem.IsWindows()) { psi.ArgumentList.Add("-l"); }
-            System.Diagnostics.Process p = System.Diagnostics.Process.Start(ProcessRunner.Prepare(psi, cwd))!;
+            System.Diagnostics.Process p = OwnProcess.Start(ProcessRunner.Prepare(psi, cwd));
             Session s = new() { Process = p, Cwd = cwd };
             p.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (s.Buffer) s.Buffer.AppendLine(e.Data); };
             p.ErrorDataReceived  += (_, e) => { if (e.Data is not null) lock (s.Buffer) s.Buffer.AppendLine(e.Data); };
@@ -233,7 +233,7 @@ internal static class ShellSessions
     {
         if (!sessions.TryRemove(key, out Session? s))
             return "There was no shell session open.";
-        try { s.Process.Kill(entireProcessTree: true); } catch { }
+        OwnProcess.Stop(s.Process);
         return "Shell session closed.";
     }
 

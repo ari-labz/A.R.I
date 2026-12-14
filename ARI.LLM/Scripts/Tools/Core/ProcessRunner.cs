@@ -46,7 +46,7 @@ internal static class ProcessRunner
 
     internal static async Task<Result> Run(ProcessStartInfo psi, TimeSpan timeout, CancellationToken ct)
     {
-        using Process p = Process.Start(psi)!;
+        using Process p = OwnProcess.Start(psi);
         StringBuilder sb = new();
         object gate = new();
         p.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (gate) sb.AppendLine(e.Data); };
@@ -68,7 +68,7 @@ internal static class ProcessRunner
         {
             cancelled = ct.IsCancellationRequested;
             timedOut  = !cancelled;
-            try { p.Kill(entireProcessTree: true); } catch { }
+            OwnProcess.Stop(p);
         }
         string output;
         lock (gate)
@@ -247,11 +247,11 @@ internal static class ShellJobs
     private static readonly ConcurrentDictionary<int, Job> jobs = new();
     private static int next;
 
-    static ShellJobs() => AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (Job j in jobs.Values) try { if (j.Running) j.Process.Kill(entireProcessTree: true); } catch { } };
+    static ShellJobs() => AppDomain.CurrentDomain.ProcessExit += (_, _) => { foreach (Job j in jobs.Values) OwnProcess.Stop(j.Process); };
 
     internal static Job Start(ProcessStartInfo psi, string command, string? threadKey = null, string? notifyWhen = null)
     {
-        Process p = Process.Start(psi)!;
+        Process p = OwnProcess.Start(psi);
         Job job = new() { Id = Interlocked.Increment(ref next), Command = command, Started = DateTime.Now, Process = p, ThreadKey = threadKey, NotifyWhen = string.IsNullOrWhiteSpace(notifyWhen) ? null : notifyWhen.Trim() };
         void Line(string? data)
         {

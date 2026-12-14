@@ -23,7 +23,8 @@ internal static class BrainImages
     }
 
     private static readonly HashSet<string> pictureTools = new(StringComparer.OrdinalIgnoreCase) { "present_image", "read_file", "edit_image", "generate_image", "generate_video", "deliver_file" };
-    private static readonly Regex inArgs = new("(?<=\")[^\"\\\\]+?\\.(?:png|jpe?g|webp|gif)(?:\\]\\])?(?=\")", RegexOptions.IgnoreCase);
+    // The closing quote may be escaped: models often send a list as text, "[\"Images/x.png\"]".
+    private static readonly Regex inArgs = new("(?<=\")[^\"\\\\]+?\\.(?:png|jpe?g|webp|gif)(?:\\]\\])?(?=\\\\?\")", RegexOptions.IgnoreCase);
 
     /// <summary>Lets every tool that takes a picture take one from the brain, by its path in the note or just its name. It gets a working copy, so the one in the brain never changes.</summary>
     internal static string ForTool(string tool, string argsJson, Thread thread)
