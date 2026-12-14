@@ -292,10 +292,15 @@ public class LLMModule : ILLMModule, IDisposable
             Reflector.Current = Deserialize<Reflector>(reflectorEl);
             logger.LogInformation("Reflector is active.");
             _ = Task.Run(ReflectionProposalLoop);
-            PluginHooks.Ask = async (text, ct) =>
+            PluginHooks.Ask = (text, ct) =>
             {
-                Thread scratch = new(ThreadPipeline.Dialogue, $"plugin-ask:{Guid.NewGuid():N}") { Internal = true, ReadOnlyTools = true };
-                return await Reflector.Current!.Prompt(scratch, text, new PromptOptions { MaxTokensOverride = 2000, Ct = ct });
+                Task<string> Ask(CancellationToken stop)
+                {
+                    Thread scratch = new(ThreadPipeline.Dialogue, $"plugin-ask:{Guid.NewGuid():N}") { Internal = true, ReadOnlyTools = true };
+                    return Reflector.Current!.Prompt(scratch, text, new PromptOptions { MaxTokensOverride = 2000, Ct = stop });
+                }
+                // A tool she calls while talking must answer now; what a plugin does on its own can wait for the call to end.
+                return PluginHooks.InBackground ? CallQuiet.Run(Ask, ct) : Ask(ct);
             };
         }
 
@@ -1314,7 +1319,7 @@ public class LLMModule : ILLMModule, IDisposable
                 await Task.Delay(TimeSpan.FromMinutes(10));
                 // Engram's queued work comes first: these suggestion passes took the Deep server while a replay waited
                 // behind them, unseen, because they are neither a thread nor logged as a run.
-                if (!IsIdle || !MemoryQueueEmpty)
+                if (!IsIdle || !MemoryQueueEmpty || CallQuiet.OnCall)
                 {
                     lastBusy = DateTime.UtcNow;
                     continue;
@@ -1349,7 +1354,7 @@ public class LLMModule : ILLMModule, IDisposable
     private bool IdleForMemory()
     {
         // It shares the graphics chip with her voice and her answers.
-        if (!openCalls.IsEmpty)
+        if (CallQuiet.OnCall)
             return false;
         if (!IsIdle)
         {

@@ -150,7 +150,8 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
     /// <summary>A memory sweep of a conversation has just finished.</summary>
     public virtual Task OnMemorySweep(HookSweep sweep) => Task.CompletedTask;
 
-    /// <summary>Asks ARI's model a question (on the reflector's server) and returns its answer. For plugins that need judgement.</summary>
+    /// <summary>Asks ARI's model a question (on the reflector's server) and returns its answer. For plugins that need judgement.
+    /// Asked from an On… hook, it waits while anyone is on a call with her, so it can take as long as the call does.</summary>
     public static Task<string> AskModel(string text, CancellationToken ct = default) => PluginHooks.Ask?.Invoke(text, ct) ?? Task.FromResult("");
 
     /// <summary>This plugin's own folder, for files it keeps (never sent anywhere).</summary>
@@ -254,6 +255,9 @@ internal static class PluginHooks
 {
     internal static Func<string, CancellationToken, Task<string>>? Ask { get; set; }
 
+    private static readonly AsyncLocal<bool> inBackground = new();
+    internal static bool InBackground => inBackground.Value;
+
     private static readonly TimeSpan rewriteWait = TimeSpan.FromSeconds(5);
 
     private static List<ScriptPlugin> Running() => PluginRegistry.All.OfType<ScriptPlugin>()
@@ -269,6 +273,7 @@ internal static class PluginHooks
             return;
         _ = Task.Run(async () =>
         {
+            inBackground.Value = true;
             foreach (ScriptPlugin plugin in plugins)
             {
                 try { await hook(plugin); }

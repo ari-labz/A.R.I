@@ -537,9 +537,7 @@ internal partial class Engram
         };
         try
         {
-            using HttpRequestMessage request = new(HttpMethod.Post, $"{Endpoint}/v1/chat/completions")
-            { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
-            using HttpResponseMessage response = await httpClient.SendAsync(request);
+            using HttpResponseMessage response = await AskBetweenCalls(body);
             response.EnsureSuccessStatusCode();
             using JsonDocument doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             JsonElement choice = doc.RootElement.GetProperty("choices")[0];

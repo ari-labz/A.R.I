@@ -54,4 +54,31 @@ internal static class CallQuiet
             await waiting.WaitAsync(ct);
         }
     }
+
+    public static bool OnCall
+    {
+        get
+        {
+            lock (gate)
+                return open > 0;
+        }
+    }
+
+    /// <summary>Runs work only between calls. A call that starts in the middle stops it, and it begins again when the call is over.</summary>
+    public static async Task<T> Run<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
+    {
+        while (true)
+        {
+            CancellationToken callBegan = await Wait(ct);
+            using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct, callBegan);
+            try
+            {
+                T result = await work(stop.Token);
+                // Work that was stopped may hand back a part of its answer instead of throwing.
+                if (!callBegan.IsCancellationRequested)
+                    return result;
+            }
+            catch (OperationCanceledException) when (callBegan.IsCancellationRequested && !ct.IsCancellationRequested) { }
+        }
+    }
 }

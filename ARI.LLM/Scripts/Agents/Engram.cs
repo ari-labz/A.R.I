@@ -559,11 +559,7 @@ internal partial class Engram : MemoryAgent, IDisposable
 
         try
         {
-            HttpRequestMessage request = new(HttpMethod.Post, $"{Endpoint}/v1/chat/completions")
-            {
-                Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json")
-            };
-            HttpResponseMessage response = await httpClient.SendAsync(request);
+            using HttpResponseMessage response = await AskBetweenCalls(requestBody);
             response.EnsureSuccessStatusCode();
 
             string json = await response.Content.ReadAsStringAsync();
@@ -972,6 +968,16 @@ internal partial class Engram : MemoryAgent, IDisposable
             ResolveTemplate("LogSummaryTask", "Summarise this conversation with {speaker}:\n\n{transcript}",
                 ("speaker", speaker), ("transcript", transcript)));
 
+    // These go straight to the model rather than through a turn, so they wait for calls here.
+    private Task<HttpResponseMessage> AskBetweenCalls(object body) => CallQuiet.Run(async stop =>
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, $"{Endpoint}/v1/chat/completions")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
+        };
+        return await httpClient.SendAsync(request, stop);
+    });
+
     private async Task<string> CompleteSummary(string system, string user)
     {
         object requestBody = new
@@ -992,11 +998,7 @@ internal partial class Engram : MemoryAgent, IDisposable
 
         try
         {
-            HttpRequestMessage request = new(HttpMethod.Post, $"{Endpoint}/v1/chat/completions")
-            {
-                Content = new StringContent(JsonSerializer.Serialize(requestBody), Encoding.UTF8, "application/json")
-            };
-            HttpResponseMessage response = await httpClient.SendAsync(request);
+            using HttpResponseMessage response = await AskBetweenCalls(requestBody);
             response.EnsureSuccessStatusCode();
 
             string json = await response.Content.ReadAsStringAsync();
