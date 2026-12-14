@@ -19,7 +19,8 @@ public static class E2ee
 
     // How old a request may be. Older ones, and anything sealed before this server started, are refused, so a captured request can't be replayed later.
     public static readonly TimeSpan MAX_AGE = TimeSpan.FromMinutes(2);
-    public static readonly long StartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    // The process's own start: a field set to "now" is only filled in when first used, which is after the first request was sent, so that one was refused.
+    public static readonly long StartedAtMs = new DateTimeOffset(System.Diagnostics.Process.GetCurrentProcess().StartTime).ToUnixTimeMilliseconds();
 
     public sealed record Keys(byte[] ClientToServer, byte[] ServerToClient);
 
