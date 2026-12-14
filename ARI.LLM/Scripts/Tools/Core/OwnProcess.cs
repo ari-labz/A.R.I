@@ -65,7 +65,7 @@ internal static class OwnProcess
             if (getpgid(process.Id) == process.Id)
                 kill(-process.Id, SIGKILL);
             else
-                process.Kill();
+                process.Kill(entireProcessTree: true);
         }
         catch { /* already gone */ }
     }
