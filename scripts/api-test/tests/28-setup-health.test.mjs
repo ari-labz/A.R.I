@@ -1,4 +1,4 @@
-import { test, status, has, equal, assert } from "../lib.mjs";
+import { test, status, has, equal, assert, Client } from "../lib.mjs";
 const { master, guest, anon } = globalThis.ari;
 
 test("/health answers with no sign-in and says nothing else", async () => {
@@ -8,11 +8,13 @@ test("/health answers with no sign-in and says nothing else", async () => {
 });
 
 test("only the two sign-in-free setup steps stay under /setup", async () => {
-  has(status(await anon.get("/setup/status"), 200).json, "needsAccount", "setupComplete", "tutorialComplete");
+  has(status(await anon.get("/setup/status"), 200).json, "needsAccount");
   equal((await anon.post("/setup/account", { token: "x", username: "someone", password: "long-enough-1" })).status, 409, "an account already exists");
+  // The app never encrypts /setup, so a signed-in device is turned away before the route is looked for. A personal token isn't.
+  const script = new Client(status(await master.post("/me/tokens", { name: "setup routes" }), 200).json.token);
   for (const [verb, path] of [["get", "/setup/hardware"], ["post", "/setup/inspect"], ["post", "/setup/model"], ["get", "/setup/progress"],
       ["post", "/setup/skip-model"], ["post", "/setup/tutorial-complete"], ["post", "/setup/restart-tutorial"]])
-    equal((await master[verb](path, verb === "get" ? undefined : {})).status, 404, `${verb} ${path}`);
+    equal((await script[verb](path, verb === "get" ? undefined : {})).status, 404, `${verb} ${path}`);
 });
 
 test("the rest of the wizard is under /admin/setup, and a guest is kept out", async () => {
@@ -23,12 +25,12 @@ test("the rest of the wizard is under /admin/setup, and a guest is kept out", as
 });
 
 test("how far the wizard has got is changed with one PATCH", async () => {
-  const before = status(await anon.get("/setup/status"), 200).json;
+  const before = status(await master.get("/me"), 200).json;
   const r = status(await master.patch("/admin/setup", { tutorialComplete: false }), 200).json;
   equal(r.tutorialComplete, false);
-  equal(status(await anon.get("/setup/status"), 200).json.tutorialComplete, false);
+  equal(status(await master.get("/me"), 200).json.tutorialComplete, false);
   status(await master.patch("/admin/setup", { tutorialComplete: true }), 200);
-  equal(status(await anon.get("/setup/status"), 200).json.tutorialComplete, true);
+  equal(status(await master.get("/me"), 200).json.tutorialComplete, true);
   if (!before.tutorialComplete) status(await master.patch("/admin/setup", { tutorialComplete: false }), 200);
 });
 

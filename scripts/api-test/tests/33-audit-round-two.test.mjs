@@ -1,4 +1,4 @@
-import { test, status, equal, assert, Client } from "../lib.mjs";
+import { test, status, equal, assert, Client, signIn } from "../lib.mjs";
 const { master, guest, anon } = globalThis.ari;
 
 test("a guest cannot take a conversation key that an integration uses", async () => {
@@ -30,11 +30,11 @@ test("a temporary password has to be replaced before anything else works", async
   status(await master.post("/admin/users", { username: "tempuser", password: "temp-password-1", role: "Guest" }), 200);
   const id = status(await master.get("/admin/users"), 200).json.find(u => u.username === "tempuser").id;
   status(await master.patch(`/admin/users/${id}`, { newPassword: "temp-password-2" }), 200);
-  const me = new Client(status(await anon.post("/auth/login", { username: "tempuser", password: "temp-password-2" }), 200).json.token);
+  const me = status(await signIn("tempuser", "temp-password-2"), 200).client;
   equal(status(await me.get("/me"), 200).json.mustChangePassword, true);
   equal((await me.get("/threads")).status, 403, "blocked until changed");
-  status(await me.patch("/me", { currentPassword: "temp-password-2", newPassword: "chosen-password-3" }), 200);
-  const again = new Client(status(await anon.post("/auth/login", { username: "tempuser", password: "chosen-password-3" }), 200).json.token);
+  status(await me.changeMe({ currentPassword: "temp-password-2", newPassword: "chosen-password-3" }), 200);
+  const again = status(await signIn("tempuser", "chosen-password-3"), 200).client;
   status(await again.get("/threads"), 200);
 });
 

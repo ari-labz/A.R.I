@@ -8,9 +8,9 @@ test("a project name with quotes cannot become git command text", async () => {
 });
 
 test("a changing request that says it came from another site is refused", async () => {
-  const r = await fetch(`${base}/api/v1/threads`, { method: "POST", headers: { Authorization: `Bearer ${master.token}`, "Content-Type": "application/json", Origin: "http://evil.example" }, body: "{}" });
+  const r = await master.fetch("/threads", { method: "POST", headers: { "Content-Type": "application/json", Origin: "http://evil.example" }, body: "{}" });
   equal(r.status, 403);
-  const same = await fetch(`${base}/api/v1/threads`, { method: "POST", headers: { Authorization: `Bearer ${master.token}`, "Content-Type": "application/json", Origin: base }, body: "{}" });
+  const same = await master.fetch("/threads", { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: "{}" });
   equal(same.status, 200);
 });
 

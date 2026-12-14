@@ -1,4 +1,4 @@
-import { test, status, has, equal, assert, Client } from "../lib.mjs";
+import { test, status, has, equal, assert, Client, signIn } from "../lib.mjs";
 const { master, guest, anon } = globalThis.ari;
 
 function isErrorShape(r, label) {
@@ -24,7 +24,7 @@ test("every kind of failure answers { error: \"...\" }", async () => {
 });
 
 test("a sign-in failure keeps its extra detail alongside the error", async () => {
-  const r = await anon.post("/auth/login", { username: "nobody", password: "wrong" });
+  const r = await signIn("nobody", "wrong");
   equal(r.status, 401);
   isErrorShape(r, "login");
   assert("attemptsRemaining" in r.json, "attemptsRemaining should still be there");
@@ -34,6 +34,6 @@ test("a success with nothing to hand back is { ok: true }, never an empty body",
   const key = status(await master.post("/threads", {}), 200).json.key;
   const r = status(await master.post(`/threads/${key}/typing`, {}), 200);
   equal(r.json?.ok, true);
-  const second = new Client(status(await anon.post("/auth/login", { username: "guest", password: "guest-password-1" }), 200).json.token);
+  const second = status(await signIn("guest", "guest-password-1"), 200).client;
   equal(status(await second.post("/auth/logout", {}), 200).json?.ok, true);
 });

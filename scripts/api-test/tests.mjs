@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { Client, readSetupToken, runAll, assert, status } from "./lib.mjs";
+import { Client, signIn, readSetupToken, runAll, assert, status } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -13,14 +13,16 @@ status(setup, 200, "setup status");
 assert(setup.json.needsAccount === true, "a fresh install should need an account");
 const created = await anon.post("/setup/account", { token: readSetupToken(), username: "master", password: "master-password-1" });
 status(created, 200, "create master");
-export const master = new Client(created.json.token);
+const masterLogin = await signIn("master", "master-password-1");
+status(masterLogin, 200, "master sign-in");
+export const master = masterLogin.client;
 const guestMade = await master.post("/admin/users", { username: "guest", password: "guest-password-1", role: "Guest" });
 status(guestMade, 200, "create guest");
-const guestLogin = await anon.post("/auth/login", { username: "guest", password: "guest-password-1" });
+const guestLogin = await signIn("guest", "guest-password-1");
 status(guestLogin, 200, "guest login");
-export const guest = new Client(guestLogin.json.token);
+export const guest = guestLogin.client;
 // A person an admin creates has a temporary password and can do nothing else until they set their own.
-status(await guest.patch("/me", { currentPassword: "guest-password-1", newPassword: "guest-password-1" }), 200, "guest sets own password");
+status(await guest.changeMe({ currentPassword: "guest-password-1", newPassword: "guest-password-1" }), 200, "guest sets own password");
 
 globalThis.ari = { anon, master, guest };
 

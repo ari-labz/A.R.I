@@ -1,4 +1,4 @@
-import { test, status, has, equal, assert, Client, base } from "../lib.mjs";
+import { test, status, has, equal, assert, Client, base, signIn } from "../lib.mjs";
 const { master, guest, anon } = globalThis.ari;
 
 async function makeToken(client, name = "my script") {
@@ -76,9 +76,9 @@ test("a token needs a name, and a person can only have so many", async () => {
 
 test("deleting an account removes its tokens", async () => {
   status(await master.post("/admin/users", { username: "tokenowner", password: "long-enough-1", role: "Guest" }), 200);
-  const login = status(await anon.post("/auth/login", { username: "tokenowner", password: "long-enough-1" }), 200).json.token;
-  const session = new Client(login);
-  status(await session.patch("/me", { currentPassword: "long-enough-1", newPassword: "long-enough-1" }), 200);
+  const login = status(await signIn("tokenowner", "long-enough-1"), 200);
+  const session = login.client;
+  status(await session.changeMe({ currentPassword: "long-enough-1", newPassword: "long-enough-1" }), 200);
   const made = await makeToken(session);
   const id = status(await master.get("/admin/users"), 200).json.find(u => u.username === "tokenowner").id;
   status(await master.del(`/admin/users/${id}`), 200);

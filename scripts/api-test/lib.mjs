@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import http from "node:http";
+import { makeDevice } from "./device.mjs";
 
 export const base = process.env.ARI_TEST_URL ?? "http://localhost:5199";
 export const dataDir = process.env.ARI_TEST_DATA ?? "";
@@ -40,18 +41,43 @@ export async function waitFor(check, what, timeoutMs = 20000) {
   throw new Failure(`timed out waiting for ${what}`);
 }
 
+/** Signs in the way the app does. A refusal comes back as a status, like any other answer. */
+export async function signIn(username, password, options = {}) {
+  const device = makeDevice(base);
+  device.headers = options.headers ?? {};
+  try {
+    const json = await device.login(username, password);
+    return { status: 200, json, text: JSON.stringify(json), method: "POST", path: "sign-in", client: new Client(json.token, device, username) };
+  } catch (e) {
+    if (!e.status) throw e;
+    return { status: e.status, json: e.data, text: JSON.stringify(e.data), method: "POST", path: "sign-in" };
+  }
+}
+
+/** With a device, every request is encrypted. Without one it goes out plainly: nobody signed in, or a personal access token. */
 export class Client {
-  constructor(token = null) { this.token = token; }
+  constructor(token = null, device = null, username = null) { this.token = token; this.device = device; this.username = username; }
+
+  fetch(path, init = {}) {
+    if (this.device) return this.device.fetch(prefix + path, init);
+    const headers = { ...(init.headers ?? {}) };
+    if (this.token) headers["Authorization"] = `Bearer ${this.token}`;
+    return fetch(base + prefix + path, { ...init, headers, redirect: "manual" });
+  }
+
+  /** Changes a sign-in name or password: the current password is proved, never sent. */
+  async changeMe({ currentPassword, ...changes }) {
+    return this.patch("/me", { ...changes, reauth: await this.device.prove(this.username, currentPassword) });
+  }
 
   async request(method, path, body, options = {}) {
     const headers = { ...(options.headers ?? {}) };
-    if (this.token && !options.noAuth) headers["Authorization"] = `Bearer ${this.token}`;
     let payload = options.raw;
     if (body !== undefined && payload === undefined) {
       headers["Content-Type"] = headers["Content-Type"] ?? "application/json";
       payload = JSON.stringify(body);
     }
-    const res = await fetch(base + prefix + path, { method, headers, body: payload, redirect: "manual" });
+    const res = await this.fetch(path, { method, headers, body: payload });
     const text = await res.text();
     let json = null;
     try { json = JSON.parse(text); } catch { /* not JSON */ }
@@ -67,9 +93,7 @@ export class Client {
   async upload(path, fileName, content, type = "text/plain", query = "") {
     const form = new FormData();
     form.append("file", new Blob([content], { type }), fileName);
-    const headers = {};
-    if (this.token) headers["Authorization"] = `Bearer ${this.token}`;
-    const res = await fetch(base + prefix + path + query, { method: "POST", headers, body: form });
+    const res = await this.fetch(path + query, { method: "POST", body: form });
     const text = await res.text();
     let json = null; try { json = JSON.parse(text); } catch { /* */ }
     return { status: res.status, headers: res.headers, text, json, method: "POST", path };
@@ -78,8 +102,7 @@ export class Client {
   /** POST and read a server-sent-event stream to the end. Returns every "data:" line. */
   async stream(path, body, options = {}) {
     const headers = { "Content-Type": "application/json", ...(options.headers ?? {}) };
-    if (this.token) headers["Authorization"] = `Bearer ${this.token}`;
-    const res = await fetch(base + prefix + path, { method: options.method ?? "POST", headers, body: JSON.stringify(body ?? {}) });
+    const res = await this.fetch(path, { method: options.method ?? "POST", headers, body: JSON.stringify(body ?? {}) });
     const events = [];
     if (res.headers.get("content-type")?.includes("event-stream")) {
       const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
@@ -128,14 +151,15 @@ export const exists = p => fs.existsSync(p);
 export const scratchpad = key => `${dataDir}/Server/Scratchpad/${key}`;
 
 /** Try to open a WebSocket and report how the server answered: the status code, or 101 if it was accepted. */
-export function wsProbe(path, token) {
+export async function wsProbe(path, client) {
+  const address = client?.device ? (await client.device.sealSocket(prefix + path)).replace(/^ws/, "http") : base + prefix + path;
   return new Promise(resolve => {
-    const url = new URL(base + prefix + path);
+    const url = new URL(address);
     const req = http.request({
       host: url.hostname, port: url.port, path: url.pathname + url.search, method: "GET",
       headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13",
                  "Sec-WebSocket-Key": Buffer.from("0123456789abcdef").toString("base64"),
-                 ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+                 ...(client?.token ? { Authorization: `Bearer ${client.token}` } : {}) },
     });
     req.on("response", res => { res.resume(); resolve(res.statusCode); });
     req.on("upgrade", (res, socket) => { socket.destroy(); resolve(101); });

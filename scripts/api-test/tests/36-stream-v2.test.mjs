@@ -2,8 +2,8 @@ import { test, status, has, equal, assert, base } from "../lib.mjs";
 const { master, guest } = globalThis.ari;
 
 async function readEvents(client, key, prompt, query = "?format=v2") {
-  const res = await fetch(`${base}/api/v1/threads/${key}/messages${query}`, {
-    method: "POST", headers: { Authorization: `Bearer ${client.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ prompt }),
+  const res = await client.fetch(`/threads/${key}/messages${query}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }),
   });
   const text = await res.text();
   const events = [];

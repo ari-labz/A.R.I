@@ -1,4 +1,4 @@
-import { test, status, has, equal, assert } from "../lib.mjs";
+import { test, status, has, equal, assert, signIn } from "../lib.mjs";
 const { master, guest, anon } = globalThis.ari;
 
 test("an admin sets another person's temporary password with PATCH on that person", async () => {
@@ -6,7 +6,7 @@ test("an admin sets another person's temporary password with PATCH on that perso
   equal((await master.patch(`/admin/users/${made.id}`, { newPassword: "short" })).status, 400, "too short");
   equal((await master.patch(`/admin/users/${made.id}`, {})).status, 400, "nothing to change");
   status(await master.patch(`/admin/users/${made.id}`, { newPassword: "second-password-2" }), 200);
-  status(await anon.post("/auth/login", { username: "verbuser", password: "second-password-2" }), 200);
+  status(await signIn("verbuser", "second-password-2"), 200);
   status(await master.post(`/admin/users/${made.id}/reset-password`, { newPassword: "x" }), 404);
 });
 
