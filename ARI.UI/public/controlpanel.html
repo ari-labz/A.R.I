@@ -1122,8 +1122,8 @@ body.cp-win32 #cp-win-controls { display: flex; }
         </p>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
           <select id="persona-select" class="vs-input" style="min-width:180px;font-size:13px;"></select>
-          <input id="persona-name" class="vs-input" type="text" placeholder="Name" style="width:140px;font-size:13px;display:none;">
-          <input id="persona-desc" class="vs-input" type="text" placeholder="One line about it" style="flex:1;min-width:160px;font-size:13px;display:none;">
+          <input id="persona-name" class="vs-input" type="text" placeholder="Name" style="width:140px;font-size:13px;">
+          <input id="persona-desc" class="vs-input" type="text" placeholder="One line about it" style="flex:1;min-width:160px;font-size:13px;">
           <button class="vs-btn-primary" id="persona-new-btn" type="button" style="background:transparent;border:1px solid var(--border);color:var(--text);">New persona</button>
           <button class="vs-btn-primary" id="persona-default-btn" type="button" style="background:transparent;border:1px solid var(--border);color:var(--text);" title="Ari speaks as this persona in every conversation">Use this persona</button>
           <button class="vs-btn-primary" id="persona-del-btn" type="button" style="background:transparent;border:1px solid var(--border);color:var(--text);display:none;">Delete</button>
@@ -5063,10 +5063,7 @@ async function showPersona(id) {
     const r = await cpFetch('/api/v1/admin/personas/' + encodeURIComponent(id));
     const d = await r.json();
     document.getElementById('persona-text').value = d.text || '';
-    const named = id !== 'ari';
-    document.getElementById('persona-name').style.display = named ? '' : 'none';
-    document.getElementById('persona-desc').style.display = named ? '' : 'none';
-    document.getElementById('persona-del-btn').style.display = named ? '' : 'none';
+    document.getElementById('persona-del-btn').style.display = id === 'ari' ? 'none' : '';
     document.getElementById('persona-name').value = info?.name || '';
     document.getElementById('persona-desc').value = info?.description || '';
     document.getElementById('persona-default-btn').disabled = id === personaDefault;
@@ -5078,13 +5075,18 @@ document.getElementById('persona-select').addEventListener('change', e => {
 });
 document.getElementById('persona-save-btn').addEventListener('click', async () => {
     const status = document.getElementById('persona-status');
+    const body = {
+        name: document.getElementById('persona-name').value.trim(),
+        description: document.getElementById('persona-desc').value,
+        text: document.getElementById('persona-text').value,
+    };
+    if (!body.name) {
+        status.textContent = 'Give it a name first.';
+        document.getElementById('persona-name').focus();
+        return;
+    }
     status.textContent = 'Saving…';
     try {
-        const body = { text: document.getElementById('persona-text').value };
-        if (personaCurrent !== 'ari') {
-            body.name = document.getElementById('persona-name').value;
-            body.description = document.getElementById('persona-desc').value;
-        }
         const r = await cpFetch('/api/v1/admin/personas/' + encodeURIComponent(personaCurrent), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         if (!r.ok) throw new Error();
         status.textContent = 'Saved. Applies from the next reply in each conversation.';
@@ -5093,15 +5095,16 @@ document.getElementById('persona-save-btn').addEventListener('click', async () =
     } catch { status.textContent = 'Save failed.'; }
 });
 document.getElementById('persona-new-btn').addEventListener('click', async () => {
-    const name = prompt('Name for the new persona?');
-    if (!name) return;
-    const r = await cpFetch('/api/v1/admin/personas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, description: '', text: 'Describe how this persona speaks here.' }) });
+    // Named in the box beside it: the desktop app has no prompt(), so asking for a name there did nothing.
+    const r = await cpFetch('/api/v1/admin/personas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'New persona', description: '', text: 'Describe how this persona speaks here.' }) });
     if (!r.ok) {
         document.getElementById('persona-status').textContent = 'Could not create it.';
         return;
     }
     personaCurrent = (await r.json()).id;
     await loadPersona();
+    document.getElementById('persona-status').textContent = 'Created. Give it a name, then save.';
+    document.getElementById('persona-name').select();
 });
 document.getElementById('persona-default-btn').addEventListener('click', async () => {
     await cpFetch('/api/v1/admin/personas-default', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ personaId: personaCurrent }) });

@@ -19,6 +19,9 @@ public static class PersonaStore
     private sealed class Index
     {
         public string Default { get; set; } = MAIN_ID;
+        // Its file has a fixed name, so only what it is called is kept here.
+        public string MainName { get; set; } = "Ari";
+        public string MainDescription { get; set; } = "Ari as she is";
         public List<Persona> Personas { get; set; } = new();
     }
 
@@ -56,8 +59,9 @@ public static class PersonaStore
     {
         lock (fileLock)
         {
-            List<Persona> personas = new() { new(MAIN_ID, "Ari", "Ari as she is") };
-            personas.AddRange(LoadIndex().Personas.Where(p => p.Id != MAIN_ID && File.Exists(FileFor(p.Id))));
+            Index index = LoadIndex();
+            List<Persona> personas = new() { new(MAIN_ID, index.MainName, index.MainDescription) };
+            personas.AddRange(index.Personas.Where(p => p.Id != MAIN_ID && File.Exists(FileFor(p.Id))));
             return personas;
         }
     }
@@ -157,6 +161,12 @@ public static class PersonaStore
         lock (fileLock)
         {
             Index index = LoadIndex();
+            if (id == MAIN_ID)
+            {
+                (index.MainName, index.MainDescription) = (name.Trim(), description.Trim());
+                SaveIndex(index);
+                return;
+            }
             int position = index.Personas.FindIndex(p => p.Id == id);
             if (position < 0)
                 return;

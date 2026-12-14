@@ -1014,6 +1014,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         IEnumerable<object> diskFiles = Directory.Exists(fileRoot)
             ? Directory.GetFiles(fileRoot, "*", SearchOption.AllDirectories)
                        .Where(p => !ProjectStore.IsProtectedPath(Path.GetRelativePath(fileRoot, p)) && !ProjectStore.PassesThroughLink(fileRoot, p))
+                       .OrderByDescending(System.IO.File.GetLastWriteTimeUtc).ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
                        .Select(p =>
                        {
                            string rel = Path.GetRelativePath(fileRoot, p);
