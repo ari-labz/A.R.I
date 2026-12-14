@@ -60,7 +60,7 @@ public class SetupController(UserStore users, AuthService auth, ILoggerFactory l
         user = users.GetById(user.Id)!;
         users.ClearFailedAttempts(ip);
         SetupState.ClearToken();
-        // The account made here is the Master, for good.
+        // The account made here is the master user, for good.
         SetupState.SetMaster(user.Id);
         log.LogInformation("[Setup] Admin account '{User}' created.", name);
 

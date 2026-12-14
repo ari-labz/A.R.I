@@ -136,7 +136,7 @@ internal class Memory : Agent
 
         RecallResult recall = Brain.Recall(terms, HopLimit, SEED_NEAR_LIMIT, TOP_CANDIDATES);
 
-        // Private notes never reach anyone but the Master.
+        // Private notes never reach anyone but the master user.
         List<SearchResult> candidates = privacyMode == PrivacyMode.Guarded
             ? recall.Candidates.Where(c => !c.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase)).ToList()
             : recall.Candidates.ToList();
@@ -394,10 +394,10 @@ internal class Memory : Agent
     }
 
     internal const string PRIVACY_FILTER_FALLBACK =
-        "You are ARI's privacy filter. You are in a GUARDED context — the person you are talking to is NOT your master.\n\n" +
+        "You are ARI's privacy filter. You are in a GUARDED context — the person you are talking to is NOT your master user.\n\n" +
         "Below are memories recalled for this conversation. Review each one and decide:\n" +
         "- KEEP: the memory is safe to share (general knowledge, shared projects, non-sensitive facts)\n" +
-        "- OMIT: the memory contains private, sensitive, or intimate information about the master\n\n" +
+        "- OMIT: the memory contains private, sensitive, or intimate information about the master user\n\n" +
         "For each memory you keep, reproduce it exactly as-is. For memories you omit, do not include them.\n" +
         "At the end, add a line: \"[Privacy: N memory/memories omitted — not appropriate to share in this context]\"\n" +
         "If all memories are safe, reproduce them all with no privacy line.\n\n" +

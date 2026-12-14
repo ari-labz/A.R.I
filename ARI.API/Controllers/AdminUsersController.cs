@@ -73,9 +73,9 @@ public class AdminUsersController(UserStore users) : ControllerBase
         User? user = users.GetById(id);
         if (user is null)
             return NotFound();
-        // Resetting the Master's password would hand over the account that owns the brain, dreams and Discord link.
+        // Resetting the master user's password would hand over the account that owns the brain, dreams and Discord link.
         if (id.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != id.ToString())
-            return BadRequest(new { error = "Only the Master can change the Master's password." });
+            return BadRequest(new { error = "Only the master user can change the master user's password." });
 
         if (req.Note is { Length: > UserNotes.MAX_CHARS })
             return BadRequest(new { error = $"That note is too long ({UserNotes.MAX_CHARS} characters at most)." });
@@ -118,7 +118,7 @@ public class AdminUsersController(UserStore users) : ControllerBase
         if (user is null)
             return NotFound(new { error = "No such account." });
         if (id.ToString() == Common.Shared.MasterUserId)
-            return BadRequest(new { error = "The Master account cannot be deleted." });
+            return BadRequest(new { error = "The master user account cannot be deleted." });
 
         users.RevokeAllSessionsForUser(id);
         users.DeleteUser(id);
@@ -151,9 +151,9 @@ public class AdminUsersController(UserStore users) : ControllerBase
         UserSession? session = users.GetSession(id);
         if (session is null)
             return NotFound(new { error = "No such session." });
-        // Only the Master may sign the Master out.
+        // Only the master user may sign the master user out.
         if (session.UserId.ToString() == Common.Shared.MasterUserId && User.FindFirstValue(ClaimTypes.NameIdentifier) != session.UserId.ToString())
-            return BadRequest(new { error = "Only the Master can end the Master's sessions." });
+            return BadRequest(new { error = "Only the master user can end the master user's sessions." });
         users.RevokeSession(id);
         return Ok();
     }

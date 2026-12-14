@@ -198,7 +198,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         if (!UserSettings.EngramOthers.Enabled && sweptThread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null } dmThread)
         {
             dmThread.EngramProcessed = true;
-            Shared.Logger.LogInformation("[Engram] [{ThreadKey}] skipped — DMs with people other than the Master are never swept into the brain.", threadKey);
+            Shared.Logger.LogInformation("[Engram] [{ThreadKey}] skipped — DMs with people other than the master user are never swept into the brain.", threadKey);
             return true;
         }
 
@@ -372,7 +372,7 @@ internal partial class Engram : MemoryAgent, IDisposable
         if (thread.IsSharedChannel)
             return "guild threads are never swept into the brain";
         if (thread is { Medium: ThreadMedium.Channel, InSharedChannel: false, OwnerId: null })
-            return "DMs with people other than the Master are never swept into the brain";
+            return "DMs with people other than the master user are never swept into the brain";
         return null;
     }
 
@@ -897,7 +897,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     private string SpeakerOf(string threadKey) =>
         threads.GetValueOrDefault(threadKey)?.History.OfType<Prompt>().Select(p => p.AuthorName).FirstOrDefault(a => !string.IsNullOrWhiteSpace(a)) ?? ReadStoredUserName() ?? "the user";
 
-    private static readonly HashSet<string> selfWords = new(StringComparer.OrdinalIgnoreCase) { "master", "the master", "user", "the user", "me", "myself", "i", "owner", "the owner", "my" };
+    private static readonly HashSet<string> selfWords = new(StringComparer.OrdinalIgnoreCase) { "master", "the master", "master user", "the master user", "user", "the user", "me", "myself", "i", "owner", "the owner", "my" };
     private static readonly HashSet<string> roleWords = new(StringComparer.OrdinalIgnoreCase)
         { "partner", "boyfriend", "girlfriend", "brother", "sister", "mum", "mom", "dad", "mother", "father", "friend", "wife", "husband", "boss", "colleague", "manager", "son", "daughter", "parents", "family" };
 

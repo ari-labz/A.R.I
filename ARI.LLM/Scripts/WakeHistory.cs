@@ -37,7 +37,7 @@ internal static class WakeHistory
             .OrderByDescending(e => e.Timestamp)
             .Select(e => $"- \"{e.Topic}\" ({DaysAgo(e.Timestamp)})");
 
-        return "Topics you've already woken your master about recently — don't re-raise any of these " +
+        return "Topics you've already woken your master user about recently — don't re-raise any of these " +
                "in a new guise unless something genuinely new has happened since:\n" + string.Join("\n", lines);
     }
 

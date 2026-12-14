@@ -8,7 +8,7 @@ internal static class ChatLogText
 {
     private static readonly Regex Marker = new(@"<!--ari-(?<kind>[a-z]+(?:-[a-z]+)*)(?::(?<rest>.*?))?-->", RegexOptions.Singleline | RegexOptions.Compiled);
 
-    private static readonly Regex servicePrefix = new(@"^\[\d{2}/\d{2}/\d{4} \d{2}:\d{2}\] \[(?<who>.+?)(?: \[MASTER\])? (?:via|in) [^\]]*\]: ?", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex servicePrefix = new(@"^\[\d{2}/\d{2}/\d{4} \d{2}:\d{2}\] \[(?<who>.+?)(?: \[MASTER(?: USER)?\])? (?:via|in) [^\]]*\]: ?", RegexOptions.Multiline | RegexOptions.Compiled);
 
     // Tags a line made from a marker until the tidy pass.
     private const char MARK = '\u0002';

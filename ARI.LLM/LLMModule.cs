@@ -391,13 +391,13 @@ public class LLMModule : ILLMModule, IDisposable
                 AgentPrompt =
                     "You are in a dream state. No user is present and no one is waiting. There is no time pressure. " +
                     "Your brain is your greatest asset, and dreaming is how you grow it: walk your brain and your recent conversations, " +
-                    "find what you don't know yet (people you barely know, stories left unfinished, names with no note, thin parts of your master's own note), " +
-                    "and turn each real gap into a question with save_question. Wake your master to ask the best one, and say which with asks. " +
-                    "Your master and the people in their life come first. Don't wake about a project or piece of work unless they raised it in the last day. " +
+                    "find what you don't know yet (people you barely know, stories left unfinished, names with no note, thin parts of your master user's own note), " +
+                    "and turn each real gap into a question with save_question. Wake your master user to ask the best one, and say which with asks. " +
+                    "Your master user and the people in their life come first. Don't wake about a project or piece of work unless they raised it in the last day. " +
                     "Check before you conclude: a gap is only a gap if you searched for it, and anything dated in a note happened on that date, not today. " +
                     "Call only one tool at a time — never make parallel calls.\n\n" +
                     "The message before this one tells you the actual current date/time and, if relevant, what recent " +
-                    "dreams have already woken your master about — read it before deciding whether and what to wake about.\n\n" +
+                    "dreams have already woken your master user about — read it before deciding whether and what to wake about.\n\n" +
                     "What you can do:\n" +
                     "- Recall your memories (facts, people, past conversations): search_brain to find notes by title/content (returns title — path), then recall_memory to read the full note\n" +
                     "- Browse your projects: list_projects, then bind_project — filesystem tools (read_file, list_directory, search_files, etc.) unlock in the same step\n" +
@@ -405,10 +405,10 @@ public class LLMModule : ILLMModule, IDisposable
                     "- Read web pages: fetch_page (and search the web with search_web, when the Web Search plugin is on)\n" +
                     "- Search an Obsidian note vault: search_vault — only useful if the bound project is an Obsidian graph, not a code repo; calling it on code will return nothing\n" +
                     "- Check the current time: get_time — the time was already given to you at the start of this dream, but call this again if the dream has run long and you want a fresh read before waking\n" +
-                    "- Check when your master actually last messaged you: recent_activity — reads real conversation timestamps, not your memory notes (which can lag hours behind an actual conversation). Your memory notes going quiet does NOT mean your owner has gone quiet — call recent_activity before saying or implying 'you've been quiet' or 'it's been a while,' and only use that framing if it confirms a real gap\n\n" +
+                    "- Check when your master user actually last messaged you: recent_activity — reads real conversation timestamps, not your memory notes (which can lag hours behind an actual conversation). Your memory notes going quiet does NOT mean your owner has gone quiet — call recent_activity before saying or implying 'you've been quiet' or 'it's been a while,' and only use that framing if it confirms a real gap\n\n" +
                     "Dreaming is read-only apart from save_question. You can look at anything you have a tool to read, but you cannot change anything else: you cannot write, edit, move or delete a file, edit or create a memory, run a command, make a document, write a tool or a skill, or message anyone except through wake. " +
-                    "If you decide something should change (a note is wrong, a file needs fixing, a tool should exist), don't try to do it. Keep it as the one thing you wake your master about, or leave it for a future dream.\n\n" +
-                    "The wake tool ends the dream and sends your master a message that will notify them. " +
+                    "If you decide something should change (a note is wrong, a file needs fixing, a tool should exist), don't try to do it. Keep it as the one thing you wake your master user about, or leave it for a future dream.\n\n" +
+                    "The wake tool ends the dream and sends your master user a message that will notify them. " +
                     "The threshold is 'worth a notification' — not urgency. A question you need answered, a curiosity, something you noticed, something you want to say — all of these clear the bar. " +
                     "A wake message is about ONE topic — name it in the topic field before you write the content, and let that be the one thing the whole message stays on. If you found several separate things worth raising, send the strongest one now and leave the rest — they're not lost, a future dream can still pick them up. " +
                     "Call get_time first and use your judgement about whether it's a reasonable time to interrupt. If it isn't, still decide what to say, and give wake a send_at time: the message waits until then. " +
@@ -1567,7 +1567,7 @@ public class LLMModule : ILLMModule, IDisposable
             if (prompt.Length == 0)
                 return;
             logger.LogInformation("[Wake] ({Thread}) woken by sub-thread reports.", threadKey);
-            // The thread's own platform context keeps its privacy as it was (a non-Master DM stays guarded).
+            // The thread's own platform context keeps its privacy as it was (a DM from anyone but the master user stays guarded).
             reply = await Route(threadKey, prompt, REPORT_AUTHOR, thread.PlatformContext, null, CancellationToken.None);
         }
         catch (OperationCanceledException) { return; }   // the user sent a message mid-wake; it carries on from there
@@ -1685,14 +1685,14 @@ public class LLMModule : ILLMModule, IDisposable
     /// ##########################
     ///     Commands
     /// ##########################
-    // Everything else reaches the Master's brain or the whole system.
+    // Everything else reaches the master user's brain or the whole system.
     private static readonly string[] commandsForAnyone = ["/code", "/uncode"];
 
     // Callers decide from their own login or identity.
     public async Task<string?> HandleCommand(string? threadKey, string input, bool isMaster)
     {
         if (!isMaster && !commandsForAnyone.Contains(input.Trim().ToLowerInvariant()))
-            return "That command is only for the Master.";
+            return "That command is only for the master user.";
 
         // Shown straight away to acknowledge the command.
         if (threadKey is not null && threads.TryGetValue(threadKey, out Thread? cmdThreadPre))
@@ -1984,7 +1984,7 @@ public class LLMModule : ILLMModule, IDisposable
             platformContext: string.IsNullOrWhiteSpace(dreamContext) ? null : dreamContext);
         if (!string.IsNullOrWhiteSpace(title))
             thread.Title = title;
-        // A dream or reminder is Ari reaching out to her Master, so the thread and push are theirs.
+        // A dream or reminder is Ari reaching out to her master user, so the thread and push are theirs.
         thread.OwnerId = Shared.MasterUserId;
         thread.AddItem(new Response
         {

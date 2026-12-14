@@ -34,7 +34,7 @@ public static class Brain
             : Paths.Brain;
         VaultName = Path.GetFileName(VaultRoot);
         Database.Path = Path.Combine(VaultRoot, ".ari", "index.db");
-        // A relative path lives with the Master's data: the working directory was "/" in Docker and a wiped build folder in dev.
+        // A relative path lives with the master user's data: the working directory was "/" in Docker and a wiped build folder in dev.
         BrainBackup.Folder = Path.IsPathRooted(config.BackupPath)
             ? config.BackupPath
             : Path.GetFullPath(Path.Combine(Paths.AppData, "Server", config.BackupPath));

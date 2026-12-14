@@ -12,7 +12,7 @@ public static class Shared
 
     public static string LogPath { get; set; } = "";
 
-    // Dreams, reminders and the Master's own Discord DMs belong to this account; null until the user store has loaded.
+    // Dreams, reminders and the master user's own Discord DMs belong to this account; null until the user store has loaded.
     public static string? MasterUserId { get; set; }
 
     // With DevMode on Engram never runs, so automated launches (which set ARI_DEVMODE=1) can never change the brain.

@@ -17,7 +17,7 @@ internal sealed class Sleep : Tool
             name        = "sleep",
             description = "Go quiet until a set time, then carry on dreaming. Use it when there's nothing worth doing right now but there will be later " +
                 "(you're waiting for the morning, or for something to change), instead of re-reading what you've already read. The dream ends when you " +
-                "call it; at that time a new dream starts with your note. Your master talking to you ends the sleep early.",
+                "call it; at that time a new dream starts with your note. Your master user talking to you ends the sleep early.",
             parameters  = new
             {
                 type       = "object",

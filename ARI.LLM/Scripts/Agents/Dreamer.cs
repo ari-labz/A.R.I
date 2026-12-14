@@ -10,7 +10,7 @@ internal sealed class Dreamer : Agent
     internal override int SummaryCompactPct => 60;
     internal override string SummaryCompactInstruction =>
         "You're compacting your own dream so it can carry on. Below is everything you've done in it so far. Write yourself a summary to " +
-        "continue from: each subject you've covered, what you concluded about it and whether it was worth waking your master; the notes, " +
+        "continue from: each subject you've covered, what you concluded about it and whether it was worth waking your master user; the notes, " +
         "chats and files you've already read and the facts in them that matter, so you don't read them again; and what you were in the " +
         "middle of and meant to do next. Plain notes, first person, no preamble.";
 

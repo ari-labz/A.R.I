@@ -116,8 +116,8 @@ internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSum
     public StartingPoints Start(string message, Thread? recall = null)
     {
         string audience = thread.IsGuarded
-            ? "GUARDED. The person talking is not the Master. Share what is safe and relevant; leave out anything private or sensitive."
-            : "MASTER. The person talking is the Master, so everything relevant can be shared.";
+            ? "GUARDED. The person talking is not the master user. Share what is safe and relevant; leave out anything private or sensitive."
+            : "MASTER USER. The person talking is the master user, so everything relevant can be shared.";
         // Nothing for a conversation without memory access.
         if (memory.HopLimit <= 0 || !thread.HasMemoryAccess)
             return new StartingPoints(null, audience, []);

@@ -101,7 +101,7 @@ public class Channels : IDisposable
         if (chat is not null)
             Conversations.Touch(message.Service, message.SenderId);
 
-        string ownerTag = isOwner && !message.IsDirect ? " [MASTER]" : "";
+        string ownerTag = isOwner && !message.IsDirect ? " [MASTER USER]" : "";
         string prompt = $"[{message.Sent.LocalDateTime:dd/MM/yyyy HH:mm}] [{message.SenderName}{ownerTag} {message.Place}]: {message.Text}";
 
         if (!message.Addressed && handling.Gate == AWARENESS_GATE && llm.AwarenessAvailable)

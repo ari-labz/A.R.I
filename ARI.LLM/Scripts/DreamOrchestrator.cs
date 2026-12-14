@@ -215,7 +215,7 @@ internal sealed class DreamOrchestrator : IDisposable
             sleepNote = "";
         }
         return dreamer.CoveredSubjects.Count == 0 ? anchor
-            : anchor + "\n\nEarlier dreams since your master was last here already covered: " + string.Join("; ", dreamer.CoveredSubjects) + ". Pick something else.";
+            : anchor + "\n\nEarlier dreams since your master user was last here already covered: " + string.Join("; ", dreamer.CoveredSubjects) + ". Pick something else.";
     }
 
     private void FinishDream(bool rest)

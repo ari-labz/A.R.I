@@ -23,7 +23,7 @@ internal sealed class SaveQuestion : Tool
                 required   = new[] { "question", "why" },
                 properties = new
                 {
-                    question = new { type = "string", description = "The question as you'd ask your master, e.g. \"how did you and Abi meet?\"" },
+                    question = new { type = "string", description = "The question as you'd ask your master user, e.g. \"how did you and [Name] meet?\"" },
                     why      = new { type = "string", description = "What you found that makes it a gap: the note and what's missing from it." },
                 }
             }

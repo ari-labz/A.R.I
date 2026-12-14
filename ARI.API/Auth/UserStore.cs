@@ -26,7 +26,7 @@ public class UserStore
         ResolveMaster();
     }
 
-    // An install that predates the setup wizard has no Master recorded, so its first admin becomes it.
+    // An install that predates the setup wizard has no master user recorded, so its first admin becomes it.
     private void ResolveMaster()
     {
         if (Setup.SetupState.MasterUserId is null)
@@ -35,7 +35,7 @@ public class UserStore
             if (first is null)
                 return;
             Setup.SetupState.SetMaster(first.Id);
-            log.LogInformation("[Setup] Existing install: '{User}' is the Master account.", first.Username);
+            log.LogInformation("[Setup] Existing install: '{User}' is the master user account.", first.Username);
         }
         else
             Shared.MasterUserId = Setup.SetupState.MasterUserId.Value.ToString();

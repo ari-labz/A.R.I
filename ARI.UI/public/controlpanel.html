@@ -2981,7 +2981,7 @@ async function loadLogging() {
         });
         rows.innerHTML = '';
         rows.append(
-            row('Record sessions', 'Master switch for the debug, dream and chat logs. Off, ARI writes none of them.', buildToggle(cfg.enabled, v => {
+            row('Record sessions', 'Main switch for the debug, dream and chat logs. Off, ARI writes none of them.', buildToggle(cfg.enabled, v => {
                 cfg.enabled = v;
                 save();
             })),
@@ -4935,7 +4935,7 @@ async function loadUserManagement() {
             row.innerHTML = `
                 <div style="flex:1 1 200px;min-width:0;">
                     <div style="font-size:13.5px;font-weight:600;color:var(--text);">${u.username}${u.displayName && u.displayName !== u.username ? ` <span style="font-weight:400;color:var(--text-dim);">(${u.displayName})</span>` : ''}</div>
-                    <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">${u.role}${u.isMaster ? ' · <strong>Master</strong>' : ''} · Last active: ${lastActive}</div>
+                    <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">${u.role}${u.isMaster ? ' · <strong>Master user</strong>' : ''} · Last active: ${lastActive}</div>
                 </div>
                 ${u.isMaster ? '' : `<button class="vs-btn-outline um-note-btn" type="button" style="font-size:12px;padding:5px 11px;">${u.note ? 'Edit note' : 'Add note'}</button>`}
                 <button class="vs-btn-outline um-reset-btn" data-id="${u.id}" data-name="${u.username}" type="button" style="font-size:12px;padding:5px 11px;">Reset password</button>

@@ -44,7 +44,7 @@ public class Note
 
     // Frontmatter never reaches a model, so this puts a whole-note sensitive flag back in view where a [!sensitive] line would be.
     public string SensitivityNotice => IsSensitive
-        ? "> [!sensitive] This entire note is private — never share it with anyone but the master.\n\n"
+        ? "> [!sensitive] This entire note is private — never share it with anyone but the master user.\n\n"
         : "";
 
     public string Url => $"obsidian://open?vault={Uri.EscapeDataString(Brain.VaultName)}&file={Uri.EscapeDataString(Name)}";

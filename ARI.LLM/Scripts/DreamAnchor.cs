@@ -9,8 +9,8 @@ internal static class DreamAnchor
     private static readonly string[] startingPoints =
     [
         "Begin with the people in your brain: search_brain for People notes, open them and look for who you know least about (a name and little else, no story of how they fit in). Each real gap is a question to save.",
-        "Begin with the most recent Conversations notes: read what your master talked about in the last few days and look for threads that were left hanging (a plan with no outcome, a person mentioned but never explained, a feeling never followed up). Check your brain before deciding it's a gap.",
-        "Begin with your master's own note: read it section by section and look for what's thin or missing (people, likes, history, plans, how they feel about things). Follow its links to see where the brain stops.",
+        "Begin with the most recent Conversations notes: read what your master user talked about in the last few days and look for threads that were left hanging (a plan with no outcome, a person mentioned but never explained, a feeling never followed up). Check your brain before deciding it's a gap.",
+        "Begin with your master user's own note: read it section by section and look for what's thin or missing (people, likes, history, plans, how they feel about things). Follow its links to see where the brain stops.",
         "Begin with search_brain for names, places or things mentioned in recent Conversations notes and see which have no note of their own or only a line. Those are your gaps.",
     ];
 
