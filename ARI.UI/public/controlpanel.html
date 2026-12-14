@@ -267,19 +267,6 @@ body.cp-win32 #cp-win-controls { display: flex; }
 .vs-form-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 18px; }
 @media (max-width: 900px) { .vs-form-grid { grid-template-columns: 1fr 1fr; } }
 
-/* ── orpheus transcript review ────────────────────────── */
-.tr-clip { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-.tr-clip:last-child { border-bottom: none; }
-.tr-play { flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text); }
-.tr-play:hover { border-color: var(--col-tr-play-hover-colour); color: var(--col-tr-play-hover-colour); }
-.tr-play.playing { background: var(--col-tr-play-playing-colour); color: var(--col-tr-play-playing-colour-2); border-color: var(--col-tr-play-playing-colour); }
-.tr-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.tr-name { font-size: 11px; color: var(--text-dim); }
-.tr-text { font-family: inherit; font-size: 13px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; width: 100%; resize: none; min-height: 36px; line-height: 1.4; overflow: hidden; }
-.tr-text:focus { border-color: var(--col-tr-text-focus-colour); outline: none; }
-.tr-duration { font-size: 11px; color: var(--text-dim); flex-shrink: 0; padding-top: 10px; }
-.tr-remove { background: none; border: none; color: var(--text-dim); font-size: 18px; cursor: pointer; padding: 2px 6px; line-height: 1; opacity: 0.5; transition: opacity .15s, color .15s; flex-shrink: 0; }
-.tr-remove:hover { opacity: 1; color: var(--col-tr-remove-hover-colour); }
 
 /* ── response feedback ────────────────────────────────── */
 .fb-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -813,21 +800,20 @@ body.cp-win32 #cp-win-controls { display: flex; }
       <div class="vs-section">
         <div class="vs-section-title">Train for</div>
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:4px;max-width:760px;">
-          <div class="vs-train-engine-card" data-engine="StyleTTS2" id="vs-te-styletts2" style="border:2px solid var(--accent,var(--col-control-panel-vs-te-styletts2-colour));border-radius:12px;padding:16px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
-            <img src="/images/voice-engines/styletts2.png" alt="" style="width:84px;height:84px;object-fit:contain;pointer-events:none;user-select:none;">
-            <div style="font-weight:600;font-size:14px;">StyleTTS2</div>
-            <div style="font-size:12px;color:var(--text-dim);line-height:1.4;">Diffusion-based synthesis with phoneme-level training. Long training runs with checkpoint saves.</div>
-          </div>
-          <div class="vs-train-engine-card vs-train-engine-card-off" data-engine="IndexTTS" id="vs-te-indextts" style="border:2px solid transparent;border-radius:12px;padding:16px 14px;cursor:default;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;opacity:.6;">
-            <img src="/images/voice-engines/indextts.png" alt="" style="width:84px;height:84px;object-fit:contain;pointer-events:none;user-select:none;">
-            <div style="font-weight:600;font-size:14px;">IndexTTS</div>
-            <div style="font-size:12px;color:var(--text-dim);line-height:1.4;">Clones a voice from a short reference clip.</div>
-            <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">No training needed</div>
-          </div>
-          <div class="vs-train-engine-card" data-engine="KokoroRVC" id="vs-te-kokororvc" style="border:2px solid transparent;border-radius:12px;padding:16px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
+          <div class="vs-train-engine-card" data-engine="KokoroRVC" id="vs-te-kokororvc" style="border:2px solid var(--accent,var(--col-control-panel-vs-te-styletts2-colour));border-radius:12px;padding:16px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
             <img src="/images/voice-engines/kokororvc.png" alt="" style="width:84px;height:84px;object-fit:contain;pointer-events:none;user-select:none;">
             <div style="font-weight:600;font-size:14px;">KokoroRVC</div>
             <div style="font-size:12px;color:var(--text-dim);line-height:1.4;">Kokoro speaks, RVC turns it into your voice. Trains from ~10 minutes of clips, no transcripts; fast enough for live voice.</div>
+          </div>
+          <div class="vs-train-engine-card" data-engine="QwenTTS-oneshot" id="vs-te-qwen-oneshot" style="border:2px solid transparent;border-radius:12px;padding:16px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
+            <img src="/images/voice-engines/qwentts.png" alt="" style="width:84px;height:84px;object-fit:contain;pointer-events:none;user-select:none;">
+            <div style="font-weight:600;font-size:14px;">Qwen one-shot</div>
+            <div style="font-size:12px;color:var(--text-dim);line-height:1.4;">Copies a voice from one clip of 5 to 15 seconds. No training. Needs a Mac with Apple silicon.</div>
+          </div>
+          <div class="vs-train-engine-card" data-engine="QwenTTS" id="vs-te-qwen" style="border:2px solid transparent;border-radius:12px;padding:16px 14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;">
+            <img src="/images/voice-engines/qwentts.png" alt="" style="width:84px;height:84px;object-fit:contain;pointer-events:none;user-select:none;">
+            <div style="font-weight:600;font-size:14px;">Qwen trained</div>
+            <div style="font-size:12px;color:var(--text-dim);line-height:1.4;">Learns the voice from 10 or more clips, so it sounds closer than one-shot. Needs a Mac with Apple silicon.</div>
           </div>
         </div>
       </div>
@@ -843,9 +829,9 @@ body.cp-win32 #cp-win-controls { display: flex; }
         <div class="vs-section-title">Train a Voice Model</div>
         <div id="vs-dropzone" class="vs-dropzone">
           <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:.4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <p id="vs-dropzone-text">Drag &amp; drop audio files here<br><span style="font-size:12px;color:var(--text-dim)">.wav, .mp3, .flac, .ogg — or a Dataset Builder .zip<br>Include matching .txt files to skip transcription</span></p>
+          <p id="vs-dropzone-text">Drag &amp; drop audio files here<br><span style="font-size:12px;color:var(--text-dim)">.wav, .mp3, .flac, .ogg<br>KokoroRVC learns from the audio alone; no transcripts needed</span></p>
           <button class="vs-btn-outline" id="vs-browse-btn" type="button">Browse files</button>
-          <input type="file" id="vs-file-input" multiple accept=".wav,.mp3,.flac,.ogg,.zip,.csv,.txt" style="display:none" />
+          <input type="file" id="vs-file-input" multiple accept=".wav,.mp3,.flac,.ogg,.txt" style="display:none" />
         </div>
         <div id="vs-file-list" style="display:none">
           <div class="vs-file-list-header">
@@ -860,44 +846,22 @@ body.cp-win32 #cp-win-controls { display: flex; }
         <div class="vs-form-grid">
           <label class="vs-label">Engine
             <select id="vs-engine" class="vs-input">
-              <option value="StyleTTS2">StyleTTS2</option>
               <option value="KokoroRVC">KokoroRVC</option>
+              <option value="QwenTTS-oneshot">Qwen one-shot</option>
+              <option value="QwenTTS">Qwen trained</option>
             </select>
           </label>
           <label class="vs-label">Voice name<input type="text" id="vs-model-name" class="vs-input" placeholder="e.g. MyVoice" autocomplete="off" /></label>
-          <label class="vs-label">Epochs<input type="number" id="vs-epochs" class="vs-input" value="100" min="1" max="1000" /></label>
+          <label class="vs-label" id="vs-epochs-label">Epochs<input type="number" id="vs-epochs" class="vs-input" value="100" min="1" max="1000" /></label>
           <label class="vs-label" id="vs-save-freq-label">Save every N epochs<input type="number" id="vs-save-freq" class="vs-input" value="10" min="1" max="100" /></label>
-          <label class="vs-label" id="vs-quant-label" style="display:none">Quantization
-            <select id="vs-quant" class="vs-input">
-              <option value="q4_k_m">Q4_K_M (recommended)</option>
-              <option value="q8_0">Q8_0</option>
-              <option value="f16">F16 (no quantization)</option>
-            </select>
-          </label>
-        </div>
-        <div id="vs-orpheus-info" style="margin-bottom:8px;padding:8px 12px;background:var(--col-control-panel-vs-orpheus-info-background);border:1px solid var(--col-control-panel-vs-orpheus-info-border);border-radius:6px;color:var(--col-control-panel-vs-orpheus-info-text);font-size:12px;">
-          Audio will be chunked and transcribed automatically. You can review and edit transcripts before training.
         </div>
         <div class="vs-server-warn" style="display:none;margin-bottom:8px;padding:8px 12px;background:var(--col-control-panel-vs-server-warn-background);border:1px solid var(--col-control-panel-vs-server-warn-border);border-radius:6px;color:var(--col-control-panel-vs-server-warn-text);font-size:12px;align-items:center;justify-content:space-between;gap:8px;">
           <span>Recommended: turn off LLM servers before training</span>
           <button class="vs-stop-servers-btn" type="button" style="background:var(--col-control-panel-vs-stop-servers-btn-background);color:var(--col-control-panel-vs-stop-servers-btn-text);border:none;border-radius:4px;padding:3px 10px;font-size:11px;cursor:pointer;white-space:nowrap;">Stop servers</button>
         </div>
-        <button class="vs-btn-primary" id="vs-train-btn" type="button">Transcribe & Review</button>
+        <button class="vs-btn-primary" id="vs-train-btn" type="button">Start training</button>
       </div>
 
-      <!-- Orpheus transcript review section -->
-      <div id="vs-transcript-section" class="vs-section" style="display:none">
-        <div class="vs-section-title">Review Transcripts</div>
-        <div id="vs-transcript-progress" style="margin-bottom:12px">
-          <div class="vs-progress-header"><span id="vs-tr-step">—</span><span id="vs-tr-pct" style="color:var(--text-dim);font-size:12px">0%</span></div>
-          <div class="vs-progress-track"><div class="vs-progress-fill" id="vs-tr-fill" style="width:0%"></div></div>
-        </div>
-        <div id="vs-transcript-list"></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-          <span id="vs-tr-count" style="font-size:13px;color:var(--text-dim)">0 clips</span>
-          <button class="vs-btn-primary" id="vs-confirm-train-btn" type="button" disabled>Train with these transcripts</button>
-        </div>
-      </div>
       <div class="vs-separator"></div>
       <div id="vs-progress-section" class="vs-section" style="display:none">
         <div class="vs-section-title">Training progress</div>
@@ -8695,10 +8659,8 @@ const vsEpochs = document.getElementById('vs-epochs');
 const vsSaveFreq = document.getElementById('vs-save-freq');
 const vsTrainBtn = document.getElementById('vs-train-btn');
 const vsEngine = document.getElementById('vs-engine');
-const vsQuantLabel = document.getElementById('vs-quant-label');
-const vsQuant = document.getElementById('vs-quant');
 const vsSaveFreqLabel = document.getElementById('vs-save-freq-label');
-const vsOrpheusInfo = document.getElementById('vs-orpheus-info');
+const vsEpochsLabel = document.getElementById('vs-epochs-label');
 
 // The engine cards replace it.
 vsEngine.closest('label').style.display = 'none';
@@ -8776,24 +8738,29 @@ vsTrainCards.forEach(card => {
     });
 });
 
-let vsEpochsWereOrpheus = false;
+// What each choice needs: how many epochs to start from (none means nothing is trained), and what to say about the clips.
+const VS_CHOICES = {
+    KokoroRVC:         { epochs: 100, button: 'Start training', note: 'KokoroRVC learns from the audio alone; no transcripts needed' },
+    'QwenTTS-oneshot': { epochs: 0,   button: 'Make voice',     note: 'One clean clip of 5 to 15 seconds, with only the one person talking' },
+    QwenTTS:           { epochs: 7,   button: 'Start training', note: 'At least 10 clips. Matching .txt files are used; otherwise the words are worked out for you' },
+};
+const vsChoice = () => VS_CHOICES[vsEngine.value];
+// Both Qwen choices are one engine.
+const vsEngineName = () => vsEngine.value.replace('-oneshot', '');
 vsEngine.addEventListener('change', e => {
     // Picked from the dropdown itself.
     if (e.isTrusted) vsTrainEnginePicked = true;
-    const isOrpheus = vsEngine.value === 'Orpheus';
-    vsQuantLabel.style.display = isOrpheus ? '' : 'none';
-    vsSaveFreqLabel.style.display = isOrpheus ? 'none' : '';
-    // Only Orpheus, which fine-tunes in a few epochs, swaps in its own default.
-    if (isOrpheus !== vsEpochsWereOrpheus) vsEpochs.value = isOrpheus ? '3' : '100';
-    vsEpochsWereOrpheus = isOrpheus;
-    vsTrainBtn.textContent = vsEngine.value === 'KokoroRVC' ? 'Start training' : 'Transcribe & Review';
+    const choice = vsChoice();
+    vsEpochsLabel.style.display = choice.epochs ? '' : 'none';
+    // QwenTTS saves after every epoch.
+    vsSaveFreqLabel.style.display = vsEngine.value === 'KokoroRVC' ? '' : 'none';
+    if (choice.epochs) vsEpochs.value = choice.epochs;
+    vsTrainBtn.textContent = choice.button;
     document.getElementById('vs-dropzone-text').innerHTML =
-        vsEngine.value === 'KokoroRVC'
-            ? 'Drag &amp; drop audio files here<br><span style="font-size:12px;color:var(--text-dim)">.wav, .mp3, .flac, .ogg — or a Dataset Builder .zip<br>KokoroRVC learns from the audio alone; no transcripts needed</span>'
-            : 'Drag &amp; drop audio files here<br><span style="font-size:12px;color:var(--text-dim)">.wav, .mp3, .flac, .ogg — or a Dataset Builder .zip<br>Include matching .txt files to skip transcription</span>';
-    vsTranscriptSec.style.display = 'none';
+        `Drag &amp; drop audio files here<br><span style="font-size:12px;color:var(--text-dim)">.wav, .mp3, .flac, .ogg<br>${choice.note}</span>`;
     vsSetActiveCard(vsTrainCards, vsEngine.value);
-    vsLossSetEngine(vsEngine.value);
+    vsLossSetEngine(vsEngineName());
+    vsCheckServers();
     vsFilterSavedRuns();
 });
 
@@ -8803,7 +8770,8 @@ function vsFilterSavedRuns() {
     const items = resumeSec.querySelectorAll('[data-model][data-engine]');
     let visible = 0;
     items.forEach(el => {
-        const show = el.dataset.engine === engine;
+        // Runs of an engine without a card here, such as StyleTTS2, stay reachable.
+        const show = el.dataset.engine === engine || !VS_CHOICES[el.dataset.engine];
         el.style.display = show ? '' : 'none';
         if (show) visible++;
     });
@@ -8816,7 +8784,8 @@ async function vsCheckServers() {
         const r = await cpFetch('/api/v1/admin/models');
         if (!r.ok) return;
         const data = await r.json();
-        const anyOnline = (data.servers ?? []).some(s => s.status !== 'Offline');
+        // A one-shot voice takes seconds, so there's nothing to make room for.
+        const anyOnline = vsChoice().epochs > 0 && (data.servers ?? []).some(s => s.status !== 'Offline');
         vsServerWarns.forEach(el => el.style.display = anyOnline ? 'flex' : 'none');
     } catch {}
 }
@@ -8838,17 +8807,6 @@ document.querySelectorAll('.vs-stop-servers-btn').forEach(btn => {
     });
 });
 
-const vsTranscriptSec   = document.getElementById('vs-transcript-section');
-const vsTranscriptList  = document.getElementById('vs-transcript-list');
-const vsTrStep          = document.getElementById('vs-tr-step');
-const vsTrPct           = document.getElementById('vs-tr-pct');
-const vsTrFill          = document.getElementById('vs-tr-fill');
-const vsTrCount         = document.getElementById('vs-tr-count');
-const vsConfirmTrainBtn = document.getElementById('vs-confirm-train-btn');
-const vsTrProgress      = document.getElementById('vs-transcript-progress');
-let   vsTrStageId = null, vsTrStagingPath = null, vsTrWorkDir = null;
-const trAudio = new Audio();
-
 const vsProgSec = document.getElementById('vs-progress-section');
 const vsUploadSec = document.getElementById('vs-upload-section');
 const vsSettingsSec = document.getElementById('vs-settings-section');
@@ -8856,6 +8814,7 @@ const vsResumeSec = document.getElementById('vs-resume-section');
 function vsShowSetup(show) {
     const d = show ? '' : 'none';
     [vsUploadSec, vsSettingsSec, vsResumeSec].forEach(el => { if (el) el.style.display = d; });
+    if (show) vsFilterSavedRuns();
 }
 const vsStepLabel = document.getElementById('vs-step-label');
 const vsPctLabel = document.getElementById('vs-pct-label');
@@ -9080,7 +9039,7 @@ function vsLossReset(showEmpty = false) {
 new ResizeObserver(() => vsLossDraw()).observe(vsLossCanvas.parentElement);
 
 // So one graph serves every engine.
-const VS_LOSS_LABELS = { StyleTTS2: ['Val', 'F0', 'Sty', 'Diff'], KokoroRVC: ['Mel', 'Gen', 'FM', 'KL'] };
+const VS_LOSS_LABELS = { StyleTTS2: ['Val', 'F0', 'Sty', 'Diff'], KokoroRVC: ['Mel', 'Gen', 'FM', 'KL'], QwenTTS: ['Held-back', 'Sound', 'Detail', 'Train'] };
 let vsLossEngine = 'StyleTTS2';
 function vsLossSetEngine(engine) {
     vsLossEngine = VS_LOSS_LABELS[engine] ? engine : 'StyleTTS2';
@@ -9229,9 +9188,10 @@ function vsStartTrainingJob(trainBody, modelName) {
     vsShowSetup(false);
     vsProgSec.style.display = '';
     vsLogLines.innerHTML = '';
-    vsLossReset(true);
+    // A one-shot voice has no epochs to graph or pause between.
+    vsLossReset(trainBody.epochs > 0);
     vsActiveModelName = modelName;
-    vsPauseBtn.style.display = '';
+    vsPauseBtn.style.display = trainBody.epochs > 0 ? '' : 'none';
     vsPauseBtn.disabled = false;
     vsPauseBtn.textContent = 'Pause training';
     vsStartTimer();
@@ -9292,16 +9252,18 @@ function vsAttachProgress(modelName, onDone) {
                     vsProgressEs = null;
                     vsStopTimer();
                     vsShowSetup(true);
-                    vsLogBadge.textContent = d.success ? 'done ✓' : 'failed';
+                    vsLogBadge.textContent = d.paused ? 'paused' : d.success ? 'done ✓' : 'failed';
                     vsLogBadge.classList.remove('live');
                     vsPauseBtn.style.display = 'none';
                     vsPauseBtn.disabled = false;
                     vsPauseBtn.textContent = 'Pause training';
                     vsActiveModelName = null;
                     vsLossLiveDot.style.display = 'none';
-                    if (d.success) vsAppendLog(`✓ Training complete! Model: ${modelName}`);
+                    if (d.paused) vsAppendLog('Carry on with it any time from Saved runs.');
+                    else if (d.success) vsAppendLog(`✓ Training complete! Model: ${modelName}`);
                     if (d.error) vsAppendLog(`Error: ${d.error}`, 'log-error');
                     if (onDone) onDone(d.success);
+                    loadVoiceModels();
                 }
             } catch { /* ignore */ }
         };
@@ -9348,7 +9310,7 @@ async function vsRestoreTraining() {
     }
     // Epochs from before a resumed run only exist in Train.log.
     try {
-        const hr = await cpFetch(`/api/v1/admin/voice/models/StyleTTS2/${encodeURIComponent(status.modelName)}/lossHistory`);
+        const hr = await cpFetch(`/api/v1/admin/voice/models/${encodeURIComponent(status.engine ?? 'StyleTTS2')}/${encodeURIComponent(status.modelName)}/lossHistory`);
         if (hr.ok) {
             const { points, pauses } = await hr.json();
             for (const pt of points) vsLossPush(pt);
@@ -9361,62 +9323,6 @@ async function vsRestoreTraining() {
 
 vsRestoreTraining();
 
-function trPlay(btn, fileName) {
-    const src = `/api/v1/admin/voice/dataset/transcribe/audio?name=${encodeURIComponent(fileName)}`;
-    const wasPlaying = btn.classList.contains('playing');
-    document.querySelectorAll('.tr-play.playing').forEach(b => b.classList.remove('playing'));
-    trAudio.pause();
-    if (wasPlaying) return;
-    trAudio.src = src;
-    trAudio.play();
-    btn.classList.add('playing');
-    trAudio.onended = () => btn.classList.remove('playing');
-}
-
-function trRenderClips(clips) {
-    vsTranscriptList.innerHTML = '';
-    clips.forEach(clip => {
-        const row = document.createElement('div');
-        row.className = 'tr-clip';
-        row.dataset.file = clip.fileName;
-        row.innerHTML =
-            `<button class="tr-play" type="button" title="Play"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>` +
-            `<div class="tr-meta"><span class="tr-name">${escHtml(clip.fileName)}</span><textarea class="tr-text" rows="1">${escHtml(clip.transcript)}</textarea></div>` +
-            `<span class="tr-duration">${clip.duration != null ? clip.duration.toFixed(1) + 's' : ''}</span>` +
-            `<button class="tr-remove" type="button" title="Remove clip">&times;</button>`;
-        row.querySelector('.tr-play').addEventListener('click', e => trPlay(e.currentTarget, clip.fileName));
-        row.querySelector('.tr-remove').addEventListener('click', () => {
-            row.remove();
-            trUpdateCount();
-        });
-        const ta = row.querySelector('.tr-text');
-        const autoGrow = () => {
-            ta.style.height = 'auto';
-            ta.style.height = ta.scrollHeight + 'px';
-        };
-        ta.addEventListener('input', autoGrow);
-        vsTranscriptList.appendChild(row);
-        requestAnimationFrame(autoGrow);
-    });
-    trUpdateCount();
-}
-
-function trUpdateCount() {
-    const n = vsTranscriptList.querySelectorAll('.tr-clip').length;
-    vsTrCount.textContent = `${n} clip${n !== 1 ? 's' : ''}`;
-    vsConfirmTrainBtn.disabled = n === 0;
-}
-
-function trCollectTranscripts() {
-    const transcripts = {};
-    vsTranscriptList.querySelectorAll('.tr-clip').forEach(row => {
-        const fileName = row.dataset.file;
-        const text = row.querySelector('.tr-text').value.trim();
-        if (text) transcripts[fileName] = text;
-    });
-    return transcripts;
-}
-
 vsTrainBtn.addEventListener('click', async () => {
     if (!vsFiles.length) {
         alert('Please select at least one audio file.');
@@ -9427,125 +9333,26 @@ vsTrainBtn.addEventListener('click', async () => {
         alert('Please enter a voice name.');
         return;
     }
-    const engine = vsEngine.value;
+    const engine = vsEngineName(), { epochs } = vsChoice();
+    if (!epochs && vsFiles.length > 1) {
+        alert('Qwen one-shot copies a single clip. Please choose just one.');
+        return;
+    }
     vsTrainBtn.disabled = true;
 
-    vsTranscriptSec.style.display = '';
-    vsTrProgress.style.display = '';
-    vsTrStep.textContent = 'Uploading';
-    vsTrPct.textContent = '0%';
-    vsTrFill.style.width = '0%';
-    vsTranscriptList.innerHTML = '';
-    vsConfirmTrainBtn.disabled = true;
     vsShowSetup(false);
     vsProgSec.style.display = '';
     vsLogLines.innerHTML = '';
     vsLogBadge.textContent = 'uploading…';
     vsSetProgress('Uploading files', 0, null, '');
     try {
-        const { stageId, stagingPath } = await vsUploadFiles();
-        vsTrStageId = stageId;
-        vsTrStagingPath = stagingPath;
-
-        const audioExts = new Set(['.wav','.mp3','.flac','.ogg']);
-        const txtExts = '.txt';
-        const stemOf = n => n.slice(0, n.lastIndexOf('.')).toLowerCase();
-        const extOf = n => n.slice(n.lastIndexOf('.')).toLowerCase();
-        const audioNames = vsFiles.filter(f => audioExts.has(extOf(f.name)));
-        const txtFiles = vsFiles.filter(f => extOf(f.name) === txtExts);
-        const txtStems = new Set(txtFiles.map(f => stemOf(f.name)));
-        const allHaveTxt = audioNames.length > 0 && audioNames.every(f => txtStems.has(stemOf(f.name)));
-
-        if (engine === 'KokoroRVC') {
-            // RVC learns the sound of the voice, not words.
-            vsAppendLog(`KokoroRVC trains on the audio alone — skipping transcription`);
-            vsTranscriptSec.style.display = 'none';
-            vsStartTrainingJob({ modelName, stagingPath, engine, epochs: +vsEpochs.value, saveEveryNEpochs: +vsSaveFreq.value, transcripts: {} }, modelName);
-        } else if (allHaveTxt) {
-            vsAppendLog(`All ${audioNames.length} audio files have matching transcriptions — skipping Whisper`);
-            const transcripts = {};
-            for (const af of audioNames) {
-                const tf = txtFiles.find(f => stemOf(f.name) === stemOf(af.name));
-                if (tf) transcripts[af.name] = (await tf.text()).trim();
-            }
-            vsAppendLog(`Starting training with ${Object.keys(transcripts).length} provided transcriptions`);
-            vsTranscriptSec.style.display = 'none';
-            const trainBody = { modelName, stagingPath, engine, epochs: +vsEpochs.value, transcripts };
-            if (engine === 'StyleTTS2' || engine === 'KokoroRVC') trainBody.saveEveryNEpochs = +vsSaveFreq.value;
-            vsStartTrainingJob(trainBody, modelName);
-        } else {
-            vsTrStep.textContent = 'Transcribing';
-            vsTrPct.textContent = '5%';
-            vsTrFill.style.width = '5%';
-            vsLogBadge.textContent = 'transcribing…';
-            vsSetProgress('Transcribing audio with Whisper', 5, null, '');
-            vsAppendLog('Loading Whisper model…');
-            const trResp = await cpFetch('/api/v1/admin/voice/dataset/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stageId }) });
-            if (!trResp.ok) throw new Error('Transcription failed: ' + (await cpErrorText(trResp)));
-
-            let trLoggedCount = 0;
-            const trPoll = setInterval(async () => {
-                try {
-                    const d = await cpFetch('/api/v1/admin/voice/dataset/transcribe/status').then(r => r.json());
-                    vsTrStep.textContent = d.step;
-                    vsTrPct.textContent = d.percent + '%';
-                    vsTrFill.style.width = d.percent + '%';
-                    vsSetProgress(d.step, d.percent, `${d.clips?.length ?? 0} clips transcribed`, '');
-                    if (d.workDir) vsTrWorkDir = d.workDir;
-                    if (d.clips?.length) {
-                        trRenderClips(d.clips);
-                        for (let i = trLoggedCount; i < d.clips.length; i++) {
-                            const c = d.clips[i];
-                            if (trLoggedCount === 0) vsAppendLog('Whisper loaded');
-                            vsAppendLog(`Transcribing clip ${i + 1}/${d.clips.length}: ${c.fileName}`);
-                            vsAppendLog(`  → "${c.transcript}"`);
-                        }
-                        trLoggedCount = d.clips.length;
-                    }
-                    if (!d.running) {
-                        clearInterval(trPoll);
-                        if (d.error) {
-                            vsTrStep.textContent = 'Error';
-                            vsTrFill.className = 'vs-progress-fill error';
-                            vsAppendLog('Transcription error: ' + d.error, 'log-error');
-                            vsLogBadge.textContent = 'failed';
-                            vsTrainBtn.disabled = false;
-                            return;
-                        }
-                        vsAppendLog(`✓ ${trLoggedCount} clips transcribed — review below, then click Train`);
-                        vsTrFill.className = 'vs-progress-fill done';
-                        vsTrProgress.style.display = 'none';
-                        vsLogBadge.textContent = 'review';
-                        vsLogBadge.classList.remove('live');
-                        vsSetProgress('Review transcripts below, then click Train', 100, null, 'done');
-                        vsTrainBtn.disabled = false;
-                    }
-                } catch { /* keep polling */ }
-            }, 1500);
-        }
+        const { stagingPath } = await vsUploadFiles();
+        vsStartTrainingJob({ modelName, stagingPath, engine, epochs: epochs ? +vsEpochs.value : 0, saveEveryNEpochs: +vsSaveFreq.value, transcripts: {} }, modelName);
     } catch (err) {
         vsAppendLog('Error: ' + err.message, 'log-error');
         vsLogBadge.textContent = 'failed';
         vsTrainBtn.disabled = false;
     }
-});
-
-vsConfirmTrainBtn.addEventListener('click', () => {
-    const modelName = vsModelName.value.trim();
-    const engine = vsEngine.value;
-    if (!modelName || !vsTrWorkDir) return;
-    const transcripts = trCollectTranscripts();
-    if (Object.keys(transcripts).length === 0) {
-        alert('No transcripts to train with.');
-        return;
-    }
-    vsConfirmTrainBtn.disabled = true;
-    vsTranscriptSec.style.display = 'none';
-    const audioPath = vsTrWorkDir + '/wavs';
-    const trainBody = { modelName, stagingPath: audioPath, engine, epochs: +vsEpochs.value, transcripts };
-    if (engine === 'Orpheus') trainBody.quantType = vsQuant.value;
-    if (engine === 'StyleTTS2' || engine === 'KokoroRVC') trainBody.saveEveryNEpochs = +vsSaveFreq.value;
-    vsStartTrainingJob(trainBody, modelName);
 });
 
 // ── Dataset Builder ───────────────────────────────────────
@@ -10010,9 +9817,10 @@ async function loadVoiceModels() {
         const vsResumeList = document.getElementById('vs-resume-list');
         if (resumable.length) {
             vsResumeList.innerHTML = resumable.map(m => {
+                const saves = m.engine === 'QwenTTS' ? '' : ` · save every ${m.saveEveryN}`;
                 const epochLine = m.latestEpoch != null
-                    ? `up to epoch ${m.latestEpoch} · target ${m.epochs} · save every ${m.saveEveryN}`
-                    : `${m.epochs} epochs · save every ${m.saveEveryN}`;
+                    ? `up to epoch ${m.latestEpoch} · target ${m.epochs}${saves}`
+                    : `${m.epochs} epochs${saves}`;
                 return `
               <div style="padding:10px 0;border-bottom:1px solid var(--border);" data-model="${escHtml(m.name)}" data-engine="${escHtml(m.engine ?? 'StyleTTS2')}">
                 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
@@ -10101,7 +9909,7 @@ async function vsDismissResume(modelName, engine) {
 
 // ── Voices tab ───────────────────────────────────────────
 // Each voice engine's emblem, shown on its voices' cards (images/voice-engines/<file>.png).
-const VOICE_ENGINE_ICONS = { StyleTTS2: 'styletts2', IndexTTS: 'indextts', KokoroRVC: 'kokororvc' };
+const VOICE_ENGINE_ICONS = { StyleTTS2: 'styletts2', KokoroRVC: 'kokororvc', QwenTTS: 'qwentts' };
 async function loadVoicesList() {
     const container = document.getElementById('voices-list');
     if (!container) return;

@@ -146,11 +146,14 @@ public class VoiceController(
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Voice module is still installing. Please wait." });
 
             string engine = req.Engine ?? "StyleTTS2";
-            int port = engine switch { "IndexTTS" => 8026, "KokoroRVC" => 8027, _ => 8021 };
+            int port = TrainingPort(engine);
             string baseUrl = $"http://localhost:{port}";
 
             // Copied into the voice folder so it survives for a resume.
             string voiceDir = Path.Combine(vsConfig.VoicesPath, engine, req.ModelName);
+            // Making a QwenTTS voice replaces the speaker sample, which would spoil the voice already there.
+            if (engine == "QwenTTS" && System.IO.File.Exists(Path.Combine(voiceDir, "speaker.wav")))
+                return Conflict(new { error = $"There is already a QwenTTS voice called \"{req.ModelName}\". Pick another name, or delete that voice first." });
             Directory.CreateDirectory(voiceDir);
             await EnsureEngineServer(engine, port, voiceDir);
             string dataDir = Path.Combine(voiceDir, "Data");
@@ -172,10 +175,14 @@ public class VoiceController(
 
             job = voiceTraining!.Start(trainer, req.ModelName, lifetime.ApplicationStopping);
 
-            TrainingSettings initialSettings = new TrainingSettings(dataDir, req.ModelName, req.Epochs, req.SaveEveryNEpochs, req.Transcripts);
-            System.IO.File.WriteAllText(
-                Path.Combine(voiceDir, "training.json"),
-                JsonSerializer.Serialize(initialSettings));
+            // A one-shot voice (no epochs) has no training to resume.
+            if (req.Epochs > 0)
+            {
+                TrainingSettings initialSettings = new TrainingSettings(dataDir, req.ModelName, req.Epochs, req.SaveEveryNEpochs, req.Transcripts);
+                System.IO.File.WriteAllText(
+                    Path.Combine(voiceDir, "training.json"),
+                    JsonSerializer.Serialize(initialSettings));
+            }
         }
         catch (InvalidOperationException ex)
         {
@@ -197,9 +204,10 @@ public class VoiceController(
             {
                 try { Directory.Delete(stagingPath, recursive: true); }
                 catch { /* best-effort */ }
-                logger.LogInformation("[Voice] Voice Synthesis of {ModelName} complete", modelName);
+                string how = job.IsPaused ? "paused" : "complete";
+                logger.LogInformation("[Voice] Voice Synthesis of {ModelName} {How}", modelName, how);
                 if (Modules.Llm is not null)
-                    await Modules.Llm.NotifyOwner($"> Voice Synthesis of {modelName} complete");
+                    await Modules.Llm.NotifyOwner($"> Voice Synthesis of {modelName} {how}");
             }
             else
             {
@@ -241,7 +249,8 @@ public class VoiceController(
                     percent = ev.Percent,
                     detail  = ev.Detail,
                     ts      = ev.Timestamp,
-                    done    = !job.IsRunning,
+                    done    = ev.IsLast,
+                    paused  = job.IsPaused,
                     success = job.IsSuccess,
                     error   = job.Error,
                 });
@@ -278,6 +287,7 @@ public class VoiceController(
         {
             jobId     = job.JobId,
             modelName = job.ModelName,
+            engine    = trainingEngine,
             isRunning = job.IsRunning,
             isSuccess = job.IsSuccess,
             error     = job.Error,
@@ -512,7 +522,8 @@ public class VoiceController(
                 {
                     name,
                     engine,
-                    hasModel     = System.IO.File.Exists(Path.Combine(dir, "model.pth")) || System.IO.File.Exists(Path.Combine(dir, "model.safetensors")),
+                    hasModel     = System.IO.File.Exists(Path.Combine(dir, "model.pth")) || System.IO.File.Exists(Path.Combine(dir, "model.safetensors"))
+                                   || System.IO.File.Exists(Path.Combine(dir, "speaker.wav")),
                     hasResume    = settings is not null,
                     audioPath    = settings?.AudioPath,
                     epochs       = settings?.Epochs,
@@ -736,6 +747,8 @@ public class VoiceController(
         return error is null && voiceService is not null ? null : StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = error ?? "The voice module could not start." });
     }
 
+    private static int TrainingPort(string engine) => engine switch { "KokoroRVC" => 8027, "QwenTTS" => 8028, _ => 8021 };
+
     private async Task EnsureEngineServer(string engine, int port, string voiceDir)
     {
         trainingEngine = engine;
@@ -752,10 +765,10 @@ public class VoiceController(
     }
 
     [HttpPost("training/stop")]
-    public async Task<IActionResult> StopTraining([FromQuery] string modelName, [FromQuery] string? engine = "StyleTTS2")
+    public async Task<IActionResult> StopTraining([FromQuery] string modelName, [FromQuery] string? engine = null)
     {
-        engine ??= "StyleTTS2";
-        int port = engine switch { "IndexTTS" => 8026, "KokoroRVC" => 8027, _ => 8021 };
+        engine ??= trainingEngine ?? "StyleTTS2";
+        int port = TrainingPort(engine);
         try
         {
             using HttpClient http = new();
@@ -968,7 +981,7 @@ public class VoiceController(
         TrainingJob job;
         try
         {
-            int port = engine switch { "IndexTTS" => 8026, "KokoroRVC" => 8027, _ => 8021 };
+            int port = TrainingPort(engine);
             await EnsureEngineServer(engine, port, Path.Combine(vsConfig.VoicesPath, engine, settings.ModelName));
             VoiceModuleTrainer trainer = new(
                 baseUrl:      $"http://localhost:{port}",
@@ -1000,9 +1013,10 @@ public class VoiceController(
                 await Task.Delay(2000);
             if (job.IsSuccess)
             {
-                logger.LogInformation("[Voice] Voice Synthesis of {ModelName} complete", modelName);
+                string how = job.IsPaused ? "paused" : "complete";
+                logger.LogInformation("[Voice] Voice Synthesis of {ModelName} {How}", modelName, how);
                 if (Modules.Llm is not null)
-                    await Modules.Llm.NotifyOwner($"> Voice Synthesis of {modelName} complete");
+                    await Modules.Llm.NotifyOwner($"> Voice Synthesis of {modelName} {how}");
             }
             else
             {

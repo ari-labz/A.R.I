@@ -2497,36 +2497,6 @@
    "description": ".vs-dropzone:hover, .vs-dropzone.drag-over (colour) — controlpanel.html",
    "value": "rgba(81,140,154,.04)"
   },
-  "tr-play-hover-colour": {
-   "title": "Tr play hover colour",
-   "group": "Tr play",
-   "description": ".tr-play:hover (colour) — controlpanel.html",
-   "value": "#518c9a"
-  },
-  "tr-play-playing-colour": {
-   "title": "Tr play playing colour",
-   "group": "Tr play",
-   "description": ".tr-play.playing (colour) — controlpanel.html",
-   "value": "#518c9a"
-  },
-  "tr-play-playing-colour-2": {
-   "title": "Tr play playing colour",
-   "group": "Tr play",
-   "description": ".tr-play.playing (colour) — controlpanel.html",
-   "value": "#ffffff"
-  },
-  "tr-text-focus-colour": {
-   "title": "Tr text focus colour",
-   "group": "Tr text",
-   "description": ".tr-text:focus (colour) — controlpanel.html",
-   "value": "#518c9a"
-  },
-  "tr-remove-hover-colour": {
-   "title": "Tr remove hover colour",
-   "group": "Tr remove",
-   "description": ".tr-remove:hover (colour) — controlpanel.html",
-   "value": "#dc2626"
-  },
   "fb-filter-active-colour": {
    "title": "Fb filter active colour",
    "group": "Fb filter",
@@ -3636,24 +3606,6 @@
    "group": "Control panel",
    "description": "controlpanel.html:687 <button class=\"vs-stop-servers-btn\" type=\"button\" style=\"background:var(--k-c89600);color:; controlpanel.html:731 <button class=\"vs-stop-servers-btn\" type=\"button\" style=\"background:var(--k-c89600);color:",
    "value": "#ffffff"
-  },
-  "control-panel-vs-orpheus-info-background": {
-   "title": "Control panel vs orpheus info background",
-   "group": "Control panel",
-   "description": "controlpanel.html:726 <div id=\"vs-orpheus-info\" style=\"margin-bottom:8px;padding:8px 12px;background:var(--k-0a5",
-   "value": "#0a5a7c22"
-  },
-  "control-panel-vs-orpheus-info-border": {
-   "title": "Control panel vs orpheus info border",
-   "group": "Control panel",
-   "description": "controlpanel.html:726 <div id=\"vs-orpheus-info\" style=\"margin-bottom:8px;padding:8px 12px;background:var(--k-0a5",
-   "value": "#0a8ac888"
-  },
-  "control-panel-vs-orpheus-info-text": {
-   "title": "Control panel vs orpheus info text",
-   "group": "Control panel",
-   "description": "controlpanel.html:726 <div id=\"vs-orpheus-info\" style=\"margin-bottom:8px;padding:8px 12px;background:var(--k-0a5",
-   "value": "#0ac8e0"
   },
   "control-panel-line-764-background": {
    "title": "Control panel line 764 background",

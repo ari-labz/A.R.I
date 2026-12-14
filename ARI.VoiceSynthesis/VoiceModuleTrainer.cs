@@ -120,7 +120,8 @@ public class VoiceModuleTrainer : IVoiceTrainer
                     }
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex)
+                // A failed run has to reach the caller, so only trouble with the request itself is retried.
+                catch (Exception ex) when (ex is HttpRequestException or JsonException)
                 {
                     logger?.LogWarning(ex, "Failed to poll training status");
                 }

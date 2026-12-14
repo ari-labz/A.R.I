@@ -43,6 +43,7 @@ public class TrainingJob
     public bool IsSuccess { get; private set; }
     public string? Error { get; private set; }
     public string? Checkpoint { get; private set; }
+    public bool IsPaused => Checkpoint == "paused";
 
     public IReadOnlyList<TrainingProgressEvent> Events
     {
@@ -57,11 +58,7 @@ public class TrainingJob
 
     internal void Run(IVoiceTrainer trainer)
     {
-        Progress<TrainingProgress> progress = new(p =>
-        {
-            lock (events)
-                events.Add(new TrainingProgressEvent(p.Step, p.Percent, p.Detail, DateTime.UtcNow));
-        });
+        InOrder progress = new(p => AddEvent(p.Step, p.Percent, p.Detail));
 
         _ = Task.Run(async () =>
         {
@@ -69,23 +66,40 @@ public class TrainingJob
             {
                 Checkpoint = await trainer.Train(progress, cts.Token);
                 IsSuccess  = true;
-                AddEvent("Complete", 100, $"Model saved to {Path.GetFileName(Checkpoint)}");
+                if (IsPaused)
+                    Finish("Paused", -1, "Training is paused");
+                else
+                    Finish("Complete", 100, "The voice is ready");
             }
             catch (OperationCanceledException)
             {
                 Error = "Training cancelled.";
-                AddEvent("Cancelled", 0, null);
+                Finish("Cancelled", 0, null);
             }
             catch (Exception ex)
             {
                 Error = ex.Message;
-                AddEvent("Error", 0, ex.Message);
+                Finish("Error", 0, ex.Message);
             }
-            finally { IsRunning = false; }
         }, cts.Token);
     }
 
     public void Cancel() => cts.Cancel();
+
+    // Progress<T> hands each report to the thread pool, so they arrived out of order.
+    private sealed class InOrder(Action<TrainingProgress> add) : IProgress<TrainingProgress>
+    {
+        public void Report(TrainingProgress value) => add(value);
+    }
+
+    private void Finish(string step, int pct, string? detail)
+    {
+        lock (events)
+        {
+            events.Add(new TrainingProgressEvent(step, pct, detail, DateTime.UtcNow, IsLast: true));
+            IsRunning = false;
+        }
+    }
 
     private void AddEvent(string step, int pct, string? detail)
     {
@@ -94,4 +108,4 @@ public class TrainingJob
     }
 }
 
-public record TrainingProgressEvent(string Step, int Percent, string? Detail, DateTime Timestamp);
+public record TrainingProgressEvent(string Step, int Percent, string? Detail, DateTime Timestamp, bool IsLast = false);

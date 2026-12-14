@@ -445,7 +445,6 @@ FodyWeavers.xsd
 
 # Voice module submodule runtime dirs
 External/StyleTTS2/venv/
-External/IndexTTS/venv/
 External/StyleTTS2/Data/
 External/StyleTTS2/Models/
 

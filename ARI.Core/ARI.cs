@@ -25,11 +25,10 @@ public class ARI : BackgroundService, IModuleLifecycle
     private const int PLUGIN_STOP_SECONDS = 6;
     private const int FIRST_VOICE_MODULE_PORT = 8021;
 
-    private static readonly string[] knownEngines = ["StyleTTS2", "IndexTTS", "KokoroRVC", "QwenTTS"];
+    private static readonly string[] knownEngines = ["StyleTTS2", "KokoroRVC", "QwenTTS"];
     private static readonly Dictionary<string, int> modulePorts = new()
     {
         ["StyleTTS2"] = 8021,
-        ["IndexTTS"] = 8026,
         ["KokoroRVC"] = 8027,
         ["QwenTTS"] = 8028,
     };
