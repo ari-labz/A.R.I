@@ -512,7 +512,7 @@ public class VoiceController(
                 {
                     name,
                     engine,
-                    hasModel     = System.IO.File.Exists(Path.Combine(dir, "model.pth")),
+                    hasModel     = System.IO.File.Exists(Path.Combine(dir, "model.pth")) || System.IO.File.Exists(Path.Combine(dir, "model.safetensors")),
                     hasResume    = settings is not null,
                     audioPath    = settings?.AudioPath,
                     epochs       = settings?.Epochs,

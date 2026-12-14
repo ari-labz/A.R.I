@@ -40,6 +40,9 @@ public class VoiceModule : IVoiceModule, IDisposable
     public Task<byte[]> Synthesise(string text, Dictionary<string, object>? engineParams, CancellationToken ct = default)
         => synthesiser.Synthesise(text, engineParams, ct);
 
+    public IAsyncEnumerable<byte[]> SynthesiseStream(string text, CancellationToken ct = default)
+        => synthesiser.SynthesiseStream(text, ct);
+
     public (float speed, float pauseScale) GetVoiceSettings() => (synthesiser.Speed, synthesiser.PauseScale);
     public void SetVoiceSettings(float speed, float pauseScale) => synthesiser.SaveSettings(speed, pauseScale);
 

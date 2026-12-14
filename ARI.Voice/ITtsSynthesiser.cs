@@ -11,6 +11,7 @@ public interface ITtsSynthesiser : IDisposable
     Task Warmup(CancellationToken ct = default);
     Task<byte[]> Synthesise(string text, CancellationToken ct = default);
     Task<byte[]> Synthesise(string text, Dictionary<string, object>? engineParams, CancellationToken ct = default);
+    IAsyncEnumerable<byte[]> SynthesiseStream(string text, CancellationToken ct = default);
     float Speed { get; }
     float PauseScale { get; }
     void SaveSettings(float speed, float pauseScale);

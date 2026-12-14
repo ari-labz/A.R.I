@@ -205,7 +205,17 @@ internal sealed class ListenerSession
     private static readonly Regex asksToHangUp = new(@"(?<!\b(don't|do not|never|before (you|i|we)|when (you|i|we)|if (you|i|we)|you|did i) )\b(hang up|end (the|this|our) call)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private bool wasCutOff;
     // What was sent to be heard, in order, so an interruption can be placed in it.
-    private readonly List<string> sentAloud = [];
+    private readonly List<SentAudio> sentAloud = [];
+
+    // One sentence can be sent as several pieces; Finished once its last piece has gone.
+    private sealed class SpokenSentence(string text)
+    {
+        public string Text { get; } = text;
+        public bool Finished { get; set; }
+    }
+    private sealed record SentAudio(SpokenSentence Sentence, int Bytes);
+    // About 15 letters a second at 24 kHz, 16-bit: only for a sentence cut off before all of it was made.
+    private const int BYTES_PER_LETTER = 3200;
 
     // Only the browser knows what has actually come out of the speaker. False for anything meant for Whisper.
     private bool HandlePlayback(ReadOnlySpan<byte> json)
@@ -244,8 +254,14 @@ internal sealed class ListenerSession
             if (sentAloud.Count == 0)
                 return;
             chunk = Math.Clamp(chunk, 0, sentAloud.Count - 1);
-            string[] words = sentAloud[chunk].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            heard = string.Join(' ', sentAloud.Take(chunk).Concat(words.Take((int)(words.Length * Math.Clamp(part, 0, 1))))).Trim();
+            SpokenSentence current = sentAloud[chunk].Sentence;
+            double played = sentAloud.Take(chunk).Where(a => a.Sentence == current).Sum(a => a.Bytes) + sentAloud[chunk].Bytes * Math.Clamp(part, 0, 1);
+            double whole = sentAloud.Where(a => a.Sentence == current).Sum(a => a.Bytes);
+            if (!current.Finished)
+                whole = Math.Max(whole, current.Text.Length * BYTES_PER_LETTER);
+            string[] words = current.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            heard = string.Join(' ', sentAloud.Take(chunk).Select(a => a.Sentence).Distinct().Where(s => s != current).Select(s => s.Text)
+                .Concat(words.Take((int)(words.Length * played / Math.Max(1, whole))))).Trim();
             sentAloud.Clear();
         }
         bool writing = Volatile.Read(ref responding) > 0;
@@ -393,9 +409,11 @@ internal sealed class ListenerSession
                     break;
                 spoken += chunk.Length;
                 await SendJson(new { type = "say", text = chunk }, ct);
-                byte[] wav = await Modules.Voice.Synthesise(chunk, ct);
-                if (wav.Length > 0 && browser.State == WebSocketState.Open)
-                    await browser.SendAsync(wav, WebSocketMessageType.Binary, true, ct);
+                await foreach (byte[] wav in Modules.Voice.SynthesiseStream(chunk, ct))
+                {
+                    if (wav.Length > 0 && browser.State == WebSocketState.Open)
+                        await browser.SendAsync(wav, WebSocketMessageType.Binary, true, ct);
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -451,14 +469,18 @@ internal sealed class ListenerSession
                         spoke = true;
                         await SendJson(new { type = "speaking" }, ct);
                     }
-                    byte[] wav = await Modules.Voice.Synthesise(sentence, ct);
-                    if (wav.Length > 0 && browser.State == WebSocketState.Open)
+                    SpokenSentence spokenSentence = new(sentence);
+                    await foreach (byte[] wav in Modules.Voice.SynthesiseStream(sentence, ct))
                     {
+                        if (wav.Length == 0 || browser.State != WebSocketState.Open)
+                            continue;
                         lock (sentAloud)
-                            sentAloud.Add(sentence);
+                            sentAloud.Add(new SentAudio(spokenSentence, wav.Length));
                         await browser.SendAsync(wav, WebSocketMessageType.Binary, true, ct);
                         firstAudio ??= turn.Elapsed.TotalSeconds;
                     }
+                    lock (sentAloud)
+                        spokenSentence.Finished = true;
                 }
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex) { logger?.LogWarning(ex, "[Listener] synthesis failed."); }

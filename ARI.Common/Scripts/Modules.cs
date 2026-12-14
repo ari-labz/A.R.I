@@ -26,6 +26,8 @@ public interface IVoiceModule
     string  ActiveEngine { get; }
     Task<byte[]> Synthesise(string text, CancellationToken ct = default);
     Task<byte[]> Synthesise(string text, Dictionary<string, object>? engineParams, CancellationToken ct = default);
+    // WAVs to play back to back, as they are made. An engine that can't stream gives the whole line as one.
+    IAsyncEnumerable<byte[]> SynthesiseStream(string text, CancellationToken ct = default);
     (float speed, float pauseScale) GetVoiceSettings();
     void SetVoiceSettings(float speed, float pauseScale);
     void Speak(string text);

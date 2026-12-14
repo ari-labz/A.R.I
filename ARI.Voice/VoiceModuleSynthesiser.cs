@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using ARI.Common;
@@ -245,6 +247,9 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
     public bool IsTrainable =>
         moduleInfo?.TryGetProperty("type", out JsonElement t) == true && t.GetString() == "trainable";
 
+    private bool CanStream =>
+        moduleInfo?.TryGetProperty("features", out JsonElement features) == true && features.EnumerateArray().Any(feature => feature.GetString() == "stream");
+
     public async Task<bool> CheckHealth()
     {
         if (LoadsOnDemand && server is not { HasExited: false })
@@ -289,6 +294,40 @@ public class VoiceModuleSynthesiser : ITtsSynthesiser
             response.EnsureSuccessStatusCode();
 
             return await response.Content.ReadAsByteArrayAsync(ct);
+        }
+        finally
+        {
+            lastUsedUtc = DateTime.UtcNow;
+            Interlocked.Decrement(ref inFlight);
+        }
+    }
+
+    public async IAsyncEnumerable<byte[]> SynthesiseStream(string text, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref inFlight);
+        try
+        {
+            await EnsureRunning(ct);
+            if (!CanStream)
+            {
+                yield return await Synthesise(text, ct);
+                yield break;
+            }
+
+            using HttpRequestMessage request = new(HttpMethod.Post, $"http://localhost:{serverPort}/synthesise")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new { text, stream = true }), Encoding.UTF8, "application/json"),
+            };
+            using HttpResponseMessage response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            response.EnsureSuccessStatusCode();
+            await using Stream body = await response.Content.ReadAsStreamAsync(ct);
+            byte[] lengthPrefix = new byte[sizeof(int)];
+            while (await body.ReadAtLeastAsync(lengthPrefix, lengthPrefix.Length, throwOnEndOfStream: false, ct) == lengthPrefix.Length)
+            {
+                byte[] wav = new byte[BinaryPrimitives.ReadInt32LittleEndian(lengthPrefix)];
+                await body.ReadExactlyAsync(wav, ct);
+                yield return wav;
+            }
         }
         finally
         {
