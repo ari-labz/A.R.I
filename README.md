@@ -16,11 +16,21 @@ A·R·I's agents are organized into **pipelines**, each with its own prompt set 
 
 The same underlying model can serve all three; what changes is the pipeline wrapped around it.
 
+## Security
+
+Private means private on the wire too. Everything between your devices and your server is **end-to-end encrypted**:
+
+- **Sign-in** uses SRP, so your password never leaves your device, not even as a hash.
+- **Every device has its own keys**, and every API request, reply, live connection and desktop sync is sealed with them. Anything in between (your network, a proxy, a tunnel) sees only ciphertext, and not even which endpoint was called.
+- **The web app runs under a strict content security policy**, so only the server's own scripts can run in it.
+
+Nothing is sent to a cloud service unless you connect one yourself.
+
 ## Memory
 
 She remembers. Facts, events, and preferences go into a knowledge graph she curates herself — deciding what's worth keeping rather than appending to a flat file. The graph is stored as an **Obsidian vault**: each idea is a markdown note, and notes are linked to one another with **wikilinks**. She organizes it on a **small-world** principle, so related ideas stay within a few hops of each other — keeping recall fast and associative.
 
-It works in two passes around a conversation: a **Recall agent** pulls relevant memories from the graph and injects them into the prompt before she responds, and an **Engram agent** reads conversation excerpts afterward, extracts useful information, and saves it to the graph. Because the vault is plain markdown that lives independently of the model, swapping models doesn't reset her — and you can open and browse her memory in Obsidian yourself.
+It works in two passes around a conversation: a **Recall agent** pulls relevant memories from the graph and injects them into the prompt before she responds, and an **Engram agent** reads conversation excerpts afterward, extracts useful information, and saves it to the graph. She also reads what you give her: uploaded documents and linked pages go into the brain, which she can search by meaning as well as by link, and pictures can live in it too. Between conversations she **dreams**, following open questions where the brain is growing. Because the vault is plain markdown that lives independently of the model, swapping models doesn't reset her — and you can open and browse her memory in Obsidian yourself.
 
 ## Coding
 
@@ -28,11 +38,20 @@ It works in two passes around a conversation: a **Recall agent** pulls relevant 
 
 ## Voice
 
-A·R·I has a voice — and can make her own. Give her a few minutes of audio and she'll train a StyleTTS2 model, then use it to speak her responses. A built-in dataset builder handles the prep (isolating vocals, splitting, transcribing).
+A·R·I has a voice — and can make her own. Voices come from installable **voice modules** (KokoroRVC, QwenTTS and more): make a voice from a single clip in seconds, or train one on a few minutes of audio from the control panel, with pause and resume. A built-in dataset builder handles the prep (isolating vocals, splitting, transcribing).
+
+You can **call** her in the app and she can ring you. Speech plays as it's made, Recall reads ahead while you talk, and talking over her keeps only what you heard.
 
 ## Other features
 
-Beyond the core pipelines, A·R·I can reach you on **Discord** (servers or DMs) and even **message first** — a proactive system lets her open a conversation when she has something to say, rather than only responding. You can talk to her by voice via local **speech-to-text** (Whisper), and manage everything — models, config, voice training — from a web **control panel**.
+Beyond the core pipelines, A·R·I can reach you on **Discord** (servers or DMs) and even **message first** — a proactive system lets her open a conversation when she has something to say, rather than only responding. She sets **reminders** and chooses how to reach you when they're due. You can talk to her by voice via local **speech-to-text** (Whisper), and manage everything — models, config, voice training — from a web **control panel**.
+
+- **Plugins** from a built-in catalog add abilities, such as drawing pictures and short videos through ComfyUI, web search through SearXNG, and more. Plugins are written against `ARI.Sdk` and installed in one click.
+- **Her own browser**, which she drives and you can watch or take over, full screen and by touch.
+- **Agent tools**: a sandboxed shell, undo for file changes, subagents that work in their own git branch, skills imported from other agents, and MCP servers with one-click presets for calendar and email.
+- **Projects** sync between your server and the desktop app, and **Persistent Threads** can keep conversations across restarts if you want them to.
+- **Personas**: create and rename them in the app.
+- **Docker** images run on NVIDIA, AMD and Intel GPUs.
 
 The web interface runs anywhere the server does, but there's also a native **[desktop app](https://github.com/ari-labz/A.R.I-Desktop)** that wraps the same interface and connects to your server.
 

@@ -446,6 +446,7 @@ internal static class PersistedThreads
             if (meta?.FilesystemRoot is { } root && root.StartsWith(Paths.ServerDir("Scratchpad"), StringComparison.OrdinalIgnoreCase)
                 && Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
+            ThreadTraces.DeleteWhenSwept(key);
         }
         catch (Exception ex)
         {

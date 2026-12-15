@@ -578,23 +578,23 @@ public class Thread
         if (State == ThreadState.Deleted)
             return;
 
+        // Held until Engram has read the whole thread: deleting first would lose memories for good. A sweep that hasn't finished by
+        // DELETE_GATE_MAX_MIN is still waited for, just checked less often.
         if (!EngramProcessed && HasUserMessages && !Internal)
         {
             engramGateStartedAt ??= DateTime.UtcNow;
-            TimeSpan gated = DateTime.UtcNow - engramGateStartedAt.Value;
-            if (gated < TimeSpan.FromMinutes(DELETE_GATE_MAX_MIN))
-            {
-                if (State != ThreadState.Dormant)
-                    State = ThreadState.Dormant;
+            bool overdue = DateTime.UtcNow - engramGateStartedAt.Value >= TimeSpan.FromMinutes(DELETE_GATE_MAX_MIN);
+            if (State != ThreadState.Dormant)
+                State = ThreadState.Dormant;
+            if (overdue)
+                Shared.Logger.LogWarning("[Thread] ({ThreadKey}) Engram still hasn't finished after {Min}m; holding the delete.", threadKey, DELETE_GATE_MAX_MIN);
+            else
                 Shared.Logger.LogInformation("[Thread] ({ThreadKey}) delete gated — running Engram first; retrying in {Sec}s.", threadKey, DELETE_RETRY_SEC);
-                // Re-triggers the sweep; the handler no-ops if one is already running.
-                BecameDormant?.Invoke();
-                dormantTimer?.Dispose();
-                dormantTimer = new Timer(_ => Delete(), null, TimeSpan.FromSeconds(DELETE_RETRY_SEC), Timeout.InfiniteTimeSpan);
-                return;
-            }
-            // A stuck sweep must never strand a thread forever.
-            Shared.Logger.LogWarning("[Thread] ({ThreadKey}) Engram never completed after {Min}m — deleting anyway.", threadKey, DELETE_GATE_MAX_MIN);
+            // Re-triggers the sweep; the handler no-ops if one is already running.
+            BecameDormant?.Invoke();
+            dormantTimer?.Dispose();
+            dormantTimer = new Timer(_ => Delete(), null, overdue ? TimeSpan.FromMinutes(DELETE_GATE_MAX_MIN / 24) : TimeSpan.FromSeconds(DELETE_RETRY_SEC), Timeout.InfiniteTimeSpan);
+            return;
         }
 
         State = ThreadState.Deleted;
@@ -608,6 +608,9 @@ public class Thread
 
         Shared.Logger.LogInformation("[Thread] ({ThreadKey}) deleted.", threadKey);
         Deleted?.Invoke();
+        // Persistent Threads keeps a saved thread on purpose; its traces go when that copy is deleted.
+        if (!PersistedThreads.ShouldSave(this) && !Internal)
+            ThreadTraces.DeleteWhenSwept(threadKey);
     }
 
     internal void AddItem(ThreadItem item)

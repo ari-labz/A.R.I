@@ -152,6 +152,17 @@ public static class FeedbackStore
         }
     }
 
+    // A closed thread leaves nothing behind, its ratings included.
+    public static void RemoveThread(string threadKey)
+    {
+        lock (Lock)
+        {
+            List<ResponseFeedback> all = LoadUnlocked();
+            if (all.RemoveAll(f => f.ThreadKey == threadKey) > 0)
+                SaveUnlocked(all);
+        }
+    }
+
     // So the chat UI can show which responses are already rated.
     public static List<ResponseFeedback> ForThread(string threadKey) =>
         Load().Where(f => f.ThreadKey == threadKey).ToList();

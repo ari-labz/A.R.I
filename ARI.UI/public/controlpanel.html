@@ -2889,6 +2889,15 @@ async function loadPersistedThreads() {
         const enabled = (await cpGetSettings()).persistedThreadsEnabled;
         slot.innerHTML = '';
         slot.appendChild(buildToggle(enabled, async on => {
+            // Turning it off deletes what was saved: warn first, and leave it on if the owner cancels.
+            let now = { count: 0, bytes: 0 };
+            if (!on) {
+                try { now = await cpFetch('/api/v1/admin/persistedThreads').then(x => x.json()); } catch { }
+                if (now.count > 0 && !confirm(`Turning off Persistent Threads deletes the ${now.count} saved conversation(s) (${fmtBytes(now.bytes)}). This cannot be undone. Turn it off and delete them?`)) {
+                    loadPersistedThreads();
+                    return;
+                }
+            }
             status.textContent = 'Saving…';
             try {
                 const r = await cpPatchSettings({ persistedThreadsEnabled: on });
@@ -2898,9 +2907,7 @@ async function loadPersistedThreads() {
                 status.textContent = 'Save failed.';
                 return;
             }
-            const now = await cpFetch('/api/v1/admin/persistedThreads').then(x => x.json());
-            if (!on && now.count > 0 && confirm(`Persistent Threads is off. Delete the ${now.count} saved conversation(s) (${fmtBytes(now.bytes)}) too? This cannot be undone.`))
-                await cpFetch('/api/v1/admin/persistedThreads', { method: 'DELETE' });
+            if (!on && now.count > 0) await cpFetch('/api/v1/admin/persistedThreads', { method: 'DELETE' });
             loadPersistedThreads();
         }));
         status.textContent = s.count > 0 ? `${s.count} saved conversation(s), ${fmtBytes(s.bytes)}.` : (enabled ? 'Nothing saved yet.' : '');
