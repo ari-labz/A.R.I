@@ -1,3 +1,4 @@
+import { ensureViewer } from "../viewer"
 import { marked } from "marked"
 import hljs from "highlight.js"
 import "highlight.js/styles/vs2015.css"
@@ -76,58 +77,9 @@ function renderImageMarkers(s: string): string {
     })
 }
 
-// One viewer shared by every picture and video card: full size, with a download.
-let lightboxReady = false
+// Every picture and video card opens in the one full-screen viewer.
 export function ensureImageLightbox() {
-    if (lightboxReady) return
-    lightboxReady = true
-    const overlay = document.createElement("div")
-    overlay.id = "ari-lightbox"
-    overlay.innerHTML = `<div class="lb-bar"><span class="lb-name"></span><a class="lb-download" download>Download</a><button class="lb-close" type="button">Close</button></div><div class="lb-stage"></div>`
-    document.body.appendChild(overlay)
-    const stage = overlay.querySelector(".lb-stage") as HTMLElement
-    const name = overlay.querySelector(".lb-name") as HTMLElement
-    const download = overlay.querySelector(".lb-download") as HTMLAnchorElement
-
-    const close = () => {
-        overlay.classList.remove("open")
-        stage.innerHTML = ""
-    }
-    const open = (src: string, fileName: string, isVideo: boolean) => {
-        stage.innerHTML = ""
-        const media = document.createElement(isVideo ? "video" : "img") as HTMLImageElement | HTMLVideoElement
-        media.src = src
-        if (media instanceof HTMLVideoElement) {
-            media.controls = true
-            media.autoplay = true
-            media.loop = true
-            media.playsInline = true
-        }
-        stage.appendChild(media)
-        name.textContent = fileName
-        download.href = src
-        download.download = fileName
-        overlay.classList.add("open")
-    }
-
-    // Clicking the dark space around the picture closes it; clicking the picture itself does not.
-    overlay.addEventListener("click", e => {
-        if (e.target === overlay || e.target === stage || (e.target as Element).closest(".lb-close")) close()
-    })
-    document.addEventListener("keydown", e => {
-        if (e.key === "Escape" && overlay.classList.contains("open")) close()
-    })
-    document.addEventListener("click", e => {
-        const target = e.target as Element
-        const image = target.closest(".tool-card--image") as HTMLElement | null
-        if (image?.dataset.imageSrc) {
-            open(image.dataset.imageSrc, image.dataset.imageName ?? "image", false)
-            return
-        }
-        const video = target.closest(".tool-card-video-open") as HTMLElement | null
-        if (video?.dataset.videoSrc)
-            open(video.dataset.videoSrc, video.dataset.videoName ?? "video", true)
-    })
+    ensureViewer()
 }
 
 function decodeMarkerLabel(s: string): string {

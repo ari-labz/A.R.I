@@ -314,7 +314,7 @@ public static class SessionRecorder
 
             if (config.IncludeFullRequests)
             {
-                using JsonDocument doc = JsonDocument.Parse(json);
+                using JsonDocument doc = JsonDocument.Parse(RequestCopy.WithoutPictures(json));
                 payload["body"] = doc.RootElement.Clone();
             }
 

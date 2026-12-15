@@ -1,4 +1,3 @@
-import { useState } from "react"
 import type { Attachment } from "../hooks/useThreads"
 
 interface Props {
@@ -11,8 +10,6 @@ interface Props {
 }
 
 export default function ThreadPanel({ open, attachments, activeThread, onClose, onAttach, onRemove }: Props) {
-    const [lightbox, setLightbox] = useState<string | null>(null)
-
     function downloadLog() {
         if (!activeThread) return
         const a = document.createElement("a")
@@ -56,7 +53,7 @@ export default function ThreadPanel({ open, attachments, activeThread, onClose, 
                             {attachments.some(a => a.isImage && a.url) && (
                                 <div className="attachment-image-grid">
                                     {attachments.filter(a => a.isImage && a.url).map(a => (
-                                        <div key={a.name} className="attachment-thumb-wrap" title={a.name} onClick={() => setLightbox(a.url!)}>
+                                        <div key={a.name} className="attachment-thumb-wrap" title={a.name}>
                                             <img src={a.url} alt={a.name} className="attachment-thumb" />
                                         </div>
                                     ))}
@@ -78,11 +75,6 @@ export default function ThreadPanel({ open, attachments, activeThread, onClose, 
                 </div>
             </div>
         </aside>
-        {lightbox && (
-            <div className="attachment-lightbox" onClick={() => setLightbox(null)}>
-                <img src={lightbox} alt="Full size" />
-            </div>
-        )}
         </>
     )
 }

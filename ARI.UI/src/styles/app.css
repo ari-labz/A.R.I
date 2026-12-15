@@ -402,13 +402,6 @@ html[data-brand-sidebar-derived] #sidebar-wordmark { filter: brightness(0) inver
 .attachment-thumb { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity .15s; }
 .attachment-thumb-wrap:hover .attachment-thumb { opacity: 0.85; }
 
-/* Fullscreen lightbox */
-.attachment-lightbox {
-    position: fixed; inset: 0; z-index: 9999;
-    background: var(--col-attachment-lightbox-colour); cursor: zoom-out;
-    display: flex; align-items: center; justify-content: center;
-}
-.attachment-lightbox img { max-width: 90vw; max-height: 90vh; border-radius: 6px; box-shadow: 0 8px 40px var(--col-attachment-lightbox-img-colour); }
 
 /* ── topbar-toggle (collapsed sidebar button) ───────────── */
 #topbar-toggle {
@@ -1997,14 +1990,6 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .tool-card-video-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .tool-card-video-open { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
 .tool-card--image { cursor: zoom-in; }
-#ari-lightbox { display: none; position: fixed; inset: 0; z-index: 9999; flex-direction: column; background: var(--col-markdown-viewer-line-56-background); }
-#ari-lightbox.open { display: flex; }
-#ari-lightbox .lb-bar { display: flex; gap: 10px; align-items: center; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); color: #fff; font-size: 13px; }
-#ari-lightbox .lb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; }
-#ari-lightbox .lb-download, #ari-lightbox .lb-close { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; cursor: pointer; text-decoration: none; }
-#ari-lightbox .lb-download { background: #fff; color: #000; font-weight: 600; }
-#ari-lightbox .lb-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 16px; cursor: zoom-out; }
-#ari-lightbox .lb-stage img, #ari-lightbox .lb-stage video { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: 0 8px 40px var(--col-markdown-viewer-line-58-shadow); cursor: default; }
 
 /* Running background tasks: a pill above the composer that opens a list. */
 #running-tasks { max-width: var(--col-max); margin: 0 auto 8px; position: relative; display: flex; flex-direction: column; align-items: flex-start; }
@@ -2028,3 +2013,33 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .running-task-time { font-size: 12px; opacity: .65; font-variant-numeric: tabular-nums; }
 .running-task-spinner { width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; opacity: .7; animation: running-task-spin .9s linear infinite; }
 @keyframes running-task-spin { to { transform: rotate(360deg); } }
+
+/* The one picture viewer (src/viewer.ts). Dark in every theme: it is about the picture. */
+html.av-open { overflow: hidden; }
+#ari-viewer { display: none; position: fixed; inset: 0; z-index: 10000; flex-direction: column; background: #05090b; color: #fff; user-select: none; -webkit-user-select: none; }
+#ari-viewer.open { display: flex; }
+#ari-viewer [hidden] { display: none !important; }
+#ari-viewer .av-bar { display: flex; align-items: center; gap: 8px; padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left)); }
+#ari-viewer .av-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: rgba(255,255,255,.11); color: #fff; font: inherit; font-weight: 500; text-decoration: none; cursor: pointer; }
+#ari-viewer .av-btn:hover { background: rgba(255,255,255,.2); }
+#ari-viewer .av-btn:focus-visible, #ari-viewer .av-nav:focus-visible { outline: 2px solid #8ec0cd; outline-offset: 2px; }
+#ari-viewer svg { width: 20px; height: 20px; flex: none; }
+#ari-viewer .av-title { flex: 1; min-width: 0; line-height: 1.25; }
+#ari-viewer .av-title b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ari-viewer .av-title small { color: #b8cbd2; font-size: 13px; }
+#ari-viewer .av-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+#ari-viewer .av-stage.zoomed { cursor: grab; }
+#ari-viewer .av-stage img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform; border-radius: 4px; box-shadow: 0 10px 50px rgba(0,0,0,.6); pointer-events: none; }
+#ari-viewer .av-video { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); object-fit: contain; }
+#ari-viewer .av-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border: 0; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; display: grid; place-items: center; cursor: pointer; }
+#ari-viewer .av-nav svg { width: 24px; height: 24px; }
+#ari-viewer .av-prev { left: max(12px, env(safe-area-inset-left)); }
+#ari-viewer .av-next { right: max(12px, env(safe-area-inset-right)); }
+#ari-viewer .av-zoom { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,.55); }
+#ari-viewer .av-pct { min-width: 52px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+#ari-viewer .av-strip { display: flex; gap: 6px; overflow-x: auto; padding: 10px max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-bottom)); scrollbar-width: none; }
+#ari-viewer .av-strip button { flex: none; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; line-height: 0; opacity: .55; background: none; cursor: pointer; }
+#ari-viewer .av-strip button.on { border-color: #8ec0cd; opacity: 1; }
+#ari-viewer .av-strip img { width: 64px; height: 64px; object-fit: cover; }
+#ari-viewer.open:not(:has(.av-strip:not([hidden]))) .av-zoom { bottom: calc(16px + env(safe-area-inset-bottom)); }
+@media (max-width: 640px) { #ari-viewer .av-btn span { display: none; } #ari-viewer .av-nav { width: 44px; height: 44px; } }

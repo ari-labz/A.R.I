@@ -82,8 +82,6 @@
     --col-attachment-item-remove-colour: rgba(255,255,255,.55);
     --col-attachment-item-remove-hover-colour: #ffffff;
     --col-attachment-thumb-wrap-colour: rgba(0,0,0,.25);
-    --col-attachment-lightbox-colour: rgba(0,0,0,.88);
-    --col-attachment-lightbox-img-colour: #000000aa;
     --col-win-controls-button-colour: rgba(180,180,180,0.7);
     --col-win-controls-button-hover-colour: #ffffff;
     --col-win-controls-button-hover-colour-2: rgba(255,255,255,0.08);
@@ -851,8 +849,6 @@
     --col-app-line-1431-text: #ffffff;
     --col-messages-line-449-text: #8e8ea0;
     --col-messages-line-465-text: #8e8ea0;
-    --col-markdown-viewer-line-56-background: rgba(0,0,0,.85);
-    --col-markdown-viewer-line-58-shadow: #000000aa;
     --col-login-screen-line-158-background: #f4f6f7;
     --col-login-screen-line-163-background: #ffffff;
     --col-login-screen-line-165-shadow: rgba(16,22,24,0.10);

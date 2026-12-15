@@ -1361,7 +1361,7 @@ public abstract class Agent
         if (dynamicInjected)
             turn.Messages.RemoveAt(turn.Messages.Count - 1);
 
-        turn.AriResponse.Data.DebugRequestJson = json;
+        turn.AriResponse.Data.DebugRequestJson = RequestCopy.WithoutPictures(json);
         return json;
     }
 
