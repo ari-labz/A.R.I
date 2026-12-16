@@ -158,6 +158,8 @@ export async function createThreadWithMode(projectId?: string | null, pipeline?:
 // The server runs Engram before deleting it.
 export async function closeThread(key: string): Promise<boolean> {
     const res = await apiFetch(`/api/v1/threads/${key}`, { method: "DELETE" })
+    if (res.ok)
+        await window.ARIE2EE?.forgetMedia?.(key)
     return res.ok
 }
 

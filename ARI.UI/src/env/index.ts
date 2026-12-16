@@ -39,6 +39,8 @@ declare global {
       makeVerifier(password: string): Promise<{ salt: string; verifier: string }>
       reauth(username: string, password: string): Promise<{ challengeId: string; a: string; proof: string }>
       clear(): Promise<void>
+      // Drops a closed chat's pictures from this device's encrypted picture store.
+      forgetMedia(threadKey: string): Promise<void>
     }
     electronBridge?: {
       platform: string

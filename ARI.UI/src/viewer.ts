@@ -18,10 +18,15 @@ const ICON: Record<string, string> = {
 }
 const svg = (n: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`
 
+// A picture's own address, not the local blob public/e2ee.js shows it from once loaded.
+function addressOf(img: HTMLImageElement): string {
+    return img.getAttribute("data-ari-src") ?? (img as HTMLImageElement & { __ariHref?: string }).__ariHref ?? img.src
+}
+
 // Every picture in the chat, top to bottom.
 function chatPictures(): Item[] {
     return [...document.querySelectorAll(".tool-card--image, img.msg-image")].map(el => el instanceof HTMLImageElement
-        ? { src: el.src, name: el.alt || "picture", video: false, from: el }
+        ? { src: addressOf(el), name: el.alt || "picture", video: false, from: el }
         : { src: (el as HTMLElement).dataset.imageSrc ?? "", name: (el as HTMLElement).dataset.imageName ?? "picture", video: false, from: el })
         .filter(i => i.src)
 }
@@ -93,7 +98,11 @@ function show(i: number) {
     const stage = el(".av-stage")
     stage.innerHTML = ""
     const media = document.createElement(it.video ? "video" : "img") as HTMLImageElement | HTMLVideoElement
-    media.src = it.src
+    // public/e2ee.js loads a picture from data-ari-src (sealed, kept encrypted between visits); videos keep their address.
+    if (media instanceof HTMLVideoElement || /^(blob|data):/.test(it.src))
+        media.src = it.src
+    else
+        media.setAttribute("data-ari-src", it.src)
     if (media instanceof HTMLVideoElement) {
         Object.assign(media, { controls: true, autoplay: true, loop: true, playsInline: true })
         media.className = "av-video"
@@ -121,7 +130,7 @@ function open(list: Item[], i: number) {
     if (!root) build()
     returnFocus = document.activeElement as HTMLElement | null
     items = list
-    el(".av-strip").innerHTML = list.map((it, j) => `<button data-i="${j}" aria-label="Picture ${j + 1}"><img src="${encodeURI(decodeURI(it.src)).replace(/"/g, "%22")}" alt="" loading="lazy"></button>`).join("")
+    el(".av-strip").innerHTML = list.map((it, j) => `<button data-i="${j}" aria-label="Picture ${j + 1}"><img data-ari-src="${encodeURI(decodeURI(it.src)).replace(/"/g, "%22")}" alt=""></button>`).join("")
     root!.classList.add("open")
     document.documentElement.classList.add("av-open")
     show(i)
@@ -238,7 +247,8 @@ export function ensureViewer() {
         }
         const card = t.closest(".tool-card--image, img.msg-image, .attachment-thumb-wrap") as HTMLElement | null
         if (!card) return
-        const src = card.dataset.imageSrc ?? (card instanceof HTMLImageElement ? card.src : card.querySelector("img")?.src)
+        const img = card instanceof HTMLImageElement ? card : card.querySelector("img")
+        const src = card.dataset.imageSrc ?? (img ? addressOf(img) : undefined)
         if (!src) return
         const list = chatPictures()
         let i = list.findIndex(it => same(it.src, src))

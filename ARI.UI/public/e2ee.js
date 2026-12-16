@@ -135,7 +135,7 @@
     const ready = idb("readonly", s => s.get(SLOT)).then(k => { keys = k || null }).catch(() => { keys = null })
 
     async function saveKeys(k) { keys = k; try { await idb("readwrite", s => s.put(k, SLOT)) } catch { /* private mode: keys live for this page only */ } }
-    async function clearKeys() { keys = null; try { await idb("readwrite", s => s.delete(SLOT)) } catch { } }
+    async function clearKeys() { keys = null; try { await idb("readwrite", s => s.delete(SLOT)) } catch { } await clearMedia() }
 
     async function seal(key, plain, aad) {
         const nonce = randomBytes(12)
@@ -352,12 +352,93 @@
     PatchedEventSource.prototype = NativeEventSource.prototype
 
     /* ── media and links ───────────────────────────────────────────── */
-    // <img>, <video>, <audio> and links to /api can't be sealed by the browser, so they are fetched sealed here
-    // and pointed at a local blob instead. Links open or download the decrypted file the same way.
+    // <img>, <video> and <audio> pointing at /api can't be sealed by the browser, so they are fetched sealed here and shown
+    // from a local blob. The chat draws pictures with data-ari-src and no src, so the browser never makes the plain request
+    // the server would refuse. Pictures load once they are on or near the screen, the most recently sent first, a few at a
+    // time so the live event stream keeps a connection. Loaded pictures are kept between visits only encrypted, under a key
+    // made on this device that can't be read out of it; signing out deletes the key and everything it locks.
+    const MEDIA_DB = "ari-media", PICS = "pics", META = "meta"
+    const AT_ONCE = 3, PRELOAD = "1500px 0px", MAX_KEPT = 400
     const blobFor = new Map()
+
+    function mediaDb(mode, store, fn) {
+        return new Promise((resolve, reject) => {
+            const open = indexedDB.open(MEDIA_DB, 1)
+            open.onupgradeneeded = () => { open.result.createObjectStore(PICS); open.result.createObjectStore(META) }
+            open.onerror = () => reject(open.error)
+            open.onsuccess = () => {
+                const tx = open.result.transaction(store, mode)
+                const req = fn(tx.objectStore(store))
+                tx.oncomplete = () => { open.result.close(); resolve(req && req.result) }
+                tx.onerror = () => { open.result.close(); reject(tx.error) }
+            }
+        })
+    }
+
+    // Generated here and stored as a CryptoKey that can't be exported, so the kept pictures are unreadable outside this app.
+    let restKey = null
+    function atRestKey() {
+        if (!keys) return Promise.resolve(null)
+        return restKey ??= (async () => {
+            let k = await mediaDb("readonly", META, s => s.get("key")).catch(() => null)
+            if (!k) {
+                k = await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"])
+                await mediaDb("readwrite", META, s => s.put(k, "key")).catch(() => { })
+            }
+            return k
+        })().catch(() => (restKey = null))
+    }
+
+    // A scratchpad picture never changes once saved (each has its own time-stamped name), so a kept copy can't go stale.
+    const keepable = href => { try { return new URL(href).pathname.includes("/scratchpad/") } catch { return false } }
+
+    async function fromRest(href) {
+        const k = await atRestKey()
+        if (!k) return null
+        const e = await mediaDb("readonly", PICS, s => s.get(href)).catch(() => null)
+        if (!e) return null
+        try { return new Blob([await subtle.decrypt({ name: "AES-GCM", iv: e.iv }, k, e.ct)], { type: e.type }) } catch { return null }
+    }
+    async function toRest(href, blob) {
+        const k = await atRestKey()
+        if (!k) return
+        const iv = randomBytes(12)
+        const ct = await subtle.encrypt({ name: "AES-GCM", iv }, k, await blob.arrayBuffer())
+        await mediaDb("readwrite", PICS, s => s.put({ iv, ct, type: blob.type, at: Date.now() }, href)).catch(() => { })
+        trimRest()
+    }
+    // Keeps the newest MAX_KEPT pictures.
+    async function trimRest() {
+        const all = await mediaDb("readonly", PICS, s => s.getAll()).catch(() => null)
+        const names = await mediaDb("readonly", PICS, s => s.getAllKeys()).catch(() => null)
+        if (!all || !names || all.length <= MAX_KEPT) return
+        const old = names.map((n, i) => [n, all[i].at]).sort((a, b) => a[1] - b[1]).slice(0, all.length - MAX_KEPT)
+        await mediaDb("readwrite", PICS, s => { old.forEach(([n]) => s.delete(n)); return null }).catch(() => { })
+    }
+    async function forgetMedia(threadKey) {
+        const part = `/threads/${encodeURIComponent(threadKey)}/`
+        for (const [href, p] of blobFor) if (href.includes(part)) { blobFor.delete(href); p.then(u => URL.revokeObjectURL(u)).catch(() => { }) }
+        const names = await mediaDb("readonly", PICS, s => s.getAllKeys()).catch(() => null)
+        if (names) await mediaDb("readwrite", PICS, s => { names.filter(n => n.includes(part)).forEach(n => s.delete(n)); return null }).catch(() => { })
+    }
+    async function clearMedia() {
+        restKey = null
+        for (const p of blobFor.values()) p.then(u => URL.revokeObjectURL(u)).catch(() => { })
+        blobFor.clear()
+        await new Promise(r => { const d = indexedDB.deleteDatabase(MEDIA_DB); d.onsuccess = d.onerror = d.onblocked = () => r() })
+    }
+
     async function sealedBlobUrl(href) {
         if (blobFor.has(href)) return blobFor.get(href)
-        const p = sealedFetch(href).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.blob() }).then(b => URL.createObjectURL(b))
+        const p = (async () => {
+            const kept = keepable(href) ? await fromRest(href) : null
+            if (kept) return URL.createObjectURL(kept)
+            const r = await sealedFetch(href)
+            if (!r.ok) throw new Error(String(r.status))
+            const b = await r.blob()
+            if (keepable(href)) toRest(href, b).catch(() => { })
+            return URL.createObjectURL(b)
+        })()
         blobFor.set(href, p)
         p.catch(() => blobFor.delete(href))
         return p
@@ -366,22 +447,69 @@
         if (!raw || raw.startsWith("blob:") || raw.startsWith("data:")) return null
         try { const u = new URL(raw, location.href); return shouldSeal(u) ? u.href : null } catch { return null }
     }
-    function fixMedia(el) {
-        const href = sealable(el.getAttribute("src"))
-        if (!href) return
-        sealedBlobUrl(href).then(url => { if (el.getAttribute("src") && sealable(el.getAttribute("src")) === href) el.setAttribute("src", url) }).catch(() => { })
+
+    // Waiting pictures, loaded the most recently sent (furthest down the page) first.
+    const waiting = new Set()
+    let running = 0
+    const newestFirst = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1)
+    function show(el, href, url) { if (el.__ariHref === href && el.getAttribute("src") !== url) el.setAttribute("src", url) }
+    function pump() {
+        while (running < AT_ONCE && waiting.size) {
+            const el = [...waiting].sort(newestFirst)[0]
+            waiting.delete(el)
+            if (!el.isConnected) continue
+            const href = el.__ariHref
+            running++
+            sealedBlobUrl(href).then(url => show(el, href, url)).catch(() => { }).finally(() => { running--; pump() })
+        }
     }
+
+    // Watched against the scrolling part of the chat, so "near the screen" means near what is actually visible.
+    const watchers = new Map()
+    function scrollRoot(el) {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+            const o = getComputedStyle(p).overflowY
+            if (o === "auto" || o === "scroll") return p
+        }
+        return null
+    }
+    function watcherFor(root) {
+        if (!watchers.has(root))
+            watchers.set(root, new IntersectionObserver(entries => {
+                for (const e of entries) {
+                    if (!e.isIntersecting) continue
+                    watchers.get(root).unobserve(e.target)
+                    waiting.add(e.target)
+                }
+                pump()
+            }, { root, rootMargin: PRELOAD }))
+        return watchers.get(root)
+    }
+
+    function track(el) {
+        const lazy = el.getAttribute("data-ari-src")
+        const raw = lazy || el.getAttribute("src")
+        // Without this device's key nothing is sealed, so the address is used as it is.
+        if (!keys) { if (lazy && el.getAttribute("src") !== lazy) el.setAttribute("src", lazy); return }
+        const href = sealable(raw)
+        if (!href || el.__ariHref === href) return
+        el.__ariHref = href
+        if (blobFor.has(href)) { blobFor.get(href).then(url => show(el, href, url)).catch(() => { }); return }
+        if (el.tagName !== "IMG") { waiting.add(el); pump(); return }
+        watcherFor(scrollRoot(el)).observe(el)
+    }
+    const MEDIA = "img[data-ari-src],img[src],video[src],audio[src],source[src]"
     function scan(root) {
-        if (!keys || !root.querySelectorAll) return
-        if (root.matches && root.matches("img[src],video[src],audio[src],source[src]")) fixMedia(root)
-        root.querySelectorAll("img[src],video[src],audio[src],source[src]").forEach(fixMedia)
+        if (!root.querySelectorAll) return
+        if (root.matches && root.matches(MEDIA)) track(root)
+        root.querySelectorAll(MEDIA).forEach(track)
     }
-    new MutationObserver(records => {
+    new MutationObserver(records => ready.then(() => {
         for (const r of records) {
-            if (r.type === "attributes") fixMedia(r.target)
+            if (r.type === "attributes") track(r.target)
             else r.addedNodes.forEach(n => n.nodeType === 1 && scan(n))
         }
-    }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src"] })
+    })).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["src", "data-ari-src"] })
     ready.then(() => scan(document))
 
     document.addEventListener("click", e => {
@@ -525,6 +653,7 @@
         makeVerifier,
         reauth,
         clear: clearKeys,
+        forgetMedia,
         get active() { return !!keys },
     }
 })()

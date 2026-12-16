@@ -54,7 +54,7 @@ export default function ThreadPanel({ open, attachments, activeThread, onClose, 
                                 <div className="attachment-image-grid">
                                     {attachments.filter(a => a.isImage && a.url).map(a => (
                                         <div key={a.name} className="attachment-thumb-wrap" title={a.name}>
-                                            <img src={a.url} alt={a.name} className="attachment-thumb" />
+                                            <img data-ari-src={a.url ?? undefined} alt={a.name} className="attachment-thumb" />
                                         </div>
                                     ))}
                                 </div>

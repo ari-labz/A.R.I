@@ -32,7 +32,7 @@ function renderFileMarkers(s: string): string {
                  + `<button class="tool-card-video-open" type="button" data-video-src="${escHtml(href)}" data-video-name="${escHtml(name)}">Full screen</button></div></div>\n\n`
         if (/\.(png|jpe?g|gif|webp)$/i.test(name))
             return `\n\n<div class="tool-card tool-card--image" data-image-src="${escHtml(href)}" data-image-name="${escHtml(name)}">`
-                 + `<img class="tool-card-image-thumb" src="${escHtml(href)}" alt="${escHtml(name)}" />`
+                 + `<img class="tool-card-image-thumb" data-ari-src="${escHtml(href)}" alt="${escHtml(name)}" />`
                  + `<span>${escHtml(name)}</span></div>\n\n`
         return `\n\n<a class="file-card file-card--download" href="${href}" download="${escHtml(name)}" title="Download ${escHtml(name)}">`
              + `<span class="file-card-icon">${escHtml(ext)}</span>`
@@ -72,7 +72,7 @@ function renderImageMarkers(s: string): string {
     return s.replace(IMAGE_RE, (_, threadKey, filename) => {
         const src = `/api/v1/threads/${encodeURIComponent(threadKey)}/scratchpad/${encodeURIComponent(filename)}`
         return `\n\n<div class="tool-card tool-card--image" data-image-src="${escHtml(src)}" data-image-name="${escHtml(filename)}">`
-             + `<img class="tool-card-image-thumb" src="${escHtml(src)}" alt="${escHtml(filename)}" />`
+             + `<img class="tool-card-image-thumb" data-ari-src="${escHtml(src)}" alt="${escHtml(filename)}" />`
              + `<span>${escHtml(filename)}</span>`
              + `</div>\n\n`
     })
