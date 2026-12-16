@@ -391,7 +391,7 @@ export default function Main({
 }
 
 const VISUAL_MARK = /<!--ari-visual:([^:]+):([^>]+?)-->/g
-const IMAGE_MARK  = /<!--ari-image:([^:]+):([^>]+?)-->/g
+const IMAGE_MARK  = /<!--ari-image:([^>]+):([^:>]+?)-->/g   // split at the last colon: chat IDs can hold one
 function hudWindowsFrom(items: ThreadItem[], since: number): HudWindow[] {
     const found = new Map<string, HudWindow>()
     for (const item of items) {

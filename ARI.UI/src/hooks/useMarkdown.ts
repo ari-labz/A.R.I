@@ -13,8 +13,9 @@ const TOOL_DONE_RE  = /<!--ari-tool-done:([^:]+):([^>]*?)-->/g
 const TOOL_END_RE   = /<!--ari-tool-end:([^:]+):([^>]*?)-->/g
 const TOOL_ERROR_RE = /<!--ari-tool-error:([^:]+):([^:]*):([^>]*?)-->/g
 const TOOL_MODE_RE  = /<!--ari-tool-mode:([^:]+):([^>]*?)-->/g
-const FILE_RE       = /<!--ari-file:([^:]+):([^>]*?)-->/g
-const IMAGE_RE      = /<!--ari-image:([^:]+):([^>]+?)-->/g
+// Chat IDs can hold a colon (Discord DMs are "dm:<id>") but file names can't, so the split is at the last colon.
+const FILE_RE       = /<!--ari-file:([^>]+):([^:>]*?)-->/g
+const IMAGE_RE      = /<!--ari-image:([^>]+):([^:>]+?)-->/g
 const VISUAL_RE     = /<!--ari-visual:([^:]+):([^>]+?)-->/g
 const BROWSER_RE    = /<!--ari-browser:([^>]+?)-->/g
 

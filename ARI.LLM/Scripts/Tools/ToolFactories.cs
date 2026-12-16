@@ -13,7 +13,7 @@ internal static class ToolFactories
         // The one thing GitMulti can't do, since it only discovers repos already there.
         ["git_clone"] = t => t.FilesystemRoot is { } r && !IsVault(t, r) ? new GitClone(r) : null,
 
-        ["deliver_file"]      = t => new DeliverFile(t.Key),
+        ["deliver_file"]      = t => new DeliverFile(t),
         ["create_scratchpad"] = t => new CreateScratchpad(t),
 
         ["preview_file"]   = t => Fs(t) is { } fs ? new PreviewFile(fs)   : null,
