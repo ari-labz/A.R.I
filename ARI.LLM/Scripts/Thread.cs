@@ -262,7 +262,14 @@ public class Thread
 
     internal bool HasInterjections => !Interjections.IsEmpty;
 
-    internal void Interject(string user, string text, List<Attachment> attachments, string? clientId = null) => Interjections.Enqueue((user, text, attachments, clientId));
+    internal void Interject(string user, string text, List<Attachment> attachments, string? clientId = null)
+    {
+        Interjections.Enqueue((user, text, attachments, clientId));
+        InterjectionQueued?.Invoke();
+    }
+
+    // A step still reading the conversation (no output yet) restarts on this, so a new message isn't held for minutes.
+    internal event Action? InterjectionQueued;
 
     // Lets a long-running tool fold in progress.
     internal Func<string, Task>? ToolDisplaySink;

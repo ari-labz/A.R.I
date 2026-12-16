@@ -997,11 +997,22 @@ public abstract class Agent
                         Server!.LaneBusy(lane!, -1);
                     throw;
                 }
+                // A message sent while the model is still reading the conversation (before its first word) restarts the step
+                // with the message in it. Reading can take minutes with a long chat and a picture; the server keeps what it
+                // already read cached, so the restart is cheap. Once output has started, the mid-think checks take over.
+                using CancellationTokenSource interjected = new();
                 using CancellationTokenSource stepCts = slot is null
-                    ? CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, callBegan)
-                    : CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, slot.Preempted, callBegan);
+                    ? CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, callBegan, interjected.Token)
+                    : CancellationTokenSource.CreateLinkedTokenSource(turn.Ct, slot.Preempted, callBegan, interjected.Token);
                 turn.StepCt = stepCts.Token;
                 int reasoningMark = turn.ReasoningBuilder.Length, contentMark = turn.ContentBuilder.Length;
+                void RestartIfStillReading()
+                {
+                    if (!turn.Opts.WarmOnly && turn.ReasoningBuilder.Length == reasoningMark && turn.ContentBuilder.Length == contentMark)
+                        try { interjected.Cancel(); } catch (ObjectDisposedException) { }
+                }
+                if (!thread.Internal)
+                    thread.InterjectionQueued += RestartIfStillReading;
 
                 // A thrown or cancelled step must still release the slot.
                 try
@@ -1058,6 +1069,16 @@ public abstract class Agent
                                     break;
                             }
                     }
+                    catch (OperationCanceledException) when (interjected.IsCancellationRequested && !turn.Ct.IsCancellationRequested)
+                    {
+                        // Nothing was produced yet, so nothing is lost; the next round folds the message in (PrepareStep).
+                        turn.ReasoningBuilder.Length = Math.Min(reasoningMark, turn.ReasoningBuilder.Length);
+                        turn.ContentBuilder.Length   = Math.Min(contentMark, turn.ContentBuilder.Length);
+                        turn.PendingCalls.Clear();
+                        turn.StreamingMarkers.Clear();
+                        Shared.Logger.LogInformation("[{Agent}] ({Thread}) new message while reading — step restarted with it.", Name, turn.Thread.Key);
+                        continue;
+                    }
                     catch (OperationCanceledException) when ((slot is { Preempted.IsCancellationRequested: true } || callBegan.IsCancellationRequested) && !turn.Ct.IsCancellationRequested)
                     {
                         // A live reply is waiting; llama.cpp keeps the prefix cached so the retry is cheap.
@@ -1079,6 +1100,7 @@ public abstract class Agent
                 }
                 finally
                 {
+                    thread.InterjectionQueued -= RestartIfStillReading;
                     slot?.Dispose();
                     if (pooled)
                         Server!.LaneBusy(lane!, -1);
