@@ -89,7 +89,7 @@ internal sealed partial class GraphPipeline
         List<ThreadMessage> chat = thread.GetChatHistory();
         // The one being answered is in the history once it is finished, and not before.
         IEnumerable<ThreadMessage> before = chat.Count > 0 && chat[^1].Role == MessageRole.User ? chat.SkipLast(1) : chat;
-        return before.LastOrDefault(m => m.Role == MessageRole.User) is { } last ? VoiceNotes.Strip(last.Content) : null;
+        return before.LastOrDefault(m => m.Role == MessageRole.User) is { } last ? VoiceNotes.Strip(Thread.WithoutStamp(last.Content)) : null;
     }
 
     // Leaves out the message being answered, which comes after the notes.

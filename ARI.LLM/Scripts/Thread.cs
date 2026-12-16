@@ -377,6 +377,16 @@ public class Thread
     // Recall still working when she started to answer; what it finds goes with the next message.
     internal Task<string?>? LateRecall;
 
+    // Chat services already put "[dd/MM/yyyy HH:mm]" in front of each message (Channels.cs).
+    private static readonly System.Text.RegularExpressions.Regex alreadyStamped = new(@"^\[\d{2}/\d{2}/\d{4} \d{2}:\d{2}\]");
+
+    // A message's own words without the stamp in front, for searches that should match what was said, not when.
+    internal static string WithoutStamp(string content)
+    {
+        System.Text.RegularExpressions.Match m = alreadyStamped.Match(content);
+        return m.Success ? content[m.Length..].TrimStart() : content;
+    }
+
     internal List<ThreadMessage> GetChatHistory(int maxMessages = 0, int maxChars = 0)
     {
         if (contextStartIndex > History.Count)
@@ -395,6 +405,11 @@ public class Thread
                 continue;
 
             string author  = item.AuthorName ?? string.Empty;
+            // Each message from a person carries when it was sent, so Ari knows how long ago something was said and, from the
+            // newest one, what time it is now. Her own replies don't: she would start copying the stamp into them. A stamp never
+            // changes once sent, so the cached part of the conversation stays the same.
+            if (item is Prompt && author != "ARI" && item.Timestamp != DateTime.MinValue && !alreadyStamped.IsMatch(content))
+                content = $"[{item.Timestamp:dd/MM/yyyy HH:mm}] {content}";
             int    itemLen = author.Length + 2 + content.Length;
 
             // So whether ARI checked something is still visible.
