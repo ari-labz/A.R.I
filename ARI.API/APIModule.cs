@@ -139,8 +139,9 @@ public class APIModule : IAsyncDisposable
         Action<StaticFileResponseContext> cacheHeaders = ctx =>
         {
             string file = ctx.File.Name;
-            // Changed from the control panel, so they revalidate instead of caching for a year.
-            if (file is "index.html" or "sw.js" or "controlpanel.html" or "brain.html" or "logo-black.png" or "logo-white.png" or "BlackCode.png"
+            // Changed from the control panel, so they revalidate instead of caching for a year. e2ee.js keeps one name across
+            // versions, so a cached old copy would run against a newer page.
+            if (file is "index.html" or "sw.js" or "e2ee.js" or "controlpanel.html" or "brain.html" or "logo-black.png" or "logo-white.png" or "BlackCode.png"
                 or "theme.js" or "colours.css" or "colours.json")
             {
                 ctx.Context.Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";

@@ -460,8 +460,17 @@
             if (!el.isConnected) continue
             const href = el.__ariHref
             running++
-            sealedBlobUrl(href).then(url => show(el, href, url)).catch(() => { }).finally(() => { running--; pump() })
+            sealedBlobUrl(href).then(url => show(el, href, url)).catch(() => retry(el, href)).finally(() => { running--; pump() })
         }
+    }
+
+    // A dropped connection or a busy server shouldn't leave a picture blank for good.
+    function retry(el, href) {
+        const tries = (el.__ariTries || 0) + 1
+        el.__ariTries = tries
+        if (tries > 4 || el.__ariHref !== href)
+            return
+        setTimeout(() => { if (el.isConnected && el.__ariHref === href) { waiting.add(el); pump() } }, 1500 * tries)
     }
 
     // Watched against the scrolling part of the chat, so "near the screen" means near what is actually visible.

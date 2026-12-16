@@ -567,7 +567,25 @@ export default function App() {
             if (!res?.ok) return
             const { serverOutdated, serverVersion: ver } = await res.json()
             setOutdated(!!serverOutdated)
-            if (typeof ver === "string" && ver) setServerVersion(ver.replace(/^v/i, ""))
+            if (typeof ver === "string" && ver) {
+                setServerVersion(ver.replace(/^v/i, ""))
+                reloadIfUpdated(ver.replace(/^v/i, ""))
+            }
+        }
+
+        // A page left open through a server update keeps running the old code, so it reloads itself once the server
+        // runs a different version, but only while nothing typed would be lost.
+        function reloadIfUpdated(running: string) {
+            if (!__ARI_VERSION__ || running === __ARI_VERSION__)
+                return
+            const typed = [...document.querySelectorAll("textarea")].some(t => t.value.trim().length > 0)
+            // Once per server version: if the two ever disagree in form, the page mustn't reload forever.
+            let reloadedFor: string | null = null
+            try { reloadedFor = sessionStorage.getItem("ari-reloaded-for") } catch { }
+            if (typed || reloadedFor === running)
+                return
+            try { sessionStorage.setItem("ari-reloaded-for", running) } catch { }
+            window.location.reload()
         }
 
         // A fresh install has none running by design, so the composer says so.

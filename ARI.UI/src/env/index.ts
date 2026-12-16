@@ -30,6 +30,9 @@ export interface AriEnvironment {
 }
 
 declare global {
+  // The server version this build belongs to (vite.config.ts reads it from manifest.json).
+  const __ARI_VERSION__: string
+
   interface Window {
     // public/e2ee.js: encrypted sign-in and this device's sealed /api traffic.
     ARIE2EE: {
