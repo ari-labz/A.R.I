@@ -1,3 +1,5 @@
+using ARI.Common;
+using Microsoft.Extensions.Logging;
 using System.Buffers.Binary;
 using System.Security.Claims;
 using System.Text;
@@ -221,6 +223,9 @@ public class E2eeMiddleware(RequestDelegate next)
     // a stale or repeated request is refused without that, since the key itself is fine.
     private static async Task Refuse(HttpContext ctx, string message, bool signOut = true)
     {
+        // So a device that keeps getting signed out shows which request did it.
+        Shared.Logger.LogWarning("[E2EE] refused {Method} {Path}{SignOut}: {Reason} (client: {Agent})", ctx.Request.Method, ctx.Request.Path.Value,
+            signOut ? ", signing the device out" : "", message, ctx.Request.Headers.UserAgent.ToString() is { Length: > 0 } ua ? ua[..Math.Min(80, ua.Length)] : "unknown");
         ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
         await ctx.Response.WriteAsJsonAsync(new { error = message, e2eeRequired = true, e2eeSignOut = signOut });
     }

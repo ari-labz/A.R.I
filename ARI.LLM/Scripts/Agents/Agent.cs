@@ -63,6 +63,12 @@ public abstract class Agent
     [JsonIgnore] internal NamedSlot? Slot   { get; set; }
     [JsonIgnore] internal LLMQueue? Queue { get; set; }
 
+    // With a unified cache one conversation can use the whole server; otherwise its slot is the limit.
+    private int RealContext(Thread thread) =>
+        Server is null ? BudgetContext
+        : Server.UnifiedCache ? Server.ContextSize
+        : LaneFor(thread)?.ContextLimit ?? Server.ContextSize;
+
     private NamedSlot? LaneFor(Thread thread) =>
         Floating && Server is not null ? Server.AssignedLane(thread.PoolLanes)
         : Slot is null || Server is null ? Slot : Server.LaneFor(Slot, thread.PoolLanes);
@@ -1352,14 +1358,17 @@ public abstract class Agent
         }
 
         // The server's own count includes pictures, which the character count above can't see.
-        if (!turn.WrapUpSent && BudgetContext > 0 && turn.PromptTokens >= BudgetContext * WRAP_UP_PCT / 100)
+        // Measured against what the model server can really hold, not the agent's history budget: ordinary turns
+        // are often bigger than that budget, and comparing to it switched her tools off mid-conversation.
+        int room = RealContext(thread);
+        if (!turn.WrapUpSent && room > 0 && turn.PromptTokens >= room * WRAP_UP_PCT / 100)
         {
             turn.WrapUpSent = true;
             toolsExhausted  = true;
             turn.Messages.Add(new { role = MessageRole.User, content =
                 "[System: you are nearly out of room in this conversation, so your tools are off for the rest of this reply. " +
                 "Tell the user plainly what you did, what you found, and what is left to do, so they can say how to carry on.]" });
-            Shared.Logger.LogWarning("[{Agent}] ({Thread}) context at {Used}/{Limit} tokens — asking for a wrap-up.", Name, thread.Key, turn.PromptTokens, BudgetContext);
+            Shared.Logger.LogWarning("[{Agent}] ({Thread}) context at {Used}/{Limit} tokens — asking for a wrap-up.", Name, thread.Key, turn.PromptTokens, room);
         }
         turn.ToolSchemas = null;
         if (!toolsExhausted && thread.tools.Count > 0)
