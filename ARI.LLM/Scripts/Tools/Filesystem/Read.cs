@@ -50,6 +50,10 @@ internal class Read : Tool
         if (IsUrl(path))
             return await ReadWeb(path);
 
+        // Shell can already read outside the project, so read_file can too, with the same OK from the owner.
+        if (fs is ServerFileSystem && fs.WriteTarget(path) is null && path.Length > 0)
+            return await ReadOutside(path, argsJson);
+
         if (DocumentReader.Extensions.Contains(Extension(path)) || await SniffsAsDocument(path))
             return await new ReadDocument(fs).Execute(argsJson);
 
@@ -81,6 +85,21 @@ internal class Read : Tool
         {
             return $"[Error reading {path}: {ex.Message}]";
         }
+    }
+
+    private async Task<ToolResult> ReadOutside(string path, string argsJson)
+    {
+        if (Owner is null || !Owner.IsAdminChat)
+            return "[Error: only the owner, chatting in the app, can read files outside the project.]";
+        string full = Path.GetFullPath(path.StartsWith('~') ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.TrimStart('~', '/')) : path);
+        string folder = Path.GetDirectoryName(full) ?? full;
+        if (await ShellGate.Approve(Owner, "Read a file outside the project", full, allowListed: false, codeKey: "read " + (folder.Length > 90 ? "…" + folder[^89..] : folder)) is { } refusal)
+            return refusal;
+        // Read through a view rooted at the file's folder, so windows, documents and images all work as usual.
+        ServerFileSystem outside = new(folder, CancellationToken.None, snapshotSource: () => Owner.Snapshots);
+        string inner = JsonSerializer.Serialize(JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(argsJson)!
+            .ToDictionary(kv => kv.Key, kv => kv.Key == "path" ? JsonSerializer.SerializeToElement(Path.GetFileName(full)) : kv.Value));
+        return await new Read(outside).Execute(inner);
     }
 
     private static string? OtherReader(string ext) => ext switch

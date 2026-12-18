@@ -87,6 +87,12 @@ public abstract class Agent
     private const int MAX_DEGRADE_EVENTS = 5;
     // How many times a spent reply budget is continued before the turn ends.
     private const int    MAX_BUDGET_CONTINUES = 3;
+    // Past this share of the context she is asked to stop and report, before the model server cuts her off.
+    private const int    WRAP_UP_PCT          = 85;
+    // Tool steps in a row with nothing said to the user before she's asked for a one-line update.
+    private const int    SILENT_STEPS_UPDATE  = 6;
+    // A rough size for one picture in the prompt; text is counted from its characters.
+    private const int    IMAGE_TOKENS_ESTIMATE = 1500;
     // Past this share of the budget it stops even mid-sentence.
     private const double BUDGET_GRACE        = 1.25;
     private const int AVERAGE_RESPONSE_WINDOW = 25;
@@ -379,6 +385,12 @@ public abstract class Agent
                 : $"FACT: {changes} file change(s) were made, and NO build, test or command was run after them. Nothing shows the changes compile, pass tests or work.");
         foreach (string line in RunAndChangeFacts(turn))
             facts.AppendLine(line);
+        // Without this the reflector can repeat an earlier guess about "a cap" as if it were true.
+        int limited = turn.Trace.ToList().Count(t => t.Kind == TraceKind.ToolResult && (t.Text ?? "").StartsWith("[System: ", StringComparison.Ordinal)
+                                                     && ((t.Text ?? "").Contains(" in a row") || (t.Text ?? "").Contains("exact ")));
+        facts.AppendLine(limited == 0
+            ? "FACT: no limit or guard stopped any tool call this turn. Do not add or keep claims that a cap or limit cut the work short."
+            : $"FACT: a repeat guard refused {limited} tool call(s) this turn.");
         return facts.ToString().TrimEnd();
     }
 
@@ -737,6 +749,9 @@ public abstract class Agent
         internal int PeakReplyLength;
         // Edits are measured against the longest reply, so many small cuts can't empty it.
         internal bool EmptyRetried;
+        internal bool WrapUpSent;
+        internal int  SilentSteps;
+        internal int  VisibleAtLastStep;
         // The app's own channel, for [REWRITE] lines.
         internal Func<string, Task>? Control;
         internal readonly StringBuilder ContentBuilder = new();
@@ -1322,6 +1337,30 @@ public abstract class Agent
             Compact(turn.Messages, turn.ToolResultSlots, BudgetContext, CompactHighPct, CompactLowPct, thread.Snapshots);
 
         bool toolsExhausted = ToolsCancelled(turn.ToolTurn) || (MaxToolCalls > 0 && turn.ToolCallCount >= MaxToolCalls);
+
+        // So a long job doesn't leave the user watching silence.
+        if (turn.ToolCallCount > 0 && !thread.Internal)
+        {
+            turn.SilentSteps = turn.VisibleChars > turn.VisibleAtLastStep ? 0 : turn.SilentSteps + 1;
+            turn.VisibleAtLastStep = turn.VisibleChars;
+            if (turn.SilentSteps >= SILENT_STEPS_UPDATE)
+            {
+                turn.SilentSteps = 0;
+                turn.Messages.Add(new { role = MessageRole.User, content =
+                    "[System: you've been working a while without saying anything. Give the user one short line on what you're doing now, then carry on.]" });
+            }
+        }
+
+        // The server's own count includes pictures, which the character count above can't see.
+        if (!turn.WrapUpSent && BudgetContext > 0 && turn.PromptTokens >= BudgetContext * WRAP_UP_PCT / 100)
+        {
+            turn.WrapUpSent = true;
+            toolsExhausted  = true;
+            turn.Messages.Add(new { role = MessageRole.User, content =
+                "[System: you are nearly out of room in this conversation, so your tools are off for the rest of this reply. " +
+                "Tell the user plainly what you did, what you found, and what is left to do, so they can say how to carry on.]" });
+            Shared.Logger.LogWarning("[{Agent}] ({Thread}) context at {Used}/{Limit} tokens — asking for a wrap-up.", Name, thread.Key, turn.PromptTokens, BudgetContext);
+        }
         turn.ToolSchemas = null;
         if (!toolsExhausted && thread.tools.Count > 0)
         {
@@ -2031,6 +2070,7 @@ public abstract class Agent
                 turn.Trace.Add(new TraceStep { Kind = TraceKind.Text, Text = written });
                 turn.ResponseBuilder.Clear();
                 turn.VisibleChars   = 0;
+                turn.VisibleAtLastStep = 0;
                 turn.BudgetReached  = false;
                 turn.BudgetContinues++;
                 turn.Messages.Add(new { role = MessageRole.Assistant, content = written });
@@ -2623,7 +2663,10 @@ public abstract class Agent
 
         if (ShouldBreak(thread, turn.ToolTurn, productiveBatch) || TurnLimits.Runaway(turn.CallCounts))
         {
-            turn.ContentBuilder.Append("\n\n_Stopped — repeated tool calls were not making progress._");
+            // Says what looped, so next turn she knows why she stopped instead of guessing.
+            string what = TurnLimits.LoopedTool(turn.CallCounts) is { } looped ? $"the same {looped} call kept repeating" : "repeated tool calls were not making progress";
+            Shared.Logger.LogWarning("[{Agent}] ({Thread}) turn ended: {What}.", Name, thread.Key, what);
+            turn.ContentBuilder.Append($"\n\n_Stopped — {what}._");
             if (turn.OnDelta is not null)
                 await turn.OnDelta(turn.ContentBuilder.ToString());
             turn.IsStreaming = false;
@@ -3247,6 +3290,11 @@ public abstract class Agent
 
     private static string? ContentOf(object m) => m.GetType().GetProperty("content")?.GetValue(m) as string;
 
+    private static int ImageCount(object m) =>
+        m.GetType().GetProperty("content")?.GetValue(m) is IEnumerable<object> parts
+            ? parts.Count(p => p.GetType().GetProperty("type")?.GetValue(p) as string == "image_url")
+            : 0;
+
     private static void Compact(List<object> messages, List<(int Index, string CallId, string Name, string? Path)> slots,
         int maxContextTokens, int highPct, int lowPct, FileSnapshots? snapshots)
     {
@@ -3257,7 +3305,16 @@ public abstract class Agent
         long target  = (long)(maxContextTokens * (long)CHARS_PER_TOKEN * (lowPct  / 100.0));
         long total   = 0;
         foreach (object m in messages)
-            total += ContentOf(m)?.Length ?? 0;
+            total += ContentOf(m)?.Length ?? ImageCount(m) * (long)IMAGE_TOKENS_ESTIMATE * CHARS_PER_TOKEN;
+
+        // Pictures are the heaviest thing in a turn, so older ones go first; the newest stays so she can still see it.
+        List<int> imageMessages = Enumerable.Range(0, messages.Count).Where(i => ImageCount(messages[i]) > 0).ToList();
+        for (int k = 0; k < imageMessages.Count - 1 && total > trigger; k++)
+        {
+            int i = imageMessages[k];
+            total -= ImageCount(messages[i]) * (long)IMAGE_TOKENS_ESTIMATE * CHARS_PER_TOKEN;
+            messages[i] = new { role = MessageRole.User, content = "[Earlier image omitted to save context. Read it again if you still need to see it.]" };
+        }
 
         // Down to the low watermark, so it doesn't re-stub and re-prefill every turn.
         if (total <= trigger)

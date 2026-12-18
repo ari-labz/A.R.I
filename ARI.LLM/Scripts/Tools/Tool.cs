@@ -73,8 +73,12 @@ public abstract partial class Tool
         return Task.FromResult(AsyncToolJobs.Start(thread, this, argsJson));
     }
 
+    // The chat this tool was registered for, for tools that need to ask its owner something.
+    protected Thread? Owner { get; private set; }
+
     internal void Register(Thread thread)
     {
+        Owner = thread;
         thread.toolAccess[Name] = Access;
         thread.toolTooLarge[Name] = TooLarge;
         thread.RegisterTool(Name, Schema, argsJson => Dispatch(thread, argsJson), Display, DisplayAfter, StreamingDisplay,

@@ -485,6 +485,27 @@ public static class CommandPolicy
 
     private static CommandSegment AnalyzeSegment(string seg) => AnalyzeTokens(Tokenize(seg), seg, 0);
 
+    /// <summary>
+    /// What a dangerous command does, without what it does it to: the program and its flags ("rm -rf",
+    /// "git push --force"). Allowing one in a chat then allows it on any path in that chat.
+    /// </summary>
+    public static string DangerShape(string seg)
+    {
+        List<string> tokens = Tokenize(seg);
+        if (tokens.Count == 0)
+            return seg.Trim();
+        string prog = ProgramName(tokens[0]);
+        List<string> rest = tokens.Skip(1).ToList();
+        string head = prog;
+        if (prog == "git" && ParseGit(tokens) is { Sub: { } sub } git)
+        {
+            head = $"git {sub}";
+            rest = git.Args;
+        }
+        IEnumerable<string> flags = rest.Where(t => t.StartsWith('-')).Select(t => t.Split('=')[0]).Distinct().OrderBy(t => t, StringComparer.Ordinal);
+        return string.Join(' ', new[] { head }.Concat(flags));
+    }
+
     private static CommandSegment AnalyzeTokens(List<string> tokens, string seg, int depth)
     {
         if (tokens.Count == 0)

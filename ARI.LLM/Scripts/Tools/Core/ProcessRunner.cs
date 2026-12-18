@@ -202,7 +202,8 @@ internal static class ShellGate
         foreach (CommandSegment found in CommandPolicy.NeedingDecision(command, AllowList))
         {
             bool threadOnly = found.Tier is CommandTier.Dangerous or CommandTier.Opaque;
-            string threadKey = "! " + found.Text;
+            // Opaque commands can't be summarised safely, so those are remembered word for word.
+            string threadKey = "! " + (found.Tier == CommandTier.Dangerous ? CommandPolicy.DangerShape(found.Text) : found.Text);
             if (threadOnly && ThreadCommandAllowlist.Contains(thread.Key, threadKey))
                 continue;
             CommandSegment segment = threadOnly ? found with { ThreadScoped = true } : found;

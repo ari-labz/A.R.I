@@ -301,6 +301,16 @@ internal static class CodeReview
         return null;
     }
 
+    // A diff alone can't show what was left out, so the reviewer also sees what was promised.
+    private static string PlanContext(Thread thread)
+    {
+        string plan = thread.HandoffPayload is { Length: > 0 } p ? $"APPROVED PLAN:\n{p}\n\n" : "";
+        string list = Todo.ListFor(thread.Key) is { Length: > 0 } l ? $"HER CHECKLIST NOW:\n{l}\n\n" : "";
+        if (plan.Length == 0 && list.Length == 0)
+            return "";
+        return plan + list + "If a step of the plan or an unticked checklist line has not been done in the changes below, Fail and say which.\n\nCHANGES:\n";
+    }
+
     internal static async Task Run(Thread thread, string message, string report, string? root, Func<List<string>> filesThisTurn, Func<string, Task<string>> again, Func<string, CustomAgent?> agentByName, CancellationToken ct)
     {
         PipelineGraph? graph = LLMModule.CodeGraph;
@@ -333,7 +343,7 @@ internal static class CodeReview
                 ReviewLoop ask = new()
                 {
                     Chat = thread, Reviewer = reviewer, Writer = reviewer, ReviewerReplyPort = replyPort, Message = message, MaxRounds = max, LoopPathway = back?.FromPort,
-                    ReviewerInputs = () => new(StringComparer.OrdinalIgnoreCase) { ["changes"] = changes, ["conventions"] = conventions },
+                    ReviewerInputs = () => new(StringComparer.OrdinalIgnoreCase) { ["changes"] = PlanContext(thread) + changes, ["conventions"] = conventions },
                 };
                 (choice, Dictionary<string, string> args) = await ask.AskOnce(report, round, fails >= max, ct);
                 reason = args.GetValueOrDefault("reason") ?? args.Values.FirstOrDefault() ?? "";

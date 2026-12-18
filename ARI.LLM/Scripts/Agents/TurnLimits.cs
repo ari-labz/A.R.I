@@ -17,6 +17,10 @@ internal static class TurnLimits
     private const int STREAK_STOP = 8;
     private const string LAST_TOOL_KEY = "\u0001last";
     private const string STREAK_KEY = "\u0001streak";
+    // Refused exact repeats in a row: past this the model isn't reading the refusals, so the turn ends.
+    private const int DUPLICATE_STOP = 3;
+    private const string DUPES_KEY = "\u0001dupes";
+    private const string LOOPED_KEY = "\u0001looped:";
 
     private static readonly HashSet<string> repeatsAllowed = new(StringComparer.OrdinalIgnoreCase)
         { "jobs", "generate_image", "shell", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff" };
@@ -39,22 +43,58 @@ internal static class TurnLimits
             counts.Remove(STREAK_KEY);
             return null;
         }
-        int streak = streakExempt.Contains(tool) ? 1 : counts.ContainsKey(LAST_TOOL_KEY + tool) ? counts.GetValueOrDefault(STREAK_KEY) + 1 : 1;
+        // A call that names a file is about that file: writing file after file is progress, rewriting one file over and over is the loop.
+        string subject = PathOf(argsJson) is { } path ? tool + "\u0000" + path : tool;
+        int streak = streakExempt.Contains(tool) ? 1 : counts.ContainsKey(LAST_TOOL_KEY + subject) ? counts.GetValueOrDefault(STREAK_KEY) + 1 : 1;
         foreach (string last in counts.Keys.Where(k => k.StartsWith(LAST_TOOL_KEY)).ToList())
             counts.Remove(last);
-        counts[LAST_TOOL_KEY + tool] = 1;
+        counts[LAST_TOOL_KEY + subject] = 1;
         counts[STREAK_KEY] = streak;
         if (streak >= STREAK_WARN)
+        {
+            Looped(counts, tool);
             return $"[System: that is {streak} {tool} calls in a row, and it isn't moving the task on. If the tool you need isn't in your list, call tool_search to load it; otherwise reply to the user.]";
+        }
 
         string key = tool + "\u0000" + argsJson.Trim();
         int same = counts.TryGetValue(key, out int s) ? s : 0;
         if (same >= IDENTICAL_LIMIT)
+        {
+            counts[DUPES_KEY] = counts.GetValueOrDefault(DUPES_KEY) + 1;
+            Looped(counts, tool);
             return $"[System: you have already made this exact {tool} call {same} times in this reply. It won't give a different answer; use what you have, change the arguments, or reply to the user.]";
+        }
         counts[key] = same + 1;
+        counts.Remove(DUPES_KEY);
         return null;
     }
 
+    private static string? PathOf(string argsJson)
+    {
+        try
+        {
+            using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(argsJson);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                   && doc.RootElement.TryGetProperty("path", out System.Text.Json.JsonElement p)
+                   && p.ValueKind == System.Text.Json.JsonValueKind.String
+                ? p.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
     // Ends the turn once a nudged loop carries on regardless.
-    internal static bool Runaway(Dictionary<string, int> counts) => counts.GetValueOrDefault(STREAK_KEY) >= STREAK_STOP;
+    internal static bool Runaway(Dictionary<string, int> counts) =>
+        counts.GetValueOrDefault(STREAK_KEY) >= STREAK_STOP || counts.GetValueOrDefault(DUPES_KEY) >= DUPLICATE_STOP;
+
+    /// <summary>The tool a loop was stuck on, for the note that ends the turn.</summary>
+    internal static string? LoopedTool(Dictionary<string, int> counts) =>
+        counts.Keys.FirstOrDefault(k => k.StartsWith(LOOPED_KEY))?[LOOPED_KEY.Length..];
+
+    private static void Looped(Dictionary<string, int> counts, string tool)
+    {
+        foreach (string old in counts.Keys.Where(k => k.StartsWith(LOOPED_KEY)).ToList())
+            counts.Remove(old);
+        counts[LOOPED_KEY + tool] = 1;
+    }
 }

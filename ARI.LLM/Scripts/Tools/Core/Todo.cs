@@ -13,6 +13,14 @@ public class Todo : Tool
 
     private static readonly ConcurrentDictionary<string, string> lists = new();
 
+    /// <summary>The conversation's current checklist, or null if it has none.</summary>
+    internal static string? ListFor(string conversationId) => lists.TryGetValue(conversationId, out string? list) ? list : null;
+
+    /// <summary>True while the conversation's checklist still has steps that aren't done.</summary>
+    internal static bool Unfinished(string conversationId) =>
+        lists.TryGetValue(conversationId, out string? list)
+        && list.Split('\n').Any(l => l.StartsWith("[ ]") || l.StartsWith("[~]"));
+
     public override Task<string> Run()
     {
         string[] lines = Items.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

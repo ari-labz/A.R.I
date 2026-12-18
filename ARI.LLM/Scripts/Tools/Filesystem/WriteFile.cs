@@ -86,6 +86,9 @@ internal sealed class WriteFile : Tool
         catch { }
 
         ToolResult result = await fs.Write(argsJson).AsMutationResult();
+        // She knows what she just wrote, so editing it next doesn't need a read first.
+        if (result.Text.StartsWith("Successfully", StringComparison.Ordinal))
+            fs.MarkRead(argsJson);
 
         if (path is not null)
         {

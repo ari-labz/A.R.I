@@ -91,7 +91,8 @@ internal sealed class CodePipeline : Pipeline
             if (approve)
                 thread.SafeMode = false;
         }
-        else
+        // A message in the middle of a build ("carry on", "why did you stop?") doesn't cancel the approved plan.
+        else if (!(thread.Phase == CodePhase.Development && Todo.Unfinished(threadKey)))
             thread.Phase = CodePhase.Planning;
 
         bool remote = thread.HasClientTools;

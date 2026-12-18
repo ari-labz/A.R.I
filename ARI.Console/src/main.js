@@ -168,6 +168,14 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => app.quit())
 
+// Ended by a signal (kill, logout, shutdown) instead of closing the window: the server must still stop.
+for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+    process.on(sig, () => {
+        quitting = true
+        stopServer().finally(() => app.exit(0))
+    })
+}
+
 // ── IPC ─────────────────────────────────────────────────────────────────────────
 
 ipcMain.handle("state",   () => ({ status, version: serverVersion, endpoint: endpoint() }))
