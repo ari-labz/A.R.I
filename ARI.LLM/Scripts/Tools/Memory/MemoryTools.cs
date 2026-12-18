@@ -232,13 +232,16 @@ internal sealed class RecallMemory(Thread? thread = null) : Tool
             return Task.FromResult<ToolResult>($"'{note.Title}' exists but has no content yet.");
         if (thread is not null)
             MoodAnchors.Light(thread.Key, note);
+        // The date lives in the note's header, which the note's lines leave out.
+        string happened = note.HappenedText is { } h ? $"[{note.Title} happened {h}]\n" : "";
         if (thread?.Lines is { } numbered)
-            return Task.FromResult<ToolResult>(numbered.ShowAll(note));
+            return Task.FromResult<ToolResult>(happened + numbered.ShowAll(note));
         if (thread?.HasInView(content) == true)
             return Task.FromResult<ToolResult>($"{note.Title} is already open above, unchanged.");
         // The memory keeper edits by line number, so it sees them; everyone else reads the note plain.
         bool forEditing = thread?.Key.Contains("engram", StringComparison.OrdinalIgnoreCase) == true;
-        return Task.FromResult<ToolResult>($"# {note.Title}\n\n{note.SensitivityNotice}{(forEditing ? EditMemory.Numbered(content) : content)}");
+        string when = note.HappenedText is { } hd ? $"Happened: {hd}\n\n" : "";
+        return Task.FromResult<ToolResult>($"# {note.Title}\n\n{when}{note.SensitivityNotice}{(forEditing ? EditMemory.Numbered(content) : content)}");
     }
 }
 

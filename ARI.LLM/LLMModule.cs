@@ -1392,8 +1392,10 @@ public class LLMModule : ILLMModule, IDisposable
                 if (Engram.QueuedSnapshots().FirstOrDefault() is not { } file)
                 {
                     if (Engram.QueuedReplays().FirstOrDefault() is { } replay) { if (!await e.RunReplay(replay, IdleForMemory)) await Task.Delay(TimeSpan.FromMinutes(1)); }
-                    else if (Engram.QueuedReworks().FirstOrDefault() is { } job && !await e.RunRework(job, IdleForMemory))
-                        await Task.Delay(TimeSpan.FromMinutes(1));
+                    else if (Engram.QueuedReworks().FirstOrDefault() is { } job) { if (!await e.RunRework(job, IdleForMemory)) await Task.Delay(TimeSpan.FromMinutes(1)); }
+                    // Last in line: answers are rebuilt only once the brain has stopped changing.
+                    else if (Memory.Current is { } memory)
+                        await StandingAnswers.RefreshOne(memory, IdleForMemory);
                     continue;
                 }
                 (string key, string trigger) = Engram.SnapshotInfo(file);
@@ -2536,9 +2538,17 @@ public class LLMModule : ILLMModule, IDisposable
         if (!Directory.Exists(scratchpadRoot))
             return;
 
+        // A kept thread's scratchpad holds its pictures and files, so it survives restarts along with the thread.
+        HashSet<string> kept = new(StringComparer.OrdinalIgnoreCase);
+        foreach (PersistedThreads.Meta meta in PersistedThreads.ListMeta())
+            if (meta.FilesystemRoot is { } root)
+                kept.Add(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar));
+
         int deleted = 0;
         foreach (string dir in Directory.GetDirectories(scratchpadRoot))
         {
+            if (kept.Contains(Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar)))
+                continue;
             try
             {
                 Directory.Delete(dir, recursive: true);
