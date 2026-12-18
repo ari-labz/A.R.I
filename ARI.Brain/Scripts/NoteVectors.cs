@@ -82,18 +82,34 @@ public static class NoteVectors
     }
 
     // The notes closest in meaning to the text, best first, above a floor that keeps loose matches out.
-    public static async Task<List<(Note Note, double Similarity)>> NearestAsync(string text, int limit, double floor, CancellationToken ct = default)
+    public static async Task<List<(Note Note, double Similarity)>> NearestAsync(string text, int limit, double floor, CancellationToken ct = default) =>
+        await EmbedQueryAsync(text, ct) is { } query ? Nearest(query, limit, floor) : new();
+
+    // A message as a search, ready for Nearest and Similarity; null when meaning search is off or failed.
+    public static async Task<float[]?> EmbedQueryAsync(string text, CancellationToken ct = default)
     {
         if (Embed is null || string.IsNullOrWhiteSpace(text))
-            return new();
+            return null;
+        float[][]? q = await Embed(new[] { $"{QUERY_INSTRUCTION}{text.Trim()}" }, ct);
+        return q is { Length: 1 } ? Normalise(q[0]) : null;
+    }
+
+    // Text as something to be found (the way notes are embedded).
+    public static async Task<float[][]?> EmbedPlainAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+    {
+        if (Embed is null || texts.Count == 0)
+            return null;
+        float[][]? v = await Embed(texts, ct);
+        return v is { } got && got.Length == texts.Count ? got.Select(Normalise).ToArray() : null;
+    }
+
+    public static double Similarity(float[] a, float[] b) => a.Length == b.Length ? Dot(a, b) : 0;
+
+    public static List<(Note Note, double Similarity)> Nearest(float[] query, int limit, double floor)
+    {
         LoadIfNeeded();
         if (Count == 0)
             return new();
-
-        float[][]? q = await Embed(new[] { $"{QUERY_INSTRUCTION}{text.Trim()}" }, ct);
-        if (q is not { Length: 1 })
-            return new();
-        float[] query = Normalise(q[0]);
 
         List<(string Name, double Sim)> scored;
         lock (vecLock)

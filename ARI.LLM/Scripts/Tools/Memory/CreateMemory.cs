@@ -26,6 +26,7 @@ internal sealed class CreateMemory(Thread? thread = null, string? conversationKe
                     type           = new { type = "string", description = "Node type, e.g. 'hub', 'person', 'project'. Omit for a plain leaf note." },
                     keywords       = new { type = "array", items = new { type = "string" }, description = "Search keywords beyond the title/aliases. Keywords starting with # are mood anchors: the mood or context the note belongs to, e.g. #intimate, #work, #late-night. In a conversation where a mood is active, notes sharing it come up first." },
                     is_sensitive   = new { type = "boolean", description = "True if the note is entirely about a user's private life. For a note that's mostly ordinary with just one sensitive line or section, leave this false and mark that span with a `> [!sensitive]` callout in content instead." },
+                    happened       = new { type = "string", description = "When the thing this note is about took place, if it's an event or a dated fact: 2026-03-14, 2026-03 for a whole month, or 2026-03-01..2026-03-14. Use the message timestamps to work out dates like \"yesterday\". Not the day you learned it. Omit when it has no date." },
                     commit_message = new { type = "string", description = "One-line summary of what this note captures and why it's being added now." },
                     @new           = new { type = "boolean", description = "Only when create_memory was refused because a note with a close name exists and this really is a different person or thing." },
                     different_event = new { type = "boolean", description = "Only for an event: true when an existing event it was matched with really is a different moment. Events are never duplicated; new detail goes on the existing event." }
@@ -144,8 +145,10 @@ internal sealed class CreateMemory(Thread? thread = null, string? conversationKe
             return Task.FromResult<ToolResult>($"Failed to create note: {ex.Message}");
         }
 
+        string? happened = root.TryGetProperty("happened", out JsonElement hp) && hp.ValueKind == JsonValueKind.String ? hp.GetString() : null;
+        string dateNote = Brain.Stamp(note.Name, null, happened) ? "" : $"\n'happened' wasn't a date I could read ({happened}); use 2026-03-14, 2026-03 or 2026-03-01..2026-03-14.";
         string commitResult = BrainGit.Commit(Brain.VaultRoot, commitMessage, [note.Path, .. pictures]);
-        return Task.FromResult<ToolResult>($"Created '{note.Title}' at {note.Path}.\n{commitResult}");
+        return Task.FromResult<ToolResult>($"Created '{note.Title}' at {note.Path}.\n{commitResult}{dateNote}");
     }
 
     // A note made without a type takes the one its folder implies, so the brain view and the rework can still tell what it is.

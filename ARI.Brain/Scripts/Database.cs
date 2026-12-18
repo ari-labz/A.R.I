@@ -21,7 +21,10 @@ internal static class Database
             content  TEXT NOT NULL,
             type     TEXT,
             updated  TEXT NOT NULL,
-            dirty    INTEGER NOT NULL DEFAULT 0
+            dirty    INTEGER NOT NULL DEFAULT 0,
+            confirmed    INTEGER NOT NULL DEFAULT 1,
+            happenedFrom TEXT,
+            happenedTo   TEXT
         );
         CREATE TABLE connections (
             noteIDFrom INTEGER NOT NULL REFERENCES notes(noteID) ON DELETE CASCADE,
@@ -89,10 +92,14 @@ internal static class Database
                 skippedNotes.Add($"'{title}' — duplicate title; kept '{pathByTitle[title]}', skipped '{path}'");
                 continue;
             }
-            Run(db, "INSERT INTO notes(title, path, content, type, updated) VALUES ($title, $path, $content, $type, $updated)",
+            (DateOnly From, DateOnly To)? happened = Note.ParseHappened(parsed.Happened);
+            Run(db, "INSERT INTO notes(title, path, content, type, updated, confirmed, happenedFrom, happenedTo) VALUES ($title, $path, $content, $type, $updated, $confirmed, $hFrom, $hTo)",
                 ("$title", title), ("$path", path), ("$content", parsed.Body),
                 ("$type", (object?)parsed.Type ?? DBNull.Value),
-                ("$updated", updated.ToString("yyyy-MM-ddTHH:mm:ssZ")));
+                ("$updated", updated.ToString("yyyy-MM-ddTHH:mm:ssZ")),
+                ("$confirmed", parsed.Confirmed),
+                ("$hFrom", happened is { } h1 ? h1.From.ToString("yyyy-MM-dd") : DBNull.Value),
+                ("$hTo", happened is { } h2 ? h2.To.ToString("yyyy-MM-dd") : DBNull.Value));
             idsByName[title]   = LastId(db);
             pathByTitle[title] = path;
         }
@@ -304,6 +311,24 @@ internal static class Database
             """;
         parameters = parameters.Append(("$anchorId", anchorId)).Append(("$maxJumps", (object)maxJumps)).ToArray();
         return Ranked(query, "nearHits", parameters, resultLimit);
+    }
+
+    internal readonly record struct Facts(DateTime Updated, int Confirmed, DateOnly? From, DateOnly? To);
+
+    /// <summary>When each note was written, how often it was confirmed and when its subject happened, for ranking.</summary>
+    internal static Dictionary<long, Facts> NoteFacts()
+    {
+        Dictionary<long, Facts> facts = new();
+        using SqliteConnection db = Open();
+        using SqliteCommand command = db.CreateCommand();
+        command.CommandText = "SELECT noteID, updated, confirmed, happenedFrom, happenedTo FROM notes";
+        using SqliteDataReader reader = command.ExecuteReader();
+        static DateOnly? Day(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : DateOnly.ParseExact(r.GetString(i), "yyyy-MM-dd");
+        while (reader.Read())
+            facts[reader.GetInt64(0)] = new(
+                DateTime.TryParse(reader.GetString(1), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out DateTime u) ? u : DateTime.MinValue,
+                reader.GetInt32(2), Day(reader, 3), Day(reader, 4));
+        return facts;
     }
 
     /// <summary>Every link, both ways. One search walks out from dozens of notes, and asking the database to walk each time took over a second.</summary>

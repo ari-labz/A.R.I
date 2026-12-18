@@ -123,7 +123,8 @@ internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSum
             return new StartingPoints(null, audience, []);
         Memory.MemoryPrep prep = memory.Prepare(thread.GetChatHistory(), message, contextSummary, privacy);
         bool IsOpen(string name) => recall is not null && Brain.GetNote(name) is { } note && recall.HasInView(note.Content);
-        string Mark(string name) => IsOpen(name) ? $"{name} (already open above)" : name;
+        string Mark(string name) => (IsOpen(name) ? $"{name} (already open above)" : name)
+                                    + (Brain.GetNote(name)?.HappenedText is { } when ? $" — happened {when}" : "");
         // The walker has to open a note to use it.
         StringBuilder text = new();
         if (prep.SpeakerNoteName is { Length: > 0 })
