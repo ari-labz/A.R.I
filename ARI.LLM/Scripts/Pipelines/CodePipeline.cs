@@ -91,6 +91,7 @@ internal sealed class CodePipeline : Pipeline
             if (approve)
             {
                 thread.SafeMode = false;
+                thread.PlanApproved = true;
                 foreach (string tool in buildTools)
                     ToolFactories.LoadWithGroup(tool, thread);
             }

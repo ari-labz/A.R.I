@@ -243,7 +243,7 @@ internal static class ShellGate
         const string DENIED = "The owner didn't approve this, so it was not run. Treat that as a stop sign: ask them what they'd like instead. Do not try the same thing through another tool, a different command or smaller pieces.";
         // Once the owner has approved a build plan, the work it needs (installing SDKs and packages, building, running
         // scripts) runs without asking when it runs inside the sandbox. Only privilege, disk and machine-level commands still ask.
-        bool building = sandboxed && thread.Pipeline == ThreadPipeline.Code && thread.Phase == CodePhase.Development;
+        bool building = sandboxed && thread.Pipeline == ThreadPipeline.Code && thread.Phase == CodePhase.Development && thread.PlanApproved;
         if (!allowListed)
         {
             if (building)

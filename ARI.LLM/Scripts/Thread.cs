@@ -128,7 +128,21 @@ public class Thread
 
     public bool AwaitingPlanApproval;
 
-    public CodePhase Phase = CodePhase.Planning;
+    private CodePhase phase = CodePhase.Planning;
+    public CodePhase Phase
+    {
+        get => phase;
+        set
+        {
+            phase = value;
+            // Approval belongs to one build: going back to planning, by any route, ends it.
+            if (value == CodePhase.Planning)
+                PlanApproved = false;
+        }
+    }
+
+    // Set only by the owner approving a plan. Phase can't stand in for it, because the model can start a build itself.
+    public bool PlanApproved;
 
     // Self-contained so the Coder needs nothing else.
     public string? HandoffPayload;
