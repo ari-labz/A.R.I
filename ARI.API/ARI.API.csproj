@@ -26,6 +26,8 @@
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.Extensions" Version="10.0.8" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.8" />
     <PackageReference Include="WebPush" Version="1.0.12" />
+    <!-- WebPush pulls in 10.0.3, which has a known hole (deep JSON can exhaust the stack). -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
   <Target Name="BuildAriUi" BeforeTargets="BeforeBuild">

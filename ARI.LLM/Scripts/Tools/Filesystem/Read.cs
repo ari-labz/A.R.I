@@ -24,7 +24,7 @@ internal class Read : Tool
         function = new
         {
             name        = "read_file",
-            description = "Read a file; the right reader is picked for you. Text and code: by lines, up to 100 per call (start_line, end_line; preview_file shows a code file's outline first). PDF, Word, PowerPoint, Excel: a path alone gives the size and opening, then use pages, find, or sheet and range. Images (a path or URL) are shown to you; .ipynb gives its cells. Each read ends with a coverage note: to review or summarise a file, keep reading until it says the whole file is covered. Never open documents with the shell.",
+            description = "Read a file; the right reader is picked for you. Text and code: by lines, up to 100 per call, or 500 while coding (start_line, end_line; preview_file shows a code file's outline first). PDF, Word, PowerPoint, Excel: a path alone gives the size and opening, then use pages, find, or sheet and range. Images (a path or URL) are shown to you; .ipynb gives its cells. Each read ends with a coverage note: to review or summarise a file, keep reading until it says the whole file is covered. Never open documents with the shell.",
             parameters  = new
             {
                 type       = "object",
@@ -260,7 +260,7 @@ internal class Read : Tool
         catch { return (1, int.MaxValue); }
     }
 
-    internal static string? CheckWindow(string argsJson, string path, int totalLines, bool previewed)
+    internal static string? CheckWindow(string argsJson, string path, int totalLines, bool previewed, int window = WINDOW_LINES)
     {
         (int start, int end) = ExtractRange(argsJson);
 
@@ -268,25 +268,25 @@ internal class Read : Tool
         if (start == 1 && end == int.MaxValue)
         {
             // A whole small file is fine.
-            if (totalLines > 0 && totalLines <= WINDOW_LINES)
+            if (totalLines > 0 && totalLines <= window)
                 return null;
             // The preview gate answers instead.
             if (!previewed)
                 return null;
             string size = totalLines > 0 ? $"{path} has {totalLines} lines. " : "";
-            return $"[Read window] read_file returns at most {WINDOW_LINES} lines per call — pick a range. {size}" +
+            return $"[Read window] read_file returns at most {window} lines per call — pick a range. {size}" +
                    $"Use the preview outline or search_files to target the right section, then read it with " +
-                   $"start_line/end_line. To cover a longer stretch, read consecutive {WINDOW_LINES}-line windows " +
-                   $"(e.g. 1-{WINDOW_LINES}, then {WINDOW_LINES + 1}-{WINDOW_LINES * 2}) — they stack in your context as one continuous view.";
+                   $"start_line/end_line. To cover a longer stretch, read consecutive {window}-line windows " +
+                   $"(e.g. 1-{window}, then {window + 1}-{window * 2}) — they stack in your context as one continuous view.";
         }
 
         int effectiveEnd = totalLines > 0 ? Math.Min(end, totalLines) : end;
-        if (effectiveEnd - start + 1 <= WINDOW_LINES)
+        if (effectiveEnd - start + 1 <= window)
             return null;
         string reqEnd = end == int.MaxValue ? "the end" : end.ToString();
-        return $"[Read window] read_file returns at most {WINDOW_LINES} lines per call — you asked for lines " +
-               $"{start} to {reqEnd}. Read {start}-{start + WINDOW_LINES - 1} now, then continue with " +
-               $"start_line={start + WINDOW_LINES} if you need the next section — consecutive windows stack " +
+        return $"[Read window] read_file returns at most {window} lines per call — you asked for lines " +
+               $"{start} to {reqEnd}. Read {start}-{start + window - 1} now, then continue with " +
+               $"start_line={start + window} if you need the next section — consecutive windows stack " +
                $"in your context as one continuous view.";
     }
 

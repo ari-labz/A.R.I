@@ -8,6 +8,9 @@ internal sealed class FileSnapshots
 
     // Keeps context lean: the model sees the outline first.
     private readonly HashSet<string> previewed = new(StringComparer.OrdinalIgnoreCase);
+    // Lines one read_file may return. Coding raises it, since a small window costs a whole model turn per slice.
+    internal int ReadWindow { get; set; } = Read.WINDOW_LINES;
+
     internal void MarkPreviewed(string absPath) => previewed.Add(absPath);
     internal bool WasPreviewed(string absPath) => previewed.Contains(absPath);
 

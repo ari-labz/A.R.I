@@ -18,7 +18,7 @@ internal static class BrowserHost
     private static readonly ConcurrentDictionary<string, Session> sessions = new();
 
     private const int DEFAULT_WIDTH = 1280;
-    private const int DEFAULT_HEIGHT = 900;
+    internal const int DEFAULT_HEIGHT = 900;
     private const double MAX_SCALE = 2;
     // Sharp enough to read small text, still small enough to send a few times a second.
     private const int SCREEN_QUALITY = 80;
@@ -523,6 +523,7 @@ internal sealed class BrowserTool : Tool
                     selector  = new { type = "string", description = "For click and type: a CSS selector, or text:Some visible words to click an element by its text, or ref:N for item N from the elements action." },
                     text      = new { type = "string", description = "For type: what to type. For press: a key like Enter or Tab. For eval: the JavaScript expression. For handover: what the person should do. For upload: the file name in your working folder (selector = the file input). For wait: a CSS selector to wait for, or milliseconds. For switch: the tab number." },
                     direction = new { type = "string", description = "For scroll: down, up, top or bottom." },
+                    width     = new { type = "integer", description = "For open and screenshot: how wide the window should be in pixels, to see a page the way a phone (390) or a desktop (1280) shows it. It stays that way until you change it." },
                     full_page = new { type = "string", description = "For screenshot: true to capture the whole page, not just what's on screen." },
                 },
                 required = new[] { "action" }
@@ -591,6 +592,11 @@ internal sealed class BrowserTool : Tool
                     await tab.GoToAsync(nu, WaitUntilNavigation.Load);
                 }
                 return $"Opened a new tab ({BrowserHost.SessionOf(thread.Key)!.Tabs.Count} open).";
+            }
+            if (action is "open" or "screenshot" && int.TryParse(Arg("width"), out int windowWidth))
+            {
+                await BrowserHost.PageFor(thread.Key, create: true);
+                await BrowserHost.Resize(thread.Key, windowWidth, BrowserHost.DEFAULT_HEIGHT);
             }
             if (action is "tabs" or "switch")
             {

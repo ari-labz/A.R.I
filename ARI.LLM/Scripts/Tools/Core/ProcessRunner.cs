@@ -29,6 +29,42 @@ internal static class ProcessRunner
         return Prepare(psi, cwd);
     }
 
+    private static readonly string[] toolchainDirs = { ".dotnet", ".dotnet/tools", ".local/bin", ".cargo/bin", ".bun/bin", "go/bin", ".deno/bin", ".volta/bin" };
+
+    // A program started directly (not through a shell) is looked up in her toolchain folders first.
+    internal static string Find(string program)
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (string rel in toolchainDirs)
+        {
+            string candidate = Path.Combine(home, rel, program);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return program;
+    }
+
+    // Tools she installs into her user folder work on the next command, without editing any shell profile.
+    private static void AddToolchains(ProcessStartInfo psi)
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        List<string> found = new();
+        foreach (string rel in toolchainDirs)
+        {
+            string dir = Path.Combine(home, rel);
+            if (Directory.Exists(dir))
+                found.Add(dir);
+        }
+        if (Directory.Exists("/opt/homebrew/bin"))
+            found.Add("/opt/homebrew/bin");
+        string current = psi.Environment.TryGetValue("PATH", out string? path) ? path ?? "" : "";
+        psi.Environment["PATH"] = string.Join(':', found.Append(current));
+        if (Directory.Exists(Path.Combine(home, ".dotnet")))
+            psi.Environment["DOTNET_ROOT"] = Path.Combine(home, ".dotnet");
+    }
+
     internal static ProcessStartInfo Prepare(ProcessStartInfo psi, string cwd)
     {
         psi.WorkingDirectory       = cwd;
@@ -37,23 +73,50 @@ internal static class ProcessRunner
         psi.RedirectStandardError  = true;
         // Closed straight away, so nothing waits for input that will never come.
         psi.RedirectStandardInput  = true;
+        // A compiler or build server left running keeps the sandbox of the project that started it, so the next project's build is refused.
+        psi.Environment["UseSharedCompilation"]    = "false";
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        psi.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         psi.Environment["NO_COLOR"]  = "1";
+        AddToolchains(psi);
         psi.Environment["TERM"]      = "dumb";
         psi.Environment["PAGER"]     = "cat";
         psi.Environment["GIT_PAGER"] = "cat";
         return psi;
     }
 
-    internal static async Task<Result> Run(ProcessStartInfo psi, TimeSpan timeout, CancellationToken ct)
+    // A line starting with this, from a program run with a bridge, is a request the bridge answers on its stdin.
+    internal const string BRIDGE_MARK = "\u001eARI_CALL ";
+
+    internal static async Task<Result> Run(ProcessStartInfo psi, TimeSpan timeout, CancellationToken ct, Func<string, Task<string>>? bridge = null)
     {
         using Process p = OwnProcess.Start(psi);
         StringBuilder sb = new();
         object gate = new();
-        p.OutputDataReceived += (_, e) => { if (e.Data is not null) lock (gate) sb.AppendLine(e.Data); };
+        p.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null)
+                return;
+            if (bridge is not null && e.Data.StartsWith(BRIDGE_MARK, StringComparison.Ordinal))
+            {
+                string request = e.Data[BRIDGE_MARK.Length..];
+                // The program waits for this answer, so requests arrive one at a time.
+                _ = Task.Run(async () =>
+                {
+                    string reply;
+                    try { reply = await bridge(request); }
+                    catch (Exception ex) { reply = System.Text.Json.JsonSerializer.Serialize(new { error = ex.Message }); }
+                    try { await p.StandardInput.WriteLineAsync(reply); await p.StandardInput.FlushAsync(); } catch { }
+                });
+                return;
+            }
+            lock (gate) sb.AppendLine(e.Data);
+        };
         p.ErrorDataReceived  += (_, e) => { if (e.Data is not null) lock (gate) sb.AppendLine(e.Data); };
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
-        try { p.StandardInput.Close(); } catch { }
+        if (bridge is null)
+            try { p.StandardInput.Close(); } catch { }
 
         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout);
@@ -164,22 +227,27 @@ internal static class ShellGate
     internal static async Task<string?> Approve(Thread? thread, string title, string command, bool allowListed = true, string? codeKey = null)
         => (await Decide(thread, title, command, allowListed, codeKey)).Refusal;
 
-    internal static async Task<(string? Refusal, bool Asked)> Decide(Thread? thread, string title, string command, bool allowListed = true, string? codeKey = null)
+    internal static async Task<(string? Refusal, bool Asked)> Decide(Thread? thread, string title, string command, bool allowListed = true, string? codeKey = null, bool sandboxed = false)
     {
         bool asked = false;
-        string? refusal = await DecideCore(thread, title, command, allowListed, codeKey, () => asked = true);
+        string? refusal = await DecideCore(thread, title, command, allowListed, codeKey, sandboxed, () => asked = true);
         return (refusal, asked);
     }
 
-    private static async Task<string?> DecideCore(Thread? thread, string title, string command, bool allowListed, string? codeKey, Action onAsked)
+    private static async Task<string?> DecideCore(Thread? thread, string title, string command, bool allowListed, string? codeKey, bool sandboxed, Action onAsked)
     {
         if (thread is null || !thread.IsAdminChat)
             return "Only the owner, chatting in the app, can run commands.";
         if (AutoApprove)
             return null;
         const string DENIED = "The owner didn't approve this, so it was not run. Treat that as a stop sign: ask them what they'd like instead. Do not try the same thing through another tool, a different command or smaller pieces.";
+        // Once the owner has approved a build plan, the work it needs (installing SDKs and packages, building, running
+        // scripts) runs without asking when it runs inside the sandbox. Only privilege, disk and machine-level commands still ask.
+        bool building = sandboxed && thread.Pipeline == ThreadPipeline.Code && thread.Phase == CodePhase.Development;
         if (!allowListed)
         {
+            if (building)
+                return null;
             if (codeKey is not null)
             {
                 if (ThreadCommandAllowlist.Contains(thread.Key, codeKey))
@@ -201,6 +269,8 @@ internal static class ShellGate
 
         foreach (CommandSegment found in CommandPolicy.NeedingDecision(command, AllowList))
         {
+            if (building && (found.Tier == CommandTier.Allowable || found.Reason == CommandPolicy.SHELL_CODE))
+                continue;
             bool threadOnly = found.Tier is CommandTier.Dangerous or CommandTier.Opaque;
             // Opaque commands can't be summarised safely, so those are remembered word for word.
             string threadKey = "! " + (found.Tier == CommandTier.Dangerous ? CommandPolicy.DangerShape(found.Text) : found.Text);

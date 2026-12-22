@@ -165,7 +165,7 @@ internal sealed class Coder : Agent
 
 
     // Runs before every tool call on this thread, local or forwarded.
-    private sealed class CoderTurnState : ToolTurnState { public int Changes; }
+    private sealed class CoderTurnState : ToolTurnState { public int Changes; public DateTime CommandStarted; }
     internal override ToolTurnState NewTurnState() => new CoderTurnState();
 
     // 0 turns it off.
@@ -181,12 +181,20 @@ internal sealed class Coder : Agent
         return 6;
     }
 
+    // The plan already holds the design, so a long step while building is going in circles. Planning keeps the full allowance.
+    private const int BUILD_STEP_THINK_TOKENS = 4000;
+    internal override int StepThinkLimit(Thread thread) =>
+        thread.Phase == CodePhase.Development ? BUILD_STEP_THINK_TOKENS : base.StepThinkLimit(thread);
+
     internal override string? OnToolCall(Thread thread, ToolTurnState state, string toolName, string callId, string argsJson)
     {
-        // A pair programmer doesn't disappear into a long run of changes.
+        // A pair programmer doesn't disappear into a long run of changes, but once the owner has approved a plan, building it and fixing what review finds is the job.
+        if (state is CoderTurnState running && toolName is "shell" or "run_command" or "run_code")
+            running.CommandStarted = DateTime.UtcNow;
+        bool buildingApprovedPlan = thread.Phase == CodePhase.Development;
         if (state is CoderTurnState cs && toolName is "edit_file" or "edit_files" or "write_file" or "delete_file" or "move_file"
-            && CheckInEdits() is int limit and > 0 && cs.Changes >= limit)
-            return $"[System: you have made {cs.Changes} file changes this turn. Stop making changes now. Tell the user in a few plain sentences what you have done so far, what is left, and anything you were unsure about, then ask whether to carry on. Do not call any more edit tools this turn.]";
+            && !buildingApprovedPlan && CheckInEdits() is int limit and > 0 && cs.Changes >= limit)
+            return $"[System: this change was NOT made. You have made {cs.Changes} file changes this turn, which is the check-in limit. Tell the user in a few plain sentences what you have done so far, what is left, and anything you were unsure about, then ask whether to carry on. Do not call any more edit tools this turn.]";
 
         // Independent of the plan and build phase.
         if (thread.SafeMode
@@ -208,6 +216,26 @@ internal sealed class Coder : Agent
         return null;
     }
 
+    // A script can change source files too: count them as her edits, so the conventions check and the reviewer see them.
+    private static string ScriptEdits(Thread thread, DateTime since)
+    {
+        if (thread.IsRemoteProject || thread.FilesystemRoot is not { } root || since == default)
+            return "";
+        StringBuilder notes = new();
+        try
+        {
+            foreach (string file in CodeReview.SourceFiles(root).Where(f => File.GetLastWriteTimeUtc(f) >= since))
+            {
+                string relative = Path.GetRelativePath(root, file);
+                thread.TouchedFiles.Add(relative);
+                if (ConventionCheck.Review(file) is { } note)
+                    notes.Append($"\n{relative}:{note}");
+            }
+        }
+        catch (IOException) { }
+        return notes.ToString();
+    }
+
     // So build_project knows what to build.
     internal override string OnToolResult(Thread thread, ToolTurnState state, string toolName, string argsJson, string result)
     {
@@ -227,8 +255,14 @@ internal sealed class Coder : Agent
             }
             string? path = ToolCallParser.TryExtractJsonString(argsJson, "path");
             if (!string.IsNullOrWhiteSpace(path))
+            {
                 thread.TouchedFiles.Add(path.Trim());
+                if (thread.FilesystemRoot is { } root && ConventionCheck.Review(Path.GetFullPath(Path.Combine(root, path.Trim()))) is { } note)
+                    result += note;
+            }
         }
+        if (state is CoderTurnState ran && toolName is "shell" or "run_command" or "run_code" && thread.Phase == CodePhase.Development)
+            result += ScriptEdits(thread, ran.CommandStarted);
         if (state is CoderTurnState cs && toolName is "edit_file" or "edit_files" or "write_file" or "delete_file" or "move_file"
             && !ToolCallParser.IsError(result) && !result.StartsWith("[System:", StringComparison.Ordinal))
             cs.Changes++;
@@ -243,6 +277,8 @@ internal sealed class Coder : Agent
         "\n\nVOICE CALL. The user is talking to you and your words are read aloud; code, diffs and plans stay on their screen. " +
         "Say what you did or found in one or two plain sentences. No code, file listings, markdown or paths read out letter by letter. Before work that takes a while, say so in a few words.";
 
+    private const int CODE_READ_WINDOW = 500;
+
     internal async Task<string> RunLoop(
         Thread parent, string threadKey, string prompt, string username,
         string? root, FileSnapshots snapshots, CancellationTokenSource cts, Func<string, Task>? onDelta,
@@ -254,6 +290,7 @@ internal sealed class Coder : Agent
             : root;
         // Server file tools can still be on a remote thread.
         parent.Snapshots       = snapshots;
+        snapshots.ReadWindow   = CODE_READ_WINDOW;
         parent.IsRemoteProject = remote;
         parent.Ct              = cts.Token;
 
@@ -304,6 +341,8 @@ internal sealed class Coder : Agent
         parent.RegisterTool("start_build", startBuildSchema, _ =>
         {
             parent.Phase = CodePhase.Development;
+            // So she can open what she builds, not just read it back.
+            ToolFactories.LoadWithGroup("browser", parent);
             return Task.FromResult<ToolResult>("[System: building now — implement the change directly, then build to verify. " +
                                    "If it turns out bigger than expected, call replan and propose a plan instead.]");
         });
@@ -321,9 +360,9 @@ internal sealed class Coder : Agent
             ? (bypass
                 ? "PLANNING (automated run). Explore leanly, then call plan_proposed with a complete payload — it auto-approves and builds."
                 : parent.RevisingPlan
-                    ? "PLANNING — REVISION. The user did not approve your last plan; [Task] is the change they want. Proceed EXACTLY:\n1. Reuse what you already know (read a file ONLY if the change needs a detail you genuinely lack).\n2. Do NOT write the plan, or any part of it, as prose in your message.\n3. Emit ONE plan_proposed tool call whose payload is the FULL revised plan — and output NOTHING ELSE this turn. No lead-in sentence, no prose, no explanation: the tool call is your entire reply. Do NOT build."
-                    : "PLANNING. If the request is genuinely vague, ask ONE clarifying question and stop. Otherwise You are the user's pair programmer, so JUDGE the task: call start_build and implement directly ONLY when the user told you exactly what to change and it touches one or two files; if you would be choosing the approach, the files or what to include, say in two or three sentences what you would do and ask, or explore with read tools then PROPOSE — and a proposal is ONE plan_proposed call and NOTHING ELSE (no prose, no lead-in sentence): the full plan is its payload. NEVER write the plan, or any step of it, as prose in your message — prose is not a proposal and leaves the user nothing to approve. At any moment you are doing exactly one of: exploring (read tools), building directly (start_build), or proposing (plan_proposed). Don't over-read.")
-            : "DEVELOPMENT. Build the plan from the [Handoff] payload above — edit one file at a time, then build to verify. If the plan is genuinely wrong, call replan.";
+                    ? "Your last plan is waiting for a yes, and the user has said something else. Read what they want. A question, or \"show me\": answer it, with a short piece of code when they want to see some; the plan still stands. A change to the plan: one plan_proposed call whose payload is the full revised plan. Go ahead: call start_build and build it. Reuse what you already know."
+                    : "You haven't started building. Match what the user is doing. Talking it through (show me, what would it look like, what if, why, which is better): answer right away in the message, with a short code example when they want to see something; no plan, no files. Changing their mind: show the new version, and let the old one go. Telling you exactly what to change, or saying go ahead on something you've worked out together: call start_build and do it. A bigger job where you'd be choosing the approach: explore with read tools, then make one plan_proposed call with the plan as its payload and no prose around it, because they approve the call. Genuinely unclear: ask one question.")
+            : "DEVELOPMENT. Build the plan from the [Handoff] payload above — edit one file at a time, then build to verify. If the plan is genuinely wrong, call replan. The reviewer checks for security holes (secrets, unchecked input, missing access checks) and removed why-comments, so write it that way from the start.";
         if (editsForbidden)
             nudge += " [The user has forbidden edits this turn — do not build; plan only.]";
 
@@ -349,14 +388,11 @@ internal sealed class Coder : Agent
             OnTextDelta         = onTextDelta,
         });
 
-        // A safety net, not a content heuristic.
-        if (parent.RevisingPlan && !parent.PlanProposed)
+        // They asked or discussed something instead of approving. The plan still stands, and it carries what was said since, so approving it builds what they now want.
+        if (parent.RevisingPlan && !parent.PlanProposed && parent.Phase == CodePhase.Planning)
         {
-            Shared.Logger.LogInformation("[Coder] ({Thread}) revision turn ended without plan_proposed — promoting reply to a proposal.", parent.Key);
-            parent.HandoffPayload = response;
             parent.PlanProposed   = true;
-            if (!response.Contains("<!--ari-plan-proposed-->", StringComparison.Ordinal))
-                response += "\n\n<!--ari-plan-proposed-->";
+            parent.HandoffPayload = $"{parent.HandoffPayload}\n\n[Said since this plan, and it wins where they differ]\nUser: {prompt}\nYou: {response}";
         }
         return response;
         /// ##########################
@@ -387,9 +423,9 @@ internal sealed class Coder : Agent
         {
             name = "plan_proposed",
             description = "Call this the moment your plan is written and presented, to put it before the user for approval. " +
-                          "This ENDS your turn — do not build. CRITICAL: your file reads/previews do NOT survive into the " +
-                          "build stage, so the 'payload' you pass here becomes the build's ENTIRE working context. Call it " +
-                          "now, while you still have everything in front of you — make the payload self-contained.",
+                          "This ends your turn, so don't build. Your file reads and previews don't carry into the build stage: " +
+                          "the payload becomes the build's whole working context, so make it self-contained while you " +
+                          "still have everything in front of you.",
             parameters = new
             {
                 type = "object",
@@ -701,12 +737,14 @@ internal sealed class Coder : Agent
         {
             ProcessStartInfo psi = new()
             {
-                FileName               = "dotnet",
+                FileName               = ProcessRunner.Find("dotnet"),
                 RedirectStandardOutput = true,
                 RedirectStandardError  = true,
                 UseShellExecute        = false,
                 WorkingDirectory       = Path.GetDirectoryName(csproj) ?? "."
             };
+            if (Path.IsPathRooted(psi.FileName))
+                psi.Environment["DOTNET_ROOT"] = Path.GetDirectoryName(psi.FileName);
             psi.ArgumentList.Add("build");
             psi.ArgumentList.Add(csproj);
             psi.ArgumentList.Add("-c");

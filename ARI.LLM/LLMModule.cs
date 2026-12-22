@@ -411,6 +411,7 @@ public class LLMModule : ILLMModule, IDisposable
                     "- Search an Obsidian note vault: search_vault — only useful if the bound project is an Obsidian graph, not a code repo; calling it on code will return nothing\n" +
                     "- Check the current time: get_time — the time was already given to you at the start of this dream, but call this again if the dream has run long and you want a fresh read before waking\n" +
                     "- Check when your master user actually last messaged you: recent_activity — reads real conversation timestamps, not your memory notes (which can lag hours behind an actual conversation). Your memory notes going quiet does NOT mean your owner has gone quiet — call recent_activity before saying or implying 'you've been quiet' or 'it's been a while,' and only use that framing if it confirms a real gap\n\n" +
+                    "Also propose things left unfinished in recent chats. Your master user decides; you only propose.\n\n" +
                     "Dreaming is read-only apart from save_question. You can look at anything you have a tool to read, but you cannot change anything else: you cannot write, edit, move or delete a file, edit or create a memory, run a command, make a document, write a tool or a skill, or message anyone except through wake. " +
                     "If you decide something should change (a note is wrong, a file needs fixing, a tool should exist), don't try to do it. Keep it as the one thing you wake your master user about, or leave it for a future dream.\n\n" +
                     "The wake tool ends the dream and sends your master user a message that will notify them. " +
@@ -2007,7 +2008,9 @@ public class LLMModule : ILLMModule, IDisposable
         return threadKey;
     }
 
-    // The turn happens on a thread so it is delivered like a Dream wake.
+    // A reminder that answers in the app runs as a real turn in the chat it lands in, so she has her tools (pictures,
+    // files, the web), her thinking shows, and anything she makes belongs to a chat that still exists afterwards.
+    // Discord and phone calls only carry the finished words, so those still run on a hidden thread first.
     public async Task FireReminderAsync(string prompt, string context, string title, CancellationToken ct = default)
     {
         if (graphPipeline is null)
@@ -2015,6 +2018,30 @@ public class LLMModule : ILLMModule, IDisposable
 
         (string untagged, string how) = ReachBy.Untag(context);
         (context, string? fromThread) = UntagReminderThread(untagged);
+        string brief = ReminderBrief(prompt, title);
+
+        if (how is not (ReachBy.DISCORD or ReachBy.CALL))
+        {
+            bool inOrigin = fromThread is not null && threads.TryGetValue(fromThread, out Thread? origin) && origin.State is not (ThreadState.Deleted or ThreadState.Dormant);
+            string key = inOrigin ? fromThread! : CreateReminderThread(title, context);
+            Thread target = threads[key];
+            // Never cut off something the user is in the middle of; the reminder waits its turn.
+            for (int waited = 0; IsThreadProcessing(key) && waited < REMINDER_WAIT_SECONDS && !ct.IsCancellationRequested; waited += 5)
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+            // The same as ThreadsController does for every owner message, so her tools are all there.
+            target.IsAdminChat     = true;
+            target.HasMemoryAccess = true;
+            ToolFactories.SyncPinned(target);
+            Broadcast(new AppEvent("threadUpdated", key));
+            await Route(key, brief, REPORT_AUTHOR, target.PlatformContext, null, ct);
+            target.StartUnread();
+            Broadcast(new AppEvent("threadUpdated", key));
+            Broadcast(new AppEvent("streamingFinished", key));
+            PushIfUnwatched(target, key);
+            logger.LogInformation("[Reminder] '{Title}' ran as a turn in {Where} ({Key}).", title, inOrigin ? "the conversation it was set in" : "a new conversation", key);
+            return;
+        }
+
         string scratchKey = $"reminder-scratch-{Guid.NewGuid():N}";
         Thread scratch = new Thread(ThreadPipeline.Dialogue, scratchKey, context) { Internal = true };
         threads[scratchKey] = scratch;
@@ -2023,30 +2050,30 @@ public class LLMModule : ILLMModule, IDisposable
         string reply;
         try
         {
-            reply = await graphPipeline.ExecuteAsync(scratch, scratchKey, ReminderBrief(prompt, title), "reminder", context, onDelta: null, cts);
+            reply = await graphPipeline.ExecuteAsync(scratch, scratchKey, brief, "reminder", context, onDelta: null, cts);
         }
         finally
         {
             threads.TryRemove(scratchKey, out _);
         }
 
-        // A reminder set in a conversation answers in that conversation while it is still open; otherwise it opens its own thread.
-        if (how != ReachBy.DISCORD && fromThread is not null && threads.TryGetValue(fromThread, out Thread? origin) && origin.State is not (ThreadState.Deleted or ThreadState.Dormant))
-        {
-            // The reply is left in the chat when the ringing ends, answered or not.
-            if (how == ReachBy.CALL && origin.OwnerId is { Length: > 0 } caller && origin.Medium != ThreadMedium.Channel && Calls.Start(fromThread, caller, reply) is not null)
-                return;
-            origin.AddItem(new Response { Content = ContentBlock.Parse(reply), Timestamp = DateTime.Now, State = State.Complete, IsVisible = true });
-            origin.StartUnread();
-            // An open window shows it at once.
-            Broadcast(new AppEvent("threadUpdated", fromThread));
-            // And marks it unread and chimes like any finished reply.
-            Broadcast(new AppEvent("streamingFinished", fromThread));
-            PushIfUnwatched(origin, fromThread);
-            logger.LogInformation("[Reminder] '{Title}' answered in the conversation it was set in ({Key}).", title, fromThread);
+        // A call to the conversation it was set in rings there; the reply is left in the chat when the ringing ends.
+        if (how == ReachBy.CALL && fromThread is not null && threads.TryGetValue(fromThread, out Thread? callOrigin) && callOrigin.State is not (ThreadState.Deleted or ThreadState.Dormant)
+            && callOrigin.OwnerId is { Length: > 0 } caller && callOrigin.Medium != ThreadMedium.Channel && Calls.Start(fromThread, caller, reply) is not null)
             return;
-        }
         await ReachOwner(reply, title, ReachBy.Tag(context, how), mayRingAtNight: true);
+    }
+
+    private const int REMINDER_WAIT_SECONDS = 600;
+
+    private string CreateReminderThread(string title, string context)
+    {
+        string threadKey = $"web-{Guid.NewGuid():N}";
+        Thread thread = GetOrCreateThread(ThreadPipeline.Dialogue, threadKey, platformContext: string.IsNullOrWhiteSpace(context) ? null : context);
+        thread.Title   = title;
+        // Ari reaching out to her master user, so the thread and push are theirs.
+        thread.OwnerId = Shared.MasterUserId;
+        return threadKey;
     }
 
     private const int QUIET_FROM_HOUR = 23, QUIET_UNTIL_HOUR = 8;
@@ -2066,12 +2093,13 @@ public class LLMModule : ILLMModule, IDisposable
         CreateProactiveDialogueThread(text, title, context);
     }
 
-    // On its own a to-do reminder reads as a job to carry out.
     internal static string ReminderBrief(string note, string title) =>
-        $"A reminder you set earlier is due now (\"{title}\"). Your note for this moment:\n\n{note.Trim()}\n\n" +
-        "Write the message to send to the owner now, in your own voice. Say what the note says to say and ask what it says to ask. " +
-        "The note is about this message: don't carry out a task it describes (contacting someone, looking something up, " +
-        "changing anything) unless it plainly tells you to do that now. Reply with the message itself, never a tool call written as text.";
+        $"[A reminder you set earlier is due now: \"{title}\". The owner isn't waiting on this; you are reaching out to them.]\n\n" +
+        $"Your note for this moment:\n{note.Trim()}\n\n" +
+        "Do what the note asks, now: if it says to send, make, find or check something (pictures, a file, a look at the web), " +
+        "use your tools to do it and include the result. If it only says to tell or ask them something, just write that. " +
+        "Either way, finish with your message to them in your own voice. Leave anything the note only mentions in passing " +
+        "(contacting someone else, changing something) for them to say yes to.";
 
     private static readonly Regex reminderThreadTag = new(@"\n?\[from thread: (?<key>[^\]\s]+)\]", RegexOptions.Compiled);
     internal static string TagReminderThread(string? context, string threadKey) => (context ?? "").TrimEnd() + $"\n[from thread: {threadKey}]";

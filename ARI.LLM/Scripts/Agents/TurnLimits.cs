@@ -27,9 +27,10 @@ internal static class TurnLimits
 
     // Editing note after note is the memory agent's whole job, not a loop: the streak guard refused 28% of Engram's
     // edit_memory calls in one replay (109 of 387), so facts it had decided to write were silently never written.
+    // Several different edits to one file is ordinary coding too.
     // The exact-duplicate check below still catches a real loop on these.
     private static readonly HashSet<string> streakExempt = new(StringComparer.OrdinalIgnoreCase)
-        { "edit_memory", "create_memory", "recall_memory", "search_brain", "neighbours" };
+        { "edit_memory", "create_memory", "recall_memory", "search_brain", "neighbours", "edit_file" };
 
     internal static string? Check(Dictionary<string, int> counts, string tool, string argsJson)
     {

@@ -108,7 +108,7 @@ internal sealed class PipelineGraph
         ] }
         """;
 
-    internal static readonly string[] ImplicitTokens = ["message", "since", "starting", "audience", "attempt", "max_attempts", "attempt_log", "seconds_since_reply", "changes", "conventions"];
+    internal static readonly string[] ImplicitTokens = ["message", "since", "starting", "audience", "attempt", "max_attempts", "attempt_log", "seconds_since_reply", "changes", "conventions", "codebase"];
 
     private static readonly Regex tokenRx = new(@"\{(\w+)\}", RegexOptions.Compiled);
 

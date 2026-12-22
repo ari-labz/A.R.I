@@ -37,8 +37,11 @@ internal static class ShellSandbox
         yield return "/private/var/folders";
         yield return "/dev";
         // Package managers and build tools write caches here.
-        foreach (string rel in new[] { "Library/Caches", ".cache", ".npm", ".nuget", ".dotnet", ".cargo", ".rustup", ".gradle", ".m2", ".local/share/pnpm", ".bun", "go/pkg" })
+        foreach (string rel in new[] { "Library/Caches", ".cache", ".npm", ".nuget", ".dotnet", ".templateengine", ".cargo", ".rustup", ".gradle", ".m2", ".local/share/pnpm", ".bun", "go/pkg", ".local", ".pyenv", ".nvm", ".volta", ".deno", "Library/Python", "Library/pnpm" })
             yield return Path.Combine(home, rel);
+        // Homebrew installs land here, so a build can fetch a missing tool itself.
+        if (Directory.Exists("/opt/homebrew"))
+            yield return "/opt/homebrew";
     }
 
     private static string Quote(string path) => "\"" + Resolve(path).Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
@@ -59,7 +62,22 @@ internal static class ShellSandbox
         string writes = string.Join(" ", Writable(cwd, thread).Distinct().Select(p => $"(subpath {Quote(p)})"));
         return "(version 1)\n(allow default)\n(deny file-write*)\n" +
                $"(allow file-write* {writes})\n" +
+               $"(deny file-read* {SecretRules()})\n" +
                (network ? "" : "(deny network*)\n(allow network* (remote ip \"localhost:*\"))\n");
+    }
+
+    // A sandboxed command can still read anything, so a page or message that talks her into running one could
+    // otherwise print ARI's own keys and passwords. Nothing she builds needs these; an approved command runs unsandboxed.
+    internal static string SecretRules()
+    {
+        string server = Path.Combine(Paths.AppData, "Server");
+        string Esc(string p) => System.Text.RegularExpressions.Regex.Escape(Resolve(p));
+        return string.Join(" ",
+            $"(subpath {Quote(Paths.Keys)})",
+            $"(literal {Quote(Paths.Secrets)})",
+            $"(literal {Quote(Path.Combine(server, "Discord.json"))})",
+            $"(literal {Quote(Path.Combine(server, "GitHub.json"))})",
+            $"(regex #\"^{Esc(Paths.UsersDb).Replace("\"", "\\\"")}\")");
     }
 
     internal static ProcessStartInfo Wrap(ProcessStartInfo psi, Thread? thread)

@@ -16,6 +16,10 @@ internal static class AgentWorktrees
         if (code != 0)
             return (null, null, "isolated needs the bound folder to be a git repository");
         top = top.Trim();
+        // Projects sit inside ARI's own data folder, which can be a repository itself; a project without its own repository must never branch that.
+        string data = Path.GetFullPath(Common.Paths.PersistentData).TrimEnd('/') + "/";
+        if (data.StartsWith(Path.GetFullPath(top).TrimEnd('/') + "/", StringComparison.Ordinal))
+            return (null, null, "isolated needs the project to be its own git repository: run git init and commit first");
         string tag    = new string(parentKey.Where(char.IsLetterOrDigit).TakeLast(8).ToArray());
         string branch = $"ari/agent-{tag}-{id}";
         string path   = Path.Combine(Common.Paths.ServerDir("Worktrees"), $"{tag}-{id}");

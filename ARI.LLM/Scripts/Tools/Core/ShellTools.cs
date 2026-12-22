@@ -33,7 +33,7 @@ public class Shell : Tool
         string cwd = string.IsNullOrWhiteSpace(Cwd) ? WorkingFolder : Path.IsPathRooted(Cwd) ? Cwd : Path.Combine(WorkingFolder, Cwd);
         if (!Directory.Exists(cwd))
             return $"[Error: the folder {cwd} doesn't exist.]";
-        (string? refusal, bool asked) = await ShellGate.Decide(CallThread, "Run a command", Command);
+        (string? refusal, bool asked) = await ShellGate.Decide(CallThread, "Run a command", Command, sandboxed: ShellSandbox.Available);
         if (refusal is not null)
             return refusal;
 
@@ -85,7 +85,10 @@ public class ShellJob : Tool
 [Tool("run_code", "Run a short program and get back what it prints. Python, JavaScript (Node) or bash. " +
                   "Use it to calculate, process data, make a chart or a file, test an idea, or check something rather than guessing. " +
                   "It runs on the server in this conversation's working folder, so files it writes there can be read, edited and delivered. " +
-                  "It asks the owner to approve each run.", TimeoutSeconds = 700)]
+                  "It asks the owner to approve each run. " +
+                  "In Python, `import ari` lets the program call your reading tools as functions, e.g. ari.search_files(pattern=\"TODO\") or ari.read_file(path=\"a.md\"), " +
+                  "each returning the text the tool would give you. Use it for a job of many lookups or a loop: one run instead of many tool calls, and only what you print comes back. " +
+                  "Tools that change things can't be called from a program.", TimeoutSeconds = 700)]
 public class RunCode : Tool
 {
     [Param("python, javascript or bash", Options = "python,javascript,bash")]
@@ -99,7 +102,7 @@ public class RunCode : Tool
 
     public override async Task<string> Run()
     {
-        (string? refusal, bool asked) = await ShellGate.Decide(CallThread, $"Run {Language} code", Code, allowListed: false, codeKey: Language);
+        (string? refusal, bool asked) = await ShellGate.Decide(CallThread, $"Run {Language} code", Code, allowListed: false, codeKey: Language, sandboxed: ShellSandbox.Available);
         if (refusal is not null)
             return refusal;
         bool fenced = !asked && ShellSandbox.Available;
@@ -114,14 +117,19 @@ public class RunCode : Tool
         Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, $"run-{Guid.NewGuid():N}{ext}");
         await File.WriteAllTextAsync(file, Code);
+        ToolBridge? bridge = Language == "python" && CallThread is not null && ToolBridge.Wants(Code) ? new ToolBridge(CallThread) : null;
+        if (bridge is not null)
+            await File.WriteAllTextAsync(Path.Combine(dir, "ari.py"), ToolBridge.MODULE);
         try
         {
             System.Diagnostics.ProcessStartInfo psi = ProcessRunner.Prepare(new System.Diagnostics.ProcessStartInfo(exe), WorkingFolder);
             psi.ArgumentList.Add(file);
             if (fenced)
                 ShellSandbox.Wrap(psi, CallThread);
-            ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
-            string output = ProcessRunner.Format(r);
+            if (bridge is not null)
+                psi.Environment["PYTHONPATH"] = dir;
+            ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled, bridge is null ? null : bridge.Answer);
+            string output = ProcessRunner.Format(r) + (bridge is { Calls: > 0 } ? $"\n[{bridge.Calls} tool call{(bridge.Calls == 1 ? "" : "s")} made from the program]" : "");
             return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.REFUSED_NOTE : output;
         }
         catch (System.ComponentModel.Win32Exception) { return $"[Error: {exe} isn't installed on this machine, so {Language} can't run.]"; }

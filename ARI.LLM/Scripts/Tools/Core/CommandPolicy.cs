@@ -37,13 +37,19 @@ public static class CommandPolicy
         "name-rev", "for-each-ref", "count-objects",
     };
 
+    // Only print what is installed.
+    private static readonly HashSet<string> infoFlags = new(StringComparer.Ordinal)
+        { "--version", "--info", "--list-sdks", "--list-runtimes", "--help" };
+
+    public const string SHELL_CODE = "runs arbitrary shell code";
+
     private static readonly Dictionary<string, string> dangerousPrograms = new(StringComparer.Ordinal)
     {
         ["sudo"] = "runs with elevated privileges", ["su"] = "switches user", ["doas"] = "runs with elevated privileges",
         ["dd"] = "writes raw data to disks or files", ["fdisk"] = "edits disk partitions", ["diskutil"] = "manages disks",
         ["shutdown"] = "shuts the machine down", ["reboot"] = "reboots the machine", ["halt"] = "halts the machine",
-        ["sh"] = "runs arbitrary shell code", ["bash"] = "runs arbitrary shell code", ["zsh"] = "runs arbitrary shell code",
-        ["fish"] = "runs arbitrary shell code", ["eval"] = "runs arbitrary shell code", ["exec"] = "replaces the shell with another program",
+        ["sh"] = SHELL_CODE, ["bash"] = SHELL_CODE, ["zsh"] = SHELL_CODE,
+        ["fish"] = SHELL_CODE, ["eval"] = SHELL_CODE, ["exec"] = "replaces the shell with another program",
     };
 
     private static readonly string[] trustedBinDirs = { "/usr/bin/", "/bin/", "/usr/local/bin/", "/opt/homebrew/bin/" };
@@ -368,13 +374,32 @@ public static class CommandPolicy
         _ => null,
     };
 
+    private static readonly HashSet<string> buildOutputDirs = new(StringComparer.Ordinal) { "bin", "obj", "node_modules", "dist", "build", "target", "__pycache__", ".pytest_cache", ".next", "coverage" };
+
+    // Clearing a project's own build output is routine and rebuilt on the next build, so it isn't a dangerous delete.
+    private static bool OnlyBuildOutput(List<string> args)
+    {
+        List<string> targets = args.Where(a => !a.StartsWith('-')).ToList();
+        if (targets.Count == 0)
+            return false;
+        foreach (string target in targets)
+        {
+            string path = target.TrimEnd('/');
+            if (path.StartsWith('/') || path.StartsWith('~') || path.Contains("..") || path.Contains('*') || path.Contains('$'))
+                return false;
+            if (!buildOutputDirs.Contains(path.Split('/')[^1]))
+                return false;
+        }
+        return true;
+    }
+
     private static string? GeneralDanger(string prog, List<string> args)
     {
         if (dangerousPrograms.TryGetValue(prog, out string? why))
             return why;
         if (prog.StartsWith("mkfs", StringComparison.Ordinal))
             return "formats a disk";
-        if (prog == "rm" && (HasFlag(args, "--recursive", "--force") || HasShort(args, "rRf")))
+        if (prog == "rm" && (HasFlag(args, "--recursive", "--force") || HasShort(args, "rRf")) && !OnlyBuildOutput(args))
             return "rm -r / -f deletes files without recovery";
         if (prog is "chmod" or "chown" && (HasFlag(args, "--recursive") || HasShort(args, "R")))
             return $"recursive {prog} changes many files at once";
@@ -543,6 +568,8 @@ public static class CommandPolicy
         if (Multiplexers.Contains(prog))
         {
             string? sub = args.FirstOrDefault();
+            if (sub is not null && infoFlags.Contains(sub) && args.Skip(1).All(a => a == "2>&1") && !RedirectsToFile(seg))
+                return new(seg, null, CommandTier.ReadOnly);
             if (sub is null || sub.StartsWith('-'))
                 return new(seg, null, CommandTier.Opaque, $"{prog} without a subcommand");
             return new(seg, $"{prog} {sub}", CommandTier.Allowable);

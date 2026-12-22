@@ -103,6 +103,10 @@ internal sealed class ServerFileSystem : FileSystem
             if (!File.Exists(absPath))
                 return $"File not found: {relPath}";
             // Keeps context lean by showing the line count and outline first.
+            // While coding she gets what she asked for: a range, or a file that fits in one read. The outline first is for everything else.
+            bool coding = gate is { ReadWindow: > LLM.Read.WINDOW_LINES };
+            if (coding && (doc.RootElement.TryGetProperty("start_line", out _) || File.ReadLines(absPath).Take(gate!.ReadWindow + 1).Count() <= gate.ReadWindow))
+                gate.MarkPreviewed(absPath);
             if (gate is not null && !gate.WasPreviewed(absPath))
             {
                 // Starts with [preview:, not [System:, so it isn't treated as a steer.
@@ -133,7 +137,7 @@ internal sealed class ServerFileSystem : FileSystem
                 return dupNudge;
 
             // Shared with the remote path (see Read.CheckWindow).
-            if (!brainVault && LLM.Read.CheckWindow(argsJson, relPath, totalLines, previewed: true) is { } windowErr)
+            if (!brainVault && LLM.Read.CheckWindow(argsJson, relPath, totalLines, previewed: true, gate?.ReadWindow ?? LLM.Read.WINDOW_LINES) is { } windowErr)
                 return windowErr;
 
             // So a single read can't blow the context window.
@@ -170,7 +174,7 @@ internal sealed class ServerFileSystem : FileSystem
             sb.Append("```");
             if (capped)
                 sb.Append($"\n[Large file ({totalLines} lines total) — capped at line {endLine}. Use search_files to find the relevant lines, then re-read with start_line/end_line.]");
-            else if (!hasStart && !hasEnd && totalLines > 150)
+            else if (!coding && !hasStart && !hasEnd && totalLines > 150)
                 sb.Append($"\n[Tip: this file has {totalLines} lines. For future reads, use search_files to locate content first, then read only the relevant range with start_line/end_line.]");
             // A capped read isn't recorded, so the rest can still be read.
             if (!capped)
@@ -391,7 +395,7 @@ internal sealed class ServerFileSystem : FileSystem
     /// ##########################
     ///     edit_file (from EditFile.cs)
     /// ##########################
-    private readonly record struct EditSpec(string New, int StartLine, int EndLine, int InsertAfter);
+    private readonly record struct EditSpec(string New, int StartLine, int EndLine, int InsertAfter, string? Old = null, bool HasNew = true);
     private readonly record struct Span(int Start, int Len, string Rep);
 
     private static int ReadEditLine(JsonElement parent, string name)
@@ -438,10 +442,12 @@ internal sealed class ServerFileSystem : FileSystem
                 return $"File not found: {relPath}";
 
             static EditSpec Parse(JsonElement e) => new(
-                Normalize(e.TryGetProperty("new_string", out JsonElement n) ? n.GetString() ?? "" : ""),
+                Normalize(EditText.New(e) ?? ""),
                 ReadEditLine(e, "start_line"),
                 ReadEditLine(e, "end_line"),
-                ReadInsertAfter(e));
+                ReadInsertAfter(e),
+                EditText.Old(e) is { Length: > 0 } old ? Normalize(old) : null,
+                EditText.New(e) is not null);
 
             List<EditSpec> edits = new();
             if (rootEl.TryGetProperty("edits", out JsonElement editsEl) && editsEl.ValueKind == JsonValueKind.Array)
@@ -453,6 +459,10 @@ internal sealed class ServerFileSystem : FileSystem
                 return $"No edits provided for {relPath}.";
             if (edits.Any(e => IsRedactionPlaceholder(e.New)))
                 return $"Refused: a new_string was a placeholder (\"[omitted]\"), not real replacement text. That appears in the conversation only because an earlier payload was hidden to save space. Re-send the literal replacement text for {relPath}.";
+
+            // Missing replacement text must never be read as "delete this".
+            if (edits.FindIndex(e => !e.HasNew) is int missing and >= 0)
+                return $"Edit {missing + 1} of {edits.Count} for {relPath} has no new_string, so nothing was changed. Send the replacement text as new_string; to delete the text, send an empty new_string.";
 
             string content = await ReadWithRetry(absPath);
             string nl      = content.Contains("\r\n") ? "\r\n" : "\n";
@@ -469,6 +479,17 @@ internal sealed class ServerFileSystem : FileSystem
             {
                 EditSpec ed = edits[i];
                 string label = multi ? $" (edit {i + 1} of {edits.Count})" : "";
+
+                if (ed.Old is { } oldText)
+                {
+                    int at = buf0.IndexOf(oldText, StringComparison.Ordinal);
+                    if (at < 0)
+                        return $"old_string{label} isn't in {relPath}, so nothing was changed. Copy it exactly from the file as it is now, with its indentation and without the line numbers.";
+                    if (buf0.IndexOf(oldText, at + 1, StringComparison.Ordinal) >= 0)
+                        return $"old_string{label} appears more than once in {relPath}, so nothing was changed. Include a neighbouring line or two so it matches only the place you mean.";
+                    spans.Add(new Span(at, oldText.Length, ed.New));
+                    continue;
+                }
 
                 if (ed.New.Trim().Length > 0 && BlockAlreadyPresent(buf0, ed.New, out int dupLine))
                     return $"Refused{label}: that block is already present in {relPath} (around line {dupLine}). "
@@ -561,6 +582,10 @@ internal sealed class ServerFileSystem : FileSystem
             await WriteWithRetry(absPath, buf.Replace("\n", nl));
 
             string[] lines = buf.Split('\n');
+
+            // Text edits don't depend on line numbers, so the file isn't sent back: over a long build that echo is what filled the context.
+            if (edits.All(e => e.Old is not null))
+                return $"Successfully edited {relPath} ({edits.Count} {(edits.Count == 1 ? "change" : "changes")}, now {lines.Length} lines).";
 
             if (multi)
                 return $"Successfully edited {relPath}. Applied {edits.Count} edits ({spans.Count} replacements). "
@@ -748,6 +773,8 @@ internal sealed class ServerFileSystem : FileSystem
             // Content changed, so recorded read ranges are stale.
             gate?.InvalidateReads(abs);
             await WriteWithRetry(abs, content);
+            // She just wrote the whole file, so its outline tells her nothing new.
+            gate?.MarkPreviewed(abs);
             // Coder.ToolLoop keys on this exact phrase.
             return $"Successfully wrote {relPath} ({(existed ? "overwrote" : "created")}, {content.Split('\n').Length} lines).";
         }

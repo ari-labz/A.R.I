@@ -23,18 +23,19 @@ internal sealed class EditFile : Tool
         function = new
         {
             name        = "edit_file",
-            description = "Change lines of a file you have read, by the line numbers read_file shows. Replace: start_line, end_line, new_string (empty deletes). Insert without replacing anything: insert_after (0 = top) and new_string; use this to add code between lines, never replace a neighbouring line to squeeze code in. Change only the lines that differ and never retype unchanged code. Several changes at once: an edits array of those items, all against the file as you last read it. write_file is only for new files or whole rewrites.",
+            description = "Change part of a file you have read. Find and replace: old_string (the exact current text, matching one place only) and new_string; the safest way to change code, including whole methods. Or by the line numbers read_file shows. Replace: start_line, end_line, new_string (empty deletes). Insert without replacing anything: insert_after (0 = top) and new_string; use this to add code between lines, never replace a neighbouring line to squeeze code in. Change only the lines that differ and never retype unchanged code. Several changes at once: an edits array of those items, all against the file as you last read it. write_file is only for new files or whole rewrites.",
             parameters  = new
             {
                 type       = "object",
                 properties = new
                 {
                     path         = new { type = "string",  description = "File path relative to project root." },
+                    old_string   = new { type = "string",  description = "FIND mode: the exact text to replace, copied from the file with its indentation and no line numbers. It must match exactly one place. Omit the line fields when you use it." },
                     start_line   = new { type = "integer", description = "REPLACE mode: first line to replace (1-based inclusive, exactly as shown by read_file/search_files). Omit when inserting." },
                     end_line     = new { type = "integer", description = "REPLACE mode: last line to replace (1-based inclusive). Equals start_line for a single-line change — the common case. Omit when inserting." },
                     insert_after = new { type = "integer", description = "INSERT mode: add new_string on its own line(s) immediately AFTER this 1-based line, replacing nothing (0 = insert at the top of the file). Use this to add new code between existing lines instead of replacing an anchor line." },
                     new_string   = new { type = "string",  description = "The new/replacement line(s) only — no read_file 'N|' prefix, no unchanged surrounding lines. In REPLACE mode it replaces start_line..end_line (empty deletes the range); in INSERT mode it is the text inserted after insert_after." },
-                    edits        = new { type = "array",   description = "Several changes at once; each item is a replace {start_line,end_line,new_string} OR an insert {insert_after,new_string}, kept as narrow as possible. They resolve against the file as you last read it and apply together. Prefer many small items over one wide range." }
+                    edits        = new { type = "array",   items = new { type = "object", properties = new { old_string = new { type = "string" }, new_string = new { type = "string" }, start_line = new { type = "integer" }, end_line = new { type = "integer" }, insert_after = new { type = "integer" } }, required = new[] { "new_string" } }, description = "Several changes at once; each item is a find {old_string,new_string}, a replace {start_line,end_line,new_string} OR an insert {insert_after,new_string}, kept as narrow as possible. They resolve against the file as you last read it and apply together. Prefer many small items over one wide range." }
                 },
                 required = new[] { "path" }
             }
@@ -112,6 +113,16 @@ internal static class PathScope
         Norm(given).StartsWith(Norm(prefix), StringComparison.OrdinalIgnoreCase);
 }
 
+// Models trained on other harnesses sometimes say old_text/new_text; both spellings mean the same thing.
+internal static class EditText
+{
+    internal static string? Old(JsonElement edit) => Read(edit, "old_string") ?? Read(edit, "old_text");
+    internal static string? New(JsonElement edit) => Read(edit, "new_string") ?? Read(edit, "new_text");
+
+    private static string? Read(JsonElement edit, string name) =>
+        edit.ValueKind == JsonValueKind.Object && edit.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+}
+
 internal static class DiffCounts
 {
     internal static (int Added, int Removed) Of(JsonElement root, string contentProp = "new_string")
@@ -119,11 +130,15 @@ internal static class DiffCounts
         int added = 0, removed = 0;
         void One(JsonElement e)
         {
-            if (e.TryGetProperty(contentProp, out JsonElement ns) && ns.ValueKind == JsonValueKind.String)
+            if ((e.TryGetProperty(contentProp, out JsonElement ns) && ns.ValueKind == JsonValueKind.String ? ns.GetString() : EditText.New(e)) is { } s)
             {
-                string s = ns.GetString() ?? "";
                 if (s.Length > 0)
                     added += s.Split('\n').Length;
+            }
+            if (EditText.Old(e) is { Length: > 0 } old)
+            {
+                removed += old.Split('\n').Length;
+                return;
             }
             int sl = Line(e, "start_line"), el = Line(e, "end_line");
             if (sl > 0 && el >= sl)

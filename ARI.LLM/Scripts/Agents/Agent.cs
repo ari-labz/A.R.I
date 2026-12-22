@@ -95,6 +95,7 @@ public abstract class Agent
     private const int    MAX_BUDGET_CONTINUES = 3;
     // Past this share of the context she is asked to stop and report, before the model server cuts her off.
     private const int    WRAP_UP_PCT          = 85;
+    private static readonly int[] ROOM_MARKS  = [50, 70];
     // Tool steps in a row with nothing said to the user before she's asked for a one-line update.
     private const int    SILENT_STEPS_UPDATE  = 6;
     // A rough size for one picture in the prompt; text is counted from its characters.
@@ -190,6 +191,9 @@ public abstract class Agent
 
     private bool MayUse(Thread thread, string toolName) =>
         !(ReadOnly || thread.ReadOnlyTools) || (thread.toolAccess.TryGetValue(toolName, out ToolAccess access) && access == ToolAccess.Read);
+
+    // Tokens of thought one step may take before it is told to act.
+    internal virtual int StepThinkLimit(Thread thread) => RUNAWAY_THINK_TOKENS;
 
     internal virtual string? OnToolCall(Thread thread, ToolTurnState state, string name, string callId, string argsJson) => null;
     internal Func<Thread, string, string, string?>? OnToolCallPipeline { get; set; }
@@ -756,6 +760,7 @@ public abstract class Agent
         // Edits are measured against the longest reply, so many small cuts can't empty it.
         internal bool EmptyRetried;
         internal bool WrapUpSent;
+        internal int  RoomMarkSaid;
         internal int  SilentSteps;
         internal int  VisibleAtLastStep;
         // The app's own channel, for [REWRITE] lines.
@@ -1361,6 +1366,20 @@ public abstract class Agent
         // Measured against what the model server can really hold, not the agent's history budget: ordinary turns
         // are often bigger than that budget, and comparing to it switched her tools off mid-conversation.
         int room = RealContext(thread);
+        // A model that can see its budget paces itself instead of guessing. Said at a few marks only, as a new message
+        // at the end, because changing the system prompt each step would make the server re-read the whole chat.
+        if (!thread.Internal && room > 0 && turn.PromptTokens > 0)
+        {
+            int pct = turn.PromptTokens * 100 / room;
+            int mark = ROOM_MARKS.LastOrDefault(m => pct >= m);
+            if (mark > turn.RoomMarkSaid)
+            {
+                turn.RoomMarkSaid = mark;
+                turn.Messages.Add(new { role = MessageRole.User, content =
+                    $"[System: room check — this conversation uses about {turn.PromptTokens / 1000}K of {room / 1000}K tokens ({pct}%). " +
+                    $"At {WRAP_UP_PCT}% your tools switch off for a wrap-up, so plan the rest of the work to fit.]" });
+            }
+        }
         if (!turn.WrapUpSent && room > 0 && turn.PromptTokens >= room * WRAP_UP_PCT / 100)
         {
             turn.WrapUpSent = true;
@@ -1676,7 +1695,7 @@ public abstract class Agent
                 {
                     int stepTokens = (turn.ReasoningBuilder.Length - turn.ReasoningStartLen) / CHARS_PER_TOKEN;
                     int ctx        = BudgetContext > 0 ? BudgetContext : 32768;
-                    int runaway    = Math.Min(RUNAWAY_THINK_TOKENS, Math.Max(4000, ctx / 3));
+                    int runaway    = Math.Min(StepThinkLimit(thread), Math.Max(4000, ctx / 3));
                     if (!turn.RunawaySteered && stepTokens >= runaway)
                     {
                         turn.RunawaySteered       = true;
@@ -2389,6 +2408,7 @@ public abstract class Agent
                         toolResult = tool.PostRun(argsJson, toolResult);
                     result = ResolveToolResult(turn, toolResult);
                     result = CapToolResult(thread, call.Name, argsJson, result);
+                    result = OutsideText.Mark(call.Name, result);
                 }
                 finally
                 {

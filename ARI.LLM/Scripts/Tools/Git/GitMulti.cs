@@ -36,7 +36,15 @@ internal sealed class GitMulti : Tool
             repos[rootRepo] = projectRoot;
         ScanForRepos(projectRoot, projectRoot, 1, repos);
 
-        return repos.Count == 0 ? null : new GitMulti(repos, rootRepo, thread);
+        // A project with no repo yet still gets the tool, so she can init one and publish it.
+        if (repos.Count == 0)
+        {
+            if (thread.Pipeline != ThreadPipeline.Code)
+                return null;
+            rootRepo = Path.GetFileName(Path.TrimEndingDirectorySeparator(projectRoot));
+            repos[rootRepo] = projectRoot;
+        }
+        return new GitMulti(repos, rootRepo, thread);
     }
 
     private static void ScanForRepos(string dir, string projectRoot, int depth, Dictionary<string, string> repos)
@@ -72,6 +80,7 @@ internal sealed class GitMulti : Tool
                         + (DefaultRepo is { } d ? $" (default: {d})" : "") + ". "
                         + "Works with any host (GitHub, GitLab, a company server). "
                         + "fetch before pull to preview incoming changes; diff to review before committing. "
+                        + "init makes the project folder a repo. create_repo makes a new GitHub repo from args 'Owner/Name' (add 'public' to make it public; private otherwise), using the connected GitHub account, and sets it as origin; then push with args '-u origin main'. "
                         + "commit stages everything first if nothing is staged yet. Commit message: first line "
                         + "= what changed, then a blank line, then why. One commit per logical change.",
             parameters = new
@@ -88,7 +97,7 @@ internal sealed class GitMulti : Tool
                     command = new
                     {
                         type        = "string",
-                        @enum       = new[] { "status", "fetch", "pull", "log", "diff", "add", "commit", "push", "branch", "checkout", "stash", "restore" },
+                        @enum       = new[] { "status", "fetch", "pull", "log", "diff", "add", "commit", "push", "branch", "checkout", "stash", "restore", "init", "create_repo" },
                         description = "git subcommand to run."
                     },
                     message = new
@@ -129,6 +138,12 @@ internal sealed class GitMulti : Tool
         if (!repos.TryGetValue(repo, out string? repoPath))
             return $"Unknown repo '{repo}'. Available: {string.Join(", ", repos.Keys)}";
 
+        if (command == "init")
+            return IsRepo(repoPath) ? "Already a git repository." : AriGit.Run(repoPath, ["init", "-b", "main"]) is (0, _, _) ? "Initialised an empty repository on branch main." : "git init failed.";
+        if (!IsRepo(repoPath))
+            return "This folder isn't a git repository yet. Run init first.";
+        if (command == "create_repo")
+            return await CreateRepo(repoPath, extra);
         if (command == "commit")
             return Commit(repoPath, Str(a, "message"), extra);
 
@@ -192,6 +207,40 @@ internal sealed class GitMulti : Tool
         return $"Committed {head}";
     }
 
+
+    // Making a repo on GitHub is visible to others, so it always asks the owner.
+    private async Task<string> CreateRepo(string repoPath, string extra)
+    {
+        string[] parts = CommandSafety.Split(extra);
+        string full = parts.FirstOrDefault(p => p.Contains('/')) ?? "";
+        string[] ownerName = full.Split('/', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (ownerName.Length != 2 || !ownerName.All(IsGitHubName))
+            return "create_repo needs args 'Owner/Name', e.g. 'MyOrg/my-project'.";
+        if (Common.GitHubStore.ResolveToken() is not { Length: > 0 } token)
+            return "No GitHub account is connected. Ask the owner to connect one on the GitHub page in settings.";
+        bool isPublic = parts.Contains("public", StringComparer.OrdinalIgnoreCase);
+        string shown = $"{ownerName[0]}/{ownerName[1]} ({(isPublic ? "public" : "private")})";
+        if (!await ToolApprovals.RequestAsync(thread, "ARI wants to create a new GitHub repository.", shown))
+            return "Not created: the owner didn't approve it. Ask them what they'd like instead.";
+
+        bool ownAccount = string.Equals(ownerName[0], Common.GitHubStore.Get().Login, StringComparison.OrdinalIgnoreCase);
+        string url = ownAccount ? "https://api.github.com/user/repos" : $"https://api.github.com/orgs/{ownerName[0]}/repos";
+        using HttpClient http = new();
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("ARI");
+        http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        using HttpResponseMessage res = await http.PostAsync(url, new StringContent(JsonSerializer.Serialize(new { name = ownerName[1], @private = !isPublic }), System.Text.Encoding.UTF8, "application/json"));
+        string body = await res.Content.ReadAsStringAsync();
+        if (!res.IsSuccessStatusCode)
+            return $"GitHub refused ({(int)res.StatusCode}): {(body.Length > 300 ? body[..300] : body)}";
+
+        string remote = $"https://github.com/{ownerName[0]}/{ownerName[1]}.git";
+        bool hasOrigin = AriGit.Run(repoPath, ["remote", "get-url", "origin"]) is (0, _, _);
+        AriGit.Run(repoPath, hasOrigin ? ["remote", "set-url", "origin", remote] : ["remote", "add", "origin", remote]);
+        return $"Created {shown} at https://github.com/{ownerName[0]}/{ownerName[1]} and set it as origin. Push with args '-u origin main'.";
+    }
+
+    private static bool IsGitHubName(string s) => s.Length is > 0 and <= 100 && s.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.');
 
     private static JsonElement Parse(string json)
     {

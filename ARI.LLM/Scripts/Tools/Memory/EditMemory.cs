@@ -92,7 +92,8 @@ internal sealed class EditMemory : Tool
 
         string name           = root.TryGetProperty("name", out JsonElement n) ? n.GetString() ?? "" : "";
         string oldString      = root.TryGetProperty("old_string", out JsonElement os) ? os.GetString() ?? "" : "";
-        string newString      = root.TryGetProperty("new_string", out JsonElement ns) ? ns.GetString() ?? "" : "";
+        string? givenText     = EditText.New(root);
+        string newString      = givenText ?? "";
         string commitMessage  = root.TryGetProperty("commit_message", out JsonElement cm) ? cm.GetString() ?? "" : "";
         string? newName       = root.TryGetProperty("new_name", out JsonElement nn) && nn.ValueKind == JsonValueKind.String ? nn.GetString() : null;
         string? type          = root.TryGetProperty("type", out JsonElement ty) && ty.ValueKind == JsonValueKind.String ? ty.GetString() : null;
@@ -106,6 +107,10 @@ internal sealed class EditMemory : Tool
             return Task.FromResult<ToolResult>("Error: 'name' is required.");
         if (commitMessage.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'commit_message' is required.");
+        // Missing text must never be read as "delete these lines": a memory would be lost without anyone asking for it.
+        bool changesText = oldString.Length > 0 || root.TryGetProperty("start_line", out _) || root.TryGetProperty("insert_after", out _);
+        if (changesText && givenText is null)
+            return Task.FromResult<ToolResult>("Error: new_string is missing, so nothing was changed. Send the replacement text as new_string; to delete the text, send an empty new_string.");
         List<string> pictures = new();
         if (BrainImages.Keep(thread, conversationKey, ref newString, pictures) is { } problem)
             return Task.FromResult<ToolResult>(problem);

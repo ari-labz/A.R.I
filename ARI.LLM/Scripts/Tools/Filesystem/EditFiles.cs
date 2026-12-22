@@ -19,7 +19,7 @@ internal sealed class EditFiles : Tool
             name        = "edit_files",
             description = "Make one change across several files at once, all or nothing: if any file's edits fail, every file is put back as it was. " +
                           "Use it for a change that only works when every part lands, like renaming something used in several files. Each item is a path plus edits " +
-                          "exactly like edit_file's edits array (replace {start_line,end_line,new_string} or insert {insert_after,new_string}), against the file as you last read it. Read each file first.",
+                          "exactly like edit_file's edits array (find {old_string,new_string}, replace {start_line,end_line,new_string} or insert {insert_after,new_string}), against the file as you last read it. Read each file first.",
             parameters  = new
             {
                 type       = "object",
@@ -29,7 +29,7 @@ internal sealed class EditFiles : Tool
                     {
                         type  = "array",
                         description = "One item per file: {path, edits}.",
-                        items = new { type = "object", properties = new { path = new { type = "string" }, edits = new { type = "array" } }, required = new[] { "path", "edits" } },
+                        items = new { type = "object", properties = new { path = new { type = "string" }, edits = new { type = "array", items = new { type = "object", properties = new { old_string = new { type = "string" }, new_string = new { type = "string" }, start_line = new { type = "integer" }, end_line = new { type = "integer" }, insert_after = new { type = "integer" } }, required = new[] { "new_string" } } } }, required = new[] { "path", "edits" } },
                     },
                 },
                 required = new[] { "files" }

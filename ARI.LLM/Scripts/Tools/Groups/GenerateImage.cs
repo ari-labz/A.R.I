@@ -36,7 +36,7 @@ internal sealed class GenerateImage : Tool
                           "don't rewrite the whole prompt or fire off a string of near-identical guesses; each call costs " +
                           "real generation time. If a reference image is being used for a character or scene, keep the " +
                           "same reference_images and denoise across retries so the identity doesn't drift. " +
-                          "IMPORTANT: Never write 'Generating image...' or similar text before calling this. And never " +
+                          "Don't write 'Generating image...' or similar before calling this; the user sees the progress already. Don't " +
                           "narrate a rejection or a retry to the user — they never saw the bad image, so 'the mouth was " +
                           "mangled, let me redo it' means nothing to them and just reads as rambling. Reject and retry " +
                           "silently: call generate_image again with no reply text in between. Only write a reply once " +

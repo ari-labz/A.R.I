@@ -87,9 +87,13 @@ internal sealed class CodePipeline : Pipeline
             thread.PlanProposed = false;
             if (approve)
                 effectivePrompt = "Approved — build the plan from your payload now.";
-            // Approving a plan is the user saying go.
+            // Approving a plan is the user saying go, and building it may mean handing parts to workers and committing.
             if (approve)
+            {
                 thread.SafeMode = false;
+                foreach (string tool in buildTools)
+                    ToolFactories.LoadWithGroup(tool, thread);
+            }
         }
         // A message in the middle of a build ("carry on", "why did you stop?") doesn't cancel the approved plan.
         else if (!(thread.Phase == CodePhase.Development && Todo.Unfinished(threadKey)))
@@ -129,6 +133,8 @@ internal sealed class CodePipeline : Pipeline
         }
         return report;
     }
+
+    private static readonly string[] buildTools = ["git", "browser", "spawn_agent", "wait_for_agent", "merge_agent_work"];
 
     // "Yes, go ahead" said out loud does what the Accept button does. Anything longer, or with a "but", is a change to the plan.
     private const int SPOKEN_YES_MAX_WORDS = 8;

@@ -35,7 +35,11 @@ internal sealed class ReadDocument : Tool
         {
             Dictionary<string, object> props = new() { ["path"] = new { type = "string", description = "The file's path in the project or working folder." } };
             if (extras.Contains("pages"))
+            {
                 props["pages"] = new { type = "string", description = "Which pages, slides or sections: \"5\", \"5-8\" or \"1-3,9\". At most about 14,000 characters come back per call." };
+                if (only is null or "pdf")
+                    props["look"] = new { type = "boolean", description = "PDF only: show the pages as pictures instead of their text, for charts, diagrams, layout or handwriting. Up to 4 pages; give pages." };
+            }
             if (extras.Contains("find"))
                 props["find"] = new { type = "string", description = "Search the whole file for this text and list where it appears (use this on a long file, then read just those parts)." };
             if (extras.Contains("sheet"))
@@ -49,6 +53,7 @@ internal sealed class ReadDocument : Tool
     internal override async Task<ToolResult> Execute(string argsJson)
     {
         string path = "", pages = "", find = "", sheet = "", range = "";
+        bool look = false;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
@@ -56,6 +61,7 @@ internal sealed class ReadDocument : Tool
             path = Get("path").Trim('"', '\'', ' ');
             pages = Get("pages");
             find = Get("find");
+            look = Get("look").Equals("true", StringComparison.OrdinalIgnoreCase);
             sheet = Get("sheet");
             range = Get("range");
         }
@@ -88,9 +94,19 @@ internal sealed class ReadDocument : Tool
             List<int> wanted = DocumentReader.ParsePages(pages, d.Parts.Count);
             if (wanted.Count == 0)
                 return $"[Error: {Path.GetFileName(path)} has {d.Parts.Count} parts; \"{pages}\" names none of them.]";
-            // A scanned page has no text, only a picture.
-            if (ext == "pdf" && wanted.All(n => d.Parts[n - 1].Text.Trim().Length == 0) && ScannedPage(raw, wanted[0]) is { } picture)
-                return ToolResult.AsImage(picture.Bytes, picture.Mime);
+            if (look && ext != "pdf")
+                return "[Error: look works on PDFs only. For this file, read its text, or export it to PDF first.]";
+            // Asked for, or a page with no text layer: the page as she would see it.
+            bool scanned = ext == "pdf" && wanted.All(n => d.Parts[n - 1].Text.Trim().Length == 0);
+            if (look || scanned)
+            {
+                if (await RenderPages(raw, wanted.Take(MAX_LOOK_PAGES).ToList()) is { } shot)
+                    return ToolResult.AsImage(shot, "image/png", visionNote: wanted.Count > MAX_LOOK_PAGES
+                        ? $"Showing pages {string.Join(", ", wanted.Take(MAX_LOOK_PAGES))} of the {wanted.Count} asked for; ask again for the rest."
+                        : $"Page{(wanted.Count > 1 ? "s" : "")} {string.Join(", ", wanted)}, stacked top to bottom.");
+                if (scanned && ScannedPage(raw, wanted[0]) is { } picture)
+                    return ToolResult.AsImage(picture.Bytes, picture.Mime);
+            }
             StringBuilder sb = new();
             foreach (int n in wanted)
             {
@@ -109,6 +125,46 @@ internal sealed class ReadDocument : Tool
         }
         catch (Exception e) { return $"[Error: couldn't open {Path.GetFileName(path)}: {e.Message}]"; }
     }
+
+    private const int MAX_LOOK_PAGES = 4;
+
+    // One tall picture so several pages fit a single vision input; wide enough to read normal print.
+    private static async Task<byte[]?> RenderPages(byte[] raw, List<int> pages)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "ari-look-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            string pdf = Path.Combine(dir, "in.pdf"), png = Path.Combine(dir, "out.png");
+            await File.WriteAllBytesAsync(pdf, raw);
+            await DocumentVenv.EnsurePackage("pypdfium2");
+            await DocumentVenv.EnsurePackage("pillow");
+            string payload = JsonSerializer.Serialize(new { pdf, png, pages });
+            (int code, _, _) = await DocumentVenv.RunScript(RENDER_SOURCE, payload, dir, "pdf_look.py");
+            return code == 0 && File.Exists(png) ? await File.ReadAllBytesAsync(png) : null;
+        }
+        catch { return null; }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    private const string RENDER_SOURCE = """
+import sys, json
+import pypdfium2 as pdfium
+from PIL import Image
+cfg = json.load(sys.stdin)
+pdf = pdfium.PdfDocument(cfg["pdf"])
+shots = []
+for n in cfg["pages"]:
+    page = pdf[n - 1]
+    scale = 1400 / max(page.get_width(), 1)
+    shots.append(page.render(scale=min(scale, 3)).to_pil().convert("RGB"))
+width = max(s.width for s in shots)
+out = Image.new("RGB", (width, sum(s.height for s in shots) + 12 * (len(shots) - 1)), "white")
+y = 0
+for s in shots:
+    out.paste(s, (0, y)); y += s.height + 12
+out.save(cfg["png"], optimize=True)
+""";
 
     private static (byte[] Bytes, string Mime)? ScannedPage(byte[] raw, int page)
     {
