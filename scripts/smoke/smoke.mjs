@@ -50,7 +50,8 @@ async function run(c) {
     const { done, value } = await reader.read(); if (done) break;
     buf += dec.decode(value, { stream: true });
     let i; while ((i = buf.indexOf("\n\n")) >= 0) {
-      const data = buf.slice(0, i).replace(/^data: ?/gm, ""); buf = buf.slice(i + 2);
+      // Lines starting with a colon only keep the connection open.
+      const data = buf.slice(0, i).replace(/^:.*\n?/gm, "").replace(/^data: ?/gm, ""); buf = buf.slice(i + 2);
       if (data && !data.startsWith("[")) last = data.replace(/\\n/g, "\n");
     }
   }
