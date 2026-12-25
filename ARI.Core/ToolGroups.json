@@ -60,7 +60,8 @@
         "create_event",
         "create_reminder",
         "list_events",
-        "delete_entry"
+        "delete_entry",
+        "sleep"
       ]
     },
     "persona_tools": {

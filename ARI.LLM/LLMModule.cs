@@ -2022,12 +2022,19 @@ public class LLMModule : ILLMModule, IDisposable
             throw new ModelNotFoundException("Dialogue model is not loaded or is not enabled.");
 
         (string untagged, string how) = ReachBy.Untag(context);
-        (context, string? fromThread) = UntagReminderThread(untagged);
-        string brief = ReminderBrief(prompt, title);
+        (context, ReminderPlace place) = ReminderPlace.Untag(untagged);
+        string? fromThread = place.NewChat ? null : place.SetIn;
+        string brief = place.Slept ? WakeBrief(prompt) : ReminderBrief(prompt, title);
 
         if (how is not (ReachBy.DISCORD or ReachBy.CALL))
         {
-            bool inOrigin = fromThread is not null && threads.TryGetValue(fromThread, out Thread? origin) && origin.State is not (ThreadState.Deleted or ThreadState.Dormant);
+            // A chat that has gone quiet, or closed and been saved, is opened again: "in this chat" used to hold for only a few minutes.
+            bool inOrigin = fromThread is not null && ReopenPersisted(fromThread) is { State: not ThreadState.Deleted };
+            if (place.Slept && !inOrigin)
+            {
+                logger.LogInformation("[Reminder] not waking in {Key}: that conversation has been deleted.", fromThread);
+                return;
+            }
             string key = inOrigin ? fromThread! : CreateReminderThread(title, context);
             Thread target = threads[key];
             // Never cut off something the user is in the middle of; the reminder waits its turn.
@@ -2038,11 +2045,14 @@ public class LLMModule : ILLMModule, IDisposable
             target.HasMemoryAccess = true;
             ToolFactories.SyncPinned(target);
             Broadcast(new AppEvent("threadUpdated", key));
+            target.AsleepAgain = false;
             await Route(key, brief, REPORT_AUTHOR, target.PlatformContext, null, ct);
-            target.StartUnread();
+            if (!target.AsleepAgain)
+                target.StartUnread();
             Broadcast(new AppEvent("threadUpdated", key));
             Broadcast(new AppEvent("streamingFinished", key));
-            PushIfUnseen(target, key);
+            if (!target.AsleepAgain)
+                PushIfUnseen(target, key);
             logger.LogInformation("[Reminder] '{Title}' ran as a turn in {Where} ({Key}).", title, inOrigin ? "the conversation it was set in" : "a new conversation", key);
             return;
         }
@@ -2106,13 +2116,12 @@ public class LLMModule : ILLMModule, IDisposable
         "Either way, finish with your message to them in your own voice. Leave anything the note only mentions in passing " +
         "(contacting someone else, changing something) for them to say yes to.";
 
-    private static readonly Regex reminderThreadTag = new(@"\n?\[from thread: (?<key>[^\]\s]+)\]", RegexOptions.Compiled);
-    internal static string TagReminderThread(string? context, string threadKey) => (context ?? "").TrimEnd() + $"\n[from thread: {threadKey}]";
-    private static (string Context, string? ThreadKey) UntagReminderThread(string context)
-    {
-        Match m = reminderThreadTag.Match(context);
-        return m.Success ? (reminderThreadTag.Replace(context, "").Trim(), m.Groups["key"].Value) : (context, null);
-    }
+    internal const string WOKE_UP = "[You put yourself to sleep in this chat, and that time is up.";
+
+    internal static string WakeBrief(string note) =>
+        WOKE_UP + " Nobody has written; you are carrying on by yourself.]\n\n" +
+        $"Your note:\n{note.Trim()}\n\n" +
+        "Do it now, with your tools. If it isn't ready yet, sleep again and say so in a few words. Otherwise finish with your message to them.";
 
     /// ##########################
     ///     Calling people

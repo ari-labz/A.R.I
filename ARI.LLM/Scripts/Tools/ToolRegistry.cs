@@ -38,7 +38,7 @@ public static class ToolRegistry
     {
         ["search_brain"] = "Brain", ["recall_memory"] = "Brain", ["ask_memory"] = "Brain", ["memories_on"] = "Brain", ["create_memory"] = "Brain",
         ["edit_memory"] = "Brain", ["delete_memory"] = "Brain", ["neighbours"] = "Brain",
-        ["create_event"] = "Calendar", ["create_reminder"] = "Calendar", ["list_events"] = "Calendar", ["delete_entry"] = "Calendar",
+        ["create_event"] = "Calendar", ["create_reminder"] = "Calendar", ["list_events"] = "Calendar", ["delete_entry"] = "Calendar", ["sleep"] = "Calendar",
         ["generate_image"] = "ImageGen", ["present_image"] = "ImageGen",
     };
 
@@ -87,7 +87,7 @@ public static class ToolRegistry
         "fetch_page", "shell", "run_code", "todo", "show_visual", "search_brain", "recall_memory", "ask_memory", "ring_someone", "hang_up", "think", "settings", "present_image",
         // Beside "ring_someone", or she rings at once when asked for a call later. All four, or she thinks she can't list or cancel what she sets.
         // get_time as well, since they tell her to check it.
-        "create_event", "create_reminder", "list_events", "delete_entry", "get_time",
+        "create_event", "create_reminder", "list_events", "delete_entry", "sleep", "get_time",
         // The file tools above need a workspace first, and her prompt tells her to make or attach one. When these
         // weren't loaded, the model server bent "create_scratchpad" into the nearest loaded name, create_reminder.
         "create_scratchpad", "list_projects", "create_project", "bind_project",

@@ -66,6 +66,7 @@ internal static class ToolFactories
         ["list_events"]     = _ => Modules.Calendar is not null ? new ListEvents()     : null,
         ["delete_entry"]    = _ => Modules.Calendar is not null ? new DeleteEntry()    : null,
 
+        ["sleep"] = t => Modules.Calendar is not null && !t.Internal && t.Medium != ThreadMedium.Channel && t.Pipeline is (ThreadPipeline.Dialogue or ThreadPipeline.Code) ? new SleepInChat(t) : null,
         ["ring_someone"] = t => t.Internal || t.Pipeline is ThreadPipeline.Speech ? null : new RingSomeone(t),
         ["settings"] = t => t.Internal ? null : new SettingsTool(t),
         ["hang_up"] = t => !t.Internal && t.Pipeline is ThreadPipeline.Speech ? new HangUpTool(t) : null,
@@ -214,7 +215,7 @@ internal static class ToolFactories
         "spawn_agent" or "wait_for_agent" or "cancel_agent" when SubagentManager.Agent is null
                                                          => "subagents aren't configured on this server",
         "spawn_agent" or "wait_for_agent" or "cancel_agent" => "subagents aren't available here (only in direct conversations, not group chats on chat services or agent threads)",
-        "create_event" or "create_reminder" or "list_events" or "delete_entry" => "the calendar isn't running",
+        "create_event" or "create_reminder" or "list_events" or "delete_entry" or "sleep" => "the calendar isn't running",
         "list_projects" or "create_project" or "rename_project" or "bind_project" or "set_project_path" => "the projects module isn't running",
         "project_notes" => "this conversation isn't in a project",
         "create_memory" or "edit_memory" or "delete_memory" => "the brain isn't ready",
@@ -236,7 +237,7 @@ internal static class ToolFactories
     private static readonly HashSet<string> masterOnlyTools = new(StringComparer.OrdinalIgnoreCase)
     {
         "search_brain", "recall_memory", "ask_memory", "memories_on", "create_memory", "edit_memory", "delete_memory", "neighbours",
-        "create_event", "create_reminder", "list_events", "delete_entry", "propose_persona_edit", "ring_someone", "settings", "recent_activity",
+        "create_event", "create_reminder", "list_events", "delete_entry", "sleep", "propose_persona_edit", "ring_someone", "settings", "recent_activity",
         "list_projects", "create_project", "rename_project", "bind_project", "set_project_path",
         "git", "git_clone",
         "build_project",   // runs the project's own build scripts on this machine

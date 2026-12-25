@@ -174,6 +174,8 @@ public class Thread
     internal bool DesktopBound { get; set; }
     internal bool DesktopConnected { get; set; }
     public DesktopLink? Desktop { get; set; }
+    // She went to sleep during this turn, so its reply isn't news for anyone's phone.
+    internal bool AsleepAgain { get; set; }
     internal CancellationToken Ct { get; set; }
 
     public int TurnSerial;

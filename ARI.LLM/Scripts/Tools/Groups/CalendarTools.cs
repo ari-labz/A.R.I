@@ -105,13 +105,14 @@ internal sealed class CreateReminder : Tool
                     context      = new { type = "string", description = "Optional background the next turn needs to do it well (why it matters, what was agreed), written for that turn, not for the owner." },
                     notes        = new { type = "string", description = "Optional free-text detail, not shown to the owner." },
                     reach_by     = new { type = "string", @enum = ReachBy.Options, description = ReachBy.Describe("'call' rings them even at night, so only when they asked to be called or agreed it must not be missed.") },
+                    where        = new { type = "string", @enum = new[] { ReminderPlace.THIS_CHAT, ReminderPlace.NEW_CHAT }, description = "Where it comes back. 'this_chat' when it carries on from what you're talking about here; 'new_chat' when it stands on its own (take the bins out, a birthday) or repeats. If they say which, do that." },
                     repeat          = new { type = "string", @enum = new[] { "none", "daily", "weekly", "monthly", "yearly" }, description = "How this repeats. 'none' (default) never repeats." },
                     repeat_interval = new { type = "integer", description = "Repeat every N units of `repeat` (e.g. 2 with 'weekly' = every 2 weeks). Defaults to 1." },
                     repeat_days     = new { type = "array", items = new { type = "string", @enum = new[] { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" } }, description = "Only for 'weekly': which days it lands on, e.g. every weekday = [Monday..Friday]." },
                     repeat_until    = new { type = "string", description = "Optional ISO date/time — the recurrence stops after this point." },
                     repeat_count    = new { type = "integer", description = "Optional — the recurrence stops after this many occurrences." },
                 },
-                required = new[] { "title", "trigger_time", "prompt", "reach_by" }
+                required = new[] { "title", "trigger_time", "prompt", "reach_by", "where" }
             }
         }
     };
@@ -136,13 +137,13 @@ internal sealed class CreateReminder : Tool
         string? context = root.TryGetProperty("context", out JsonElement c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
         string? notes = root.TryGetProperty("notes", out JsonElement n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
 
-        // So the reminder answers in the conversation it was set in.
+        bool newChat = ToolArgs.Str(root, "where") == ReminderPlace.NEW_CHAT;
         if (Agent.CurrentThreadKey.Value is { Length: > 0 } from)
-            context = LLMModule.TagReminderThread(context, from);
+            context = new ReminderPlace(from, newChat, Slept: false).Tag(context);
         string reach = ReminderAsk.WantsCall(CallerThread()) ? ReachBy.CALL : ToolArgs.Str(root, "reach_by");
         context = ReachBy.Tag(context, reach);
         long id = calendar.CreateReminder(title, triggerTime, prompt, context, notes, CalendarRecurrence.FromArgs(root));
-        return Task.FromResult<ToolResult>($"Created reminder '{title}' [{id}] for {triggerTime:g}{(reach == ReachBy.CALL ? ", by calling them" : reach == ReachBy.DISCORD ? ", on Discord" : "")}.");
+        return Task.FromResult<ToolResult>($"Created reminder '{title}' [{id}] for {triggerTime:g}{(reach == ReachBy.CALL ? ", by calling them" : reach == ReachBy.DISCORD ? ", on Discord" : newChat ? ", in a new chat" : ", in this chat")}.");
     }
 
     private static Thread? CallerThread() =>

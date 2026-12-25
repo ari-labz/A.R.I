@@ -519,6 +519,8 @@ function reportLabel(text: string): string {
     if (cancelled) parts.push(plural(cancelled, "1 task cancelled", "tasks cancelled"))
     for (const m of text.matchAll(/\[Report from your DM conversation with (.+?)(?:; it has closed itself)?\]/g)) parts.push(`${m[1]} replied via DM`)
     for (const m of text.matchAll(/\[Your DM conversation with (.+?) closed/g)) parts.push(`DM with ${m[1]} timed out`)
+    for (const m of text.matchAll(/^\[A reminder you set earlier is due now: "(.+?)"/g)) parts.push(`Reminder: ${m[1]}`)
+    if (text.startsWith("[You put yourself to sleep in this chat")) parts.push("Woke up")
     return parts.length > 0 ? parts.join(" · ") : "Task complete"
 }
 
