@@ -219,6 +219,36 @@ internal static class BrowserHost
         };
         foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed))
             await tab.SetViewportAsync(session.Viewport);
+        // A phone's keyboard makes the pane shorter, which could leave the box being typed in out of sight.
+        if (session.Page is { } page && await IsTyping(page))
+            await page.EvaluateExpressionAsync("document.activeElement.scrollIntoView({ block: 'nearest' })");
+    }
+
+    // A box inside another site's frame (a login, a payment form) only shows as the frame from outside, so each frame is asked.
+    private static async Task<bool> IsTyping(IPage page)
+    {
+        const string FOCUS = """
+            (() => {
+                let e = document.activeElement;
+                while (e?.shadowRoot?.activeElement) e = e.shadowRoot.activeElement;
+                if (!e) return "";
+                if (e.tagName === "IFRAME") return "frame";
+                const buttons = ["button", "submit", "reset", "checkbox", "radio", "range", "color", "file", "image"];
+                return e.isContentEditable || e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && !buttons.includes(e.type)) ? "text" : "";
+            })()
+            """;
+        try
+        {
+            string focus = await page.EvaluateExpressionAsync<string>(FOCUS);
+            if (focus != "frame")
+                return focus == "text";
+            foreach (IFrame frame in page.Frames.Where(f => f != page.MainFrame))
+                if (await frame.EvaluateExpressionAsync<string>(FOCUS) == "text")
+                    return true;
+        }
+        // The click opened another page, so there is nothing to type in yet.
+        catch (PuppeteerException) { }
+        return false;
     }
 
     // Chrome sends a frame whenever the page changes, so the pane moves at the page's own pace instead of a poll's.
@@ -266,10 +296,14 @@ internal static class BrowserHost
         return (jpeg, page.Url, await page.GetTitleAsync());
     }
 
-    internal static async Task Input(string conversation, string kind, double x, double y, string text, double deltaY)
+    // x and y are shares of the picture (0 to 1): the live frames and the screenshots differ in size, so pixels would miss.
+    // Returns whether the page is now waiting for typing, so a phone knows when to bring up its keyboard.
+    internal static async Task<bool> Input(string conversation, string kind, double x, double y, string text, double deltaY)
     {
-        if (SessionOf(conversation)?.Page is not { } page)
+        if (SessionOf(conversation) is not { Page: { } page } session)
             throw new InvalidOperationException("No page is open.");
+        x = Math.Clamp(x, 0, 1) * session.Viewport.Width;
+        y = Math.Clamp(y, 0, 1) * session.Viewport.Height;
         switch (kind)
         {
             case "click": await page.Mouse.ClickAsync((decimal)x, (decimal)y);
@@ -285,6 +319,7 @@ internal static class BrowserHost
             break;
             default: throw new ArgumentException($"unknown input {kind}");
         }
+        return kind == "click" && await IsTyping(page);
     }
 
     internal static async Task<bool> WaitForPerson(string conversation, string prompt, CancellationToken ct)

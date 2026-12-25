@@ -249,6 +249,7 @@ export default function Main({
         speechMode ? "speech-mode" : "",
         editsOpen ? "with-windows" : "",
         editsOpen && (browserShown || shownEdits.some(w => w.visual)) ? "with-page" : "",
+        editsOpen && browserShown ? "with-browser" : "",
     ].filter(Boolean).join(" ")
 
     return (

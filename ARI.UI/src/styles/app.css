@@ -1871,8 +1871,9 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 #browser-pane .bp-view img { width: 100%; height: 100%; object-fit: contain; object-position: top left; display: block; cursor: pointer; user-select: none; }
 #browser-pane .bp-loading { color: #aaa; padding: 24px; font-size: 13px; }
 #browser-pane .bp-view img { touch-action: none; }
-/* Off screen but focusable, so a tap can raise the phone's keyboard for the page. */
-#browser-pane .bp-type { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+/* Unseen but focusable, so a tap can raise the phone's keyboard for the page. Under 16px, iPhones zoom in on it. */
+#browser-pane .bp-view { position: relative; -webkit-tap-highlight-color: transparent; }
+#browser-pane .bp-type { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; font-size: 16px; }
 #browser-pane.full { position: fixed; inset: 0; z-index: 1000; flex: none; border: none; border-radius: 0; background: var(--bg, #fff); }
 #browser-pane .bp-full-banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px;
     padding-top: max(8px, env(safe-area-inset-top)); background: var(--accent); color: #fff; font-size: 13px; }
@@ -1971,12 +1972,34 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .ew-close:hover { color: #ef8a79; }
 /* Ari's browser as a window beside the others: always open, and taller so the page has room. */
 .ew-browser { width: 100%; display: flex; flex-direction: column; height: min(70vh, 640px); }
-.ew-browser #browser-pane { position: static; flex: 1; min-height: 0; border: none; border-radius: 0; box-shadow: none; background: transparent; }
-.ew-browser #browser-pane.full { position: fixed; inset: 0; z-index: 1000; background: var(--bg, #fff); }
+/* The window is dark in both themes, so the page theme's own text colour would vanish on it. */
+.ew-browser #browser-pane { --text: #cadde2; --text-dim: #8fa9b0; --border: rgba(108,192,208,.4); --user-bubble: rgba(108,192,208,.18); position: static; flex: 1; min-height: 0; border: none; border-radius: 0; box-shadow: none; background: transparent; }
+.ew-browser #browser-pane.full { position: fixed; inset: 0; z-index: 1000; background: #0d1416; }
 .ew.ew-visual { width: 100%; }
 .ew-page { border-top: 1px solid rgba(108,192,208,.5); }
 @media (max-width: 640px) { #main.with-windows #chat-col { flex: 1 1 100%; } .edit-pane { display: none; }
     #main.with-page .edit-pane { display: flex; position: fixed; inset: 0; z-index: 50; padding: 12px; background: rgba(13,20,22,.92); } }
+/* On a phone the browser sits between the header and the chat, so both can be seen and used. */
+@media (max-width: 640px) {
+    #main.with-browser { --browser-h: calc((var(--app-vh, 100dvh) - 68px) * .5); }
+    /* The keyboard leaves room for one of them: whichever is being typed in. */
+    #main.with-browser:has(#input-area :focus) { --browser-h: 56px; }
+    #main.with-browser:has(.bp-type:focus) { --browser-h: calc(var(--app-vh, 100dvh) - 68px); }
+    #main.with-browser #messages-wrap { margin-top: var(--browser-h); }
+    #main.with-browser .edit-pane { position: absolute; inset: 68px 0 auto; height: var(--browser-h); z-index: 2; padding: 4px 8px; background: none; }
+    #main.with-browser .edit-pane:has(#browser-pane.full) { z-index: 210; }
+    #main.with-browser .ew:not(.ew-browser) { display: none; }
+    #main.with-browser .ew-browser { height: 100%; }
+    #browser-pane .bp-bar { padding: 4px 6px; }
+    #browser-pane .bp-url { display: none; }
+    #browser-pane .bp-bar form { flex: 1; min-width: 0; }
+    #browser-pane .bp-bar input { height: 36px; font-size: 16px; }
+    #browser-pane .bp-bar button { min-width: 40px; height: 36px; flex: none; }
+    #browser-pane .bp-bar button[aria-label] { font-size: 20px; line-height: 1; }
+    #main.with-browser.with-windows #main-header { transform: none; }
+    #main.with-browser.with-windows.active::after { display: none; }
+    #browser-pane.full .bp-bar { padding-bottom: 6px; }
+}
 @media (prefers-reduced-motion: reduce) { .ew, .ew-fold, #chat-col { transition: none; } }
 
 /* The title banner runs the full width of the screen, over the windows' side too, so it never shows as a strip. */

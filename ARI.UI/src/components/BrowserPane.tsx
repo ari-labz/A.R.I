@@ -10,6 +10,9 @@ const RECONNECT_MS        = 1000
 const SCROLL_BATCH_MS     = 30
 // A touch that moves less than this is a tap, not a drag.
 const TAP_SLOP_PX         = 8
+// Always in the hidden field, so a phone's backspace has something to delete and is noticed.
+const PAD = "\u200b"
+const TOUCH = window.matchMedia("(pointer: coarse)").matches
 const SCALE = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
 
 export function BrowserButton({ session }: { session: BrowserSession }) {
@@ -46,6 +49,8 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     const viewRef = useRef<HTMLDivElement>(null)
     const typeRef = useRef<HTMLInputElement>(null)
     const touchRef = useRef<{ id: number; x: number; y: number; lastY: number; moved: boolean } | null>(null)
+    const typedRef = useRef(PAD)
+    const queueRef = useRef<Promise<unknown>>(Promise.resolve())
     const scrollRef = useRef<{ x: number; y: number; deltaY: number; timer?: ReturnType<typeof setTimeout> }>({ x: 0, y: 0, deltaY: 0 })
 
     useEffect(() => { setShot(null) }, [base])
@@ -120,7 +125,24 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     if (!base || !status.open || hidden) return null
     const url = status.tabs?.[status.active ?? 0] ?? ""
 
-    const send = (body: object) => apiFetch(base + "/input", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {})
+    // One at a time: letters sent side by side can arrive out of order.
+    function send(body: object): Promise<{ typing?: boolean } | null> {
+        const next = queueRef.current.then(async () => {
+            try {
+                const r = await apiFetch(base + "/input", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+                return r.ok ? await r.json() : null
+            } catch { return null }
+        })
+        queueRef.current = next
+        return next
+    }
+
+    function openKeyboard() {
+        const field = typeRef.current
+        if (!field) return
+        field.value = typedRef.current = PAD
+        field.focus({ preventScroll: true })
+    }
 
     // Wheel and drag events arrive faster than a round trip, so they are added up and sent together.
     function scroll(at: { clientX: number; clientY: number }, deltaY: number) {
@@ -137,11 +159,11 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         }, SCROLL_BATCH_MS)
     }
 
+    // As a share of the picture, which is drawn top left, as large as fits.
     function point(e: { clientX: number; clientY: number }) {
         const img = imgRef.current!, r = img.getBoundingClientRect()
-        // Drawn top left, as large as fits; the picture is SCALE times the page's own size.
-        const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight) * SCALE
-        return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }
+        const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight)
+        return { x: (e.clientX - r.left) / (img.naturalWidth * scale), y: (e.clientY - r.top) / (img.naturalHeight * scale) }
     }
 
     // A tap clicks; a finger dragged across the page scrolls it, the way it would on the phone itself.
@@ -162,21 +184,35 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         const t = touchRef.current
         touchRef.current = null
         if (!t || t.id !== e.pointerId || t.moved) return
-        // The hidden field brings up the phone's keyboard, so a tapped text box can be typed in.
-        if (e.pointerType === "mouse") viewRef.current?.focus()
-        else typeRef.current?.focus()
-        const p = point(e)
-        send({ kind: "click", x: p.x, y: p.y })
+        const p = point(e), mouse = e.pointerType === "mouse"
+        if (mouse) viewRef.current?.focus()
+        // The keyboard takes half a phone's screen, so it only comes up for something that can be typed in.
+        send({ kind: "click", x: p.x, y: p.y }).then(result => {
+            if (mouse || !result) return
+            if (result.typing) openKeyboard()
+            else typeRef.current?.blur()
+        })
     }
 
+    // Phone keyboards rewrite whole words as they go, so what changed is sent rather than each key.
     function onTypeInput(e: React.FormEvent<HTMLInputElement>) {
-        const text = e.currentTarget.value
-        e.currentTarget.value = ""
-        if (text) send({ kind: "type", text })
+        const field = e.currentTarget, before = typedRef.current, now = field.value
+        let same = 0
+        while (same < before.length && before[same] === now[same]) same++
+        for (let i = same; i < before.length; i++) send({ kind: "key", text: "Backspace" })
+        if (now.length > same) send({ kind: "type", text: now.slice(same).split(PAD).join("") })
+        typedRef.current = now
+        if (!now) field.value = typedRef.current = PAD
     }
 
     function onKeyDown(e: React.KeyboardEvent) {
         if (e.metaKey || e.ctrlKey) return
+        // The hidden field reports letters and deletions itself.
+        if (e.target === typeRef.current) {
+            e.stopPropagation()
+            if (e.key !== "Enter" && e.key !== "Tab") return
+            typeRef.current!.value = typedRef.current = PAD
+        }
         if (e.key.length === 1) {
             e.preventDefault()
             send({ kind: "type", text: e.key })
@@ -206,11 +242,12 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
             <div className="bp-bar">
                 <span className="bp-url" title={url}>{url || "Ari's browser"}</span>
                 <form onSubmit={e => { e.preventDefault(); if (address.trim()) { send({ kind: "navigate", text: address.trim() }); setAddress("") } }}>
-                    <input value={address} onChange={e => setAddress(e.target.value)} placeholder="Go to…" spellCheck={false} />
+                    <input value={address} onChange={e => setAddress(e.target.value)} placeholder={window.innerWidth <= 640 && url ? url : "Go to…"} spellCheck={false} />
                 </form>
-                {!full && <button onClick={() => setFull(true)} title="Full screen">⤢</button>}
+                {TOUCH && <button onClick={openKeyboard} title="Keyboard" aria-label="Open the keyboard">⌨</button>}
+                {!full && <button onClick={() => setFull(true)} title="Full screen" aria-label="Full screen">⤢</button>}
                 <button onClick={() => session.setHidden(true)} title="Hide (the Browser button in the header brings it back)">Hide ›</button>
-                <button onClick={() => apiFetch(base + "/close", { method: "POST" })} title="Close the browser">×</button>
+                <button onClick={() => apiFetch(base + "/close", { method: "POST" })} title="Close the browser" aria-label="Close the browser">×</button>
             </div>
             {status.waiting && (
                 <div className="bp-ask">
@@ -224,7 +261,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
                             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
                             onPointerCancel={() => { touchRef.current = null }} />
                       : <div className="bp-loading">Loading…</div>}
-                <input ref={typeRef} className="bp-type" aria-hidden="true" autoCapitalize="off" autoCorrect="off"
+                <input ref={typeRef} className="bp-type" aria-hidden="true" autoCapitalize="off" autoCorrect="off" defaultValue={PAD}
                        onInput={onTypeInput} onKeyDown={onKeyDown} />
             </div>
         </div>

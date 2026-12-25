@@ -801,7 +801,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
     public record BrowserInput(string Kind, double X = 0, double Y = 0, string? Text = null, double DeltaY = 0);
 
-    // Coordinates are in the page's own view, whatever size the pane last asked for.
+    // Coordinates are shares of the picture, 0 to 1.
     [HttpPost("{id}/browser/input")]
     public async Task<IActionResult> BrowserSend([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserInput body)
     {
@@ -809,8 +809,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return NotFound();
         try
         {
-            await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY);
-            return Ok();
+            bool typing = await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY);
+            return Ok(new { typing });
         }
         catch (Exception e)
         {
