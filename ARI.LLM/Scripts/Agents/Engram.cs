@@ -500,7 +500,7 @@ internal partial class Engram : MemoryAgent, IDisposable
     private async Task<List<ExtractedEntity>?> ExtractAsync(string transcript, string contextSummary, bool code = false, string? project = null)
     {
         if (code || transcript.Length <= EXTRACT_CHUNK_CHARS)
-            return await ExtractChunkAsync(transcript, contextSummary, code, project);
+            return Tidy(await ExtractChunkAsync(transcript, contextSummary, code, project), transcript);
 
         List<ExtractedEntity> all = new();
         bool failed = false;
@@ -531,8 +531,53 @@ internal partial class Engram : MemoryAgent, IDisposable
             chunk.Append(paragraph).Append("\n\n");
         }
         await Flush();
-        return failed ? null : all;
+        return failed ? null : Tidy(all, transcript);
     }
+
+    // Two chunks, or two passes over one call, often name the same person or fact. One note per name, with no line kept twice.
+    private static List<ExtractedEntity>? Tidy(List<ExtractedEntity>? found, string transcript)
+    {
+        if (found is null)
+            return null;
+        List<ExtractedEntity> kept = new();
+        foreach (ExtractedEntity entity in found)
+        {
+            if (OnlyRuledOut(entity.Entity, transcript))
+                continue;
+            int at = kept.FindIndex(k => string.Equals(k.Entity, entity.Entity, StringComparison.OrdinalIgnoreCase));
+            if (at < 0)
+            {
+                kept.Add(entity);
+                continue;
+            }
+            ExtractedEntity first = kept[at];
+            if (AddsNothing(first.Excerpt, entity.Excerpt))
+                continue;
+            kept[at] = first with
+            {
+                Excerpt    = $"{first.Excerpt}\n{entity.Excerpt}",
+                Sensitive  = first.Sensitive || entity.Sensitive,
+                Correction = first.Correction || entity.Correction
+            };
+        }
+        return kept;
+    }
+
+    // "The name is A, not B" is about A: a name only ever said to rule it out gets no note.
+    private static bool OnlyRuledOut(string name, string transcript)
+    {
+        string escaped = System.Text.RegularExpressions.Regex.Escape(name);
+        int Count(string pattern) => System.Text.RegularExpressions.Regex.Matches(transcript, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
+        int said = Count($@"\b{escaped}\b");
+        return said > 0 && Count($@"\bnot\s+{escaped}\b") == said;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex lineWords = new(@"[a-z0-9']+", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    // The second says nothing the first doesn't. One changed word is enough to keep both: it may be the corrected date or place.
+    private static bool AddsNothing(string first, string second) =>
+        lineWords.Matches(second).Select(m => m.Value.ToLowerInvariant()).ToHashSet()
+            .IsSubsetOf(lineWords.Matches(first).Select(m => m.Value.ToLowerInvariant()));
 
     private async Task<List<ExtractedEntity>?> ExtractChunkAsync(string transcript, string contextSummary, bool code = false, string? project = null)
     {
@@ -1175,7 +1220,8 @@ internal partial class Engram : MemoryAgent, IDisposable
                 case Prompt u:
                     if (u.Text.Contains(GARBLED_NOTE, StringComparison.Ordinal))
                         break;
-                    string text = VoiceNotes.Strip(u.Text);
+                    // Words the recogniser was unsure of are marked, so a guess can't become a fact.
+                    string text = VoiceNotes.MaskUnsure(u.Text);
                     // Without it a message with only an attachment reads as empty.
                     string attached = string.Join("\n\n", (u.Attachments ?? new()).Where(a => !a.IsImage && !string.IsNullOrWhiteSpace(a.Content)).Select(a => a.Content.Trim()));
                     string said = string.IsNullOrWhiteSpace(attached) ? text : $"{attached}\n\n{text}".Trim();
