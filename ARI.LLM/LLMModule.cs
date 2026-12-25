@@ -2156,9 +2156,19 @@ public class LLMModule : ILLMModule, IDisposable
         : ThinkAloud.LooksHard(message) ? "\n[Voice: if this takes working out (a sum, a decision, a plan), call think before you say anything.]" : "";
 
     // Told only to search, she said "checking now" and then made the answer up, so Agent also requires a tool call when this is in the message.
-    internal const string SEARCH_NOTE = "\n[Voice: they asked you to look this up, and they've just heard you say you're looking. Search the web now, then tell them what you found.]";
+    internal const string SEARCH_NOTE = "\n[Voice: the answer to this has to be looked up, and they've just heard you say you're looking. Search the web now, then tell them what you found.]";
 
-    public static bool AsksToSearch(string message) => asksToSearch.IsMatch(message);
+    public static bool AsksToSearch(string message) =>
+        asksToSearch.IsMatch(message) || changesOverTime.IsMatch(message) && !aboutThem.IsMatch(message);
+
+    // Asked these in passing, she gave a price, a version or opening hours from her training, a year or more old, without a doubt in her voice.
+    private static readonly Regex changesOverTime = new(
+        @"\b((what('s| is| are)|which|how much|when) .*\b(latest|newest|most recent)\b|how much (is|are|does|do) .*\b(cost|the|a|an)\b|what('s| is) the (price|cost|weather|forecast|score|exchange rate)\b" +
+        @"|(is|are|when does|when do|what time (does|do|is)) .*\b(open|close|shut|closed)\b|who('s| is) the (current |new )?(prime minister|president|ceo|chancellor|king|queen|head|manager|champion)\b|who won\b|(any|what's the) news\b|(is|has) .*\b(released|come out|out yet)\b)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // About them, her, or something in the room: that's for memory, or for nobody's website.
+    private static readonly Regex aboutThem = new(@"\b(my|mine|your|yours|our|ours|i|i'm|i've|we|we're|you|you're|me|us|this|that|these|those)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // Asked for in words. "Look at", "search your memory" and "have you looked" are something else.
     private static readonly Regex asksToSearch = new(
