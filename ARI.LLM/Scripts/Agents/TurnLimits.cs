@@ -23,7 +23,8 @@ internal static class TurnLimits
     private const string LOOPED_KEY = "\u0001looped:";
 
     private static readonly HashSet<string> repeatsAllowed = new(StringComparer.OrdinalIgnoreCase)
-        { "jobs", "generate_image", "shell", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff" };
+        // Working in an editor is the same few calls again and again: change, refresh, play, look, stop.
+        { "jobs", "generate_image", "shell", "run_command", "run_code", "build_project", "read_file", "preview_file", "git_status", "git_diff", "unity" };
 
     // Editing note after note is the memory agent's whole job, not a loop: the streak guard refused 28% of Engram's
     // edit_memory calls in one replay (109 of 387), so facts it had decided to write were silently never written.

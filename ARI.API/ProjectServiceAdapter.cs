@@ -89,6 +89,9 @@ public class ProjectServiceAdapter(ProjectStore store, Microsoft.AspNetCore.Http
         Project? project = store.Get(projectId);
         if (project is null)
             return false;
+        // A desktop-linked chat keeps its folder on the user's computer; binding would swap the file tools to the server project.
+        if (Modules.Llm is LLMModule linked && linked.Threads.TryGetValue(threadKey, out LLM.Thread? chat) && chat.DesktopConnected)
+            return false;
 
         store.BindThread(threadKey, projectId);
         if (Modules.Llm is LLMModule llm)

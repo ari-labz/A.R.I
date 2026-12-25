@@ -1,3 +1,4 @@
+using ARI.API.Auth;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
@@ -97,7 +98,6 @@ public static class ClientWebSocket
         }
 
         RegisterTools(codeThread, ws, log, fileState, connId);
-        codeThread.DesktopBound = codeThread.DesktopConnected = true;
         // The sidebar shows the desktop-connected icon.
         codeThread.RaiseUpdated();
 
@@ -140,6 +140,7 @@ public static class ClientWebSocket
         foreach (string tool in clientToolNames)
             thread.UnregisterTool(tool);
         thread.DesktopConnected = false;
+        thread.Desktop = null;
         // The sidebar's desktop-connected icon goes out.
         thread.RaiseUpdated();
     }
@@ -163,13 +164,38 @@ public static class ClientWebSocket
         }
     }
 
+    private static readonly string[] unityTools = ["unity", "unity_install_bridge"];
+
+    // Left to find them, she went through the server's own files for the bridge instead.
+    private static void GiveUnityTools(LLM.Thread thread, List<string> fileTree)
+    {
+        if (!fileTree.Any(f => f.Replace('\\', '/').EndsWith("ProjectSettings/ProjectVersion.txt", StringComparison.Ordinal)))
+            return;
+        foreach (string name in unityTools)
+            if (!thread.tools.ContainsKey(name) && PluginTools.Find(name) is { } found && PluginTools.IsAvailable(found.Plugin) && ToolRegistry.IsEnabled(name) && ToolFactories.TryBuild(name, thread, out Tool tool))
+                tool.Register(thread);
+    }
+
+    // For tools that work with a program on the user's computer, such as the Unity editor.
+    private static void LinkDesktop(LLM.Thread thread, WebSocket ws, ILogger log)
+    {
+        thread.DesktopBound = thread.DesktopConnected = true;
+        thread.Desktop = new DesktopLink(
+            (port, path)    => Forward(ws, log, "local_request", JsonSerializer.Serialize(new { port = port.ToString(), path }), "path"),
+            (path, content) => Forward(ws, log, "write_file", JsonSerializer.Serialize(new { path, content }), "path"),
+            path            => new ClientFileSystem(ws, log).ReadBytes(path),
+            command         => Forward(ws, log, "run_command", JsonSerializer.Serialize(new { command }), "command"));
+    }
+
     private static void RegisterTools(LLM.Thread thread, WebSocket ws, ILogger log, FileToolState fileState, Guid connId)
     {
         threadToolOwner[thread.Key] = connId;
+        LinkDesktop(thread, ws, log);
 
         // Without their own ledgers, a Coder's reads would count against the architect's.
         thread.ClientToolCloner = child =>
         {
+            LinkDesktop(child, ws, log);
             RegisterCoderScopeTools(child, ws, log, new FileToolState { Parent = fileState }, thread);
             return true;
         };
@@ -378,7 +404,7 @@ public static class ClientWebSocket
                 return null;
 
             string firstToken = cmd.Split(' ', 2)[0].ToLowerInvariant();
-            if (firstToken is "cat" or "head" or "tail" or "sed" or "awk" or "type" or "less" or "more" or "nl" or "bat" or "tac")
+            if (IsFileReader(firstToken, cmd) && !WritesToFile(cmd))
                 return $"Use read_file instead of '{firstToken}' to read files. Pass the file path directly to read_file.";
 
             // Shell commits would skip the commit-attribution setting, which the git tool applies.
@@ -396,6 +422,18 @@ public static class ClientWebSocket
         }
         catch { return null; }
     }
+
+    private static readonly HashSet<string> fileReaders = ["cat", "head", "tail", "sed", "awk", "type", "less", "more", "nl", "bat", "tac"];
+
+    // sed -i edits the file in place, so it writes rather than reads.
+    private static bool IsFileReader(string firstToken, string cmd) =>
+        fileReaders.Contains(firstToken) && !(firstToken == "sed" && Regex.IsMatch(cmd, @"\s-[A-Za-z]*i"));
+
+    // A real output redirection to a file (> or >>), ignoring quoted text, fd duplication (2>&1) and /dev/null.
+    private static readonly Regex fileRedirect = new(@"(?<!&)>{1,2}\s*(?!&)(?!/dev/null\b)\S", RegexOptions.Compiled);
+    private static readonly Regex quotedText = new(@"'[^']*'|""[^""]*""", RegexOptions.Compiled);
+
+    private static bool WritesToFile(string cmd) => fileRedirect.IsMatch(quotedText.Replace(cmd, "''"));
 
     // Tolerates global options (git -C dir commit) and chaining (cd x && git commit).
     private static readonly Regex shellGitCommit = new(@"(^|[;&|(\s])git(\s+(-C\s+\S+|-c\s+\S+|--[\w-]+(=\S+)?))*\s+commit(\s|$)", RegexOptions.Compiled);
@@ -857,6 +895,16 @@ public static class ClientWebSocket
         }
     }
 
+    private static string ImageType(string path) => Path.GetExtension(path).TrimStart('.').ToLowerInvariant() switch
+    {
+        "png"           => "image/png",
+        "jpg" or "jpeg" => "image/jpeg",
+        "gif"           => "image/gif",
+        "webp"          => "image/webp",
+        "bmp"           => "image/bmp",
+        _               => ""
+    };
+
     private static void RegisterTool(
         LLM.Thread thread, WebSocket ws, ILogger log,
         string name, string description, object parameters,
@@ -935,6 +983,13 @@ public static class ClientWebSocket
                 if (preForward is not null)
                     await preForward(argsJson);
 
+                // As text, a picture came back as a few unreadable characters and she described one she had never seen.
+                if (name == "read_file" && ImageType(ExtractToolPath(argsJson)) is { Length: > 0 } picture)
+                {
+                    try { return ToolResult.AsImage(await new ClientFileSystem(ws, log).ReadBytes(ExtractToolPath(argsJson)), picture); }
+                    catch (IOException) { /* a pasted picture is only in the scratchpad, looked for below */ }
+                }
+
                 string result = await Forward(ws, log, name, argsJson, labelField);
 
                 // A pasted image lives in the server scratchpad, never the client's project, so the client always reports it missing.
@@ -945,15 +1000,7 @@ public static class ClientWebSocket
                     if (File.Exists(scratchPath))
                     {
                         byte[] bytes = await File.ReadAllBytesAsync(scratchPath);
-                        string mime = Path.GetExtension(scratchPath).TrimStart('.').ToLowerInvariant() switch
-                        {
-                            "png"           => "image/png",
-                            "jpg" or "jpeg" => "image/jpeg",
-                            "gif"           => "image/gif",
-                            "webp"          => "image/webp",
-                            "bmp"           => "image/bmp",
-                            _               => ""
-                        };
+                        string mime = ImageType(scratchPath);
                         return mime.Length > 0 ? ToolResult.AsImage(bytes, mime) : ToolResult.AsText(Encoding.UTF8.GetString(bytes));
                     }
                 }
@@ -1043,6 +1090,8 @@ public static class ClientWebSocket
         {
             "run_command"               => 900,
             "write_file" or "edit_file" => 90,
+            // Unity gets 30 seconds to answer, and the reply still has to come back.
+            "local_request"             => 60,
             _                           => 30
         };
         using CancellationTokenSource cts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
@@ -1166,7 +1215,7 @@ public static class ClientWebSocket
 
                 // Signing out, or an admin ending the session, must also end this connection.
                 if (user.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti)?.Value is { } jti
-                    && services.GetService(typeof(Auth.UserStore)) is Auth.UserStore sessions && sessions.GetSession(jti) is null)
+                    && services.GetService(typeof(Auth.UserStore)) is Auth.UserStore sessions && !Auth.AuthMiddleware.SessionStillOpen(jti, sessions))
                 {
                     await ws.CloseAsync(WebSocketCloseStatus.PolicyViolation, "signed out", CancellationToken.None);
                     return;
@@ -1227,6 +1276,8 @@ public static class ClientWebSocket
                                 conventions:  string.IsNullOrWhiteSpace(conventions) ? null : conventions.Trim(),
                                 rules:        string.IsNullOrWhiteSpace(projectRules) ? null : projectRules);
 
+                            if (user.IsAdmin())
+                                GiveUnityTools(codeThread, fileTree);
                             log.LogInformation("[Client] Tree received: {Count} files, bound to thread {Key}", fileTree.Count, threadKey);
                             await Send(ws, new { type = "tree_ack", count = fileTree.Count });
                             break;

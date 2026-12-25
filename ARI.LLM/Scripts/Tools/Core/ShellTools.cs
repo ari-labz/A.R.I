@@ -3,15 +3,12 @@ using System.Text;
 namespace ARI.LLM;
 
 [Tool("shell", "Run a command on the machine ARI runs on, in this conversation's folder: programs, packages, dev servers, git. " +
-               "(For the user's own computer use run_command, which needs the desktop app.) Anything that isn't read-only asks the owner first. " +
+               "(For the user's own computer use run_command, which is there only while their desktop app is connected. Never run here what was meant for theirs.) Anything that isn't read-only asks the owner first. " +
                "Commit, push, merge or tag only when asked. A refused command means stop and ask; never try it another way.", TimeoutSeconds = 700)]
 public class Shell : Tool
 {
-    internal override string? PreCheck(Thread thread, string argsJson) =>
-        !thread.DesktopBound ? null
-        : thread.DesktopConnected
-            ? "[System: this conversation is linked to the desktop app, so commands run on the user's machine: use run_command, not shell.]"
-            : "[System: this conversation is linked to the desktop app, which is not connected right now, so the command can't run on the user's machine. Tell the user, and ask them to open the desktop app. Don't run it on the server instead.]";
+    // With two machines in play she has to see which one answered.
+    private const string RAN_HERE = "[Ran on the machine ARI runs on, not the user's computer. The project's files are on theirs: run_command reaches them, and only while the desktop app is connected.]\n";
 
     [Param("The command line, exactly as you'd type it in a terminal.")]
     public string Command;
@@ -47,7 +44,7 @@ public class Shell : Tool
             return $"Started job {job.Id} in the background. Check on it or stop it with the jobs tool (id \"shell #{job.Id}\").";
         }
         ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
-        string output = ProcessRunner.Format(r);
+        string output = (CallThread?.DesktopBound == true ? RAN_HERE : "") + ProcessRunner.Format(r);
         return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.REFUSED_NOTE : output;
     }
 }

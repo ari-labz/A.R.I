@@ -83,6 +83,27 @@ public abstract partial class Tool
         }
     }
 
+    /// <summary>True when this chat works on the user's own computer through the desktop app, connected right now or not. Its files and
+    /// programs are there, so use the Desktop methods below, never this machine.</summary>
+    protected bool WorksOnDesktop => CallThread?.DesktopBound ?? false;
+
+    /// <summary>Asks a program that listens on the user's computer (http://127.0.0.1:port/path) and returns its answer, or a line starting
+    /// "[Error". Letters, digits and escaped values only in the path: use Uri.EscapeDataString.</summary>
+    protected Task<string> DesktopRequest(int port, string path) =>
+        CallThread?.Desktop is { } link ? link.Request(port, path) : Task.FromResult(DesktopLink.NOT_CONNECTED);
+
+    /// <summary>Writes a text file on the user's computer. The path is relative to the linked folder. The user is asked first when it is outside it.</summary>
+    protected Task<string> DesktopWrite(string path, string content) =>
+        CallThread?.Desktop is { } link ? link.Write(path, content) : Task.FromResult(DesktopLink.NOT_CONNECTED);
+
+    /// <summary>Reads a text file on the user's computer, or returns a line starting "[Error".</summary>
+    protected Task<string> DesktopRead(string path) =>
+        CallThread?.Desktop is { } link ? link.Read(path) : Task.FromResult(DesktopLink.NOT_CONNECTED);
+
+    /// <summary>Reads any file on the user's computer, such as a picture. Throws an IOException when it can't.</summary>
+    protected Task<byte[]> DesktopReadBytes(string path) =>
+        CallThread?.Desktop is { } link ? link.ReadBytes(path) : throw new IOException(DesktopLink.NOT_CONNECTED);
+
     /// <summary>Writes to ARI's system log.</summary>
     protected void Log(string message) => Shared.Logger.LogInformation("[CustomTool {Tool}] {Message}", GetType().Name, message);
 

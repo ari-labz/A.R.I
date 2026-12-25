@@ -124,6 +124,10 @@ internal sealed class RenameProject : Tool
 
 internal sealed class BindProject : Tool
 {
+    internal const string DesktopLinkedRefusal =
+        "This chat is linked to a folder on the user's computer, so it can't be bound to a server project. " +
+        "The file tools keep working in that folder. Use list_projects only to look; to work on a project, the user should open a chat that isn't linked to their desktop.";
+
     private readonly Thread thread;
     internal BindProject(Thread thread) => this.thread = thread;
 
@@ -154,6 +158,9 @@ internal sealed class BindProject : Tool
         catch { id = ""; }
         if (id.Length == 0)
             return Task.FromResult<ToolResult>("Error: 'id' is required.");
+        // A chat linked to the user's desktop works in the folder on their computer. A server project would replace it.
+        if (thread.DesktopConnected)
+            return Task.FromResult<ToolResult>(DesktopLinkedRefusal);
         if (!svc.BindThread(thread.Key, id))
             return Task.FromResult<ToolResult>("Could not find that project.");
 

@@ -16,6 +16,7 @@ using System.Net;
 using System.Text;
 using System.Threading;
 using UnityEditor;
+using UnityEditor.Compilation;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -28,6 +29,7 @@ public static class AriBridge
     static Thread thread;
     static readonly ConcurrentQueue<Action> work = new ConcurrentQueue<Action>();
     static readonly List<string> log = new List<string>();
+    static readonly List<string> compileErrors = new List<string>();
 
     static AriBridge()
     {
@@ -35,6 +37,8 @@ public static class AriBridge
         {
             lock (log) { log.Add($"[{type}] {msg}" + (type == LogType.Error || type == LogType.Exception ? "\n" + stack.Trim() : "")); if (log.Count > 300) log.RemoveAt(0); }
         };
+        CompilationPipeline.compilationStarted += _ => compileErrors.Clear();
+        CompilationPipeline.assemblyCompilationFinished += (_, messages) => compileErrors.AddRange(messages.Where(m => m.type == CompilerMessageType.Error).Select(m => m.message));
         EditorApplication.update += () => { while (work.TryDequeue(out Action a)) a(); };
         AssemblyReloadEvents.beforeAssemblyReload += Stop;
         EditorApplication.quitting += Stop;
@@ -86,7 +90,8 @@ public static class AriBridge
         {
             case "status":
                 return $"Unity {Application.unityVersion}, project {Path.GetFileName(Path.GetDirectoryName(Application.dataPath))}, scene {SceneManager.GetActiveScene().path}, " +
-                       (EditorApplication.isPlaying ? "playing" : "editing") + (EditorApplication.isCompiling ? ", compiling" : "");
+                       (EditorApplication.isPlaying ? "playing" : "editing") + (EditorApplication.isCompiling ? ", compiling" : "") +
+                       (compileErrors.Count > 0 ? "\nThe scripts don't compile, so Unity still runs the last version that did:\n" + string.Join("\n", compileErrors.Distinct().Take(20)) : "");
             case "hierarchy":
             {
                 var sb = new StringBuilder();
@@ -128,6 +133,38 @@ public static class AriBridge
                     EditorSceneManager.MarkSceneDirty(go.scene);
                 return $"{PathOf(go)} {c.GetType().Name}.{p.propertyPath} = {Show(p)}";
             }
+            case "add":
+            {
+                GameObject go = Find(arg("path"));
+                string name = arg("component") ?? "";
+                Type[] types = TypeCache.GetTypesDerivedFrom<Component>().Where(t => !t.IsAbstract && (t.Name == name || t.FullName == name)).ToArray();
+                if (types.Length == 0)
+                    return $"Error: there's no component called {name}. A new script has to compile first (refresh), and its class must have that name.";
+                if (types.Length > 1)
+                    return $"Error: more than one component is called {name}. Give the full name: {string.Join(", ", types.Select(t => t.FullName))}.";
+                if (Undo.AddComponent(go, types[0]) == null)
+                    return $"Error: Unity wouldn't add {name} to {PathOf(go)}. It may only allow one.";
+                if (!EditorApplication.isPlaying)
+                    EditorSceneManager.MarkSceneDirty(go.scene);
+                return $"Added {types[0].Name} to {PathOf(go)}.";
+            }
+            case "remove":
+            {
+                GameObject go = Find(arg("path"));
+                string name = arg("component") ?? "";
+                if (name.Equals("missing", StringComparison.OrdinalIgnoreCase))
+                {
+                    Undo.RegisterCompleteObjectUndo(go, "Remove missing scripts");
+                    return $"Removed {GameObjectUtility.RemoveMonoBehavioursWithMissingScript(go)} missing script(s) from {PathOf(go)}.";
+                }
+                Component c = go.GetComponents<Component>().FirstOrDefault(x => x != null && x.GetType().Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (c == null)
+                    return $"Error: {PathOf(go)} has no {name}.";
+                if (c is Transform)
+                    return "Error: an object can't be without its Transform.";
+                Undo.DestroyObjectImmediate(c);
+                return c == null ? $"Removed {name} from {PathOf(go)}." : $"Error: Unity kept {name}, because another component on {PathOf(go)} needs it.";
+            }
             case "select":
             {
                 GameObject go = Find(arg("path"));
@@ -166,7 +203,7 @@ public static class AriBridge
                 var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
                 tex.ReadPixels(new Rect(0, 0, w, h), 0, 0); tex.Apply();
                 cam.targetTexture = before; RenderTexture.active = active;
-                string file = arg("file");
+                string file = Path.GetFullPath(arg("file"));
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
                 File.WriteAllBytes(file, tex.EncodeToPNG());
                 UnityEngine.Object.DestroyImmediate(tex); rt.Release(); UnityEngine.Object.DestroyImmediate(rt);

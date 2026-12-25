@@ -1104,6 +1104,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return NotFound(new { error = "Project not found." });
         if (Modules.Projects is not { } svc)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Project service not available." });
+        if (Llm.Threads.TryGetValue(threadKey, out LLM.Thread? chat) && chat.DesktopConnected)
+            return Conflict(new { error = "This chat is linked to a folder on your computer, so it can't be moved to a server project." });
         if (!svc.BindThread(threadKey, project.Id))
             return NotFound(new { error = "Project not found." });
         return Ok(new { projectId = project.Id });

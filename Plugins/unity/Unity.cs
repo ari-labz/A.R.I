@@ -19,11 +19,16 @@ public static class UnityBridge
 
     public static int Port(ScriptPlugin plugin) => int.TryParse(plugin.Text("port"), out int p) && p is > 1024 and < 65536 ? p : 7781;
 
+    public const string NOT_ANSWERING = "Error: Unity isn't answering. Is the project open in the Unity editor with the bridge installed (unity_install_bridge)? If Unity is compiling, try again in a moment.";
+
+    public static string Query(Dictionary<string, string> args) =>
+        string.Join("&", args.Where(a => a.Value is not null).Select(a => $"{a.Key}={Uri.EscapeDataString(a.Value)}"));
+
     public static string Ask(ScriptPlugin plugin, string action, Dictionary<string, string> args)
     {
-        string query = string.Join("&", args.Where(a => a.Value is not null).Select(a => $"{a.Key}={Uri.EscapeDataString(a.Value)}"));
+        string query = Query(args);
         try { return Http.GetStringAsync($"http://127.0.0.1:{Port(plugin)}/{action}?{query}").GetAwaiter().GetResult(); }
-        catch (HttpRequestException) { return "Error: Unity isn't answering. Is the project open in the Unity editor with the bridge installed (unity_install_bridge)? If Unity is compiling, try again in a moment."; }
+        catch (HttpRequestException) { return NOT_ANSWERING; }
         catch (TaskCanceledException) { return "Error: Unity didn't answer in time."; }
     }
 }

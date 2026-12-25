@@ -25,6 +25,7 @@ import { startTour } from "./tour"
 import { initPush } from "./push"
 import UserPreferences from "./components/UserPreferences"
 import { apiFetch, fetchMe, setToken, getToken, type AuthUser } from "./auth"
+import { localRequestCommand, localRequestError } from "./localRequest"
 import { decideCommand, cleanAllowlist, type CommandDecision, type SegmentInfo } from "./commandApproval"
 import "./styles/app.css"
 
@@ -952,6 +953,13 @@ export default function App() {
                             ws.send(JSON.stringify({ type: "file_content", callId, content: formatCommandResult(command, cmdRes) }))
                         }
                     }
+
+                } else if (type === "local_request") {
+                    const line = localRequestCommand(params.port ?? "", params.path ?? "")
+                    const res = line ? await window.electronBridge!.runCommand(localPath, line) : null
+                    if (!res)                ws.send(JSON.stringify({ type: "file_error", callId, error: "That isn't an address this computer will ask." }))
+                    else if (res.code !== 0) ws.send(JSON.stringify({ type: "file_error", callId, error: localRequestError(params.port, res.code, res.stderr) }))
+                    else                     ws.send(JSON.stringify({ type: "file_content", callId, content: res.stdout }))
 
                 } else if (type === "find_files") {
                     const files = await window.electronBridge!.findFiles(localPath, params.pattern, params.path)

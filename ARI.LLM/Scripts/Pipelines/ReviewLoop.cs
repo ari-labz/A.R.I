@@ -290,6 +290,19 @@ internal static class CodeReview
         return sb.ToString();
     }
 
+    // The files are on the user's computer. Looked for here, every one of them read as deleted.
+    private static async Task<string> DesktopChanges(DesktopLink? desktop, IEnumerable<string> touched)
+    {
+        StringBuilder sb = new();
+        foreach (string file in desktop is null ? [] : touched.Distinct())
+        {
+            sb.Append(await desktop!.Change(file));
+            if (sb.Length > MAX_REVIEW_CHARS)
+                return sb.ToString(0, MAX_REVIEW_CHARS) + "\n… (changes cut short)";
+        }
+        return sb.ToString();
+    }
+
     private const int MAX_CODEBASE_CHARS = 40000;
     private static readonly HashSet<string> sourceExtensions = new(StringComparer.OrdinalIgnoreCase) { ".cs", ".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs", ".java", ".kt", ".swift", ".cpp", ".c", ".h", ".hpp", ".rb", ".php" };
     private static readonly HashSet<string> skippedDirs = new(StringComparer.OrdinalIgnoreCase) { "bin", "obj", "node_modules", ".git", "dist", "build", "target", "__pycache__", ".venv", "venv", ".next", "coverage" };
@@ -434,7 +447,7 @@ internal static class CodeReview
         int fails = 0, max = back?.MaxRounds ?? 2;
         for (int round = 1; round <= max + 1 && !ct.IsCancellationRequested; round++)
         {
-            string changes = Changes(root, filesThisTurn());
+            string changes = thread.DesktopBound ? await DesktopChanges(thread.Desktop, filesThisTurn()) : Changes(root, filesThisTurn());
             if (changes.Length == 0)
                 return;
             string? hard = HardRuleBroken(changes);
@@ -450,7 +463,7 @@ internal static class CodeReview
                 ReviewLoop ask = new()
                 {
                     Chat = thread, Reviewer = reviewer, Writer = reviewer, ReviewerReplyPort = replyPort, Message = message, MaxRounds = max, LoopPathway = back?.FromPort,
-                    ReviewerInputs = () => new(StringComparer.OrdinalIgnoreCase) { ["changes"] = SECURITY_CHECKS + (PlanContext(thread) is { Length: > 0 } pc ? pc : "CHANGES:\n") + changes, ["conventions"] = conventions, ["codebase"] = Codebase(root, filesThisTurn()) },
+                    ReviewerInputs = () => new(StringComparer.OrdinalIgnoreCase) { ["changes"] = SECURITY_CHECKS + (PlanContext(thread) is { Length: > 0 } pc ? pc : "CHANGES:\n") + changes, ["conventions"] = conventions, ["codebase"] = thread.DesktopBound ? "(the project is on the user's computer, so only the changed files are shown)" : Codebase(root, filesThisTurn()) },
                 };
                 (choice, Dictionary<string, string> args) = await ask.AskOnce(report, round, fails >= max, ct);
                 reason = args.GetValueOrDefault("reason") ?? args.Values.FirstOrDefault() ?? "";

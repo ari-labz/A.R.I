@@ -173,6 +173,7 @@ public class Thread
     // From then on its commands belong on that machine.
     internal bool DesktopBound { get; set; }
     internal bool DesktopConnected { get; set; }
+    public DesktopLink? Desktop { get; set; }
     internal CancellationToken Ct { get; set; }
 
     public int TurnSerial;
