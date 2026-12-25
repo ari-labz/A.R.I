@@ -25,6 +25,7 @@ internal static class AutoUpdate
     private static readonly TimeSpan checkEvery = TimeSpan.FromHours(1);
     private static readonly TimeSpan idleFor = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan quietPoll = TimeSpan.FromSeconds(5);
+    private static bool waitingForQuiet;
 
     private static readonly HttpClient http = CreateClient();
 
@@ -54,6 +55,7 @@ internal static class AutoUpdate
                 while (!stop.IsCancellationRequested)
                 {
                     AutoUpdateStore.Busy = true;
+                    waitingForQuiet = false;
                     try
                     {
                         if (await TryUpdate(llm, lifetime, apiPort, log, stop))
@@ -65,8 +67,9 @@ internal static class AutoUpdate
                         Remember($"Update failed: {ex.Message}");
                     }
                     finally { AutoUpdateStore.Busy = false; }
-                    // "Check now" in the control panel cuts this wait short.
-                    await AutoUpdateStore.WaitForNextCheck(checkEvery, stop);
+                    // "Check now" in the control panel cuts this wait short. With an update ready it goes straight back to watching:
+                    // it used to look away for an hour each time, and missed the quiet it was waiting for.
+                    await AutoUpdateStore.WaitForNextCheck(waitingForQuiet ? quietPoll : checkEvery, stop);
                 }
             }
             catch (OperationCanceledException) { }
@@ -98,6 +101,7 @@ internal static class AutoUpdate
 
         if (!await WaitForQuiet(llm, stop))
         {
+            waitingForQuiet = true;
             Record(log, $"{version} is ready; waiting for a quiet moment to switch over");
             return false;
         }
