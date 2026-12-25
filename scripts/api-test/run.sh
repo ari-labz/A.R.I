@@ -70,6 +70,13 @@ for a in agents["Agents"]:
 json.dump(agents, open(f"{d}/Agents.json", "w"), indent=2)
 PY
 
+# A device for the master user, whose push service is the one tests/41-notifications starts.
+mkdir -p "$T/data/Server/Push"
+node -e '
+const c = require("crypto"), k = c.createECDH("prime256v1"); k.generateKeys();
+console.log(JSON.stringify([{ Endpoint: "http://127.0.0.1:8198/push/test-device", P256dh: k.getPublicKey("base64url"), Auth: c.randomBytes(16).toString("base64url"), UserId: 1, IsAdmin: true, Device: "Test phone" }]))
+' > "$T/data/Server/Push/PushSubscriptions.json"
+
 # ── start through the Console ────────────────────────────────────────────────
 cd "$SERVER/ARI.Console" || exit 2
 ( NODE_ENV=development ARI_DEV_SERVER="$T/build" APP_DATA_ROOT="$T/data" MODELS_PATH="$T/data/Models" \

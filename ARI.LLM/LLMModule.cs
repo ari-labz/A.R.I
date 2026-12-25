@@ -59,8 +59,7 @@ public class LLMModule : ILLMModule, IDisposable
     private readonly ConcurrentDictionary<string, ThreadPipeline> forcedPipelines = new();
     private readonly ConcurrentDictionary<string, ThreadPhase> threadPhases = new();
     // A client holds a watch open only while that thread is its active view.
-    private readonly ConcurrentDictionary<string, int> threadWatchers = new();
-    private UnreadNotifier? unreadNotifier;
+    private readonly UnreadNotifier unreadNotifier;
     private readonly ConcurrentDictionary<string, Thread> threads = new();
 
     private readonly List<Server> _servers = new();
@@ -105,6 +104,12 @@ public class LLMModule : ILLMModule, IDisposable
     public LLMModule(IReadOnlyList<Server> servers, string agentsJsonPath, BrainConfig? brainConfig = null, ILoggerFactory? loggerFactory = null)
     {
         Channels = new Channels(this);
+        unreadNotifier = new UnreadNotifier(notifyAfter,
+            key => threads.TryGetValue(key, out Thread? t)
+                ? (t.OwnerId, t.History.OfType<Response>().LastOrDefault(r => r.State == State.Complete)?.ContextText)
+                : null,
+            (key, text, owner) => SendProactivePush(text, key, owner),
+            ClearProactivePush);
         logger = loggerFactory is not null
             ? loggerFactory.CreateLogger("ARI.LLM")
             : Shared.Logger;
@@ -617,7 +622,7 @@ public class LLMModule : ILLMModule, IDisposable
         thread.StreamingFinished += () =>
         {
             Broadcast(new AppEvent("streamingFinished", threadKey));
-            PushIfUnwatched(thread, threadKey);
+            PushIfUnseen(thread, threadKey);
             if (!thread.Internal && thread.History.OfType<Response>().LastOrDefault(r => r.State == State.Complete)?.ContentText is { Length: > 0 } replyText)
                 PluginHooks.Fire(p => p.OnReplyFinished(new HookReply(threadKey, replyText)));
         };
@@ -1540,7 +1545,7 @@ public class LLMModule : ILLMModule, IDisposable
     public Task<string> Prompt(string threadKey, string prompt, string username, string? platformContext = null, List<Attachment>? messageAttachments = null, InferencePriority priority = InferencePriority.Normal)
     {
         // Replying means they've read it.
-        unreadNotifier?.Read(threadKey);
+        unreadNotifier.Read(threadKey);
         return RouteThenWake(threadKey, prompt, username, platformContext, null, CancellationToken.None, messageAttachments, priority: priority);
     }
 
@@ -1828,17 +1833,6 @@ public class LLMModule : ILLMModule, IDisposable
 
     public IDisposable WatchThread(string threadKey, Channel<bool?> channel)
     {
-        threadWatchers.AddOrUpdate(threadKey, 1, (_, n) => n + 1);
-        // Opening a thread is reading it.
-        unreadNotifier?.Read(threadKey);
-        int released = 0;
-        void Release()
-        {
-            if (Interlocked.Exchange(ref released, 1) != 0)
-                return;
-            threadWatchers.AddOrUpdate(threadKey, 0, (_, n) => Math.Max(0, n - 1));
-        }
-
         Channel<AppEvent> appCh = Channel.CreateUnbounded<AppEvent>(new UnboundedChannelOptions { SingleReader = true });
         IDisposable handle = Subscribe(appCh);
         _ = Task.Run(async () =>
@@ -1856,26 +1850,8 @@ public class LLMModule : ILLMModule, IDisposable
             }
             catch { /* channel completed */ }
             channel.Writer.TryComplete();
-            Release();
         });
-        return new ActionOnDispose(() =>
-        {
-            handle.Dispose();
-            Release();
-        });
-    }
-
-    // Decides whether a finished reply needs a push.
-    public bool HasWatchers(string threadKey) => threadWatchers.TryGetValue(threadKey, out int n) && n > 0;
-
-    private sealed class ActionOnDispose(Action onDispose) : IDisposable
-    {
-        private int disposed;
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref disposed, 1) == 0)
-                onDispose();
-        }
+        return handle;
     }
 
     public sealed record RunningTask(string Kind, string Label, DateTime Started);
@@ -2032,7 +2008,7 @@ public class LLMModule : ILLMModule, IDisposable
         thread.StartUnread();
 
         // A failed push must not lose the thread.
-        PushIfUnwatched(thread, threadKey);
+        PushIfUnseen(thread, threadKey);
 
         return threadKey;
     }
@@ -2066,7 +2042,7 @@ public class LLMModule : ILLMModule, IDisposable
             target.StartUnread();
             Broadcast(new AppEvent("threadUpdated", key));
             Broadcast(new AppEvent("streamingFinished", key));
-            PushIfUnwatched(target, key);
+            PushIfUnseen(target, key);
             logger.LogInformation("[Reminder] '{Title}' ran as a turn in {Where} ({Key}).", title, inOrigin ? "the conversation it was set in" : "a new conversation", key);
             return;
         }
@@ -2353,17 +2329,16 @@ public class LLMModule : ILLMModule, IDisposable
         catch (Exception ex) { logger.LogWarning("[Push] clearing the notification failed for thread '{Key}': {Msg}", threadKey, ex.Message); }
     }
 
-    // Not at once: someone may be about to look.
-    private void PushIfUnwatched(Thread thread, string threadKey)
+    // Long enough for the device showing it to say so.
+    private static readonly TimeSpan notifyAfter = TimeSpan.FromSeconds(10);
+
+    /// <summary>Someone has this chat in front of them now.</summary>
+    public void Seen(string threadKey) => unreadNotifier.Read(threadKey);
+
+    private void PushIfUnseen(Thread thread, string threadKey)
     {
         if (thread.Internal || thread.OwnerId is null || thread.Pipeline is not (ThreadPipeline.Dialogue or ThreadPipeline.Code))
             return;
-        unreadNotifier ??= new UnreadNotifier(TimeSpan.FromMinutes(2), HasWatchers,
-            key => threads.TryGetValue(key, out Thread? t)
-                ? (t.OwnerId, t.History.OfType<Response>().LastOrDefault(r => r.State == State.Complete)?.ContextText)
-                : null,
-            (key, text, owner) => SendProactivePush(text, key, owner),
-            ClearProactivePush);
         unreadNotifier.ReplyFinished(threadKey, thread.OwnerId);
     }
 

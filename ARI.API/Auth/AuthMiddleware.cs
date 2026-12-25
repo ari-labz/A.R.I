@@ -20,6 +20,7 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
         "/api/v1/setup/account",
         // Allowed by the call's own secret instead; see CallsController.
         "/api/v1/calls/state",
+        "/api/v1/push/shown",
     ];
 
     // Everything under the admin prefix is admin-only by where it lives, so a new admin route can't be left unprotected by forgetting a list.

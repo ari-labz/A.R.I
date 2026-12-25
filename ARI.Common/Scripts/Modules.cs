@@ -113,6 +113,9 @@ public interface IWebPushModule
     // A null ownerUserId sends nothing: an ownerless thread has nobody to notify. A shared tag replaces the older notification.
     Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null);
 
+    // The device says a notification is on its screen, so the log shows which ones arrived and how long they took.
+    void Shown(string id);
+
     // Marked urgent and dropped by the push service once ringSeconds are up, so a call never arrives late. False when no device accepted it.
     Task<bool> SendCall(string ownerUserId, string threadKey, string token, string tag, int ringSeconds, string? device = null);
 

@@ -1316,6 +1316,14 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         return Ok(new { context = (string?)null });
     }
 
+    // The app says so while someone is really looking at the chat, so no other device is told about a reply they have read.
+    [HttpPost("{id}/seen")]
+    public IActionResult Seen([FromRoute(Name = "id")] string threadKey)
+    {
+        Llm?.Seen(threadKey);
+        return Ok();
+    }
+
     [HttpPost("{id}/typing")]
     public IActionResult NotifyTyping([FromRoute(Name = "id")] string threadKey)
     {

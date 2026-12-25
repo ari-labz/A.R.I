@@ -19,6 +19,7 @@ const SPEECH_IDLE_AFTER_MS = 3000
 const RECONNECTING = "Connection lost, reconnecting…"
 import { env } from "./env"
 import { playResponseChime } from "./notify"
+import { cameBack, followInput, markSeen } from "./seen"
 import LoginScreen from "./components/LoginScreen"
 import SetupWizard from "./components/SetupWizard"
 import { startTour } from "./tour"
@@ -391,6 +392,8 @@ export default function App() {
 
     useEffect(() => { activeThreadRef.current = activeThread }, [activeThread])
     useEffect(() => { streamingRef.current = isStreaming }, [isStreaming])
+    useEffect(() => followInput(() => activeThreadRef.current), [])
+    useEffect(() => { if (!isStreaming) markSeen(activeThreadRef.current) }, [isStreaming])
     useEffect(() => { safetyModeRef.current = safetyMode }, [safetyMode])
 
     useEffect(() => {
@@ -479,6 +482,7 @@ export default function App() {
                         // #63: chime when a response completes. Not on a call, where she is heard.
                         if (!listenerRef.current) playResponseChime()
                         if (data.threadKey === activeThreadRef.current) {
+                            markSeen(data.threadKey)
                             refreshThreadAttach(data.threadKey)
                             if (!streamingRef.current)
                                 loadHistory(data.threadKey).then(hist => setItems(withPendingInterjections(hist))).catch(() => {})
@@ -614,6 +618,7 @@ export default function App() {
                 watchStreamRef.current = null
                 return
             }
+            cameBack(activeThreadRef.current)
             loadThreads()
             if (!globalEsRef.current || globalEsRef.current.readyState === EventSource.CLOSED)
                 openGlobalStream()
@@ -1085,6 +1090,7 @@ export default function App() {
         setSelectedProject(projectId)
 
         attachWatch(key)
+        markSeen(key)
 
         const detail = await fetchThread(key).catch(() => null)
         // Even when the caller didn't know it, such as restoring the last chat.

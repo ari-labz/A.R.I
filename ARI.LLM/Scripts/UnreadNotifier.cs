@@ -3,22 +3,26 @@ using System.Text.RegularExpressions;
 
 namespace ARI.LLM;
 
+// Tells the owner's devices about a reply nobody has seen. Only a device saying "seen" counts (POST /threads/{id}/seen): an open connection
+// doesn't, because a phone that has just been locked, or a computer left on that chat, keeps one with nobody looking.
 internal sealed class UnreadNotifier
 {
+    // A device may say so just before the server has noticed the reply is finished.
+    private static readonly TimeSpan seenEarly = TimeSpan.FromSeconds(2);
+
     private readonly TimeSpan delay;
-    private readonly Func<string, bool> hasWatchers;
     private readonly Func<string, (string? OwnerId, string? Text)?> latest;
     private readonly Func<string, string, string?, Task> send;
     private readonly Func<string, string?, Task> clear;
     private readonly ConcurrentDictionary<string, DateTime> unreadSince = new();
+    private readonly ConcurrentDictionary<string, DateTime> lastSeen = new();
     // Chats whose notification is still showing on the owner's devices.
     private readonly ConcurrentDictionary<string, string?> notified = new();
 
-    internal UnreadNotifier(TimeSpan delay, Func<string, bool> hasWatchers, Func<string, (string? OwnerId, string? Text)?> latest, Func<string, string, string?, Task> send, Func<string, string?, Task> clear)
+    internal UnreadNotifier(TimeSpan delay, Func<string, (string? OwnerId, string? Text)?> latest, Func<string, string, string?, Task> send, Func<string, string?, Task> clear)
     {
         this.clear = clear;
         this.delay = delay;
-        this.hasWatchers = hasWatchers;
         this.latest = latest;
         this.send = send;
     }
@@ -28,13 +32,10 @@ internal sealed class UnreadNotifier
         // Nobody to ring.
         if (ownerId is null)
             return;
-        // They watched it arrive
-        if (hasWatchers(threadKey))
-        {
-            unreadSince.TryRemove(threadKey, out _);
-            return;
-        }
         DateTime started = DateTime.UtcNow;
+        // They watched it arrive.
+        if (lastSeen.TryGetValue(threadKey, out DateTime seen) && seen >= started - seenEarly)
+            return;
         // Already counting from an earlier unread reply.
         if (!unreadSince.TryAdd(threadKey, started))
             return;
@@ -45,7 +46,7 @@ internal sealed class UnreadNotifier
             if (!unreadSince.TryGetValue(threadKey, out DateTime since) || since != started)
                 return;
             unreadSince.TryRemove(threadKey, out _);
-            if (hasWatchers(threadKey) || latest(threadKey) is not { } now || string.IsNullOrWhiteSpace(now.Text))
+            if (latest(threadKey) is not { } now || string.IsNullOrWhiteSpace(now.Text))
                 return;
             string snippet = Snippet(now.Text);
             // A reply that was only tool use has nothing to say.
@@ -59,6 +60,7 @@ internal sealed class UnreadNotifier
 
     internal void Read(string threadKey)
     {
+        lastSeen[threadKey] = DateTime.UtcNow;
         unreadSince.TryRemove(threadKey, out _);
         if (notified.TryRemove(threadKey, out string? owner))
             _ = clear(threadKey, owner);

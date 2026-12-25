@@ -67,19 +67,36 @@ public sealed class WebPushModule : IWebPushModule
 
     public async Task SendPushNotification(string text, string? url = null, string? title = null, string? ownerUserId = null, string? tag = null)
     {
+        string id = Guid.NewGuid().ToString("N");
+        foreach (KeyValuePair<string, DateTime> old in awaitingShown.Where(a => a.Value < DateTime.UtcNow.AddDays(-1)))
+            awaitingShown.TryRemove(old.Key, out _);
+        awaitingShown[id] = DateTime.UtcNow;
         string payload = JsonSerializer.Serialize(new
         {
+            id,
+            sent = Now,
             title = string.IsNullOrWhiteSpace(title) ? "Ari" : title,
             body  = text,
             url,
             tag,
         });
-        await Deliver(payload, ownerUserId);
+        await Deliver(payload, ownerUserId, KEEP_SECONDS, urgent: true);
+    }
+
+    // A phone that was off gets it when it comes back, within a day.
+    private const int KEEP_SECONDS = 24 * 3600;
+    private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+    private readonly ConcurrentDictionary<string, DateTime> awaitingShown = new();
+
+    public void Shown(string id)
+    {
+        if (awaitingShown.TryRemove(id, out DateTime sent))
+            log.LogInformation("[WebPush] shown on the device {Seconds:F1}s after it was sent.", (DateTime.UtcNow - sent).TotalSeconds);
     }
 
     public Task<bool> SendCall(string ownerUserId, string threadKey, string token, string tag, int ringSeconds, string? device = null) =>
         Deliver(JsonSerializer.Serialize(new { type = "call", title = AssistantName.Name, body = $"{AssistantName.Name} is calling", url = $"/?thread={threadKey}&call={token}", token, tag }),
-            ownerUserId, ringSeconds, device);
+            ownerUserId, ringSeconds, urgent: true, device);
 
     // A device that registered before it gave a name is left out until it next opens the app.
     public IReadOnlyList<string> DevicesOf(string ownerUserId) =>
@@ -87,10 +104,11 @@ public sealed class WebPushModule : IWebPushModule
 
     // Takes a chat's notification off the owner's devices once it has been read somewhere.
     public Task ClearPushNotification(string tag, string? ownerUserId) =>
-        Deliver(JsonSerializer.Serialize(new { type = "clear", tag }), ownerUserId);
+        Deliver(JsonSerializer.Serialize(new { type = "clear", tag, sent = Now }), ownerUserId, KEEP_SECONDS);
 
-    // With a limit it is urgent: a sleeping phone is woken for it, and it is dropped if it can't be delivered in time.
-    private async Task<bool> Deliver(string payload, string? ownerUserId, int? withinSeconds = null, string? device = null)
+    // Urgent wakes a sleeping phone. Without it Android held replies back until the phone next woke by itself, often many minutes later.
+    // Past the time limit the push service drops it.
+    private async Task<bool> Deliver(string payload, string? ownerUserId, int withinSeconds, bool urgent = false, string? device = null)
     {
         // A thread with no owner (a public Discord chat, an integration) has nobody to ring.
         StoredSubscription[] targets = int.TryParse(ownerUserId, out int owner)
@@ -105,19 +123,16 @@ public sealed class WebPushModule : IWebPushModule
         log.LogInformation("[WebPush] sending to {Count} subscription(s)…", targets.Length);
         List<string> dead = new();
         bool accepted = false;
-        Dictionary<string, object> options = new() { ["vapidDetails"] = vapid };
-        if (withinSeconds is { } seconds)
-        {
-            options["TTL"] = seconds;
+        Dictionary<string, object> options = new() { ["vapidDetails"] = vapid, ["TTL"] = withinSeconds };
+        if (urgent)
             options["headers"] = new Dictionary<string, object> { ["Urgency"] = "high" };
-        }
         foreach (StoredSubscription s in targets)
         {
             // The token tells subscriptions apart without dumping the whole endpoint URL.
             string endpointTail = s.Endpoint.Length > 24 ? s.Endpoint[^24..] : s.Endpoint;
             try
             {
-                await client.SendNotificationAsync(new PushSubscription(s.Endpoint, s.P256dh, s.Auth), payload, options);
+                await SendWithRetry(new PushSubscription(s.Endpoint, s.P256dh, s.Auth), payload, options);
                 accepted = true;
                 // Acceptance is as far as the server can ever confirm; whether the device shows it is out of our hands.
                 log.LogInformation("[WebPush] accepted by push service ({Tag}).", endpointTail);
@@ -143,6 +158,26 @@ public sealed class WebPushModule : IWebPushModule
             log.LogInformation("[WebPush] pruned {Count} expired subscription(s).", dead.Count);
         }
         return accepted;
+    }
+
+    private static readonly TimeSpan[] retryAfter = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10)];
+
+    // A dropped connection or a busy push service lost the notification for good.
+    private async Task SendWithRetry(PushSubscription to, string payload, Dictionary<string, object> options)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                await client.SendNotificationAsync(to, payload, options);
+                return;
+            }
+            catch (Exception ex) when (attempt < retryAfter.Length && (ex is not WebPushException refused || (int)refused.StatusCode is 429 or >= 500))
+            {
+                log.LogInformation("[WebPush] sending failed ({Msg}), trying again.", ex.Message);
+                await Task.Delay(retryAfter[attempt]);
+            }
+        }
     }
 
     /// ##########################

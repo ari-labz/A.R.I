@@ -23,7 +23,7 @@ test("the description knows the shape of a body and the parts of an address", as
 
 test("EVERY route under /admin refuses a guest, and EVERY other route refuses someone not signed in (except the few open ones)", async () => {
   const spec = status(await master.get("/openapi.json"), 200).json;
-  const open = new Set(["/api/v1/auth/login", "/api/v1/auth/srp/start", "/api/v1/auth/srp/finish", "/api/v1/calls/state", "/api/v1/auth/logout", "/api/v1/theme", "/api/v1/branding", "/api/v1/setup/status", "/api/v1/setup/account", "/api/v1/health"]);
+  const open = new Set(["/api/v1/auth/login", "/api/v1/auth/srp/start", "/api/v1/auth/srp/finish", "/api/v1/calls/state", "/api/v1/push/shown", "/api/v1/auth/logout", "/api/v1/theme", "/api/v1/branding", "/api/v1/setup/status", "/api/v1/setup/account", "/api/v1/health"]);
   let checked = 0;
   for (const [path, verbs] of Object.entries(spec.paths)) {
     if (path.includes("/client") || path.includes("/listener/stream")) continue;          // sockets are checked in their own tests

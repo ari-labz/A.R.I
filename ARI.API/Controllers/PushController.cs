@@ -48,6 +48,16 @@ public class PushController : ControllerBase
         return Ok(new { ok = true });
     }
 
+    public sealed record ShownRequest(string Id);
+
+    // No sign-in: it comes from the service worker, which can't encrypt. The id is random and only says that a notification arrived.
+    [HttpPost("shown")]
+    public IActionResult Shown([FromBody] ShownRequest req)
+    {
+        Push?.Shown(req.Id ?? "");
+        return Ok(new { ok = true });
+    }
+
     [HttpDelete("subscriptions")]
     public IActionResult Unsubscribe([FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] UnsubscribeRequest? body, [FromQuery] string? endpoint = null)
     {

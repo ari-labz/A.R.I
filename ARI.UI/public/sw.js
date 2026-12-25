@@ -9,7 +9,9 @@ self.addEventListener('push', e => {
     try { data = e.data ? e.data.json() : {}; } catch { data = { body: e.data ? e.data.text() : '' }; }
     // The chat was read on another device: take its notification away instead of showing one.
     if (data.type === 'clear') {
-        e.waitUntil(self.registration.getNotifications({ tag: data.tag }).then(list => list.forEach(n => n.close())));
+        e.waitUntil(self.registration.getNotifications({ tag: data.tag }).then(list => list
+            // This can arrive after a newer reply's notification, which has to stay.
+            .filter(n => !(n.data && n.data.sent > data.sent)).forEach(n => n.close())));
         return;
     }
     if (data.type === 'call') { e.waitUntil(ring(data)); return; }
@@ -18,11 +20,13 @@ self.addEventListener('push', e => {
         body: data.body || '',
         icon: '/images/icon-dark.png',
         badge: '/images/icon-dark.png',
-        data: { url: data.url || '/' },
+        data: { url: data.url || '/', sent: data.sent },
         tag: data.tag || 'ari-proactive',
         renotify: true,
     };
-    e.waitUntil(self.registration.showNotification(title, options));
+    e.waitUntil(self.registration.showNotification(title, options).then(() => data.id && fetch('/api/v1/push/shown', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: data.id }),
+    }).catch(() => {})));
 });
 
 // Says what happened on this device. The call's own secret allows it, so it works with the phone locked and the app closed.
