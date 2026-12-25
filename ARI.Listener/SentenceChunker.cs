@@ -111,7 +111,8 @@ internal sealed class SentenceChunker
         if (emitted < full.Length)
         {
             string rest = CleanMarkdown(full.Substring(emitted).Trim());
-            emitted = full.Length;
+            // Not the space at the end: it can change once a tool has run, and the next sentence lost its first letter.
+            emitted = Math.Max(emitted, full.TrimEnd().Length);
             if (rest.Length > 0)
                 pendingSentences.Add(rest);
         }

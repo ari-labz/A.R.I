@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.Text;
 using ARI.Common;
@@ -12,7 +13,10 @@ public class ListenerSetupService(ILogger? logger = null)
     // faster-whisper's ctranslate2 and onnxruntime publish wheels for this version; the newest Python often lags behind.
     private const string PYTHON_VERSION = "3.11";
 
-    public async Task<string> Install()
+    // Over 500 MB, so only installed when the careful model is switched on.
+    private const string CAREFUL_PACKAGE = "mlx-audio==0.6.5";
+
+    public async Task<string> Install(bool carefulModel = false)
     {
         string venv = Paths.ListenerVenv;
         Directory.CreateDirectory(Paths.ListenerData);
@@ -31,6 +35,9 @@ public class ListenerSetupService(ILogger? logger = null)
             await RunExe(pip, $"install -q -r \"{Paths.ListenerRequirements}\"", Paths.ListenerData);
         else
             await RunExe(pip, "install -q faster-whisper websockets numpy", Paths.ListenerData);
+
+        if (carefulModel && OperatingSystem.IsMacOS() && RuntimeInformation.OSArchitecture == Architecture.Arm64)
+            await RunExe(pip, $"install -q {CAREFUL_PACKAGE}", Paths.ListenerData);
 
         logger?.LogInformation("Listener environment ready.");
         return venvPy;

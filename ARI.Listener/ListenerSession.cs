@@ -298,6 +298,7 @@ internal sealed class ListenerSession
     private async Task HandleWhisperMessage(string json, CancellationToken ct)
     {
         string? type, text, clarity, marked;
+        bool paused;
         try
         {
             using JsonDocument doc = JsonDocument.Parse(json);
@@ -305,6 +306,7 @@ internal sealed class ListenerSession
             text    = doc.RootElement.TryGetProperty("text", out JsonElement x) ? x.GetString() : null;
             clarity = doc.RootElement.TryGetProperty("clarity", out JsonElement c) ? c.GetString() : null;
             marked  = doc.RootElement.TryGetProperty("marked", out JsonElement m) ? m.GetString() : null;
+            paused  = doc.RootElement.TryGetProperty("paused", out JsonElement p) && p.ValueKind == JsonValueKind.True;
         }
         catch { return; }
 
@@ -321,7 +323,11 @@ internal sealed class ListenerSession
             await SendJson(new { type = "partial", text }, ct);
             stillTalkingAt = DateTime.UtcNow;
             activeSteering?.AddPartial(text!);
-            RecallAhead(text!, ct);
+            // In a pause this is the whole message, if they have finished.
+            if (paused)
+                _ = Task.Run(() => llm.ChooseAhead(ctx.ThreadKey, UnMishear(text!), ctx.UserId ?? "user", ct), ct);
+            else
+                RecallAhead(text!, ct);
             return;
         }
 
@@ -343,7 +349,7 @@ internal sealed class ListenerSession
         hangingUp = asksToHangUp.IsMatch(text!) && text!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= HANG_UP_MAX_WORDS;
         string? heardMarked = marked is null ? null : UnMishear(marked);
         StartResponse(WithClarityNote(UnMishear(text!), clarity, heardMarked) + (heardAs == HeardAs.WakeWord ? "" : MAYBE_NOT_FOR_YOU)
-            + (wasCutOff ? CUT_OFF : "") + LLMModule.ThinkFirst(text!), ct);
+            + (wasCutOff ? CUT_OFF : "") + LLMModule.BeforeAnswering(text!), ct);
         wasCutOff = false;
     }
 
@@ -441,6 +447,10 @@ internal sealed class ListenerSession
         catch (Exception ex) { logger?.LogWarning("[Listener] couldn't say it needs approval: {Err}", ex.Message); }
     }
 
+    // Heard at once when they ask her to look something up, since she says nothing herself until the search is back.
+    private static readonly string[] looking = ["Let me look that up.", "One sec, checking.", "Hang on, looking now.", "Okay, let me check."];
+    private int looks = -1;
+
     // Set while she is replying: speaks at once, ahead of the rest of the reply.
     private volatile Action<string>? sayNow;
     // With nothing more written for this long, what she has written so far is said: before a tool runs, the last sentence used to wait for it.
@@ -522,6 +532,8 @@ internal sealed class ListenerSession
                 lock (chunker)
                     chunker.SayNow(text);
             };
+            if (LLMModule.AsksToSearch(userText))
+                sayNow(looking[Interlocked.Increment(ref looks) % looking.Length]);
             long deltas = 0;
 
             // A safety net against timing edge cases: it should already be finished by now.

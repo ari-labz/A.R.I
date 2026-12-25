@@ -13,12 +13,16 @@ Deps: pip install faster-whisper websockets numpy   (Silero VAD comes with faste
 import argparse
 import asyncio
 import json
+import os
+import platform
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import websockets
 from faster_whisper import WhisperModel
+from types import SimpleNamespace
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 512                                   # Silero's window at 16 kHz
@@ -180,6 +184,68 @@ LOW_WORD_PROB    = 0.5
 UNCLEAR_LOW_FRAC = 0.25    # this share of guessed words also makes a turn unclear
 
 
+class CarefulModel:
+    """A much bigger Whisper on the Mac's graphics chip, for what was finally said. It hears names and noisy speech far better, and is
+    quick enough to finish inside the pause. The small one still follows along while they talk, and does everything until this has loaded."""
+    MIN_MEMORY_GB = 24
+
+    def __init__(self, name: str):
+        self.name = name
+        self.model = None
+        self.thread = ThreadPoolExecutor(1)  # MLX wants everything on the thread it was loaded on
+
+    @staticmethod
+    def suits_this_machine() -> bool:
+        if sys.platform != "darwin" or platform.machine() != "arm64":
+            return False
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**30 >= CarefulModel.MIN_MEMORY_GB
+
+    def load(self):
+        try:
+            from mlx_audio.stt.utils import load_model
+            loaded = load_model(self.name)
+            self._run(loaded, np.zeros(SAMPLE_RATE, dtype=np.float32))
+            self.model = loaded
+            log(f"[whisper_serve] careful model ready ({self.name}, graphics chip).")
+        except Exception as e:
+            log(f"[whisper_serve] careful model unavailable, using the small one for everything: {type(e).__name__}: {e}")
+
+    @staticmethod
+    def _run(m, audio):
+        return m.generate(audio, language="en", temperature=0.0, condition_on_previous_text=False)
+
+    def transcribe(self, pcm: bytes):
+        """The same answer as transcribe_final without its guessed words marked, or None when it can't."""
+        try:
+            audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+            segments = [SimpleNamespace(**{**s, "words": []}) for s in self._run(self.model, audio).segments or []]
+            return judge(segments, DROP_LOGPROB, False)
+        except Exception as e:
+            log(f"[whisper_serve] careful model failed on this one: {type(e).__name__}: {e}")
+            return None
+
+
+careful = None
+
+# With less than this share of its words heard by both models, a turn is mostly guesswork.
+GARBLED_AGREEMENT = 0.4
+
+
+def compare(heard: dict, small: dict) -> dict:
+    """The careful model is sure of itself even when it is wrong, so its own scores say nothing. Where the small one heard another word,
+    that word is the doubtful one: noise and unfamiliar names pull the two apart, clear speech doesn't."""
+    plain = lambda w: re.sub(r"[^\w']", "", w.lower())
+    also = {plain(w) for w in small["text"].split()}
+    words = heard["text"].split()
+    doubtful = [len(plain(w)) > 2 and plain(w) not in also for w in words]
+    if not words or not any(doubtful):
+        return heard
+    garbled = len(words) > 2 and 1 - sum(doubtful) / len(words) < GARBLED_AGREEMENT
+    marked = " ".join(w + ("(?)" if d else "") for w, d in zip(words, doubtful))
+    log(f"[whisper_serve] careful: {sum(doubtful)}/{len(words)} words heard differently")
+    return {**heard, "clarity": "garbled" if garbled else "unclear", "marked": marked}
+
+
 def transcribe_final(pcm: bytes, partial: bool = False) -> dict:
     """Returns {"text", "clarity": clear|unclear|garbled, "marked"}: marked is the text with guessed words flagged (?)."""
     audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
@@ -195,7 +261,11 @@ def transcribe_final(pcm: bytes, partial: bool = False) -> dict:
         compression_ratio_threshold=2.4,   # drop repetitive/degenerate segments
         word_timestamps=not partial,       # per-word confidence; adds next to nothing on short turns
     )
-    floor = -1.0 if partial else DROP_LOGPROB
+    return judge(segments, -1.0 if partial else DROP_LOGPROB, partial)
+
+
+def judge(segments, floor: float, partial: bool) -> dict:
+    """Keeps what is speech, and says how sure Whisper was of it."""
     kept = []
     for s in segments:
         if getattr(s, "no_speech_prob", 0.0) > 0.6:
@@ -260,19 +330,25 @@ async def handle(ws, *_):
             seg.extra_ms = extra_wait(text)
             await ws.send(json.dumps({"type": "partial", "text": text}))
 
+    async def final_text(pcm: bytes) -> dict:
+        if careful is not None and careful.model is not None:
+            r, small = await asyncio.gather(loop.run_in_executor(careful.thread, careful.transcribe, pcm), loop.run_in_executor(None, transcribe_final, pcm))
+            return small if r is None else compare(r, small)
+        return await loop.run_in_executor(None, transcribe_final, pcm)
+
     async def transcribe_early(pcm: bytes, uid: int, speech_ms: int):
-        r = await loop.run_in_executor(None, transcribe_final, pcm)
+        r = await final_text(pcm)
         # Still the same pause: the whole sentence says better than the last partial whether it sounds finished.
         if r["text"] and uid == seg.utterance_id and speech_ms == seg.speech_ms and not is_junk(r["text"]):
             seg.extra_ms = extra_wait(r["text"])
-            await ws.send(json.dumps({"type": "partial", "text": r["text"]}))
+            await ws.send(json.dumps({"type": "partial", "text": r["text"], "paused": True}))
         return r
 
     async def send_final(pcm: bytes, uid: int, speech_ms: int):
         if early["task"] is not None and early["uid"] == uid and early["speech_ms"] == speech_ms:
             r = await early["task"]
         else:
-            r = await loop.run_in_executor(None, transcribe_final, pcm)
+            r = await final_text(pcm)
         if r["text"] and not is_junk(r["text"]):
             log(f'[whisper_serve] transcript: "{r["text"]}"')
             await ws.send(json.dumps({"type": "final", **r}))
@@ -326,6 +402,7 @@ if __name__ == "__main__":
     ap.add_argument("--compute-type", default="int8")
     ap.add_argument("--cpu-threads", type=int, default=6)  # main speed knob for CPU decoding
     ap.add_argument("--silence-ms", type=int, default=800)  # trailing silence that ends an utterance
+    ap.add_argument("--careful-model", default="")       # used for finished sentences on an Apple silicon Mac; empty turns it off
     args = ap.parse_args()
 
     SILENCE_MS_END = args.silence_ms
@@ -337,5 +414,8 @@ if __name__ == "__main__":
         list(model.transcribe(np.zeros(SAMPLE_RATE, dtype=np.float32), language="en", beam_size=1)[0])
     except Exception:
         pass
+    if args.careful_model and CarefulModel.suits_this_machine():
+        careful = CarefulModel(args.careful_model)
+        careful.thread.submit(careful.load)
     log(f"[whisper_serve] model ready (silence gate {SILENCE_MS_END}ms).")
     asyncio.run(main(args.port))

@@ -403,6 +403,7 @@ public class Thread
     internal NoteLines? Lines;
     // Recall still working when she started to answer; what it finds goes with the next message.
     internal Task<string?>? LateRecall;
+    internal GraphPipeline.Ahead? AheadRecall;
 
     // Chat services already put "[dd/MM/yyyy HH:mm]" in front of each message (Channels.cs).
     private static readonly System.Text.RegularExpressions.Regex alreadyStamped = new(@"^\[\d{2}/\d{2}/\d{4} \d{2}:\d{2}\]");

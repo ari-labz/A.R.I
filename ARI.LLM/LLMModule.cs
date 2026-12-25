@@ -1061,6 +1061,13 @@ public class LLMModule : ILLMModule, IDisposable
         speechGraph is not null && threads.TryGetValue(threadKey, out Thread? thread) && thread.Pipeline is ThreadPipeline.Speech && !IsThreadProcessing(threadKey)
             ? speechGraph.RecallAhead(thread, username, heard, ct) : Task.CompletedTask;
 
+    /// <summary>Starts choosing her memories for a spoken message that has probably just ended.</summary>
+    public void ChooseAhead(string threadKey, string heard, string username, CancellationToken ct)
+    {
+        if (speechGraph is not null && threads.TryGetValue(threadKey, out Thread? thread) && thread.Pipeline is ThreadPipeline.Speech && !IsThreadProcessing(threadKey))
+            speechGraph.ChooseAhead(thread, username, heard, ct);
+    }
+
     /// <summary>Once she has answered on a call, reads that exchange while it is still being spoken. The model can only pick up again from the start
     /// of the last message it was given, so it would otherwise read the exchange, memories and all, after they next speak.</summary>
     public async Task GetReadyForNext(string threadKey, string username, CancellationToken ct)
@@ -2167,9 +2174,20 @@ public class LLMModule : ILLMModule, IDisposable
         "If something needs research or several tools, " +
         "say in a few words that you're on it and hand it to spawn_agent, then keep talking; you'll get the result and can tell them.";
 
-    /// <summary>Added to a spoken message that looks hard: left to herself she did sums and weighed decisions off the top of her head, and got them wrong.</summary>
-    public static string ThinkFirst(string message) =>
-        ThinkAloud.LooksHard(message) ? "\n[Voice: if this takes working out (a sum, a decision, a plan), call think before you say anything.]" : "";
+    /// <summary>Added to a spoken message that asks for a search or looks hard: left to herself she answered both off the top of her head, and got them wrong.</summary>
+    public static string BeforeAnswering(string message) =>
+        AsksToSearch(message) ? SEARCH_NOTE
+        : ThinkAloud.LooksHard(message) ? "\n[Voice: if this takes working out (a sum, a decision, a plan), call think before you say anything.]" : "";
+
+    // Told only to search, she said "checking now" and then made the answer up, so Agent also requires a tool call when this is in the message.
+    internal const string SEARCH_NOTE = "\n[Voice: they asked you to look this up, and they've just heard you say you're looking. Search the web now, then tell them what you found.]";
+
+    public static bool AsksToSearch(string message) => asksToSearch.IsMatch(message);
+
+    // Asked for in words. "Look at", "search your memory" and "have you looked" are something else.
+    private static readonly Regex asksToSearch = new(
+        @"\b(look (it|that|this|them|something|\w+ \w+)? ?up(?! (to|at)\b)|look(ing)? (online|on the (web|internet))|(search|check|find|look)\b.{0,40}\b(online|internet|web)|((can|could|would|will) you (please )?|^|please |and |just )(search|google)(?! (your|my|our)\b) |search (for|up)|do a (quick )?search)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // Threads with a voice call open, and what hangs each one up.
     private readonly ConcurrentDictionary<string, (Action HangUp, Action<string> Say)> openCalls = new();

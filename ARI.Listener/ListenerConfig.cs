@@ -10,6 +10,9 @@ public class ListenerConfig
     public string ScriptPath  { get; set; } = "";
     // Smaller models answer faster (base.en, small, distil-small.en).
     public string Model       { get; init; } = "base.en";
+    // Hears each finished sentence again on an Apple silicon Mac's graphics chip, far more accurately: "openai/whisper-large-v3-turbo",
+    // about 1.6 GB, downloaded the first time. Off by default: on a Mac short of memory it slowed every reply by a second or two.
+    public string CarefulModel { get; init; } = "";
     // CTranslate2 runs on the CPU only, so this is the main speed knob.
     public int CpuThreads { get; init; } = 10;
     // Lower is snappier but splits sentences on pauses. One that sounds unfinished waits longer.

@@ -32,6 +32,8 @@ internal sealed partial class GraphPipeline
     {
         if (memory is null || !thread.HasMemoryAccess || !AnswersWithLines(thread) || !customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker))
             return;
+        // They paused and went on, so what was being chosen for the pause is out of date.
+        DropAhead(thread);
         Thread recall = SpeechRecallThread(thread, walker);
         // Busy with an earlier part of the sentence: more is on its way, or the finished message.
         if (!recall.RunLock.Wait(0, CancellationToken.None))
@@ -55,6 +57,33 @@ internal sealed partial class GraphPipeline
             recall.RunLock.Release();
         }
     }
+
+    /// <summary>What Recall is choosing for a message that has probably just ended.</summary>
+    internal sealed record Ahead(string Message, bool Delta, Task<string?> Choice, CancellationTokenSource Stop);
+
+    /// <summary>They have paused: chooses for what they have said as if they had finished, so it is under way, or done, once the pause has lasted
+    /// long enough to be sure. If they go on talking it is thrown away, and nothing they said was acted on.</summary>
+    internal void ChooseAhead(Thread thread, string username, string message, CancellationToken ct)
+    {
+        if (memory is null || !thread.HasMemoryAccess || !AnswersWithLines(thread) || !customAgents.TryGetValue(SystemAgents.Walker, out CustomAgent? walker))
+            return;
+        message = VoiceNotes.Strip(message);
+        if (thread.AheadRecall is { } same && same.Message == message)
+            return;
+        DropAhead(thread);
+        bool delta = InView(thread);
+        CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        thread.AheadRecall = new Ahead(message, delta, ChooseLines(thread, walker, username, message, delta, stop.Token), stop);
+    }
+
+    private static void DropAhead(Thread thread)
+    {
+        thread.AheadRecall?.Stop.Cancel();
+        thread.AheadRecall = null;
+    }
+
+    // Everything since the window last moved is still in view, so only what's new is asked for.
+    private static bool InView(Thread thread) => thread.MemoryBlockStart >= 0 && thread.MemoryBlockStart == thread.ContextStart;
 
     /// <summary>Between turns: puts the conversation and the notes it is about in front of Recall, as the next message is mostly about the same things.</summary>
     internal async Task GetReadyToRecall(Thread thread, string username, CancellationToken ct)
@@ -121,7 +150,20 @@ internal sealed partial class GraphPipeline
     {
         string nothing = thread.MemoryDeltaThisTurn ? Agent.NOTHING_NEW : Agent.NOTHING_YET;
         Task<string?>? late = thread.LateRecall;
-        Task<string?> now = ChooseLines(thread, walker, username, VoiceNotes.Strip(message), nothing, ct);
+        string said = VoiceNotes.Strip(message);
+        Task<string?> now;
+        if (thread.AheadRecall is { } ahead && ahead.Message == said && ahead.Delta == thread.MemoryDeltaThisTurn && !ahead.Stop.IsCancellationRequested)
+        {
+            now = ahead.Choice;
+            ct.Register(ahead.Stop.Cancel);
+            thread.AheadRecall = null;
+            Shared.Logger.LogInformation("[Recall] ({Thread}) started during the pause{Done}.", thread.Key, now.IsCompleted ? ", and is already done" : "");
+        }
+        else
+        {
+            DropAhead(thread);
+            now = ChooseLines(thread, walker, username, said, thread.MemoryDeltaThisTurn, ct);
+        }
         bool inTime = await Task.WhenAny(now, Task.Delay(recallGrace, ct)) == now;
         ct.ThrowIfCancellationRequested();
         string? found = inTime ? await now : null;
@@ -140,8 +182,10 @@ internal sealed partial class GraphPipeline
     }
 
     // Never throws for a failed search: it costs the memories, not the reply.
-    private async Task<string?> ChooseLines(Thread thread, CustomAgent walker, string username, string message, string nothing, CancellationToken ct)
+    private async Task<string?> ChooseLines(Thread thread, CustomAgent walker, string username, string message, bool delta, CancellationToken ct)
     {
+        string nothing = delta ? Agent.NOTHING_NEW : Agent.NOTHING_YET;
+        bool lookedFurther = false;
         Thread recall = SpeechRecallThread(thread, walker);
         NoteLines lines = recall.Lines!;
         await recall.RunLock.WaitAsync(ct);
@@ -152,13 +196,17 @@ internal sealed partial class GraphPipeline
             string soFar = SoFar(thread);
             api.LayOut(message, soFar, lines, MemoryApi.When.Finished);
             string answer = await Ask(recall, walker, username, api.Question(message, username, soFar, lines), ct);
-            // With this much already chosen she can answer, and looking further is only a longer silence.
-            List<string> requests = NoteLines.LinesIn(answer) >= ENOUGH_LINES ? [] : NoteLines.Requests(answer).Take(MAX_REQUESTS).ToList();
+            // With this much already chosen she can answer, and looking further is only a longer silence. Chat needs less than a question does.
+            int enough = question.IsMatch(message) ? ENOUGH_LINES : 1;
+            List<string> requests = NoteLines.LinesIn(answer) >= enough ? [] : NoteLines.Requests(answer).Take(MAX_REQUESTS).ToList();
             if (requests.Count > 0 && api.Fetch(requests, lines.LastTerms, lines) is { } fetched)
+            {
+                lookedFurther = true;
                 answer += "\n" + await Ask(recall, walker, username, fetched, ct);
+            }
 
             // What she was really sent, so a turn they cut short doesn't count as told.
-            List<string> sent = thread.MemoryDeltaThisTurn
+            List<string> sent = delta
                 ? thread.History.Skip(thread.ContextStart).OfType<Prompt>().Select(p => p.SentText ?? "").Where(t => t.Length > 0).ToList() : [];
             string result = lines.Expand(answer, line => sent.Any(t => t.Contains(line, StringComparison.Ordinal))) ?? nothing;
             Shared.Logger.LogInformation("[Recall] ({Thread}) chose {Answer} in {Sec:F1}s → {Chars} characters of notes.", thread.Key, answer.ReplaceLineEndings(" "), sw.Elapsed.TotalSeconds, result.Length);
@@ -173,8 +221,13 @@ internal sealed partial class GraphPipeline
         finally
         {
             recall.History.Clear();
-            lines.StartOver();
+            // Cut short because they went on talking: what has been read for this message still holds, apart from notes opened on request.
+            if (!ct.IsCancellationRequested || lookedFurther)
+                lines.StartOver();
             recall.RunLock.Release();
         }
     }
+
+    private static readonly Regex question = new(@"\?|^\W*(and |so |but |ok(ay)? )?(who|whose|what|when|where|which|why|how|do|does|did|is|are|was|were|can|could|have|has|will|would|remember|remind|tell)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 }

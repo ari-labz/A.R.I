@@ -475,7 +475,7 @@ public class ARI : BackgroundService, IModuleLifecycle
 
             // "python3" is the untouched default, so only then does ARI provision its own venv.
             if (config.Modules.Listener.PythonPath == "python3")
-                config.Modules.Listener.PythonPath = await new ListenerSetupService(loggerFactory.CreateLogger("ARI.Listener")).Install();
+                config.Modules.Listener.PythonPath = await new ListenerSetupService(loggerFactory.CreateLogger("ARI.Listener")).Install(config.Modules.Listener.CarefulModel.Length > 0);
 
             logger.LogInformation("Starting audio hub...");
             listenerModule = new ListenerModule(llmModule, config.Modules.Listener, loggerFactory.CreateLogger("ARI.Listener"));

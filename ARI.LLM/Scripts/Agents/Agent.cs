@@ -1436,6 +1436,8 @@ public abstract class Agent
         if (foldMidSystem)
             FoldMidSystem(turn.Messages);
         Dictionary<string, object?> body = BuildRequest(thread, turn.Messages, turn.MaxTokens, turn.ThinkBudget, turn.Opts.ThinkingBudget, turn.ToolSchemas, Think);
+        if (turn.ToolCallCount == 0 && turn.ToolSchemas is { Length: > 0 } && MustSearch(thread))
+            body["tool_choice"] = "required";
 
         string json = JsonSerializer.Serialize(body);
         if (!SuppressLog)
@@ -1456,6 +1458,9 @@ public abstract class Agent
         turn.AriResponse.Data.DebugRequestJson = RequestCopy.WithoutPictures(json);
         return json;
     }
+
+    private static bool MustSearch(Thread thread) =>
+        thread.Pipeline is ThreadPipeline.Speech && thread.History.OfType<Prompt>().LastOrDefault()?.Text?.Contains(LLMModule.SEARCH_NOTE, StringComparison.Ordinal) == true;
 
     private volatile bool foldMidSystem;
 
@@ -2420,7 +2425,8 @@ public abstract class Agent
 
                 if (WebRoles.IsBrowserSearch(call.Name, argsJson) && !result.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal) && !result.StartsWith('['))
                     turn.ProductiveSearches++;
-                if (WebRoles.IsSearch(call.Name) && result.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal) && MayUseBrowser(thread))
+                // No link in it means the search failed or was blocked, whatever words the plugin put that in.
+                if (WebRoles.IsSearch(call.Name) && !result.Contains("http", StringComparison.OrdinalIgnoreCase) && MayUseBrowser(thread))
                     result = await BrowserSearch.Instead(thread, ToolCallParser.TryExtractJsonString(argsJson, "query"), turn.Ct) ?? result + WebRoles.BROWSER_HINT;
                 if (WebRoles.IsWeb(call.Name))
                 {

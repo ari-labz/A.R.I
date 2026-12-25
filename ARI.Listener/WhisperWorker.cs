@@ -32,7 +32,7 @@ public sealed class WhisperWorker : IDisposable
             ProcessStartInfo info = new()
             {
                 FileName               = config.PythonPath,
-                Arguments              = $"\"{config.ScriptPath}\" --port {config.WhisperPort} --model {config.Model} --cpu-threads {config.CpuThreads} --silence-ms {config.SilenceMs}",
+                Arguments              = $"\"{config.ScriptPath}\" --port {config.WhisperPort} --model {config.Model} --cpu-threads {config.CpuThreads} --silence-ms {config.SilenceMs} --careful-model \"{config.CarefulModel}\"",
                 RedirectStandardOutput = true,
                 RedirectStandardError  = true,
                 UseShellExecute        = false,

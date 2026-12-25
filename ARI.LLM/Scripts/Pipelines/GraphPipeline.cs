@@ -179,8 +179,7 @@ internal sealed partial class GraphPipeline : Pipeline
                         return null;
                     if (AnswersWithLines(thread))
                     {
-                        // Everything since the window last moved is still in view, so only what's new is asked for.
-                        thread.MemoryDeltaThisTurn = thread.MemoryBlockStart >= 0 && thread.MemoryBlockStart == thread.ContextStart;
+                        thread.MemoryDeltaThisTurn = InView(thread);
                         return await RecallForSpeech(thread, walker, username, message, cts.Token);
                     }
                     threadCode ??= RECALL_CODE;
