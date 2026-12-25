@@ -18,7 +18,7 @@ export const cases = [
   { name: "reads a page",        prompt: "fetch https://www.iana.org/help/example-domains and tell me its main heading", tool: /fetch_page/, match: /example domains/i },
   // Reminders and calendar
   { name: "sets reminder",       prompt: "remind me in 3 hours to stretch", tool: /create_reminder/ },
-  { name: "calls later",         prompt: "call me in 3 hours about the washing", tool: /create_reminder/, args: /"reach_by":\s*"call"/ },
+  { name: "calls later",         prompt: "call me in 3 hours about the washing", tool: /create_reminder/, result: /by calling them/ },
   { name: "lists reminders",     prompt: "what reminders do I have?", tool: /list_events/, match: /stretch/i },
   // Memory
   { name: "recalls",             prompt: "what do you know about how I like my replies?" },

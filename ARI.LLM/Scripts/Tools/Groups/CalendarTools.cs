@@ -139,11 +139,14 @@ internal sealed class CreateReminder : Tool
         // So the reminder answers in the conversation it was set in.
         if (Agent.CurrentThreadKey.Value is { Length: > 0 } from)
             context = LLMModule.TagReminderThread(context, from);
-        string reach = ToolArgs.Str(root, "reach_by");
+        string reach = ReminderAsk.WantsCall(CallerThread()) ? ReachBy.CALL : ToolArgs.Str(root, "reach_by");
         context = ReachBy.Tag(context, reach);
         long id = calendar.CreateReminder(title, triggerTime, prompt, context, notes, CalendarRecurrence.FromArgs(root));
         return Task.FromResult<ToolResult>($"Created reminder '{title}' [{id}] for {triggerTime:g}{(reach == ReachBy.CALL ? ", by calling them" : reach == ReachBy.DISCORD ? ", on Discord" : "")}.");
     }
+
+    private static Thread? CallerThread() =>
+        Agent.CurrentThreadKey.Value is { } key && Modules.Llm is LLMModule llm && llm.Threads.TryGetValue(key, out Thread? thread) ? thread : null;
 }
 
 internal sealed class ListEvents : Tool

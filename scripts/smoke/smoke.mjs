@@ -20,7 +20,7 @@ const canDraw = await drawingWorks();
 // Only some tools leave a card in the reply, so what was called is read from the turn's own record.
 async function toolsUsed(key) {
   const thread = await (await api(`/admin/debug/threads/${key}`)).json();
-  return thread.history.flatMap(i => i.trace ?? []).filter(t => t.kind === "tool_call").map(t => ({ name: t.name, args: t.args ?? "" }));
+  return thread.history.flatMap(i => i.trace ?? []).filter(t => t.kind === "tool_call" || t.kind === "tool_result").map(t => ({ name: t.name, args: t.args ?? "", result: t.kind === "tool_result" ? t.text ?? "" : null }));
 }
 
 // Nobody is there to approve anything, so every request is refused at once. That still shows the right tool was chosen and that it asked first.
@@ -57,7 +57,7 @@ async function run(c) {
   }
   const seconds = (Date.now() - started) / 1000;
   watching.abort();
-  const calls = await toolsUsed(key), tools = calls.map(t => t.name);
+  const used = await toolsUsed(key), calls = used.filter(t => t.result === null), tools = calls.map(t => t.name);
   await api(`/threads/${key}`, { method: "DELETE" }).catch(() => {});
 
   const text  = last.replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -67,6 +67,8 @@ async function run(c) {
   if (c.avoid && c.avoid.test(text)) fails.push(`reply has ${c.avoid}`);
   if (c.tool && !tools.some(t => c.tool.test(t))) fails.push(`no ${c.tool} call (made: ${tools.join(", ") || "none"})`);
   if (c.args && !calls.some(t => c.tool.test(t.name) && c.args.test(t.args))) fails.push(`no ${c.tool} call with ${c.args}`);
+  // What the tool really did, whatever she asked it for.
+  if (c.result && !used.some(t => c.tool.test(t.name) && c.result.test(t.result ?? ""))) fails.push(`no ${c.tool} result with ${c.result}`);
   if (c.maxTools && tools.length > c.maxTools) fails.push(`${tools.length} tool calls, limit ${c.maxTools}`);
   if (c.maxSeconds && seconds > c.maxSeconds) fails.push(`took ${seconds.toFixed(0)} s, limit ${c.maxSeconds}`);
   return { fails, seconds, text };

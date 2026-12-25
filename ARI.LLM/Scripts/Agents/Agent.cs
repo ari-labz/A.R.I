@@ -2277,7 +2277,8 @@ public abstract class Agent
         bool toolsStillAvailable = !ToolsCancelled(turn.ToolTurn) && !(MaxToolCalls > 0 && turn.ToolCallCount >= MaxToolCalls);
         if (turn.PendingCalls.Count == 0 && toolsStillAvailable && turn.ContinueNudges < 2)
         {
-            string? nudge = NeedsNudge(thread, turn.ResponseBuilder.ToString(), turn.ReasoningBuilder, turn.ReasoningStartLen);
+            string? nudge = NeedsNudge(thread, turn.ResponseBuilder.ToString(), turn.ReasoningBuilder, turn.ReasoningStartLen)
+                            ?? ReminderAsk.Owed(thread, turn.ResponseBuilder.ToString(), turn.CallCounts);
             if (nudge is not null)
             {
                 string? finalNudge = OnNudge(thread, nudge);
