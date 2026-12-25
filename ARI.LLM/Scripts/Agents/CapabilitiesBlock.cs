@@ -118,6 +118,9 @@ internal static class CapabilitiesBlock
         {
             if (ToolFactories.Withheld(n, thread))
                 continue;
+            // Told a search plugin was off, she took it that she couldn't search, though her browser can.
+            if (WebRoles.IsSearch(n) && thread.tools.ContainsKey("browser"))
+                continue;
             if (!ToolRegistry.IsEnabled(n))
             {
                 disabled.Add(n);

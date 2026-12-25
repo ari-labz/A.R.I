@@ -23,7 +23,7 @@ internal sealed class FetchPage : Tool
         {
             name        = "fetch_page",
             description = "Fetch a web page and return its content as readable text. " +
-                          "Use this after search_web to read the full content of a result.",
+                          "Use this after a search to read the full content of a result.",
             parameters = new
             {
                 type       = "object",

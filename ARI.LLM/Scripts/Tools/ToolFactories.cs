@@ -174,7 +174,12 @@ internal static class ToolFactories
                 t.UnregisterTool(name);
             else if (PluginTools.Find(name) is { } owned && !PluginTools.IsAvailable(owned.Plugin))
                 t.UnregisterTool(name);
+        // With no search plugin running, her browser is how she searches. Left for her to load, she said she couldn't search.
+        if (!SearchPluginOn && !t.tools.ContainsKey("browser") && !Withheld("browser", t) && ToolRegistry.IsEnabled("browser") && TryBuild("browser", t, out Tool browser))
+            browser.Register(t);
     }
+
+    internal static bool SearchPluginOn => WebRoles.SearchTools().Any(n => PluginTools.Find(n) is { } found && PluginTools.IsAvailable(found.Plugin));
 
     private static readonly string[] filesystemReadToolNames  = ["preview_file", "read_file", "read_document", "read_docx", "read_xlsx", "read_pdf", "read_pptx", "list_directory", "search_files", "find_files", "search_vault"];
     private static readonly string[] filesystemWriteToolNames = ["edit_file", "edit_files", "write_file", "write_xlsx", "edit_xlsx", "write_docx", "edit_docx", "write_pptx", "write_pdf", "make_chart", "ocr", "edit_image", "convert_document", "archive", "pdf_merge", "pdf_extract_pages", "deliver_file", "create_scratchpad", "build_project"];

@@ -34,7 +34,7 @@ internal static class SubagentManager
         "fetch_page", "search_brain", "recall_memory", "get_time",
     };
 
-    private static string[] DefaultToolsNow => defaultTools.Concat(WebRoles.SearchTools()).ToArray();
+    private static string[] DefaultToolsNow => defaultTools.Concat(ToolFactories.SearchPluginOn ? WebRoles.SearchTools() : ["browser"]).ToArray();
 
     internal sealed class Run
     {
