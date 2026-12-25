@@ -24,8 +24,8 @@ SAMPLE_RATE = 16000
 FRAME_SAMPLES = 512                                   # Silero's window at 16 kHz
 FRAME_MS = FRAME_SAMPLES * 1000 // SAMPLE_RATE        # 32
 FRAME_BYTES = FRAME_SAMPLES * 2
-SILENCE_MS_END = 600      # trailing silence that ends an utterance
-MAX_UTTERANCE_MS = 15000  # hard cap so a long monologue still flushes
+SILENCE_MS_END = 800      # trailing silence that ends an utterance
+MAX_UTTERANCE_MS = 60000  # hard cap so a long monologue still flushes
 MIN_SPEECH_MS = 350       # require this much actual speech before transcribing (rejects blips/noise)
 PRE_ROLL_FRAMES = 6       # ~200 ms kept from before speech is detected: the VAD needs a frame or two to be sure, and
                           # without this the start of the first word is clipped and misheard
@@ -230,7 +230,15 @@ def transcribe_final(pcm: bytes, partial: bool = False) -> dict:
 
 # A pause after "and", "um", "so" or a trailing comma usually isn't the end of the turn; wait this much longer.
 UNFINISHED_EXTRA_MS = 600
-UNFINISHED_TAIL = re.compile(r"(,|\b(and|but|so|or|um+|uh+|er+|like|because|the|a|to|of|with|if|that|my|your|i)\.?)\s*$", re.I)
+UNFINISHED_TAIL = re.compile(r"(,|-|\.\.\.|…|\b(and|but|so|or|um+|uh+|er+|like|because|the|a|to|of|with|if|that|my|your|i|is|are|was|were|about|for|from|into|at|when|than|which|who|whose|our|their|his|its|an)\.?)\s*$", re.I)
+# No full stop: Whisper heard it as going on, though it often leaves one off short sentences, so this waits less.
+NO_FULL_STOP_EXTRA_MS = 400
+
+
+def extra_wait(text: str) -> int:
+    if UNFINISHED_TAIL.search(text):
+        return UNFINISHED_EXTRA_MS
+    return 0 if text.rstrip().endswith((".", "?", "!")) else NO_FULL_STOP_EXTRA_MS
 
 # This long into a pause the sentence is transcribed as if it had ended. If it has, the text is ready when the pause has lasted long
 # enough to be sure, instead of being started then; if they go on talking it is thrown away.
@@ -249,14 +257,14 @@ async def handle(ws, *_):
         text = await loop.run_in_executor(None, transcribe, pcm)
         # Never send a partial once its utterance has been finalised — it would arrive after the final.
         if text and uid == seg.utterance_id and not is_junk(text):
-            seg.extra_ms = UNFINISHED_EXTRA_MS if UNFINISHED_TAIL.search(text) else 0
+            seg.extra_ms = extra_wait(text)
             await ws.send(json.dumps({"type": "partial", "text": text}))
 
     async def transcribe_early(pcm: bytes, uid: int, speech_ms: int):
         r = await loop.run_in_executor(None, transcribe_final, pcm)
         # Still the same pause: the whole sentence says better than the last partial whether it sounds finished.
         if r["text"] and uid == seg.utterance_id and speech_ms == seg.speech_ms and not is_junk(r["text"]):
-            seg.extra_ms = UNFINISHED_EXTRA_MS if UNFINISHED_TAIL.search(r["text"]) else 0
+            seg.extra_ms = extra_wait(r["text"])
             await ws.send(json.dumps({"type": "partial", "text": r["text"]}))
         return r
 
@@ -317,7 +325,7 @@ if __name__ == "__main__":
     ap.add_argument("--device", default="cpu")           # CTranslate2 has no MPS; CPU int8 is the portable path
     ap.add_argument("--compute-type", default="int8")
     ap.add_argument("--cpu-threads", type=int, default=6)  # main speed knob for CPU decoding
-    ap.add_argument("--silence-ms", type=int, default=400)  # trailing silence that ends an utterance
+    ap.add_argument("--silence-ms", type=int, default=800)  # trailing silence that ends an utterance
     args = ap.parse_args()
 
     SILENCE_MS_END = args.silence_ms

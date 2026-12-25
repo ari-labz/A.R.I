@@ -319,6 +319,7 @@ internal sealed class ListenerSession
             if (WokeThisLine || FollowUpLine)
                 await SendJson(new { type = "attending" }, ct);
             await SendJson(new { type = "partial", text }, ct);
+            stillTalkingAt = DateTime.UtcNow;
             activeSteering?.AddPartial(text!);
             RecallAhead(text!, ct);
             return;
@@ -327,6 +328,7 @@ internal sealed class ListenerSession
         if (type != "final" || string.IsNullOrWhiteSpace(text))
             return;
 
+        stillTalkingAt = DateTime.MinValue;
         // Only a final transcript lets the model respond.
         activeSteering?.Finish();
         activeSteering = null;
@@ -444,6 +446,17 @@ internal sealed class ListenerSession
     // With nothing more written for this long, what she has written so far is said: before a tool runs, the last sentence used to wait for it.
     private static readonly TimeSpan sayAfterPause = TimeSpan.FromMilliseconds(250);
 
+    // They paused and went on. Their next words replace this reply, so it waits rather than starting over them. A noise that never
+    // becomes words only holds it this long.
+    private static readonly TimeSpan talkingFor = TimeSpan.FromMilliseconds(1600);
+    private DateTime stillTalkingAt = DateTime.MinValue;
+
+    private async Task UntilTheyStop(CancellationToken ct)
+    {
+        while (DateTime.UtcNow - stillTalkingAt < talkingFor)
+            await Task.Delay(50, ct);
+    }
+
     private async Task RespondAsync(string userText, SpeechSteeringContext steering, CancellationToken ct)
     {
         // Streamed to the browser to play through its own audio session (issue #91): the host device clashes with the open mic (PortAudio -9986).
@@ -466,6 +479,7 @@ internal sealed class ListenerSession
                 {
                     if (!spoke)
                     {
+                        await UntilTheyStop(ct);
                         spoke = true;
                         await SendJson(new { type = "speaking" }, ct);
                     }

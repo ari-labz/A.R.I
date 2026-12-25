@@ -12,8 +12,8 @@ public class ListenerConfig
     public string Model       { get; init; } = "base.en";
     // CTranslate2 runs on the CPU only, so this is the main speed knob.
     public int CpuThreads { get; init; } = 10;
-    // Lower is snappier but splits sentences on pauses.
-    public int SilenceMs { get; init; } = 300;
+    // Lower is snappier but splits sentences on pauses. One that sounds unfinished waits longer.
+    public int SilenceMs { get; init; } = 800;
     // Recall picks lines from the likeliest notes in one step. Off, it opens notes one by one and writes them up, as for typed messages.
     public bool QuickRecall { get; init; } = true;
 }

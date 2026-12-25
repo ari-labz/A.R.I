@@ -36,7 +36,7 @@
       "ScriptPath": "",
       "Model": "base.en",
       "CpuThreads": 10,
-      "SilenceMs": 300
+      "SilenceMs": 800
     },
     "Calendar": {
       "Enabled": false

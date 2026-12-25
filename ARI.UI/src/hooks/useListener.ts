@@ -1,7 +1,7 @@
 
 import { HUD_BANDS } from "ari-hud"
 
-export type ListenerEventType = "ready" | "partial" | "attending" | "transcript" | "thinking" | "speaking" | "say" | "filler" | "done" | "played" | "hangup" | "error"
+export type ListenerEventType = "ready" | "partial" | "attending" | "transcript" | "thinking" | "speaking" | "say" | "filler" | "done" | "played" | "hangup" | "reconnecting" | "lost" | "error"
 
 export interface ListenerEvent {
     type: ListenerEventType
@@ -20,6 +20,11 @@ export interface ListenerHandle {
 
 // Voice energy lives around 80 Hz to 6 kHz.
 const BAND_EDGES_HZ = [50, 200, 500, 1200, 3000, 8000]
+
+// A phone changing network can leave a connection open that carries nothing: the page sees no error, only sound piling up unsent.
+const STUCK_BYTES = 16_000 * 2 * 5
+const RETRY_MS = 1_500
+const GIVE_UP_MS = 60_000
 
 function clampToInt16(f: number): number {
     const s = Math.max(-1, Math.min(1, f))
@@ -63,23 +68,28 @@ export async function startListening(
     mic?: { current: number },
 ): Promise<ListenerHandle> {
     const wsProto = location.protocol === "https:" ? "wss" : "ws"
-    const ws = new WebSocket(`${wsProto}://${location.host}/api/v1/listener/stream?source=web&threadKey=${encodeURIComponent(threadKey)}`)
-    ws.binaryType = "arraybuffer"
+    const address = `${wsProto}://${location.host}/api/v1/listener/stream?source=web&threadKey=${encodeURIComponent(threadKey)}`
 
-    const stream = await navigator.mediaDevices.getUserMedia({
+    const openMic = () => navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     })
+    let stream = await openMic()
     const ctx = new AudioContext()
     // Safari creates the context suspended outside a click.
     const resume = () => { if (ctx.state === "suspended") ctx.resume().catch(() => { /* retried on next gesture */ }) }
     resume()
     document.addEventListener("pointerdown", resume)
     document.addEventListener("keydown", resume)
-    const source = ctx.createMediaStreamSource(stream)
+    let source = ctx.createMediaStreamSource(stream)
     const processor = ctx.createScriptProcessor(4096, 1, 1)
     const inRate = ctx.sampleRate
 
     let muted = false
+    let stopped = false
+    let ws: WebSocket
+    let lostAt = 0
+    let retry = 0
+
     processor.onaudioprocess = ev => {
         const input = ev.inputBuffer.getChannelData(0)
         if (mic) {
@@ -90,10 +100,38 @@ export async function startListening(
         if (muted || ws.readyState !== WebSocket.OPEN) return
         const pcm = downsampleToInt16(input, inRate)
         if (pcm.byteLength) ws.send(pcm)
+        if (ws.bufferedAmount > STUCK_BYTES) dropped(ws)
     }
     source.connect(processor)
     // Needed for the processor to run; it emits no audio itself.
     processor.connect(ctx.destination)
+
+    // A phone that locks pauses the page and takes the microphone away, so the screen is kept on during a call.
+    let awake: WakeLockSentinel | null = null
+    const stayAwake = async () => {
+        try {
+            const lock = await navigator.wakeLock?.request("screen")
+            if (stopped) void lock?.release()
+            else awake = lock ?? null
+        } catch { /* not offered here, or the battery is low */ }
+    }
+    void stayAwake()
+    // Locked by hand, or another app was in front: carry on once they are back.
+    const onReturn = async () => {
+        if (document.visibilityState !== "visible" || stopped) return
+        resume()
+        void stayAwake()
+        if (stream.getAudioTracks().some(t => t.readyState === "live")) return
+        try {
+            const again = await openMic()
+            if (stopped) { again.getTracks().forEach(t => t.stop()); return }
+            source.disconnect()
+            stream = again
+            source = ctx.createMediaStreamSource(stream)
+            source.connect(processor)
+        } catch { onEvent({ type: "lost" }) }
+    }
+    document.addEventListener("visibilitychange", onReturn)
 
     // So the HUD reacts to her voice, not the mic.
     const analyser = ctx.createAnalyser()
@@ -179,7 +217,7 @@ export async function startListening(
         })
     }
 
-    ws.onmessage = e => {
+    const onMessage = (e: MessageEvent) => {
         // Binary is audio.
         if (typeof e.data !== "string") {
             playWav(e.data as ArrayBuffer, nextIsFiller)
@@ -188,6 +226,7 @@ export async function startListening(
         }
         try {
             const evt = JSON.parse(e.data)
+            if (evt.type === "ready") lostAt = 0
             // A new turn supersedes queued speech.
             if (evt.type === "thinking") { flushAudio(); replyDone = false; replyChunks = [] }
             if (evt.type === "filler") nextIsFiller = true
@@ -203,13 +242,43 @@ export async function startListening(
         } catch { /* ignore */ }
     }
 
-    let stopped = false
+    const connect = () => {
+        const socket = new WebSocket(address)
+        socket.binaryType = "arraybuffer"
+        socket.onmessage = e => { if (ws === socket) onMessage(e) }
+        socket.onclose = () => dropped(socket)
+        ws = socket
+    }
+
+    // The microphone stays open, so the call carries on where it was once there is a connection again.
+    function dropped(socket: WebSocket) {
+        if (stopped || ws !== socket || retry) return
+        if (!lostAt) {
+            lostAt = Date.now()
+            flushAudio()
+            replyDone = false
+            replyChunks = []
+        }
+        socket.onclose = null
+        try { socket.close() } catch { /* already closed */ }
+        if (Date.now() - lostAt > GIVE_UP_MS) { onEvent({ type: "lost" }); return }
+        onEvent({ type: "reconnecting" })
+        retry = window.setTimeout(() => {
+            retry = 0
+            if (!stopped) connect()
+        }, RETRY_MS)
+    }
+    connect()
+
     const stop = () => {
         if (stopped) return
         stopped = true
+        window.clearTimeout(retry)
         cancelAnimationFrame(rafId)
         document.removeEventListener("pointerdown", resume)
         document.removeEventListener("keydown", resume)
+        document.removeEventListener("visibilitychange", onReturn)
+        void awake?.release().catch(() => {})
         if (levels) levels.current.fill(0)
         if (mic) mic.current = 0
         flushAudio()

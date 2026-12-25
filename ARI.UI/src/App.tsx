@@ -16,6 +16,7 @@ import { HUD_BANDS } from "ari-hud"
 type SpeechState = "idle" | "listening" | "thinking" | "speaking"
 // Quiet this long while listening and she goes back to idle.
 const SPEECH_IDLE_AFTER_MS = 3000
+const RECONNECTING = "Connection lost, reconnecting…"
 import { env } from "./env"
 import { playResponseChime } from "./notify"
 import LoginScreen from "./components/LoginScreen"
@@ -326,7 +327,7 @@ export default function App() {
     }
 
     const [incomingCall, setIncomingCall] = useState<{ token: string; thread: string } | null>(null)
-    // A call taken in a chat goes back to that chat when it ends; one started with Call Ari goes back to a new chat.
+    // Whether the call was taken in an existing chat. Either way, hanging up shows the conversation as a normal chat.
     const callInChatRef = useRef(false)
     const ringRef = useRef<(token: string, thread: string) => void>(() => { /* set below */ })
     ringRef.current = (token, thread) => {
@@ -474,8 +475,8 @@ export default function App() {
                         loadThreads()
                         if (data.threadKey !== activeThreadRef.current)
                             setUnreadThreads(prev => new Set(prev).add(data.threadKey))
-                        // #63: chime when a response completes.
-                        playResponseChime()
+                        // #63: chime when a response completes. Not on a call, where she is heard.
+                        if (!listenerRef.current) playResponseChime()
                         if (data.threadKey === activeThreadRef.current) {
                             refreshThreadAttach(data.threadKey)
                             if (!streamingRef.current)
@@ -1078,7 +1079,6 @@ export default function App() {
         attachWatch(key)
 
         const detail = await fetchThread(key).catch(() => null)
-        setSpeechMode(detail?.pipeline === "speech")
         // Even when the caller didn't know it, such as restoring the last chat.
         if (detail && typeof (detail as { isCodeMode?: boolean }).isCodeMode === "boolean" && activeThreadRef.current === key)
             setCodeMode((detail as { isCodeMode?: boolean }).isCodeMode!)
@@ -1152,6 +1152,8 @@ export default function App() {
         const key = inChat ?? activeThread ?? await createThread(selectedProject, "speech")
         // Clears any previous listener.
         await openThread(key, false, null, false, null)
+        // A new call has nothing to read yet, so its screen shows while the microphone starts.
+        if (!inChat) setSpeechMode(true)
         loadThreads()
         try {
             setSpeechCallStart(Date.now())
@@ -1187,6 +1189,14 @@ export default function App() {
                     break
                     // A follow-up: she listens briefly.
                     case "played":    if (speechStateRef.current === "speaking") { lastHeardRef.current = Date.now(); setSpeech("listening") } break
+                    case "ready":        setSpeechCaption(c => c === RECONNECTING ? null : c)
+                    break
+                    case "reconnecting": setSpeechCaption(RECONNECTING)
+                    setSpeech("idle")
+                    break
+                    case "lost":         showToast("The call lost its connection")
+                    hangUpRef.current()
+                    break
                     // She hung up.
                     case "hangup":    hangUpRef.current()
                     break
@@ -1199,16 +1209,24 @@ export default function App() {
         } catch (err) {
             console.warn("[Listener] mic start failed", err)
             setSpeechCaption("Microphone unavailable")
+            if (inChat) showToast("Microphone unavailable")
         }
     }, [selectedProject, activeThread, openThread, loadThreads])
 
     const hangUpRef = useRef(() => { /* set below */ })
     hangUpRef.current = () => {
         stopListening()
-        if (!callInChatRef.current) { newChat(); return }
         setSpeechMode(false)
         const key = activeThreadRef.current
-        if (key) loadHistory(key).then(setItems).catch(() => { /* the next update fills it in */ })
+        if (!key) { newChat(); return }
+        loadHistory(key).then(history => {
+            if (activeThreadRef.current !== key) return
+            // A new call that ended before anyone spoke leaves nothing to read.
+            if (!history.length && !callInChatRef.current) { newChat(); return }
+            setItems(history)
+            activate(history.length > 0)
+        }).catch(() => { /* the next update fills it in */ })
+        loadThreads()
     }
 
     const answerCall = async () => {

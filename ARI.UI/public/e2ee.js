@@ -551,7 +551,6 @@
             this.extensions = ""
             this.binaryType = "blob"
             this.readyState = 0
-            this.bufferedAmount = 0
             this.onopen = this.onmessage = this.onerror = this.onclose = null
             this._sendSeq = 0; this._recvSeq = 0
             this._sendChain = Promise.resolve(); this._recvChain = Promise.resolve()
@@ -559,6 +558,7 @@
             this._open(url, protocols).catch(() => this._fail(1006, "could not encrypt the connection"))
         }
         get CONNECTING() { return 0 } get OPEN() { return 1 } get CLOSING() { return 2 } get CLOSED() { return 3 }
+        get bufferedAmount() { return this._ws ? this._ws.bufferedAmount : 0 }
         async _open(url, protocols) {
             await ready
             if (!keys) throw new Error("no device key")

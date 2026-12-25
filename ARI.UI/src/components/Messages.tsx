@@ -533,8 +533,12 @@ function ReportMessage({ item }: { item: ThreadItem }) {
     )
 }
 
+// Notes the Listener adds under spoken words for Ari, not something the user said.
+const VOICE_NOTE = /^\[Voice: .*$\n?/gm
+
 function UserMessage({ item, activeThread }: { item: ThreadItem; activeThread: string | null }) {
     if (item.username === REPORT_AUTHOR) return <ReportMessage item={item} />
+    const said = (item.content ?? "").replace(VOICE_NOTE, "").trim()
     const t = formatTime(item.timestamp)
     const attachments = (item.attachments ?? []) as Attachment[]
     return (
@@ -558,10 +562,10 @@ function UserMessage({ item, activeThread }: { item: ThreadItem; activeThread: s
                     </div>
                 </div>
             ))}
-            {item.content && (
+            {said && (
                 <div className="msg-row user">
                     <div>
-                        <MdBubble content={item.content} baseClass="bubble" />
+                        <MdBubble content={said} baseClass="bubble" />
                         <div className="msg-time">{t}</div>
                     </div>
                 </div>
