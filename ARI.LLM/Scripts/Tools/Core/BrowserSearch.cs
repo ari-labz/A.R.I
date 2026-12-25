@@ -44,7 +44,7 @@ internal static class BrowserSearch
 
     private static readonly ConcurrentDictionary<string, DateTime> resting = new();
 
-    internal sealed record Hit(string Title, string Url, string Snippet);
+    internal sealed record Hit(string Title, string Url, string Snippet, string Passage = "");
 
     internal static async Task<string> Run(IPage page, string query, string site, CancellationToken ct)
     {
@@ -54,15 +54,17 @@ internal static class BrowserSearch
         return site.Trim().Length > 0 ? await SearchSite(page, query, site.Trim(), ct) : await SearchWeb(page, query, ct);
     }
 
-    /// <summary>The same search in her browser, when search_web came back with nothing. Null when that finds nothing either, or when she has a
-    /// page open that a search would replace.</summary>
+    /// <summary>The same search in her browser, when search_web came back with nothing. Null when that finds nothing either. A page
+    /// she already has open is left as it is and the search gets one of its own: the first search left its page open, and every later one gave up.</summary>
     internal static async Task<string?> Instead(Thread thread, string? query, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(query) || BrowserHost.SessionOf(thread.Key)?.Page is not null)
+        if (string.IsNullOrWhiteSpace(query))
             return null;
+        bool pageOpen = BrowserHost.SessionOf(thread.Key)?.Page is not null;
+        string searchPage = pageOpen ? $"{thread.Key}:search" : thread.Key;
         try
         {
-            string found = await SearchWeb(await BrowserHost.PageFor(thread.Key, create: true), query.Trim(), ct);
+            string found = await SearchWeb(await BrowserHost.PageFor(searchPage, create: true), query.Trim(), ct);
             return found.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal) ? null : OutsideText.Mark("browser", found);
         }
         catch (OperationCanceledException) { throw; }
@@ -70,6 +72,11 @@ internal static class BrowserSearch
         {
             Shared.Logger.LogInformation("[Browser] searching instead of search_web failed: {Error}", e.Message.Split('\n')[0]);
             return null;
+        }
+        finally
+        {
+            if (pageOpen)
+                await BrowserHost.Close(searchPage);
         }
     }
 
@@ -95,7 +102,7 @@ internal static class BrowserSearch
                     tried.Add($"{engine.Name} (asked for a human check)");
                     continue;
                 }
-                List<Hit> hits = Relevant(await Collect(page, outsideOnly: true), query);
+                List<Hit> hits = await Passages.AddTo(Relevant(await Collect(page, outsideOnly: true), query), query, ct);
                 if (hits.Count > 0)
                     return Format($"Search results for \"{query}\" ({engine.Name}, in your browser):", hits, tried);
                 tried.Add($"{engine.Name} (nothing relevant)");
@@ -143,7 +150,7 @@ internal static class BrowserSearch
         if (direct is null && !await UseSearchBox(page, query, ct))
             return $"[Error: {home.Host} has no search box I could find. Use elements to look for one, or links to browse the site.]";
 
-        List<Hit> hits = Relevant(await Collect(page, outsideOnly: false), query);
+        List<Hit> hits = await Passages.AddTo(Relevant(await Collect(page, outsideOnly: false), query), query, ct);
         // A search that matches one thing exactly often goes straight to its page.
         return hits.Count > 0
             ? Format($"Results for \"{query}\" on {home.Host}:", hits, [])
@@ -274,10 +281,14 @@ internal static class BrowserSearch
     };
 
     // Engines pad thin answers with pages about one common word, so a longer query has to match on at least two.
+    // The words of a search that a result must mention; filler words are left out.
+    internal static string[] Terms(string query)
+        => Regex.Matches(query, @"[\p{L}\p{N}][\p{L}\p{N}.+#'-]*").Select(m => m.Value.Trim('.', '\'', '-'))
+            .Where(t => t.Length > 1 && !filler.Contains(t) && !t.Contains(':')).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
     internal static List<Hit> Relevant(List<Hit> hits, string query)
     {
-        string[] terms = Regex.Matches(query, @"[\p{L}\p{N}][\p{L}\p{N}.+#'-]*").Select(m => m.Value.Trim('.', '\'', '-'))
-            .Where(t => t.Length > 1 && !filler.Contains(t) && !t.Contains(':')).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        string[] terms = Terms(query);
         if (terms.Length == 0)
             return hits.Take(MAX_RESULTS).ToList();
         int needed = terms.Length >= 3 ? 2 : 1;
@@ -294,10 +305,12 @@ internal static class BrowserSearch
             sb.AppendLine($"[{i + 1}] {hits[i].Title}").AppendLine($"    URL: {hits[i].Url}");
             if (hits[i].Snippet.Length > 0)
                 sb.AppendLine($"    {hits[i].Snippet}");
+            if (hits[i].Passage.Length > 0)
+                sb.AppendLine($"    From the page: {hits[i].Passage}");
         }
         if (tried.Count > 0)
             sb.AppendLine().AppendLine($"(tried first: {string.Join(", ", tried)})");
-        sb.AppendLine().Append("Open the best one (fetch_page, or the browser's action open), then use find for the exact fact or text to read it. Snippets can be old or wrong, so check the page before you state something as fact.");
+        sb.AppendLine().Append("The \"From the page\" lines are read from the results themselves. Answer from them when they hold the fact, quoting the version or date as the page gives it. Otherwise open the best result (fetch_page, or the browser's action open) and use find. Snippets can be old or wrong. If you compare options or recommend one, link the page each came from.");
         return sb.ToString();
     }
 

@@ -85,6 +85,10 @@ internal sealed class FetchPage : Tool
             using HttpResponseMessage resp = await http.SendAsync(req);
             if (!resp.IsSuccessStatusCode)
                 return $"Failed to fetch Reddit page (HTTP {(int)resp.StatusCode}).";
+            // Reddit sends anyone without an account to its login page; that isn't the thread, so it isn't read as one.
+            if (resp.RequestMessage?.RequestUri?.AbsolutePath.StartsWith("/login", StringComparison.OrdinalIgnoreCase) == true)
+                return "Reddit wants you to log in before it shows this page, so it can't be read here. " +
+                       "Say that to the person. Don't present other sites as what Reddit users think; search snippets that name Reddit can be quoted as snippets.";
 
             string html = await resp.Content.ReadAsStringAsync();
             string text = RedditSummariser.Parse(html);
