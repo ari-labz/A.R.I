@@ -631,7 +631,7 @@ button, a, input, select, textarea, label, [role="button"] {
 }
 
 #btn-safety-toggle {
-    /* In the row under the input, under the send button: right of the brain (#thinking-effort sits at right: 44px). */
+    /* In the row under the input, under the send button. */
     position: absolute; right: 8px; top: 50%; transform: translateY(-50%); z-index: 3;
     background: transparent; border: none; cursor: pointer; padding: 4px; border-radius: 6px;
     color: var(--col-btn-safety-toggle-colour); display: flex; align-items: center;
@@ -1043,7 +1043,29 @@ button, a, input, select, textarea, label, [role="button"] {
 }
 #main.code-mode #input-hint { color: var(--col-code-input-hint-colour); }
 
-/* ── thinking-effort dial (hint row, right-aligned to the composer border) ── */
+/* ── project knowledge ──────────────────────────────────── */
+.knowledge-empty { margin: 0 0 12px; font-size: 13px; color: var(--text-dim); }
+.knowledge-note { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; padding: 0 14px; }
+.knowledge-note summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; }
+.knowledge-title { font-size: 14px; font-weight: 600; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.knowledge-text { font-size: 13.5px; line-height: 1.55; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 12px; }
+.knowledge-map { font-family: ui-monospace, monospace; font-size: 12px; max-height: 320px; overflow: auto; }
+.knowledge-note > .btn-secondary { margin-bottom: 14px; }
+.knowledge-editor { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.knowledge-editor input, .knowledge-editor textarea {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; line-height: 1.5; color: var(--text);
+    background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; resize: vertical;
+}
+.knowledge-editor .form-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.knowledge-editor .form-actions .btn-danger { margin-right: auto; }
+@media (max-width: 900px) { .knowledge-editor input, .knowledge-editor textarea { font-size: 16px; } }
+@media (max-width: 640px) {
+    #projects-page { padding: 64px 16px 24px; }
+    .project-section { padding-left: 16px; padding-right: 16px; }
+    .project-section-header { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
+
+/* ── thinking-effort dial (in the composer, left of the call button) ── */
 #input-hint-row {
     position: relative;
     max-width: var(--col-max);
@@ -1051,8 +1073,7 @@ button, a, input, select, textarea, label, [role="button"] {
 }
 #input-hint-row #input-hint { margin-top: 6px; }
 #thinking-effort {
-    /* right offset ≈ send button (32px) + gap (4px) + half the paperclip, so the brain sits under the paperclip */
-    position: absolute; right: 44px; top: 50%; transform: translateY(-50%);
+    position: relative; display: flex;
     /* Lift the whole control above the pipeline selector (.pipeline-option is position:relative z-index:2).
        Without a z-index here, the popup's own z-index only competes inside this box, which sits at auto(0)
        in the shared context — so "Talk"/"Code" would paint over the popup. */
@@ -1636,6 +1657,18 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
     #topbar-toggle { display: flex !important; }
     #input-area { padding-left: 16px; padding-right: 16px; padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
     #input-hint { display: none; }
+    /* Thumb-sized, and the effort popup hangs off the whole box so it can't run off a narrow screen. */
+    #input-footer { gap: 0; }
+    #input-project-row { min-width: 0; flex: 1; }
+    #input-project-select { min-width: 0; flex: 1; text-overflow: ellipsis; }
+    #btn-thinking-effort, #btn-call, #btn-attach { width: 40px; height: 40px; }
+    #input-actions { gap: 0; flex-shrink: 0; }
+    .btn-send { margin-left: 4px; }
+    #thinking-effort { position: static; }
+    /* With the hint gone this row has no height of its own, and the shield would sit on the box's edge. */
+    #input-hint-row:has(#btn-safety-toggle) { height: 40px; }
+    #btn-safety-toggle { width: 40px; height: 40px; justify-content: center; right: 0; }
+    #thinking-effort-popup { right: 0; z-index: 60; }
     #main-logo { width: 200px; }
     #main.active #main-logo { width: 90px; }
     #main-header { height: calc(var(--app-vh, 100dvh) * 0.38); padding-bottom: 20px; }

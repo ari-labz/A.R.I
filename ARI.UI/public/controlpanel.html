@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/gridstack.min.css" />
   <link rel="stylesheet" href="/css/gridstack-extra.min.css" />
   <!-- Seals every /api call with this device's key; must load before anything that calls fetch. -->
-  <script src="/e2ee.js?v=7"></script>
+  <script src="/e2ee.js?v=8"></script>
   <script src="/js/gridstack-all.js"></script>
   <script src="/js/chart.umd.min.js"></script>
   <script src="/js/chartjs-plugin-annotation.min.js"></script>
@@ -412,28 +412,13 @@ body.cp-win32 #cp-win-controls { display: flex; }
     #sidebar.collapsed { transform: translateX(-100%); }
     #topbar-toggle { display: flex !important; top: 20px; }
     #cp-header { padding: 0 16px 0 52px; gap: 10px; }
-    #cp-logo { height: 22px; }
+    #cp-logo { display: none; }
+    #cp-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+    #cp-devmode { flex-shrink: 0; min-height: 36px; }
     #cp-devmode { white-space: nowrap; }
 }
 
 /* ── debug thread view ───────────────────────────────────── */
-/* On a phone the thread list and the conversation take turns at full width: a thread opens the conversation,
-   "‹ Threads" goes back. The main navigation stays an overlay, so only one sidebar is ever on screen. */
-.dbg-back-btn { display: none; }
-@media (max-width: 768px) {
-    .dbg-sidebar { width: 100%; min-width: 0; border-right: none; }
-    .dbg-layout .dbg-view { display: none; }
-    .dbg-layout.viewing .dbg-sidebar { display: none; }
-    .dbg-layout.viewing .dbg-view { display: flex; }
-    .dbg-back-btn { display: inline-flex; flex-shrink: 0; font-size: 11px; padding: 4px 10px; }
-    .dbg-view-head { padding: 8px 10px; gap: 6px; flex-wrap: wrap; }
-    .dbg-view-body { padding: 10px 8px; }
-    .dbg-bubble { max-width: 100%; }
-    .dbg-event-bar { max-width: 100%; }
-    .dbg-payload-panes { flex-direction: column; max-height: none; }
-    .dbg-payload-pane { border-right: none; border-bottom: 1px solid var(--border); max-height: 320px; }
-}
-
 .dbg-layout { display: flex; height: 100%; overflow: hidden; }
 .dbg-sidebar { width: 220px; min-width: 220px; border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; background: var(--col-dbg-sidebar-colour); flex-shrink: 0; }
 .dbg-sidebar-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
@@ -590,6 +575,38 @@ body.cp-win32 #cp-win-controls { display: flex; }
   /* Hover by CSS, since the page's security policy allows no inline event handlers. */
   .dbg-refresh { color: var(--text-dim); }
   .dbg-refresh:hover { color: var(--text); }
+/* On a phone the thread list and the conversation take turns at full width: a thread opens the conversation,
+   "‹ Threads" goes back. Kept after every other .dbg rule: earlier in the file, those would win. */
+.dbg-back-btn { display: none; }
+@media (max-width: 768px) {
+    .dbg-sidebar { width: 100%; min-width: 0; border-right: none; }
+    .dbg-layout .dbg-view { display: none; }
+    .dbg-layout.viewing .dbg-sidebar { display: none; }
+    .dbg-layout.viewing .dbg-view { display: flex; }
+    .dbg-refresh { min-width: 44px; min-height: 44px; }
+    .dbg-thread-list { padding: 8px 10px calc(16px + env(safe-area-inset-bottom, 0px)); -webkit-overflow-scrolling: touch; }
+    .dbg-thread-item { padding: 12px 14px; min-height: 44px; margin-bottom: 6px; border-radius: 10px; }
+    .dbg-thread-key { font-size: 14px; }
+    .dbg-disk-head { min-height: 44px; font-size: 12px !important; }
+    .dbg-thread-meta { font-size: 12px; margin-top: 4px; }
+    .dbg-view-head { padding: 8px 12px; gap: 8px; flex-wrap: wrap; }
+    .dbg-view-head button { font-size: 14px !important; min-height: 44px; padding: 8px 14px !important; }
+    .dbg-back-btn { display: inline-flex; align-items: center; flex-shrink: 0; }
+    .dbg-view-key { order: 5; flex: 1 0 100%; font-size: 13px; }
+    #dbg-view-download { margin-left: auto; }
+    .dbg-view-body { padding: 12px 10px calc(16px + env(safe-area-inset-bottom, 0px)); gap: 12px; }
+    .dbg-bubble, .dbg-cloud, .dbg-event-bar { max-width: 100%; }
+    .dbg-bhead { font-size: 12px; }
+    .dbg-bbody, .dbg-cloud-body { font-size: 14px; }
+    .dbg-md code { font-size: 13px; }
+    .dbg-meta, .dbg-payload-toggle, .dbg-sub-head { font-size: 12px; }
+    .dbg-payload-toggle, .dbg-sub-head { padding-top: 12px; padding-bottom: 12px; }
+    .dbg-payload-panes { flex-direction: column; max-height: none; }
+    .dbg-payload-pane { border-right: none; border-bottom: 1px solid var(--border); max-height: 320px; }
+    .dbg-payload-pre { font-size: 12px; }
+    .dbg-recallprompt ul { columns: 1; }
+    .dbg-sub-body { padding: 10px 6px; max-height: none; overflow-y: visible; }
+}
 </style>
 <link rel="stylesheet" href="/css/colours.css?v=3">
 <script src="/js/theme.js?v=3"></script>
@@ -10445,6 +10462,8 @@ function dbgRenderThreadList(threads, diskSessions = []) {
         item.innerHTML = `
             <div class="dbg-thread-key">${escHtml(title ?? key)}</div>
             <div class="dbg-thread-meta">${escHtml(typeLabel)} · ${escHtml(meta)}</div>`;
+        item.dataset.key = key;
+        item.title = key;
         item.addEventListener('click', () => {
             dbgSelectedThread = key;
             dbgLastRenderCount = 0;
@@ -10462,8 +10481,9 @@ function dbgRenderThreadList(threads, diskSessions = []) {
     function addThread(t, depth) {
         const typeLabel = t.parentKey ? 'Sub-thread' : t.isInternal ? (t.agentName || 'Internal') : (t.isCodeMode ? 'Code' : 'Dialogue');
         const ago = t.lastMessageAt ? dbgFmtAgo(t.lastMessageAt) : '';
-        const meta = `${t.messageCount || 0} msgs${ago ? ' · ' + ago : ''}`;
-        const item = addThreadItem(t.key, typeLabel, meta, () => { dbgOpenWatch(t.key); dbgLoadThread(t.key); }, undefined, t.parentKey ? (t.agentName || 'Sub-thread') : undefined);
+        // A saved chat isn't in memory, so its messages aren't counted.
+        const meta = (t.state === 'expired' ? 'saved' : `${t.messageCount || 0} msgs`) + (ago ? ' · ' + ago : '');
+        const item = addThreadItem(t.key, typeLabel, meta, () => { dbgOpenWatch(t.key); dbgLoadThread(t.key); }, undefined, t.parentKey ? (t.agentName || 'Sub-thread') : (t.title || undefined));
         if (depth) {
             item.style.marginLeft = (depth * 14) + 'px';
             item.style.borderLeft = '2px solid var(--accent)';
@@ -10476,6 +10496,7 @@ function dbgRenderThreadList(threads, diskSessions = []) {
     if (visibleDisk.length) {
         const diskOpen = sessionStorage.getItem('dti-disk-open') === 'true';
         const header = document.createElement('div');
+        header.className = 'dbg-disk-head';
         header.style.cssText = 'font-size:10px;color:var(--text-dim);padding:6px 10px 2px;text-transform:uppercase;letter-spacing:.05em;cursor:pointer;user-select:none;display:flex;align-items:center;gap:4px;';
         const arrow = document.createElement('span');
         arrow.style.cssText = 'display:inline-block;transition:transform .15s;font-style:normal;';
@@ -10517,9 +10538,7 @@ function dbgRenderThreadList(threads, diskSessions = []) {
         if (first) {
             dbgSelectedThread = first.key;
             dbgLastRenderCount = 0;
-            list.querySelectorAll('.dbg-thread-item').forEach(el => {
-                el.classList.toggle('active', el.querySelector('.dbg-thread-key')?.textContent === first.key);
-            });
+            list.querySelectorAll('.dbg-thread-item').forEach(el => el.classList.toggle('active', el.dataset.key === first.key));
             dbgOpenWatch(first.key);
             dbgLoadThread(first.key);
         }

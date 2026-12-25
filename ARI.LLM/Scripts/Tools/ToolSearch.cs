@@ -80,7 +80,7 @@ internal sealed class ToolSearch : Tool
         ["zip"] = new[] { "archive" }, ["unzip"] = new[] { "archive" }, ["compress"] = new[] { "archive" }, ["extract"] = new[] { "archive" },
         ["graph"] = new[] { "chart" }, ["plot"] = new[] { "chart" }, ["diagram"] = new[] { "visual" }, ["dashboard"] = new[] { "visual" },
         ["download"] = new[] { "download_file" }, ["website"] = new[] { "browser", "fetch_page" }, ["webpage"] = new[] { "browser", "fetch_page" }, ["url"] = new[] { "browser", "fetch_page", "http_request" },
-        ["login"] = new[] { "browser" }, ["click"] = new[] { "browser" }, ["browse"] = new[] { "browser" }, ["api"] = new[] { "http_request" }, ["webhook"] = new[] { "http_request" },
+        ["google"] = new[] { "browser", "search_web" }, ["lookup"] = new[] { "browser", "search_web" }, ["research"] = new[] { "browser", "search_web" }, ["internet"] = new[] { "browser", "search_web" }, ["login"] = new[] { "browser" }, ["click"] = new[] { "browser" }, ["browse"] = new[] { "browser" }, ["api"] = new[] { "http_request" }, ["webhook"] = new[] { "http_request" },
         ["remote"] = new[] { "ssh" }, ["server"] = new[] { "ssh" }, ["machine"] = new[] { "ssh" }, ["linux"] = new[] { "ssh" },
         ["python"] = new[] { "run_code" }, ["script"] = new[] { "run_code" }, ["calculate"] = new[] { "run_code" }, ["compute"] = new[] { "run_code" },
         ["terminal"] = new[] { "shell" }, ["command"] = new[] { "shell" }, ["bash"] = new[] { "shell" }, ["install"] = new[] { "shell" },

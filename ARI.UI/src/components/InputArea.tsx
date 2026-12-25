@@ -282,6 +282,7 @@ export default function InputArea({
                         </select>
                     </div>
                     <div id="input-actions">
+                        <ThinkingEffort serverReady={serverReady} codeMode={codeMode} />
                         {!inCall && (
                             <button id="btn-call" title="Call Ari in this chat" aria-label="Call Ari in this chat" disabled={!serverReady} onClick={onBeginSpeech}>
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -319,8 +320,7 @@ export default function InputArea({
             {!speechCompose && (
                 <div id="input-hint-row">
                     <p id="input-hint">Enter to send &nbsp;·&nbsp; Shift+Enter for new line</p>
-                    <ThinkingEffort serverReady={serverReady} codeMode={codeMode} />
-                    {/* Under the input, right of the brain: inside the box a long prompt's scroll bar covered it (#255). */}
+                    {/* Under the input: inside the box a long prompt's scroll bar covered it (#255). */}
                     {codeMode && (
                         <button
                             id="btn-safety-toggle"

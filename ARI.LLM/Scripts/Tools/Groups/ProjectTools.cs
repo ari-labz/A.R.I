@@ -159,18 +159,23 @@ internal sealed class BindProject : Tool
 
         string name = svc.List().FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
+        // The system prompt only picks this up on the next message, and she may need it in this turn.
+        string knowledge = thread.ProjectId is { } bound ? "\n\n" + ProjectKnowledge.ContextFor(bound, name, thread.IsAdminChat) : "";
+        if (thread.ProjectId is not null)
+            ToolFactories.SyncPinned(thread);
+
         // BindThread only sets the root when the project has a server folder.
         if (thread.FilesystemRoot is null)
             return Task.FromResult<ToolResult>(
                 $"Bound to \"{name}\", but it has no filesystem path attached — filesystem tools are NOT available. " +
                 "This project has never been pointed at a real directory (RemoteFs with no desktop-configured local path, or created without one). " +
-                "Tell the user; if they give you an absolute path, confirm it back to them and call set_project_path with it, then bind_project again.");
+                "Tell the user; if they give you an absolute path, confirm it back to them and call set_project_path with it, then bind_project again." + knowledge);
 
         // So they work in the same turn.
         // Dream thread marker.
         bool readOnly = thread.tools.ContainsKey("wake");
         ToolFactories.RegisterFilesystemTools(thread, readOnly);
-        return Task.FromResult<ToolResult>($"Bound to \"{name}\". Filesystem tools are now available.");
+        return Task.FromResult<ToolResult>($"Bound to \"{name}\". Filesystem tools are now available." + knowledge);
     }
 }
 

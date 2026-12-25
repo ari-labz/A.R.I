@@ -3,6 +3,7 @@ import type { Project } from "../hooks/useThreads"
 import { apiFetch, getToken } from "../auth"
 import { env } from "../env"
 import ProjectFileExplorer from "./ProjectFileExplorer"
+import ProjectKnowledge from "./ProjectKnowledge"
 import { usePipelines } from "../hooks/usePipelines"
 
 type SyncState = "idle" | "checking" | "up-to-date" | "ahead" | "behind" | "conflict" | "dirty" | "syncing" | "error" | "no-local-path" | "uninitialized"
@@ -312,6 +313,8 @@ export default function ProjectsPage({ projects, onProjectCreated }: Props) {
                         </div>
                     </form>
                 </div>
+
+                <ProjectKnowledge key={selected.id} projectId={selected.id} />
 
                 {/* ── Files (server filesystem attached to this project) ── */}
                 {selected.backend === "ServerFs" && (

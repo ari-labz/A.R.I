@@ -14,7 +14,7 @@ export const cases = [
   { name: "runs code",           prompt: "use code to work out the 20th fibonacci number", tool: /run_code|shell/, match: /6765/ },
   { name: "shell date",          prompt: "run a shell command to print today's date", tool: /shell/ },
   // Web
-  { name: "searches",            prompt: "search the web for the current stable version of Python", tool: /search_web/ },
+  { name: "searches",            prompt: "search the web for the current stable version of Python", tool: /search_web|browser/ },
   { name: "reads a page",        prompt: "fetch https://www.iana.org/help/example-domains and tell me its main heading", tool: /fetch_page/, match: /example domains/i },
   // Reminders and calendar
   { name: "sets reminder",       prompt: "remind me in 3 hours to stretch", tool: /create_reminder/ },

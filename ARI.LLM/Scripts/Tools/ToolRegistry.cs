@@ -91,6 +91,8 @@ public static class ToolRegistry
         // The file tools above need a workspace first, and her prompt tells her to make or attach one. When these
         // weren't loaded, the model server bent "create_scratchpad" into the nearest loaded name, create_reminder.
         "create_scratchpad", "list_projects", "create_project", "bind_project",
+        // Only there in a conversation that has a project.
+        "project_notes",
     };
 
     internal static bool IsPinned(string name)

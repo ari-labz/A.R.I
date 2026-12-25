@@ -698,6 +698,7 @@ public class LLMModule : ILLMModule, IDisposable
         // Or the converted thread would lose its filesystem root.
         converted.FilesystemRoot = existing.FilesystemRoot;
         converted.ProjectName    = existing.ProjectName;
+        converted.ProjectId      = existing.ProjectId;
         converted.IsBrainVault   = existing.IsBrainVault;
         converted.HasMemoryAccess  = existing.HasMemoryAccess;
         converted.IsAdminChat    = existing.IsAdminChat;
@@ -1092,6 +1093,7 @@ public class LLMModule : ILLMModule, IDisposable
                 thread.Brief          = chat.Brief;
                 thread.FilesystemRoot = chat.FilesystemRoot;
                 thread.ProjectName    = chat.ProjectName;
+                thread.ProjectId      = chat.ProjectId;
                 await agent.Prompt(thread, ".", new PromptOptions { Username = "ARI", WarmOnly = true, Ct = ct });
                 return;
             }
@@ -1104,7 +1106,12 @@ public class LLMModule : ILLMModule, IDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) { logger.LogWarning(ex, "Warming {Agent}'s shared prompt failed; the first message will read it instead.", agent.Name); }
-        finally { threads.TryRemove(key, out _); }
+        finally
+        {
+            // Left running, its timers would send this copy of the chat to Engram as a conversation of its own.
+            if (threads.TryRemove(key, out Thread? copy))
+                copy.Discard();
+        }
     }
 
     public async Task RestartAllServersAsync()
@@ -1274,9 +1281,15 @@ public class LLMModule : ILLMModule, IDisposable
     public void ForceCodeThread(string threadKey) => ForcePipeline(threadKey, ThreadPipeline.Code);
 
     // Synchronous so the model can use filesystem tools in the same turn.
-    public void BindProjectContext(string threadKey, string? rootPath, bool isVault, string? projectName = null)
+    public void BindProjectContext(string threadKey, string? rootPath, bool isVault, string? projectName = null, string? projectId = null)
     {
-        if (!Threads.TryGetValue(threadKey, out Thread? thread) || rootPath is null)
+        if (!Threads.TryGetValue(threadKey, out Thread? thread))
+            return;
+        // The next message brings the new project's instructions and knowledge; the last project's would otherwise stay for good.
+        if (projectId is not null && thread.ProjectId != projectId && thread.Medium != ThreadMedium.Channel)
+            thread.PlatformContext = null;
+        thread.ProjectId = projectId ?? thread.ProjectId;
+        if (rootPath is null)
             return;
 
         // The brain vault is reached only through memory_tools, never the generic filesystem.
@@ -1291,12 +1304,21 @@ public class LLMModule : ILLMModule, IDisposable
         thread.Ct           = CancellationToken.None;
     }
 
+    public void RefreshProjectMap(string threadKey)
+    {
+        if (Threads.TryGetValue(threadKey, out Thread? thread) && thread.ProjectId is { } project)
+            ProjectKnowledge.RefreshCodeMap(project, thread);
+    }
+
     public void UnbindProjectContext(string threadKey)
     {
         if (!Threads.TryGetValue(threadKey, out Thread? thread))
             return;
+        if (thread.ProjectId is not null && thread.Medium != ThreadMedium.Channel)
+            thread.PlatformContext = null;
         thread.FilesystemRoot = null;
         thread.ProjectName    = null;
+        thread.ProjectId      = null;
         thread.IsBrainVault   = false;
     }
 

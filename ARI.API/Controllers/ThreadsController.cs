@@ -461,6 +461,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             foreach (LLM.Thread root in Llm.Threads.Values)
                 if ((thread = Find(root)) is not null)
                     break;
+            // The list also shows saved chats that have left memory; their full trace is on disk.
+            thread ??= Llm.LoadPersistedForView(threadKey);
             if (thread is null)
                 return NotFound();
         }
@@ -1544,6 +1546,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                            .AppendLine("This project contains git repositories. Load git_tools to get the `git` tool, which lists the available repos automatically. Before working in any repo, run git({repo}, \"fetch\") then git({repo}, \"status\") to check for upstream changes, and git({repo}, \"pull\") to update. Always work on up-to-date code.");
                 }
 
+                ctx.AppendLine().AppendLine(ProjectKnowledge.ContextFor(project.Id, project.Name, User.IsAdmin()));
                 platformContext = ctx.ToString().TrimEnd();
 
                 LLM.Thread? boundThread = FindThread(threadKey);
@@ -1554,7 +1557,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
                 // So Engram can file a code thread's decisions on the right project.
                 if (boundThread is not null)
+                {
                     boundThread.ProjectName = project.Name;
+                    boundThread.ProjectId   = project.Id;
+                }
 
                 // Every message, so the file tools resolve correctly; the desktop's local path wins when given.
                 if (boundThread is not null && project is { RootPath: { } serverRoot })
@@ -1562,6 +1568,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
                     boundThread.FilesystemRoot   = serverRoot;
                     boundThread.IsBrainVault  = false;
                     boundThread.Ct            = CancellationToken.None;
+                    if (boundThread.PlatformContext is null)
+                        Llm.RefreshProjectMap(threadKey);
                 }
 
             }

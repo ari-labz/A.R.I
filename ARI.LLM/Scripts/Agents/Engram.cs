@@ -296,6 +296,9 @@ internal partial class Engram : MemoryAgent, IDisposable
 
             (int commits, int blocked) = await SaveAllAsync(threadKey, entities, speaker, conversationDate, code, project, source: saved);
 
+            if (dialogueThread?.ProjectId is { } knownProject)
+                await LearnAboutProject(knownProject, dialogueThread.ProjectName ?? "the project", transcript);
+
             // Falls back to a linked entity list if the summary can't be made.
             if (entities.Count > 0)
             {
@@ -954,6 +957,34 @@ internal partial class Engram : MemoryAgent, IDisposable
             return thread.ProjectName.Trim();
         string? folder = thread.FilesystemRoot is { } root ? Path.GetFileName(root.TrimEnd('/', '\\')) : null;
         return string.IsNullOrWhiteSpace(folder) ? null : folder;
+    }
+
+    private const string PROJECT_LEARN_SYSTEM =
+        "You keep the notes on a project. You are shown its notes so far and a conversation that took place in it. Write down what the conversation settled or established about the project that the notes don't " +
+        "already say, and that someone picking the project up later would need: decisions with their reasons, how a part works, problems and what fixed them, what is left to do. " +
+        "One line each, starting with '- ', short and specific. Only what was agreed, done or stated as fact, never a suggestion nobody took up. Nothing about the people, and nothing private. " +
+        "If something changes what a note says, write the new fact and what it replaces. If there is nothing to add, write exactly: NOTHING";
+
+    // Asking ARI to save notes as she talks wasn't enough: she agreed to a decision and moved on. This only ever adds, so it can't lose what she or the owner wrote.
+    private async Task LearnAboutProject(string projectId, string projectName, string transcript)
+    {
+        const string NOTE = "Learned along the way";
+        if (Modules.Projects?.List().Any(p => p.Id == projectId) != true)
+            return;
+        List<ProjectKnowledge.KnowledgeNote> notes = ProjectKnowledge.List(projectId);
+        string known = notes.Count == 0 ? "(none yet)" : string.Join("\n\n", notes.Select(n => $"### {n.Title}\n{n.Text.Trim()}"));
+        string answer = await CompleteSummary(PROJECT_LEARN_SYSTEM, $"PROJECT: {projectName}\n\nNOTES SO FAR:\n{known}\n\nCONVERSATION:\n{transcript}");
+        string existing = ProjectKnowledge.Get(projectId, NOTE)?.Text.TrimEnd() ?? "";
+        List<string> lines = answer.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("- ") && l.Length > 4)
+            .Select(l => l[2..].Trim()).Where(l => !existing.Contains(l, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (lines.Count == 0)
+            return;
+        string added = string.Join('\n', lines.Select(l => $"- {DateTime.Now:d MMM yyyy}: {l}"));
+        string? problem = ProjectKnowledge.Save(projectId, NOTE, existing.Length == 0 ? added : existing + "\n" + added);
+        if (problem is null)
+            Shared.Logger.LogInformation("[Engram] added {Count} line(s) to the notes on project {Project}.", lines.Count, projectId);
+        else
+            Shared.Logger.LogWarning("[Engram] couldn't add to the notes on project {Project}: {Problem}", projectId, problem);
     }
 
     private Task<string> GenerateCodeSummary(string transcript, string speaker, string? project) =>

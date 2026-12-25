@@ -44,13 +44,14 @@
       ]
     },
     "project_tools": {
-      "Description": "List, create, rename, bind, and set the filesystem path of projects \u2014 the workspaces (code repos or note vaults) a conversation can be scoped to. Use this for any request to start/open/make a new project, workspace, or \"project file\" \u2014 that phrase means a new project, not a file inside one. If the user names a specific directory on their machine, confirm the exact path with them, then pass it to create_project (new project) or set_project_path (existing project) \u2014 never RemoteFs, which needs a connected desktop app and can't be pointed anywhere from chat.",
+      "Description": "List, create, rename, bind, and set the filesystem path of projects \u2014 the workspaces (code repos or note vaults) a conversation can be scoped to \u2014 and keep notes on the current one (project_notes). Use this for any request to start/open/make a new project, workspace, or \"project file\" \u2014 that phrase means a new project, not a file inside one. If the user names a specific directory on their machine, confirm the exact path with them, then pass it to create_project (new project) or set_project_path (existing project) \u2014 never RemoteFs, which needs a connected desktop app and can't be pointed anywhere from chat.",
       "Tools": [
         "list_projects",
         "create_project",
         "rename_project",
         "bind_project",
-        "set_project_path"
+        "set_project_path",
+        "project_notes"
       ]
     },
     "calendar_tools": {
@@ -76,7 +77,7 @@
       ]
     },
     "web_tools": {
-      "Description": "Read web pages and fetch from the web. To search the web, use the Web Search plugin's search_web.",
+      "Description": "Read web pages and fetch from the web. To search the web, use search_web (the Web Search plugin) or your own browser's search.",
       "Tools": [
         "fetch_page",
         "http_request",
@@ -92,7 +93,7 @@
       ]
     },
     "browser_tools": {
-      "Description": "A real web browser: browser opens a page, takes a screenshot you can look at, reads its text, clicks, types and scrolls. Use it to see how a website actually looks, to use pages that need JavaScript, and to check a site you've built.",
+      "Description": "Your own web browser: search the web, look things up inside any site, open and read pages. It also takes screenshots you can look at, clicks, types and scrolls. Use it to find information, to see how a website actually looks, to use pages that need JavaScript, and to check a site you've built.",
       "Tools": [
         "browser"
       ]

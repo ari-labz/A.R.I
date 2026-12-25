@@ -58,6 +58,7 @@ internal static class ToolFactories
         ["rename_project"]    = _ => Modules.Projects is not null ? new RenameProject()    : null,
         ["bind_project"]      = t => Modules.Projects is not null ? new BindProject(t)     : null,
         ["set_project_path"]  = _ => Modules.Projects is not null ? new SetProjectPath()   : null,
+        ["project_notes"]     = t => t.ProjectId is { } project && !t.Internal && !(t.Medium == ThreadMedium.Channel && t.IsGuarded) ? new ProjectNotes(project) : null,
 
         // Only through ICalendarModule, never ARI.Calendar directly.
         ["create_event"]    = _ => Modules.Calendar is not null ? new CreateEvent()    : null,
@@ -210,6 +211,7 @@ internal static class ToolFactories
         "spawn_agent" or "wait_for_agent" or "cancel_agent" => "subagents aren't available here (only in direct conversations, not group chats on chat services or agent threads)",
         "create_event" or "create_reminder" or "list_events" or "delete_entry" => "the calendar isn't running",
         "list_projects" or "create_project" or "rename_project" or "bind_project" or "set_project_path" => "the projects module isn't running",
+        "project_notes" => "this conversation isn't in a project",
         "create_memory" or "edit_memory" or "delete_memory" => "the brain isn't ready",
         "generate_image" or "present_image" => "image generation isn't set up or isn't ready (ComfyUI)",
         _ => FilesystemReason(toolName, thread),

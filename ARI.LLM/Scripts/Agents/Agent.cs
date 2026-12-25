@@ -189,6 +189,8 @@ public abstract class Agent
     internal virtual string? OnThinkingDelta(Thread thread, string delta) => null;
     internal Func<Thread, string, string?>? OnThinkingDeltaPipeline { get; set; }
 
+    private bool MayUseBrowser(Thread thread) => thread.IsAdminChat && !ReadOnly && !thread.ReadOnlyTools && ToolRegistry.IsEnabled("browser");
+
     private bool MayUse(Thread thread, string toolName) =>
         !(ReadOnly || thread.ReadOnlyTools) || (thread.toolAccess.TryGetValue(toolName, out ToolAccess access) && access == ToolAccess.Read);
 
@@ -939,6 +941,7 @@ public abstract class Agent
                 await userDelta(text);
         };
 
+        thread.SearchesSpent = false;
         Turn turn = new(thread, opts, ariResponse, trace, NewTurnState(), onDelta);
         turn.Control = userDelta;
         /// ##########################
@@ -2415,6 +2418,10 @@ public abstract class Agent
                     thread.ToolDisplaySink = null;
                 }
 
+                if (WebRoles.IsBrowserSearch(call.Name, argsJson) && !result.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal) && !result.StartsWith('['))
+                    turn.ProductiveSearches++;
+                if (WebRoles.IsSearch(call.Name) && result.StartsWith(WebRoles.NO_RELEVANT_PREFIX, StringComparison.Ordinal) && MayUseBrowser(thread))
+                    result = await BrowserSearch.Instead(thread, ToolCallParser.TryExtractJsonString(argsJson, "query"), turn.Ct) ?? result + WebRoles.BROWSER_HINT;
                 if (WebRoles.IsWeb(call.Name))
                 {
                     string? sourceUrl = null;
@@ -2656,6 +2663,7 @@ public abstract class Agent
         if (!turn.SearchBlocked && turn.ProductiveSearches >= ResearchGate.SEARCH_HARD_LIMIT)
         {
             turn.SearchBlocked = true;
+            thread.SearchesSpent = true;
             turn.Messages.Add(new { role = MessageRole.User, content =
                 $"[Research gate — {turn.ProductiveSearches} searches done] Searching is now unavailable for the rest of this turn. " +
                 "You may still read pages you have already found. Answer from what you have gathered; say plainly which parts " +

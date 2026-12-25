@@ -157,6 +157,9 @@ public class Thread
     // A clean phase boundary.
     public bool EndTurnNow;
 
+    // Set once this reply has used up its searches, so the browser stops searching too.
+    internal bool SearchesSpent;
+
     public readonly HashSet<string> TouchedFiles = new(StringComparer.OrdinalIgnoreCase);
 
     internal string? FilesystemRoot { get; set; }
@@ -321,6 +324,9 @@ public class Thread
     internal string? Brief { get; set; }
 
     internal string? ProjectName { get; set; }
+
+    // Opens the project's knowledge base.
+    public string? ProjectId { get; set; }
 
     // The dialogue turn finishes, then the router moves the thread.
     internal string? PendingCoderHandoff { get; set; }
@@ -605,6 +611,13 @@ public class Thread
         BecameDormant?.Invoke();
         dormantTimer?.Dispose();
         dormantTimer = new Timer(_ => Delete(), null, TimeSpan.FromMinutes(DORMANT_TO_DELETE_MIN), Timeout.InfiniteTimeSpan);
+    }
+
+    // For a throwaway copy of a chat: nothing is saved or remembered.
+    internal void Discard()
+    {
+        State = ThreadState.Deleted;
+        DisposeTimers();
     }
 
     // The single, universal delete gate: never before Engram has processed the thread.

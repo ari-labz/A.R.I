@@ -48,6 +48,7 @@ internal static class PersistedThreads
         public string? FilesystemRoot { get; set; }
         // So the sidebar still files a saved chat under its project.
         public string? ProjectName { get; set; }
+        public string? ProjectId { get; set; }
         public bool IsBrainVault { get; set; }
         public bool IsRemoteProject { get; set; }
         public bool IsAdminChat { get; set; }
@@ -139,7 +140,7 @@ internal static class PersistedThreads
                 Key = thread.Key, Pipeline = thread.Pipeline.ToString(), OwnerId = thread.OwnerId, Title = thread.Title, CustomTitle = thread.CustomTitle,
                 Medium = thread.Medium.ToString(), ChannelService = thread.ChannelService, ChannelTarget = thread.ChannelTarget, PlatformContext = thread.PlatformContext,
                 ApiContext = thread.ApiContext,
-                FilesystemRoot = thread.FilesystemRoot, ProjectName = thread.ProjectName, IsBrainVault = thread.IsBrainVault,
+                FilesystemRoot = thread.FilesystemRoot, ProjectName = thread.ProjectName, ProjectId = thread.ProjectId, IsBrainVault = thread.IsBrainVault,
                 IsRemoteProject = thread.IsRemoteProject, IsAdminChat = thread.IsAdminChat, HasMemoryAccess = thread.HasMemoryAccess,
                 SafeMode = thread.SafeMode, LastMessageAt = thread.LastMessageAt, ContextStart = thread.ContextStart,
                 TurnSerial = thread.TurnSerial, ItemCount = items.Count, EngramSwept = Engram.Current?.SweptCount(thread.Key), Messages = Engram.ConversationCount(items),
@@ -161,7 +162,7 @@ internal static class PersistedThreads
         {
             Key = thread.Key, Pipeline = thread.Pipeline.ToString(), OwnerId = thread.OwnerId, Title = thread.Title,
             Medium = thread.Medium.ToString(), ChannelService = thread.ChannelService, ChannelTarget = thread.ChannelTarget,
-            FilesystemRoot = thread.FilesystemRoot, ProjectName = thread.ProjectName, IsBrainVault = thread.IsBrainVault, IsRemoteProject = thread.IsRemoteProject,
+            FilesystemRoot = thread.FilesystemRoot, ProjectName = thread.ProjectName, ProjectId = thread.ProjectId, IsBrainVault = thread.IsBrainVault, IsRemoteProject = thread.IsRemoteProject,
             IsAdminChat = thread.IsAdminChat, HasMemoryAccess = thread.HasMemoryAccess, LastMessageAt = thread.LastMessageAt,
             ItemCount = items.Count, EngramSwept = swept, Messages = Engram.ConversationCount(items), SavedAt = DateTime.UtcNow,
         };
@@ -345,6 +346,7 @@ internal static class PersistedThreads
             thread.ApiContext      ??= meta.ApiContext;
             thread.FilesystemRoot  = meta.FilesystemRoot;
             thread.ProjectName     = meta.ProjectName;
+            thread.ProjectId       = meta.ProjectId;
             thread.IsBrainVault    = meta.IsBrainVault;
             thread.IsRemoteProject = meta.IsRemoteProject;
             thread.IsAdminChat     = meta.IsAdminChat;

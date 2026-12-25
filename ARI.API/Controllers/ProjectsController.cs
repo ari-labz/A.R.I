@@ -115,11 +115,48 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
         if (!CanAccess(project))
             return StatusCode(StatusCodes.Status403Forbidden);
         store.Delete(id);
+        LLM.ProjectKnowledge.DeleteAll(id);
         // So no thread points at a project that is gone.
         foreach (string key in store.ThreadProjects.Where(kv => kv.Value == id).Select(kv => kv.Key).ToList())
             store.ThreadProjects.TryRemove(key, out _);
         return Ok();
     }
+
+    /// ##########################
+    ///     Knowledge
+    /// ##########################
+    [HttpGet("{id}/knowledge")]
+    public IActionResult GetKnowledge(string id)
+    {
+        if (KnowledgeError(id) is { } error)
+            return error;
+        return Ok(new { notes = LLM.ProjectKnowledge.List(id), codeMap = LLM.ProjectKnowledge.CodeMap(id) });
+    }
+
+    [HttpPut("{id}/knowledge")]
+    public IActionResult SaveKnowledge(string id, [FromBody] SaveKnowledgeRequest req)
+    {
+        if (KnowledgeError(id) is { } error)
+            return error;
+        if (LLM.ProjectKnowledge.Save(id, req.Title ?? "", req.Text ?? "") is { } problem)
+            return BadRequest(new { error = problem });
+        return Ok(LLM.ProjectKnowledge.Get(id, req.Title!));
+    }
+
+    [HttpDelete("{id}/knowledge")]
+    public IActionResult DeleteKnowledge(string id, [FromQuery] string title)
+    {
+        if (KnowledgeError(id) is { } error)
+            return error;
+        return LLM.ProjectKnowledge.Delete(id, title ?? "") ? Ok(new { ok = true }) : NotFound(new { error = "No such note." });
+    }
+
+    private IActionResult? KnowledgeError(string id) =>
+        store.Get(id) is not { } project ? NotFound(new { error = "Project not found." })
+        : CanAccess(project) ? null
+        : StatusCode(StatusCodes.Status403Forbidden);
+    /// ##########################
+
 
     /// ##########################
     ///     Files (ServerFs projects only)
@@ -289,6 +326,8 @@ public class ProjectsController(ProjectStore store, ProjectServiceAdapter projec
     private bool CanAccess(Project p) => IsAdmin() || p.OwnerId == CallerId();
     /// ##########################
 }
+
+public record SaveKnowledgeRequest(string? Title, string? Text);
 
 public record CreateProjectRequest(
     string? Name, string? Description, string? Instructions,

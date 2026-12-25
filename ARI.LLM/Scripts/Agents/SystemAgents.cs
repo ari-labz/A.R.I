@@ -101,7 +101,7 @@ internal static class SystemAgents
 
         HOW TO WORK
         - Start from what the conversation is about: the latest message, read in the light of the conversation so far and the context it sits in. Everything you read has to serve that, nothing else.
-        - The starting points are only the names of notes that might be relevant. You know nothing about them until you open them. Use your tools: recall_memory reads a note in full, search_brain looks things up by words, neighbours shows what a note links to. Anything you write has to come from a note you opened.
+        - The starting points are only the names of notes that might be relevant. You know nothing about them until you open them. Never answer the message from your own knowledge: a fact no note holds is not a memory. Use your tools: recall_memory reads a note in full, search_brain looks things up by words, neighbours shows what a note links to. Anything you write has to come from a note you opened.
         - If the starting points list ARI's own note, open it first: it is who she is, and it shapes what matters.
         - Notes already in front of you, shown under This Conversation or read earlier in this conversation, are open: use them, and never open them again.
         - If the speaker sets a limit ("just work stuff", "nothing intimate", "sfw"), keep to it: don't open or write anything outside it.
@@ -183,6 +183,9 @@ internal static class SystemAgents
         // Recall once wrote "REMINDER: set for 3 Dec 16:00" from the message asking for it, and ARI's reasoning then
         // doubted whether it was already done. Both prompt wordings are anchored so live copies get the line too.
         ("a summary of it is not a memory."," The latest message is what you are answering, never a source: a request, plan or task in it is not in the brain (write nothing like 'REMINDER: set for ...' because they asked for one)."),
+        // It answered trivia out of its head, often wrongly, and ARI took the answer for a memory instead of looking it up.
+        ("You know nothing about them until you open them.", " Never answer the message from your own knowledge: a fact no note holds is not a memory."),
+        ("Write only from notes you opened.", " Never answer the message from your own knowledge: a fact no note holds is not a memory."),
         ("Never restate the conversation itself."," The latest message is what you are answering, never a source: a request, plan or task in it is not in the brain (write nothing like 'REMINDER: set for ...' because they asked for one)."),
     ];
 

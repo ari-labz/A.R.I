@@ -501,6 +501,10 @@ internal sealed class BrowserTool : Tool
     private readonly Thread thread;
     internal BrowserTool(Thread thread) => this.thread = thread;
 
+    private const int TEXT_CHARS = 12_000;
+
+    private static async Task<string> PageText(IPage page) => (await page.EvaluateExpressionAsync<string>("document.body ? document.body.innerText : ''")).Trim();
+
     internal override string Name => "browser";
     internal override object Schema => new
     {
@@ -508,9 +512,12 @@ internal sealed class BrowserTool : Tool
         function = new
         {
             name        = "browser",
-            description = "Use a real web browser: open a page, SEE it with a screenshot, read its text, click things, type into forms, scroll. " +
-                          "Use it to look at how a website actually appears, to use pages that need JavaScript, or to check a site you built. " +
-                          "Actions: open (url), screenshot, text, click (selector or the visible text of the thing), type (selector, text), press (key), scroll (direction), " +
+            description = "Use a real web browser: search the web, look things up inside a site, open a page, SEE it with a screenshot, read its text, click things, type into forms, scroll. " +
+                          "Use it to find information, to look at how a website actually appears, to use pages that need JavaScript, or to check a site you built. " +
+                          "To find something out: search (text = what to look for) gives results with addresses; add url to search inside one site (wikipedia.org, github.com, a shop, a forum). Then open the best result, " +
+                          "find (text = a word or phrase) to jump to the fact, or text to read the page. If one route finds nothing, try another site or follow links. If search_web is there it is quicker for a plain web search; " +
+                          "use this when it is missing, blocked or finds too little, or when one site is the right place to look. " +
+                          "Actions: search (text, and url for one site), find (text), open (url), screenshot, text (start = where to carry on in a long page), click (selector or the visible text of the thing), type (selector, text), press (key), scroll (direction), " +
                           "eval (a JavaScript expression), back, links, elements, select, upload (a file from your working folder), wait, tabs, new_tab, switch (tab number), close. elements lists everything clickable or typeable on the page as numbered refs; then click or type with selector ref:3.  A screenshot comes back as an image you can look at. For plain reading, fetch_page is quicker. " +
                           "The person can watch the page live in their chat window and use it themselves. When a page needs them (logging in, a code, a human check), open it, then call this same browser tool with action \"handover\" and text saying what to do (it is an action of browser, not a separate tool). It waits until they press Done, and you carry on logged in. Never ask for a password in chat, and never type a name, password or code for the person yourself: hand over instead.",
             parameters  = new
@@ -518,11 +525,12 @@ internal sealed class BrowserTool : Tool
                 type       = "object",
                 properties = new
                 {
-                    action    = new { type = "string", description = "open, screenshot, text, click, type, press, scroll, eval, back, links, elements, select, upload (a file from your working folder), wait, tabs, new_tab, switch, handover or close.", @enum = new[] { "open", "screenshot", "text", "click", "type", "press", "scroll", "eval", "back", "links", "elements", "select", "upload", "wait", "tabs", "new_tab", "switch", "handover", "close" } },
-                    url       = new { type = "string", description = "For open: the address. Use http://localhost:PORT for something running on this machine, or file:///full/path/page.html for an HTML file you made." },
+                    action    = new { type = "string", description = "search, find, open, screenshot, text, click, type, press, scroll, eval, back, links, elements, select, upload (a file from your working folder), wait, tabs, new_tab, switch, handover or close.", @enum = new[] { "search", "find", "open", "screenshot", "text", "click", "type", "press", "scroll", "eval", "back", "links", "elements", "select", "upload", "wait", "tabs", "new_tab", "switch", "handover", "close" } },
+                    url       = new { type = "string", description = "For open: the address. For search: leave out to search the web, or give a site (wikipedia.org) to search inside it. Use http://localhost:PORT for something running on this machine, or file:///full/path/page.html for an HTML file you made." },
                     selector  = new { type = "string", description = "For click and type: a CSS selector, or text:Some visible words to click an element by its text, or ref:N for item N from the elements action." },
-                    text      = new { type = "string", description = "For type: what to type. For press: a key like Enter or Tab. For eval: the JavaScript expression. For handover: what the person should do. For upload: the file name in your working folder (selector = the file input). For wait: a CSS selector to wait for, or milliseconds. For switch: the tab number." },
+                    text      = new { type = "string", description = "For search: what to look for, short and literal. For find: the word or phrase to look for on the open page. For type: what to type. For press: a key like Enter or Tab. For eval: the JavaScript expression. For handover: what the person should do. For upload: the file name in your working folder (selector = the file input). For wait: a CSS selector to wait for, or milliseconds. For switch: the tab number." },
                     direction = new { type = "string", description = "For scroll: down, up, top or bottom." },
+                    start     = new { type = "integer", description = "For text: the character to carry on from, when the last part said there was more." },
                     width     = new { type = "integer", description = "For open and screenshot: how wide the window should be in pixels, to see a page the way a phone (390) or a desktop (1280) shows it. It stays that way until you change it." },
                     full_page = new { type = "string", description = "For screenshot: true to capture the whole page, not just what's on screen." },
                 },
@@ -547,6 +555,8 @@ internal sealed class BrowserTool : Tool
             string label = action switch
             {
                 "close" => "",
+                "search" => $"searched {(A("url").Length > 0 ? A("url").Replace("https://", "").TrimEnd('/') : "the web")} for {target}",
+                "find" => $"looked for {target} on the page",
                 "open" or "new_tab" => Uri.TryCreate(A("url"), UriKind.Absolute, out Uri? u) ? (u.IsFile ? $"opened {Path.GetFileName(u.LocalPath)}" : $"opened {u.Host}{(u.AbsolutePath.Length > 1 ? u.AbsolutePath : "")}") : "opened a page",
                 "screenshot" => "looked at the page",
                 "text" or "links" or "elements" => "read the page",
@@ -611,7 +621,7 @@ internal sealed class BrowserTool : Tool
                 }
                 return string.Join("\n", ss.Tabs.Select((t, i) => $"{(i == ss.Active ? "*" : " ")} {i + 1}. {t.Url}"));
             }
-            IPage page = await BrowserHost.PageFor(thread.Key, create: action == "open");
+            IPage page = await BrowserHost.PageFor(thread.Key, create: action is "open" or "search");
             string folder = thread.FilesystemRoot is { Length: > 0 } fr ? fr : Paths.ScratchpadDir(thread.Key);
             async Task<string> After(string said)
             {
@@ -640,6 +650,19 @@ internal sealed class BrowserTool : Tool
                     IResponse? resp = await page.GoToAsync(url, WaitUntilNavigation.Load);
                     return $"Opened {page.Url} — \"{await page.GetTitleAsync()}\" (HTTP {(int?)resp?.Status}). Take a screenshot to see it, or use text to read it.";
                 }
+                case "search":
+                    if (thread.SearchesSpent)
+                        return "[You've searched enough for this reply. Read what you have found, then answer.]";
+                    return await BrowserSearch.Run(page, Arg("text"), Arg("url"), thread.Ct);
+                case "find":
+                {
+                    string wanted = Arg("text").Trim();
+                    if (wanted.Length == 0)
+                        return "[Error: say which word or phrase to find in text.]";
+                    string found = BrowserSearch.Find(await PageText(page), wanted);
+                    return found.Length > 0 ? $"{page.Url}\n{found}\n\nTo read more around one, use text with start set to its number."
+                                            : $"\"{wanted}\" isn't on {page.Url}. Try a shorter word, read it with text, or look at another page.";
+                }
                 case "screenshot":
                 {
                     byte[] png = await page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Png, FullPage = Arg("full_page").Equals("true", StringComparison.OrdinalIgnoreCase) });
@@ -649,9 +672,15 @@ internal sealed class BrowserTool : Tool
                 }
                 case "text":
                 {
-                    string text = await page.EvaluateExpressionAsync<string>("document.body ? document.body.innerText : ''");
-                    text = text.Trim();
-                    return $"{page.Url} — \"{await page.GetTitleAsync()}\"\n\n" + (text.Length > 12_000 ? text[..12_000] + $"\n… [{text.Length - 12_000:N0} more characters]" : text.Length == 0 ? "(the page has no visible text)" : text);
+                    string text = await PageText(page);
+                    int from = int.TryParse(Arg("start"), out int st) ? Math.Clamp(st, 0, text.Length) : 0;
+                    int to = Math.Min(text.Length, from + TEXT_CHARS);
+                    string head = $"{page.Url} — \"{await page.GetTitleAsync()}\"\n\n";
+                    if (text.Length == 0)
+                        return head + "(the page has no visible text)";
+                    if (from >= text.Length)
+                        return head + "(that is past the end of the page)";
+                    return head + text[from..to] + (to < text.Length ? $"\n… [{text.Length - to:N0} more characters: text with start {to} carries on, or find looks for a word]" : "");
                 }
                 case "links":
                 {

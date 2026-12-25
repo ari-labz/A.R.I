@@ -29,8 +29,23 @@ internal static class CapabilitiesBlock
         if (owner && ToolRegistry.IsEnabled("write_tool"))
             sb.AppendLine("You can write tools for yourself (tool_docs, then write_tool): if a job needs a capability that doesn't exist, build it, test it with test_tool, and use it.");
         if (owner && ToolRegistry.IsEnabled("run_code"))
-            sb.AppendLine("For a real job: plan multi-step work with todo; use tools instead of guessing or memory (run_code to calculate, shell to run things, read_document for documents, " +
-                          "browser for pages); on an error, fix the cause and retry before giving up; check your work (run it, open it, screenshot it) before saying it's done.");
+            sb.AppendLine("For a real job: plan multi-step work with todo; use tools instead of guessing or memory (run_code for calculations beyond mental arithmetic, shell to run things, read_document for documents, " +
+                          "browser to search the web, look things up inside a site and read what you find); on an error, fix the cause and retry before giving up; check your work (run it, open it, screenshot it) before saying it's done.");
+        if (conversation && thread.IsAdminChat && ToolRegistry.IsEnabled("browser"))
+        {
+            // The wording never depends on what is loaded, or loading the browser would make the model re-read the whole prompt.
+            bool canSearch = thread.tools.Keys.Any(WebRoles.IsSearch);
+            sb.AppendLine("You have your own web browser (tool browser; request_tools with browser_tools loads it): with it you search the web, search inside one site, and open, click through and read pages as a person would. " +
+                          (canSearch ? "search_web with fetch_page is quicker for a plain lookup. Use your browser when you're asked to, when search_web is blocked or finds too little, when a page won't read, or when one site is the right place to look."
+                                     : "It is how you look things up, so use it whenever you need a fact you don't know."));
+        }
+        if (conversation)
+            sb.AppendLine("Decide for yourself where an answer comes from; nobody should have to tell you to look something up, and don't ask whether you should. " +
+                          "About the people you know, their projects or what was said before: your memory. It is no source for facts about the wider world, so don't take one from there. " +
+                          "Settled general knowledge, simple sums, opinions and chat: just answer. " +
+                          "Anything that changes (versions, prices, news, opening times, who holds a post) or that you only half know (what a particular setting, flag or function does, exact figures, " +
+                          "less famous people, places and products): search the web first, even when you feel sure, because your training is out of date and a confident guess is worse than a quick look. " +
+                          "Give figures and names exactly as the page has them.");
         if (owner && ToolRegistry.IsEnabled("list_chats"))
             sb.AppendLine("If you feel you're missing context, list_chats and read_chat show your other recent conversations.");
 
