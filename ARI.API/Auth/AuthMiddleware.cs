@@ -155,6 +155,16 @@ public class AuthMiddleware(RequestDelegate next, ILogger<AuthMiddleware> log)
         new Claim("mustChangePassword",                                        user.MustChangePassword ? "true" : "false"),
     ], kind, ClaimTypes.Name, ClaimTypes.Role));
 
+    // Whether the sign-in behind a session id still stands. A personal token stands while it exists and its owner does;
+    // a sign-in session stands while its row does. Deleting either cuts it off straight away.
+    public static bool SessionStillOpen(string sessionId, UserStore store)
+    {
+        if (!sessionId.StartsWith(PAT_SESSION_PREFIX, StringComparison.Ordinal))
+            return store.GetSession(sessionId) is not null;
+        PersonalToken? pat = store.GetToken(sessionId[PAT_SESSION_PREFIX.Length..]);
+        return pat is not null && store.GetById(pat.UserId) is not null;
+    }
+
     public static bool UsedPersonalToken(ClaimsPrincipal user)
         => user.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti)?.StartsWith(PAT_SESSION_PREFIX, StringComparison.Ordinal) == true;
 

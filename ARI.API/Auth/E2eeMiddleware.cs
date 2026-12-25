@@ -29,6 +29,12 @@ public class E2eeMiddleware(RequestDelegate next)
     public async Task InvokeAsync(HttpContext ctx)
     {
         string path = ctx.Request.Path.Value ?? "";
+        // An <img> can't carry the device's key, so a plugin icon is let through as it is. AuthMiddleware has already checked the cookie.
+        if (IsPlainImage(ctx))
+        {
+            await next(ctx);
+            return;
+        }
         string? sessionId = ctx.User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti);
         if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) || sessionId is null
             || sessionId.StartsWith(AuthMiddleware.PAT_SESSION_PREFIX, StringComparison.Ordinal))
@@ -192,6 +198,13 @@ public class E2eeMiddleware(RequestDelegate next)
             return null;
         }
     }
+
+    // Plugin icons are GET images loaded by <img> tags. They hold nothing secret, and a refusal here would sign the device out.
+    private static readonly System.Text.RegularExpressions.Regex plainImagePath =
+        new(@"^/api/v1/admin/plugins/(catalog/)?[A-Za-z0-9_\-.]+/icon/?$", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static bool IsPlainImage(HttpContext ctx) =>
+        HttpMethods.IsGet(ctx.Request.Method) && plainImagePath.IsMatch(ctx.Request.Path.Value ?? "");
 
     // A hidden path must already be in plain, normal form (no empty or dot segments, no escapes), so the admin check
     // and the router can't read it differently.

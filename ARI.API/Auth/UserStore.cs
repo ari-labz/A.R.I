@@ -293,6 +293,16 @@ public class UserStore
         return t;
     }
 
+    public PersonalToken? GetToken(string id)
+    {
+        using SqliteConnection conn = Open();
+        using SqliteCommand cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM PersonalTokens WHERE Id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        using SqliteDataReader r = cmd.ExecuteReader();
+        return r.Read() ? ReadToken(r) : null;
+    }
+
     public PersonalToken? FindTokenByHash(string tokenHash)
     {
         using SqliteConnection conn = Open();
