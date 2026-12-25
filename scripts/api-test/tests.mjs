@@ -26,7 +26,9 @@ status(await guest.changeMe({ currentPassword: "guest-password-1", newPassword: 
 
 globalThis.ari = { anon, master, guest };
 
-for (const f of fs.readdirSync(path.join(here, "tests")).filter(f => f.endsWith(".test.mjs")).sort())
+// ARI_TEST_ONLY=40- runs only the test files whose names start with that text.
+const only = process.env.ARI_TEST_ONLY ?? "";
+for (const f of fs.readdirSync(path.join(here, "tests")).filter(f => f.endsWith(".test.mjs") && f.startsWith(only)).sort())
   await import(path.join(here, "tests", f));
 
 const ok = await runAll();

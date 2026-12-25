@@ -36,9 +36,11 @@ def last_user_text(body):
         if isinstance(content, list):
             content = " ".join(part.get("text", "") for part in content if isinstance(part, dict))
         text = str(content or "")
-        # ARI wraps the message as "# Prompt:\n\nname: message"; hand back just the message.
-        found = re.search(r"# Prompt:\s*(?:[^:\n]{1,40}:\s*)?(.*)$", text, re.S)
-        return found.group(1).strip() if found else text
+        # ARI wraps the message as "# Prompt:\n\n[when] name: [when] message"; hand back "name: message" without the times.
+        found = re.search(r"# Prompt:\s*(.*)$", text, re.S)
+        if found:
+            return re.sub(r"^(?:\[[^\]\n]*\d\d:\d\d\]\s*)?([^:\n]{1,40}: )(?:\[[^\]\n]*\d\d:\d\d\]\s*)?", r"\1", found.group(1)).strip()
+        return text
     return ""
 
 
@@ -80,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         # A message beginning "slow:" streams slowly so a test can stop or interject mid-reply.
-        slow = user_text.startswith("slow:")
+        slow = re.match(r"(?:[^:\n]{1,40}: )?slow:", user_text) is not None
         reply = f"Echo: {user_text}"
         words = reply.split(" ")
 
