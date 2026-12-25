@@ -318,6 +318,10 @@ html[data-brand-sidebar-derived] #sidebar-wordmark { filter: brightness(0) inver
 #btn-open-thread-panel:hover { color: var(--text); background: var(--user-bubble); }
 #main.active #btn-open-thread-panel { display: flex; }
 #btn-open-thread-panel.hidden { display: none !important; }
+/* On a phone the button sits over the messages, so it gets its own background to stay readable on top of them. */
+@media (max-width: 640px) {
+    #btn-open-thread-panel { top: 6px; right: 6px; background: var(--bg, #fff); border: 1px solid var(--border); }
+}
 
 /* ── messages-wrap ─────────────────────────────────────── */
 #messages-wrap {
@@ -600,7 +604,10 @@ button, a, input, select, textarea, label, [role="button"] {
 .bubble pre code { background: none; border: none; padding: 0; font-size: .85em; color: var(--col-bubble-pre-code-colour); }
 .bubble .hljs { background: transparent; padding: 0; }
 .bubble blockquote { border-left: 3px solid var(--border); margin: .5em 0; padding: .3em 0 .3em 1em; color: var(--text-dim); }
-.bubble table { border-collapse: collapse; width: 100%; margin: .6em 0; font-size: 14px; }
+/* Block-level so a wide table scrolls inside its bubble, and its columns keep their words whole on a phone. */
+.bubble table { border-collapse: collapse; width: 100%; margin: .6em 0; font-size: 14px; display: block; overflow-x: auto; }
+/* A bubble may break a long word anywhere, which let a narrow column split every word in it. */
+.bubble th, .bubble td { overflow-wrap: normal; word-break: normal; }
 .bubble th,.bubble td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
 .bubble th { background: var(--col-bubble-th-colour); font-weight: 600; }
 #main.code-mode .bubble th { background: var(--col-code-bubble-th-colour); }
