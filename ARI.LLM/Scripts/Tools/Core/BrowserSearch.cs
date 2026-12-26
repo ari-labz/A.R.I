@@ -46,12 +46,12 @@ internal static class BrowserSearch
 
     internal sealed record Hit(string Title, string Url, string Snippet, string Passage = "");
 
-    internal static async Task<string> Run(IPage page, string query, string site, CancellationToken ct)
+    internal static async Task<string> Run(IPage page, string query, string site, CancellationToken ct, Func<Task<IPage>> newTab)
     {
         query = query.Trim();
         if (query.Length == 0)
             return "[Error: say what to search for in text.]";
-        return site.Trim().Length > 0 ? await SearchSite(page, query, site.Trim(), ct) : await SearchWeb(page, query, ct);
+        return site.Trim().Length > 0 ? await SearchSite(page, query, site.Trim(), ct) : await SearchWeb(page, query, ct, newTab);
     }
 
     /// <summary>The same search in her browser, when search_web came back with nothing. Null when that finds nothing either. A page
@@ -80,8 +80,21 @@ internal static class BrowserSearch
         }
     }
 
-    private static async Task<string> SearchWeb(IPage page, string query, CancellationToken ct)
+    /// <summary>An engine the person has just answered the human check for can be asked again.</summary>
+    internal static async Task Passed(IPage page)
     {
+        Engine? engine = engines.FirstOrDefault(e => SameHost(e.Address, page.Url));
+        if (engine is not null && !await AsksForHuman(page, null))
+            resting.TryRemove(engine.Name, out _);
+    }
+
+    private static bool SameHost(string a, string b)
+        => Uri.TryCreate(a, UriKind.Absolute, out Uri? x) && Uri.TryCreate(b, UriKind.Absolute, out Uri? y) && x.Host == y.Host;
+
+    private static async Task<string> SearchWeb(IPage page, string query, CancellationToken ct, Func<Task<IPage>>? newTab = null)
+    {
+        // The first check that comes up is left open, so the person can answer it where it is.
+        (IPage Page, string Engine)? check = null;
         List<string> tried = new();
         foreach (Engine engine in engines)
         {
@@ -100,6 +113,11 @@ internal static class BrowserSearch
                 {
                     resting[engine.Name] = DateTime.UtcNow + restAfterCheck;
                     tried.Add($"{engine.Name} (asked for a human check)");
+                    if (check is null && newTab is not null)
+                    {
+                        check = (page, engine.Name);
+                        page = await newTab();
+                    }
                     continue;
                 }
                 List<Hit> hits = await Passages.AddTo(Relevant(await Collect(page, outsideOnly: true), query), query, ct);
@@ -128,8 +146,10 @@ internal static class BrowserSearch
         none.AppendLine($"{WebRoles.NO_RELEVANT_PREFIX} \"{query}\" in your browser. Tried: {string.Join(", ", tried)}.");
         none.Append("This says nothing about whether the thing exists. Next: search inside a site likely to have it (action search with url set to that site, such as a news site, a museum, the maker's site or the documentation), " +
                     "or open a likely page directly.");
-        if (tried.Any(t => t.Contains("human check")))
-            none.Append(" A search engine wants a person to confirm they're human: if the search really matters, open that engine's page and use handover so they can.");
+        if (check is { } waiting)
+            none.Append($" Better still, if the person is here: {waiting.Engine}'s human check is open in the browser at {waiting.Page.Url}. Open that address, use handover to ask them to answer it, then search again.");
+        else if (tried.Any(t => t.Contains("human check")))
+            none.Append($" Better still, if the person is here: open {engines[0].Address}{Uri.EscapeDataString(query)} and use handover to ask them to answer the human check, then search again.");
         return none.ToString();
     }
 

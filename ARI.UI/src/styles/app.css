@@ -1865,6 +1865,15 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 #browser-pane .bp-bar input { width: 100%; font: inherit; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); }
 #browser-pane button { font: inherit; font-size: 13px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
 #browser-pane button:hover { background: var(--user-bubble); }
+#browser-pane .bp-tabs { display: flex; gap: 4px; padding: 6px 10px; overflow-x: auto; flex: none; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+#browser-pane .bp-tabs::-webkit-scrollbar { display: none; }
+#browser-pane .bp-tab { display: flex; flex: none; align-items: center; border: 1px solid var(--border); border-radius: 8px; }
+#browser-pane .bp-tab button { border: none; font-size: 12px; padding: 4px 8px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+#browser-pane .bp-tab .bp-tab-x { padding: 4px 8px 4px 2px; }
+#browser-pane .bp-tab.on { background: var(--user-bubble); border-color: var(--accent); }
+#browser-pane .bp-tab.on button { color: var(--text); }
+/* Read but not open: it loads when picked. */
+#browser-pane .bp-tab.read { border-style: dashed; }
 #browser-pane .bp-ask { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--accent); color: #fff; font-size: 13px; }
 #browser-pane .bp-ask button { background: #fff; color: #000; font-weight: 600; }
 #browser-pane .bp-view { flex: 1; min-height: 0; overflow: hidden; outline: none; background: var(--bg, #fff); }

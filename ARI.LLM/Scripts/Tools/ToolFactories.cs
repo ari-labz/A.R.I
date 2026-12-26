@@ -85,7 +85,7 @@ internal static class ToolFactories
         ["get_time"]       = _ => new GetTime(),
         ["recent_activity"] = _ => new RecentActivity(),
 
-        ["fetch_page"]  = _ => new FetchPage(),
+        ["fetch_page"]  = t => new FetchPage(t),
 
 
         ["spawn_agent"]    = t => SubagentManager.AvailableFor(t) ? new SpawnAgent(t)   : null,

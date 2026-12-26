@@ -765,7 +765,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         BrowserHost.Session? s = BrowserHost.SessionOf(threadKey);
         if (s is null)
             return Ok(new { open = false });
-        return Ok(new { open = true, waiting = s.Handover is not null, prompt = s.Prompt, tabs = s.Tabs.Select(t => t.Url).ToArray(), active = s.Active });
+        return Ok(new { open = true, waiting = s.Handover is not null, prompt = s.Prompt, tabs = s.Tabs.Select(t => t.Url).ToArray(), active = s.Active,
+            shown = s.Shown is { } page ? s.Tabs.IndexOf(page) : s.Active, read = BrowserHost.ReadPages(s) });
     }
 
     [HttpGet("{id}/browser/screen")]
@@ -827,6 +828,19 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return NotFound();
         await BrowserHost.Resize(threadKey, body.Width, body.Height, body.Scale);
         return Ok();
+    }
+
+    public record BrowserTab(int Index = -1, string? Url = null, bool Close = false);
+
+    // Index picks an open tab; Url opens one of the pages she only read.
+    [HttpPost("{id}/browser/tab")]
+    public async Task<IActionResult> BrowserPickTab([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserTab body)
+    {
+        if (!CanSeeBrowser(threadKey))
+            return NotFound();
+        bool done = body.Close ? await BrowserHost.CloseTabAt(threadKey, body.Index)
+                               : await BrowserHost.Show(threadKey, body.Index, body.Url ?? "", Llm!.Threads[threadKey].State == LLM.ThreadState.Streaming);
+        return done ? Ok() : NotFound();
     }
 
     [HttpPost("{id}/browser/done")]

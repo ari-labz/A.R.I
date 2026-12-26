@@ -15,10 +15,48 @@ const PAD = "\u200b"
 const TOUCH = window.matchMedia("(pointer: coarse)").matches
 const SCALE = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
 
+function siteName(url: string): string {
+    try {
+        const u = new URL(url)
+        return u.protocol === "file:" ? u.pathname.split("/").pop() || "File" : u.hostname.replace(/^www\./, "") || "New tab"
+    } catch { return "New tab" }
+}
+
+// Tabs she has open, then the pages she only read; clicking one of those opens it.
+function TabStrip({ session, onPicked }: { session: BrowserSession; onPicked: () => void }) {
+    const { base, status } = session
+    const tabs = status.tabs ?? [], read = status.read ?? [], shown = status.shown ?? status.active ?? 0
+    const currentRef = useRef<HTMLDivElement>(null)
+    useEffect(() => { currentRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" }) }, [shown])
+    if (tabs.length + read.length < 2) return null
+
+    async function pick(body: object) {
+        await apiFetch(base + "/tab", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {})
+        await session.refresh()
+        onPicked()
+    }
+
+    return (
+        <div className="bp-tabs">
+            {tabs.map((url, i) => (
+                <div key={i + url} ref={i === shown ? currentRef : undefined} className={`bp-tab${i === shown ? " on" : ""}`}>
+                    <button onClick={() => pick({ index: i })} title={url} aria-current={i === shown}>{siteName(url)}</button>
+                    <button className="bp-tab-x" onClick={() => pick({ index: i, close: true })} aria-label={`Close ${siteName(url)}`}>×</button>
+                </div>
+            ))}
+            {read.map(url => (
+                <div key={url} className="bp-tab read">
+                    <button onClick={() => pick({ url })} title={`Ari read this page: ${url}`}>{siteName(url)}</button>
+                </div>
+            ))}
+        </div>
+    )
+}
+
 export function BrowserButton({ session }: { session: BrowserSession }) {
     const { status, hidden } = session
     if (!status.open) return null
-    const tabs = status.tabs?.length ?? 1
+    const tabs = (status.tabs?.length ?? 1) + (status.read?.length ?? 0)
     return (
         <button id="browser-btn" className={`${status.waiting ? "waiting" : ""} ${hidden ? "" : "on"}`.trim()} onClick={session.toggle}
                 title={hidden ? "Show Ari's browser" : "Hide Ari's browser"}>
@@ -45,6 +83,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     const [shot, setShot] = useState<string | null>(null)
     const [address, setAddress] = useState("")
     const [full, setFull] = useState(false)
+    const [picked, setPicked] = useState(0)
     const imgRef = useRef<HTMLImageElement>(null)
     const viewRef = useRef<HTMLDivElement>(null)
     const typeRef = useRef<HTMLInputElement>(null)
@@ -99,7 +138,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
             clearInterval(poll)
             clearTimeout(retry)
         }
-    }, [base, status.open, hidden])
+    }, [base, status.open, hidden, status.shown, picked])
 
     // So the picture fills it with no empty strip.
     useEffect(() => {
@@ -123,7 +162,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     }, [base, status.open, hidden])
 
     if (!base || !status.open || hidden) return null
-    const url = status.tabs?.[status.active ?? 0] ?? ""
+    const url = status.tabs?.[status.shown ?? status.active ?? 0] ?? ""
 
     // One at a time: letters sent side by side can arrive out of order.
     function send(body: object): Promise<{ typing?: boolean } | null> {
@@ -249,6 +288,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
                 <button onClick={() => session.setHidden(true)} title="Hide (the Browser button in the header brings it back)">Hide ›</button>
                 <button onClick={() => apiFetch(base + "/close", { method: "POST" })} title="Close the browser" aria-label="Close the browser">×</button>
             </div>
+            <TabStrip session={session} onPicked={() => setPicked(n => n + 1)} />
             {status.waiting && (
                 <div className="bp-ask">
                     <span>{status.prompt || "Ari needs you to do something in the page."}</span>

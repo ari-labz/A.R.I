@@ -8,6 +8,9 @@ namespace ARI.LLM;
 
 internal sealed class FetchPage : Tool
 {
+    private readonly Thread thread;
+    internal FetchPage(Thread thread) => this.thread = thread;
+
     private static readonly HttpClient http = new(new HttpClientHandler
     {
         AutomaticDecompression = DecompressionMethods.All,
@@ -65,6 +68,8 @@ internal sealed class FetchPage : Tool
         if (url.Length == 0)
             return "Error: 'url' is required.";
 
+        // So the page is listed with her tabs, for the person to look at too.
+        BrowserHost.Remember(thread.Key, url);
         return IsRedditUrl(url)
             ? await FetchReddit(url)
             : await FetchPageContent(url);
@@ -88,7 +93,7 @@ internal sealed class FetchPage : Tool
             // Reddit sends anyone without an account to its login page; that isn't the thread, so it isn't read as one.
             if (resp.RequestMessage?.RequestUri?.AbsolutePath.StartsWith("/login", StringComparison.OrdinalIgnoreCase) == true)
                 return "Reddit wants you to log in before it shows this page, so it can't be read here. " +
-                       "Say that to the person. Don't present other sites as what Reddit users think; search snippets that name Reddit can be quoted as snippets.";
+                       "Say that to the person. Don't go looking for a copy of Reddit elsewhere: use a guide, wiki or forum on the subject. Don't present other sites as what Reddit users think; search snippets that name Reddit can be quoted as snippets.";
 
             string html = await resp.Content.ReadAsStringAsync();
             string text = RedditSummariser.Parse(html);
@@ -118,20 +123,18 @@ internal sealed class FetchPage : Tool
             if (!resp.IsSuccessStatusCode)
                 return $"Failed to fetch page (HTTP {(int)resp.StatusCode}).";
 
+            const int MAX_CHARS = 12000;
             string html    = await resp.Content.ReadAsStringAsync();
             string content = PageReader.Extract(html, url);
 
             if (content.Length < PageReader.MIN_MEANINGFUL_CHARS)
             {
-                string plain = WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(
-                    System.Text.RegularExpressions.Regex.Replace(html, @"(?is)<(script|style|noscript|head)\b.*?</\1>|<!--.*?-->", " "), @"(?s)<[^>]+>", " "));
-                plain = System.Text.RegularExpressions.Regex.Replace(plain, @"\s+", " ").Trim();
+                string plain = PageReader.Plain(html);
                 if (plain.Length >= 15)
-                    return plain.Length > 4000 ? plain[..4000] + "…" : plain;
+                    return plain.Length > MAX_CHARS ? plain[..MAX_CHARS] + "…" : plain;
                 return $"Page returned very little text ({content.Length} chars) — it probably needs JavaScript to render. Open it with the browser tool instead.";
             }
 
-            const int MAX_CHARS = 12000;
             if (content.Length > MAX_CHARS)
                 content = content[..MAX_CHARS] + "\n\n[content truncated]";
 

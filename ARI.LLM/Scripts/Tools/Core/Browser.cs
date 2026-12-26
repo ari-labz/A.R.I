@@ -27,8 +27,19 @@ internal static class BrowserHost
     private const int MIN_HEIGHT = 240;
     private const int MAX_HEIGHT = 1400;
 
+    // Each open tab costs memory; past this the oldest goes back to being just an address.
+    private const int MAX_TABS = 10;
+    private const int MAX_READ = 40;
+
     internal sealed class Session
     {
+        // Pages she read without opening them here. The person can open one from the tab strip.
+        internal readonly List<string> Read = new();
+        // Web searches share one tab, so results pages don't pile up.
+        internal IPage? SearchTab;
+        // The tab the person picked to look at; null follows hers. Kept apart so their looking around never moves her work.
+        internal IPage? Viewed;
+        internal IPage? Shown => Viewed is { IsClosed: false } v && Tabs.Contains(v) ? v : Page;
         internal readonly List<IPage> Tabs = new();
         internal int Active;
         // What the person is asked to do (login, captcha); null when nothing is waiting.
@@ -148,9 +159,7 @@ internal static class BrowserHost
         try
         {
             Session session = sessions.GetOrAdd(conversation, _ => new Session());
-            session.Tabs.RemoveAll(t => t.IsClosed);
-            if (session.Active >= session.Tabs.Count)
-                session.Active = Math.Max(0, session.Tabs.Count - 1);
+            DropClosed(session);
             if (session.Page is { } existing)
                 return existing;
             if (!create)
@@ -160,8 +169,132 @@ internal static class BrowserHost
         finally { gate.Release(); }
     }
 
+    // Removing a tab before hers must not move her to another one.
+    private static void DropClosed(Session session)
+    {
+        IPage? hers = session.Page;
+        session.Tabs.RemoveAll(t => t.IsClosed);
+        int at = hers is null ? -1 : session.Tabs.IndexOf(hers);
+        session.Active = at >= 0 ? at : Math.Clamp(session.Active, 0, Math.Max(0, session.Tabs.Count - 1));
+    }
+
+    /// <summary>Lists an address among the pages she has looked at in this conversation.</summary>
+    internal static void Remember(string conversation, string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? u) || u.Scheme is not ("http" or "https"))
+            return;
+        List<string> read = sessions.GetOrAdd(conversation, _ => new Session()).Read;
+        lock (read)
+        {
+            read.Remove(url);
+            read.Add(url);
+            if (read.Count > MAX_READ)
+                read.RemoveAt(0);
+        }
+    }
+
+    internal static string[] ReadPages(Session session)
+    {
+        lock (session.Read)
+            return session.Read.Except(session.Tabs.Select(t => t.Url)).ToArray();
+    }
+
+    // Every site gets a tab of its own, so the person can go back over what she looked at. A page she is building is
+    // opened again and again while she checks it, so it keeps one tab.
+    internal static async Task<IPage> TabFor(string conversation, Uri address)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            Session session = sessions.GetOrAdd(conversation, _ => new Session());
+            DropClosed(session);
+            bool Same(IPage t) => Uri.TryCreate(t.Url, UriKind.Absolute, out Uri? at)
+                && (at.AbsoluteUri == address.AbsoluteUri || (address.IsLoopback && at.IsLoopback && at.Scheme == address.Scheme && at.Port == address.Port));
+            int open = session.Tabs.FindIndex(t => t.Url == "about:blank" || Same(t));
+            if (open < 0)
+                return await NewTab(session);
+            session.Active = open;
+            return session.Tabs[open];
+        }
+        finally { gate.Release(); }
+    }
+
+    internal static async Task<IPage> SearchTab(string conversation)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            Session session = sessions.GetOrAdd(conversation, _ => new Session());
+            DropClosed(session);
+            int open = session.SearchTab is { } s ? session.Tabs.IndexOf(s) : -1;
+            if (open < 0)
+                return session.SearchTab = session.Page is { Url: "about:blank" } blank ? blank : await NewTab(session);
+            session.Active = open;
+            return session.Tabs[open];
+        }
+        finally { gate.Release(); }
+    }
+
+    // Leaves the old one as it is, with a human check on it for the person to answer.
+    internal static Task<IPage> FreshSearchTab(string conversation)
+    {
+        if (SessionOf(conversation) is { } s)
+            s.SearchTab = null;
+        return SearchTab(conversation);
+    }
+
+    /// <summary>Shows the person another tab. Hers stays where it is while she is working, and moves along with them otherwise,
+    /// so "this page" means the same to both.</summary>
+    internal static async Task<bool> Show(string conversation, int index, string url, bool sheIsWorking)
+    {
+        if (SessionOf(conversation) is not { } s)
+            return false;
+        await gate.WaitAsync();
+        try
+        {
+            DropClosed(s);
+            IPage? hers = s.Page, wanted = index >= 0 && index < s.Tabs.Count ? s.Tabs[index] : null;
+            if (wanted is null)
+            {
+                // Only an address she has already been to: this is a list of her pages, not a way to load anything.
+                if (!ReadPages(s).Contains(url))
+                    return false;
+                wanted = await NewTab(s);
+                if (hers is not null)
+                    s.Active = s.Tabs.IndexOf(hers);
+                _ = wanted.GoToAsync(url, WaitUntilNavigation.DOMContentLoaded).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            }
+            if (!sheIsWorking)
+                s.Active = s.Tabs.IndexOf(wanted);
+            s.Viewed = wanted == s.Page ? null : wanted;
+            return true;
+        }
+        finally { gate.Release(); }
+    }
+
+    internal static async Task<bool> CloseTabAt(string conversation, int index)
+    {
+        if (SessionOf(conversation) is not { } s || index < 0 || index >= s.Tabs.Count)
+            return false;
+        if (s.Tabs.Count(t => !t.IsClosed) == 1)
+        {
+            await Close(conversation);
+            return true;
+        }
+        try { await s.Tabs[index].CloseAsync(); } catch { }
+        DropClosed(s);
+        return true;
+    }
+
     private static async Task<IPage> NewTab(Session session)
     {
+        while (session.Tabs.Count >= MAX_TABS && session.Tabs.FirstOrDefault(t => t != session.Page && t != session.Viewed && t != session.SearchTab) is { } oldest)
+        {
+            lock (session.Read)
+                session.Read.Add(oldest.Url);
+            session.Tabs.Remove(oldest);
+            try { await oldest.CloseAsync(); } catch { }
+        }
         IPage page = await (await Launch()).NewPageAsync();
         page.DefaultTimeout = 30_000;
         page.DefaultNavigationTimeout = 30_000;
@@ -201,8 +334,7 @@ internal static class BrowserHost
         if (SessionOf(conversation) is not { } s || s.Page is not { } p)
             return;
         try { await p.CloseAsync(); } catch { }
-        s.Tabs.RemoveAll(t => t.IsClosed);
-        s.Active = Math.Max(0, Math.Min(s.Active, s.Tabs.Count - 1));
+        DropClosed(s);
     }
 
     // So the picture fills the pane without scaling.
@@ -220,7 +352,7 @@ internal static class BrowserHost
         foreach (IPage tab in session.Tabs.Where(t => !t.IsClosed))
             await tab.SetViewportAsync(session.Viewport);
         // A phone's keyboard makes the pane shorter, which could leave the box being typed in out of sight.
-        if (session.Page is { } page && await IsTyping(page))
+        if (session.Shown is { } page && await IsTyping(page))
             await page.EvaluateExpressionAsync("document.activeElement.scrollIntoView({ block: 'nearest' })");
     }
 
@@ -252,10 +384,14 @@ internal static class BrowserHost
     }
 
     // Chrome sends a frame whenever the page changes, so the pane moves at the page's own pace instead of a poll's.
+    private const int TAB_CHECK_MS = 300;
+
     internal static async Task Stream(string conversation, Func<byte[], Task> onFrame, CancellationToken ct)
     {
-        if (SessionOf(conversation)?.Page is not { } page)
+        if (SessionOf(conversation)?.Shown is not { } page)
             return;
+        // Chrome only draws the tab in front.
+        await page.BringToFrontAsync();
         ICDPSession cdp = page.Client;
         // Only the newest frames matter; a slow connection skips the ones it can't keep up with.
         Channel<byte[]> frames = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(2) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -271,12 +407,14 @@ internal static class BrowserHost
         try
         {
             await cdp.SendAsync("Page.startScreencast", new { format = "jpeg", quality = SCREEN_QUALITY });
-            await foreach (byte[] jpeg in frames.Reader.ReadAllAsync(ct))
+            // Another tab is shown now, so the client reconnects to that one. A page that never changes sends no frames, so
+            // this can't wait for the next frame to find out.
+            while (SessionOf(conversation)?.Shown == page)
             {
-                await onFrame(jpeg);
-                // The conversation switched tabs, so the client reconnects to the new one.
-                if (SessionOf(conversation)?.Page != page)
-                    break;
+                using CancellationTokenSource look = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                look.CancelAfter(TAB_CHECK_MS);
+                try { await onFrame(await frames.Reader.ReadAsync(look.Token)); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
             }
         }
         catch (OperationCanceledException) { }
@@ -290,7 +428,7 @@ internal static class BrowserHost
 
     internal static async Task<(byte[] Jpeg, string Url, string Title)?> Snapshot(string conversation)
     {
-        if (SessionOf(conversation)?.Page is not { } page)
+        if (SessionOf(conversation)?.Shown is not { } page)
             return null;
         byte[] jpeg = await page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Jpeg, Quality = SCREEN_QUALITY });
         return (jpeg, page.Url, await page.GetTitleAsync());
@@ -300,7 +438,7 @@ internal static class BrowserHost
     // Returns whether the page is now waiting for typing, so a phone knows when to bring up its keyboard.
     internal static async Task<bool> Input(string conversation, string kind, double x, double y, string text, double deltaY)
     {
-        if (SessionOf(conversation) is not { Page: { } page } session)
+        if (SessionOf(conversation) is not { Shown: { } page } session)
             throw new InvalidOperationException("No page is open.");
         x = Math.Clamp(x, 0, 1) * session.Viewport.Width;
         y = Math.Clamp(y, 0, 1) * session.Viewport.Height;
@@ -328,6 +466,7 @@ internal static class BrowserHost
             throw new InvalidOperationException("No page is open. Use action \"open\" with a url first.");
         TaskCompletionSource tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         s.Prompt = prompt;
+        s.Viewed = null;
         s.Handover = tcs;
         try
         {
@@ -549,7 +688,7 @@ internal sealed class BrowserTool : Tool
             name        = "browser",
             description = "Use a real web browser: search the web, look things up inside a site, open a page, SEE it with a screenshot, read its text, click things, type into forms, scroll. " +
                           "Use it to find information, to look at how a website actually appears, to use pages that need JavaScript, or to check a site you built. " +
-                          "To find something out: search (text = what to look for) gives results with addresses; add url to search inside one site (wikipedia.org, github.com, a shop, a forum). Then open the best result, " +
+                          "To find something out: search (text = what to look for) gives results with addresses; add url to search inside one site (wikipedia.org, github.com, a shop, a forum). Then open the best result (each site opens in its own tab), " +
                           "find (text = a word or phrase) to jump to the fact, or text to read the page. If one route finds nothing, try another site or follow links. If search_web is there it is quicker for a plain web search; " +
                           "use this when it is missing, blocked or finds too little, or when one site is the right place to look. " +
                           "Actions: search (text, and url for one site), find (text), open (url), screenshot, text (start = where to carry on in a long page), click (selector or the visible text of the thing), type (selector, text), press (key), scroll (direction), " +
@@ -656,7 +795,12 @@ internal sealed class BrowserTool : Tool
                 }
                 return string.Join("\n", ss.Tabs.Select((t, i) => $"{(i == ss.Active ? "*" : " ")} {i + 1}. {t.Url}"));
             }
-            IPage page = await BrowserHost.PageFor(thread.Key, create: action is "open" or "search");
+            IPage page = action switch
+            {
+                "open" when Uri.TryCreate(Arg("url"), UriKind.Absolute, out Uri? to) && (to.Scheme is "http" or "https" || (to.IsFile && File.Exists(to.LocalPath))) => await BrowserHost.TabFor(thread.Key, to),
+                "search" => await BrowserHost.SearchTab(thread.Key),
+                _ => await BrowserHost.PageFor(thread.Key, create: action == "open"),
+            };
             string folder = thread.FilesystemRoot is { Length: > 0 } fr ? fr : Paths.ScratchpadDir(thread.Key);
             async Task<string> After(string said)
             {
@@ -688,7 +832,7 @@ internal sealed class BrowserTool : Tool
                 case "search":
                     if (thread.SearchesSpent)
                         return "[You've searched enough for this reply. Read what you have found, then answer.]";
-                    return await BrowserSearch.Run(page, Arg("text"), Arg("url"), thread.Ct);
+                    return await BrowserSearch.Run(page, Arg("text"), Arg("url"), thread.Ct, () => BrowserHost.FreshSearchTab(thread.Key));
                 case "find":
                 {
                     string wanted = Arg("text").Trim();
@@ -817,6 +961,8 @@ internal sealed class BrowserTool : Tool
                     if (ask.Length == 0)
                         return "[Error: say what the person should do in text.]";
                     bool done = await BrowserHost.WaitForPerson(thread.Key, ask, thread.Ct);
+                    if (done)
+                        await BrowserSearch.Passed(page);
                     return done ? $"The person has finished. The page is now at {page.Url} — \"{await page.GetTitleAsync()}\". Take a screenshot or read the text to continue."
                                 : "[The person didn't respond in 15 minutes. Tell them you're ready when they are, and stop.]";
                 }
@@ -831,6 +977,10 @@ internal sealed class BrowserTool : Tool
         catch (Exception e)
         {
             Shared.Logger.LogWarning(e, "[Browser] {Action} failed", action);
+            // An address that doesn't exist leaves an error page behind, which is no use as a tab.
+            // An aborted load is a download, and that page is still good.
+            if (action == "open" && e.Message.Contains("net::ERR_") && !e.Message.Contains("ERR_ABORTED"))
+                await BrowserHost.CloseTab(thread.Key);
             return $"[Error: the browser couldn't do that: {e.Message.Split('\n')[0]}]";
         }
     }

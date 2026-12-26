@@ -15,6 +15,12 @@ internal static class TurnLimits
     // The same tool over and over with slightly different arguments is a loop the identical check can't see.
     private const int STREAK_WARN = 4;
     private const int STREAK_STOP = 8;
+    // Looking something up means opening one page after another. Counting that as a loop at four stopped her at the very
+    // moment a search had handed her the right addresses, so these get much more room.
+    private const int BROWSING_WARN = 14;
+    private const int BROWSING_STOP = 20;
+    private static readonly HashSet<string> browsing = new(StringComparer.OrdinalIgnoreCase) { "fetch_page", "browser" };
+    private const string STREAK_LIMIT_KEY = "\u0001streakstop";
     private const string LAST_TOOL_KEY = "\u0001last";
     private const string STREAK_KEY = "\u0001streak";
     // Refused exact repeats in a row: past this the model isn't reading the refusals, so the turn ends.
@@ -52,7 +58,13 @@ internal static class TurnLimits
             counts.Remove(last);
         counts[LAST_TOOL_KEY + subject] = 1;
         counts[STREAK_KEY] = streak;
-        if (streak >= STREAK_WARN)
+        counts[STREAK_LIMIT_KEY] = browsing.Contains(tool) ? BROWSING_STOP : STREAK_STOP;
+        if (browsing.Contains(tool) && streak >= BROWSING_WARN)
+        {
+            Looped(counts, tool);
+            return $"[System: that is {streak} {tool} calls in a row, so this one was not made. Answer now from the pages you have already read, and say plainly what you couldn't find.]";
+        }
+        if (!browsing.Contains(tool) && streak >= STREAK_WARN)
         {
             Looped(counts, tool);
             return $"[System: that is {streak} {tool} calls in a row, and it isn't moving the task on. If the tool you need isn't in your list, call tool_search to load it; otherwise reply to the user.]";
@@ -87,7 +99,7 @@ internal static class TurnLimits
 
     // Ends the turn once a nudged loop carries on regardless.
     internal static bool Runaway(Dictionary<string, int> counts) =>
-        counts.GetValueOrDefault(STREAK_KEY) >= STREAK_STOP || counts.GetValueOrDefault(DUPES_KEY) >= DUPLICATE_STOP;
+        counts.GetValueOrDefault(STREAK_KEY) >= counts.GetValueOrDefault(STREAK_LIMIT_KEY, STREAK_STOP) || counts.GetValueOrDefault(DUPES_KEY) >= DUPLICATE_STOP;
 
     /// <summary>The tool a loop was stuck on, for the note that ends the turn.</summary>
     internal static string? LoopedTool(Dictionary<string, int> counts) =>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { apiFetch } from "../auth"
 
-export interface BrowserStatus { open: boolean; waiting?: boolean; prompt?: string | null; tabs?: string[]; active?: number }
+export interface BrowserStatus { open: boolean; waiting?: boolean; prompt?: string | null; tabs?: string[]; active?: number; shown?: number; read?: string[] }
 
 export interface BrowserSession {
     base: string | null
@@ -10,6 +10,7 @@ export interface BrowserSession {
     setHidden: (hidden: boolean) => void
     show: () => void
     toggle: () => void
+    refresh: () => Promise<void>
 }
 
 // Shared by the header button, the docked pane and the cards.
@@ -25,23 +26,23 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
         setHidden(false)
     }, [activeThread])
 
+    const baseRef = useRef(base)
+    baseRef.current = base
+    const refresh = useCallback(async () => {
+        if (!base) return
+        try {
+            const r = await apiFetch(base)
+            const next = r.ok ? await r.json() : { open: false }
+            if (baseRef.current === base) setStatus(next)
+        } catch { /* server busy */ }
+    }, [base])
+
     useEffect(() => {
         if (!base) return
-        let stop = false
-        const tick = async () => {
-            try {
-                const r = await apiFetch(base)
-                if (!stop && r.ok) setStatus(await r.json())
-                else if (!stop) setStatus({ open: false })
-            } catch { /* server busy */ }
-        }
-        tick()
-        const t = setInterval(tick, 2000)
-        return () => {
-            stop = true
-            clearInterval(t)
-        }
-    }, [base])
+        refresh()
+        const t = setInterval(refresh, 2000)
+        return () => clearInterval(t)
+    }, [base, refresh])
 
     useEffect(() => {
         if (status.waiting && !wasWaiting.current) setHidden(false)
@@ -66,5 +67,5 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
 
     const show = useCallback(() => setHidden(false), [])
     const toggle = useCallback(() => setHidden(h => !h), [])
-    return { base, status, hidden, setHidden, show, toggle }
+    return { base, status, hidden, setHidden, show, toggle, refresh }
 }
