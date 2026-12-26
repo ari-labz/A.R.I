@@ -6,6 +6,7 @@ using System.Threading.Channels;
 using ARI.Common;
 using Microsoft.Extensions.Logging;
 using PuppeteerSharp;
+using PuppeteerSharp.Input;
 using PuppeteerSharp.BrowserData;
 
 namespace ARI.LLM;
@@ -435,8 +436,9 @@ internal static class BrowserHost
     }
 
     // x and y are shares of the picture (0 to 1): the live frames and the screenshots differ in size, so pixels would miss.
-    // Returns whether the page is now waiting for typing, so a phone knows when to bring up its keyboard.
-    internal static async Task<bool> Input(string conversation, string kind, double x, double y, string text, double deltaY)
+    // Returns whether the page is now waiting for typing, so a phone knows when to bring up its keyboard, and the text
+    // selected in it, so the person can copy it on their own machine.
+    internal static async Task<(bool Typing, string Selected)> Input(string conversation, string kind, double x, double y, string text, double deltaY, int count)
     {
         if (SessionOf(conversation) is not { Shown: { } page } session)
             throw new InvalidOperationException("No page is open.");
@@ -446,6 +448,17 @@ internal static class BrowserHost
         {
             case "click": await page.Mouse.ClickAsync((decimal)x, (decimal)y);
             break;
+            // A mouse is passed on press by press, so dragging selects text and moves sliders as it does in any browser.
+            case "down": await page.Mouse.MoveAsync((decimal)x, (decimal)y);
+            await page.Mouse.DownAsync(new ClickOptions { Count = Math.Clamp(count, 1, 3) });
+            break;
+            case "move": await page.Mouse.MoveAsync((decimal)x, (decimal)y);
+            break;
+            case "up": await page.Mouse.MoveAsync((decimal)x, (decimal)y);
+            await page.Mouse.UpAsync(new ClickOptions { Count = Math.Clamp(count, 1, 3) });
+            break;
+            case "selectAll": await SelectAll(page);
+            break;
             case "type": await page.Keyboard.TypeAsync(text);
             break;
             case "key": await page.Keyboard.PressAsync(text);
@@ -453,11 +466,55 @@ internal static class BrowserHost
             case "scroll": await page.Mouse.MoveAsync((decimal)x, (decimal)y);
             await page.Mouse.WheelAsync(0, (decimal)deltaY);
             break;
-            case "navigate": if (Uri.TryCreate(text, UriKind.Absolute, out Uri? u) && u.Scheme is "http" or "https") await page.GoToAsync(text, WaitUntilNavigation.Load);
+            case "navigate": await page.GoToAsync(AddressFor(text), WaitUntilNavigation.Load);
             break;
             default: throw new ArgumentException($"unknown input {kind}");
         }
-        return kind == "click" && await IsTyping(page);
+        return (kind == "click" && await IsTyping(page), kind is "up" or "selectAll" ? await SelectedText(page) : "");
+    }
+
+    // As in any address bar: a full address, a bare one, or words to search for. Bing, because it answers without a human check.
+    internal static string AddressFor(string typed)
+    {
+        typed = typed.Trim();
+        if (Uri.TryCreate(typed, UriKind.Absolute, out Uri? full) && full.Scheme is "http" or "https")
+            return typed;
+        bool local = Regex.IsMatch(typed, @"^(localhost|127\.0\.0\.1)(:\d+)?(/|$)", RegexOptions.IgnoreCase);
+        if (local || Regex.IsMatch(typed, @"^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(:\d+)?([/?#]\S*)?$"))
+            return (local ? "http://" : "https://") + typed;
+        return "https://www.bing.com/search?q=" + Uri.EscapeDataString(typed);
+    }
+
+    private static async Task SelectAll(IPage page)
+    {
+        const string ALL = "(() => { const e = document.activeElement; if (e && e.select) e.select(); else document.execCommand('selectAll'); })()";
+        await page.EvaluateExpressionAsync(ALL);
+    }
+
+    private const int MAX_COPY = 100_000;
+
+    private static async Task<string> SelectedText(IPage page)
+    {
+        // A password is never handed back.
+        const string SELECTED = """
+            (() => {
+                const e = document.activeElement;
+                if (e && (e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && e.type !== "password")) && e.selectionEnd > e.selectionStart)
+                    return e.value.slice(e.selectionStart, e.selectionEnd);
+                return String(getSelection() ?? "");
+            })()
+            """;
+        foreach (IFrame frame in page.Frames)
+        {
+            try
+            {
+                if (await frame.EvaluateExpressionAsync<string>(SELECTED) is { Length: > 0 } text)
+                    return text.Length > MAX_COPY ? text[..MAX_COPY] : text;
+            }
+            // The click opened another page.
+            catch (PuppeteerException) { }
+        }
+        return "";
     }
 
     internal static async Task<bool> WaitForPerson(string conversation, string prompt, CancellationToken ct)

@@ -800,7 +800,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         }, cancellationToken);
     }
 
-    public record BrowserInput(string Kind, double X = 0, double Y = 0, string? Text = null, double DeltaY = 0);
+    public record BrowserInput(string Kind, double X = 0, double Y = 0, string? Text = null, double DeltaY = 0, int Count = 1);
 
     // Coordinates are shares of the picture, 0 to 1.
     [HttpPost("{id}/browser/input")]
@@ -810,8 +810,8 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return NotFound();
         try
         {
-            bool typing = await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY);
-            return Ok(new { typing });
+            (bool typing, string selected) = await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY, body.Count);
+            return Ok(new { typing, selected });
         }
         catch (Exception e)
         {

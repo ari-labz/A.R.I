@@ -8,6 +8,8 @@ const RESIZE_DELAY_MS = 250
 const FALLBACK_POLL_MS    = 700
 const RECONNECT_MS        = 1000
 const SCROLL_BATCH_MS     = 30
+const DRAG_BATCH_MS       = 40
+const DOUBLE_CLICK_MS     = 450
 // A touch that moves less than this is a tap, not a drag.
 const TAP_SLOP_PX         = 8
 // Always in the hidden field, so a phone's backspace has something to delete and is noticed.
@@ -89,6 +91,9 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     const typeRef = useRef<HTMLInputElement>(null)
     const touchRef = useRef<{ id: number; x: number; y: number; lastY: number; moved: boolean } | null>(null)
     const typedRef = useRef(PAD)
+    // The text selected in the page, kept here because the clipboard can only be written the moment copy is pressed.
+    const selectedRef = useRef("")
+    const mouseRef = useRef<{ down: boolean; x: number; y: number; at: number; count: number; timer?: ReturnType<typeof setTimeout> }>({ down: false, x: 0, y: 0, at: 0, count: 0 })
     const queueRef = useRef<Promise<unknown>>(Promise.resolve())
     const scrollRef = useRef<{ x: number; y: number; deltaY: number; timer?: ReturnType<typeof setTimeout> }>({ x: 0, y: 0, deltaY: 0 })
 
@@ -165,7 +170,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     const url = status.tabs?.[status.shown ?? status.active ?? 0] ?? ""
 
     // One at a time: letters sent side by side can arrive out of order.
-    function send(body: object): Promise<{ typing?: boolean } | null> {
+    function send(body: object): Promise<{ typing?: boolean; selected?: string } | null> {
         const next = queueRef.current.then(async () => {
             try {
                 const r = await apiFetch(base + "/input", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -207,12 +212,14 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
 
     // A tap clicks; a finger dragged across the page scrolls it, the way it would on the phone itself.
     function onPointerDown(e: React.PointerEvent) {
+        if (e.pointerType === "mouse") return onMouse(e, "down")
         touchRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, moved: false }
     }
 
     function onPointerMove(e: React.PointerEvent) {
         const t = touchRef.current
-        if (!t || t.id !== e.pointerId || e.pointerType === "mouse") return
+        if (e.pointerType === "mouse") return onMouse(e, "move")
+        if (!t || t.id !== e.pointerId) return
         if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP_PX) t.moved = true
         if (!t.moved) return
         scroll(e, t.lastY - e.clientY)
@@ -220,17 +227,46 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     }
 
     function onPointerUp(e: React.PointerEvent) {
+        if (e.pointerType === "mouse") return onMouse(e, "up")
         const t = touchRef.current
         touchRef.current = null
         if (!t || t.id !== e.pointerId || t.moved) return
-        const p = point(e), mouse = e.pointerType === "mouse"
-        if (mouse) viewRef.current?.focus()
+        const p = point(e)
         // The keyboard takes half a phone's screen, so it only comes up for something that can be typed in.
         send({ kind: "click", x: p.x, y: p.y }).then(result => {
-            if (mouse || !result) return
+            if (!result) return
             if (result.typing) openKeyboard()
             else typeRef.current?.blur()
         })
+    }
+
+    // A mouse presses, drags and lets go in the page itself, so text can be selected.
+    function onMouse(e: React.PointerEvent, kind: "down" | "move" | "up") {
+        const m = mouseRef.current
+        if (kind === "down") {
+            if (e.button !== 0) return
+            e.currentTarget.setPointerCapture(e.pointerId)
+            viewRef.current?.focus()
+            const again = e.timeStamp - m.at < DOUBLE_CLICK_MS && Math.hypot(e.clientX - m.x, e.clientY - m.y) < TAP_SLOP_PX
+            Object.assign(m, { down: true, at: e.timeStamp, count: again ? m.count % 3 + 1 : 1 })
+            selectedRef.current = ""
+        }
+        if (!m.down) return
+        m.x = e.clientX
+        m.y = e.clientY
+        if (kind === "move") {
+            m.timer ??= setTimeout(() => {
+                m.timer = undefined
+                send({ kind: "move", ...point({ clientX: m.x, clientY: m.y }) })
+            }, DRAG_BATCH_MS)
+            return
+        }
+        clearTimeout(m.timer)
+        m.timer = undefined
+        const sent = send({ kind, ...point(e), count: m.count })
+        if (kind === "down") return
+        m.down = false
+        sent.then(result => { selectedRef.current = result?.selected ?? "" })
     }
 
     // Phone keyboards rewrite whole words as they go, so what changed is sent rather than each key.
@@ -245,7 +281,13 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     }
 
     function onKeyDown(e: React.KeyboardEvent) {
-        if (e.metaKey || e.ctrlKey) return
+        if (e.metaKey || e.ctrlKey) {
+            if (e.key.toLowerCase() === "a" && e.target !== typeRef.current) {
+                e.preventDefault()
+                send({ kind: "selectAll" }).then(result => { selectedRef.current = result?.selected ?? "" })
+            }
+            return
+        }
         // The hidden field reports letters and deletions itself.
         if (e.target === typeRef.current) {
             e.stopPropagation()
@@ -260,6 +302,12 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
             e.preventDefault()
             send({ kind: "key", text: e.key })
         }
+    }
+
+    function onCopy(e: React.ClipboardEvent) {
+        if (!selectedRef.current) return
+        e.preventDefault()
+        e.clipboardData.setData("text/plain", selectedRef.current)
     }
 
     function onPaste(e: React.ClipboardEvent) {
@@ -295,11 +343,11 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
                     <button onClick={() => apiFetch(base + "/done", { method: "POST" })}>Done</button>
                 </div>
             )}
-            <div ref={viewRef} className="bp-view" tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste}
+            <div ref={viewRef} className="bp-view" tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste} onCopy={onCopy}
                  onWheel={e => scroll(e, e.deltaY)}>
                 {shot ? <img ref={imgRef} src={shot} alt="Ari's browser" draggable={false}
                             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-                            onPointerCancel={() => { touchRef.current = null }} />
+                            onPointerCancel={e => { touchRef.current = null; if (e.pointerType === "mouse") onMouse(e, "up") }} />
                       : <div className="bp-loading">Loading…</div>}
                 <input ref={typeRef} className="bp-type" aria-hidden="true" autoCapitalize="off" autoCorrect="off" defaultValue={PAD}
                        onInput={onTypeInput} onKeyDown={onKeyDown} />
