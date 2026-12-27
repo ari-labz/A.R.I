@@ -1860,8 +1860,7 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
     background: var(--bg, #fff); border-left: 1px solid var(--border); overflow: hidden; }
 #browser-pane.waiting { box-shadow: inset 3px 0 0 var(--accent); }
 #browser-pane .bp-bar { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
-#browser-pane .bp-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
-#browser-pane .bp-bar form { flex: 0 0 34%; }
+#browser-pane .bp-bar form { flex: 1; min-width: 0; }
 #browser-pane .bp-bar input { width: 100%; font: inherit; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); }
 #browser-pane button { font: inherit; font-size: 13px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
 #browser-pane button:hover { background: var(--user-bubble); }
@@ -1883,6 +1882,8 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 /* Unseen but focusable, so a tap can raise the phone's keyboard for the page. Under 16px, iPhones zoom in on it. */
 #browser-pane .bp-view { position: relative; -webkit-tap-highlight-color: transparent; }
 #browser-pane .bp-type { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; font-size: 16px; }
+/* Clear, over the box it stands in for. */
+#browser-pane .bp-pick { position: absolute; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; }
 #browser-pane.full { position: fixed; inset: 0; z-index: 1000; flex: none; border: none; border-radius: 0; background: var(--bg, #fff); }
 #browser-pane .bp-full-banner { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 12px;
     padding-top: max(8px, env(safe-area-inset-top)); background: var(--accent); color: #fff; font-size: 13px; }
@@ -1988,26 +1989,40 @@ details.tool-card--report[open] { width: 100%; box-sizing: border-box; }
 .ew-page { border-top: 1px solid rgba(108,192,208,.5); }
 @media (max-width: 640px) { #main.with-windows #chat-col { flex: 1 1 100%; } .edit-pane { display: none; }
     #main.with-page .edit-pane { display: flex; position: fixed; inset: 0; z-index: 50; padding: 12px; background: rgba(13,20,22,.92); } }
-/* On a phone the browser sits between the header and the chat, so both can be seen and used. */
+/* On a phone the chat and Ari's pages are tabs under the header, one at a time. */
+#phone-tabs { display: none; }
 @media (max-width: 640px) {
-    #main.with-browser { --browser-h: calc((var(--app-vh, 100dvh) - 68px) * .5); }
-    /* The keyboard leaves room for one of them: whichever is being typed in. */
-    #main.with-browser:has(#input-area :focus) { --browser-h: 56px; }
-    #main.with-browser:has(.bp-type:focus) { --browser-h: calc(var(--app-vh, 100dvh) - 68px); }
-    #main.with-browser #messages-wrap { margin-top: var(--browser-h); }
-    #main.with-browser .edit-pane { position: absolute; inset: 68px 0 auto; height: var(--browser-h); z-index: 2; padding: 4px 8px; background: none; }
+    #main { --tabs-h: 44px; }
+    #browser-btn { display: none; }
+    #main.with-tabs.active #messages-wrap { margin-top: var(--tabs-h); }
+    #main.with-tabs.active #phone-tabs { position: absolute; top: 68px; left: 0; right: 0; height: var(--tabs-h); z-index: 6; display: flex; gap: 2px; padding: 6px 8px 0;
+        overflow-x: auto; scrollbar-width: none; background: #101a1d; color: #9db6bc; }
+    #phone-tabs::-webkit-scrollbar { display: none; }
+    .pt-tab { display: flex; flex: none; align-items: center; border-radius: 10px 10px 0 0; }
+    .pt-tab button { font: inherit; font-size: 14px; height: 38px; padding: 0 14px; max-width: 170px; border: none; background: none; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pt-tab.on { background: #22343a; color: #fff; }
+    .pt-tab.on:not(.pt-chat) button:first-child { padding-right: 4px; }
+    .pt-tab .pt-x { width: 38px; padding: 0; font-size: 18px; }
+    .pt-chat { position: sticky; left: 0; background: #101a1d; }
+    .pt-chat button { font-weight: 600; }
+    /* Read but not open: it loads when picked. */
+    .pt-tab.read button { font-style: italic; opacity: .75; }
+    .pt-tab.waiting:not(.on) button { color: #ffb38a; }
+    .pt-tab.waiting:not(.on)::before { content: ''; width: 8px; height: 8px; margin-left: 12px; border-radius: 50%; background: #ffb38a; animation: bb-pulse 1.2s infinite; }
+    .pt-tab.waiting:not(.on) button { padding-left: 7px; }
+
+    #main.with-browser .edit-pane { position: absolute; inset: calc(68px + var(--tabs-h)) 0 0; z-index: 5; padding: 0; background: #101a1d; }
     #main.with-browser .edit-pane:has(#browser-pane.full) { z-index: 210; }
     #main.with-browser .ew:not(.ew-browser) { display: none; }
-    #main.with-browser .ew-browser { height: 100%; }
-    #browser-pane .bp-bar { padding: 4px 6px; }
-    #browser-pane .bp-url { display: none; }
+    #main.with-browser .ew-browser { height: 100%; border: none; border-radius: 0; box-shadow: none; }
+    #browser-pane .bp-tabs { display: none; }
+    #browser-pane .bp-bar { padding: 5px 6px; gap: 2px; background: #22343a; border: none; }
     #browser-pane .bp-bar form { flex: 1; min-width: 0; }
-    #browser-pane .bp-bar input { height: 36px; font-size: 16px; }
-    #browser-pane .bp-bar button { min-width: 40px; height: 36px; flex: none; }
-    #browser-pane .bp-bar button[aria-label] { font-size: 20px; line-height: 1; }
+    #browser-pane .bp-bar input { height: 36px; padding: 0 12px; border: none; border-radius: 18px; background: #101a1d; font-size: 16px; text-overflow: ellipsis; }
+    #browser-pane .bp-bar button { width: 40px; height: 36px; padding: 0; flex: none; border: none; font-size: 20px; line-height: 1; }
     #main.with-browser.with-windows #main-header { transform: none; }
     #main.with-browser.with-windows.active::after { display: none; }
-    #browser-pane.full .bp-bar { padding-bottom: 6px; }
+    #browser-pane.full { padding-top: env(safe-area-inset-top); }
 }
 @media (prefers-reduced-motion: reduce) { .ew, .ew-fold, #chat-col { transition: none; } }
 

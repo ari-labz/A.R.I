@@ -3,6 +3,9 @@ import { apiFetch } from "../auth"
 
 export interface BrowserStatus { open: boolean; waiting?: boolean; prompt?: string | null; tabs?: string[]; active?: number; shown?: number; read?: string[] }
 
+// On a phone the chat and each page are tabs across the top, and a conversation always opens on the chat.
+export const isPhone = () => window.matchMedia("(max-width: 640px)").matches
+
 export interface BrowserSession {
     base: string | null
     status: BrowserStatus
@@ -11,19 +14,23 @@ export interface BrowserSession {
     show: () => void
     toggle: () => void
     refresh: () => Promise<void>
+    // Index picks an open tab, url opens a page she only read. The count goes up each time, so the picture reconnects.
+    pick: (tab: { index?: number; url?: string; close?: boolean }) => Promise<void>
+    picked: number
 }
 
 // Shared by the header button, the docked pane and the cards.
 export function useBrowserSession(activeThread: string | null): BrowserSession {
     const [status, setStatus] = useState<BrowserStatus>({ open: false })
-    const [hidden, setHidden] = useState(false)
+    const [hidden, setHidden] = useState(isPhone)
+    const [picked, setPicked] = useState(0)
     const wasWaiting = useRef(false)
 
     const base = activeThread ? `/api/v1/threads/${activeThread}/browser` : null
 
     useEffect(() => {
         setStatus({ open: false })
-        setHidden(false)
+        setHidden(isPhone())
     }, [activeThread])
 
     const baseRef = useRef(base)
@@ -44,8 +51,10 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
         return () => clearInterval(t)
     }, [base, refresh])
 
+    useEffect(() => { if (!status.open && isPhone()) setHidden(true) }, [status.open])
+
     useEffect(() => {
-        if (status.waiting && !wasWaiting.current) setHidden(false)
+        if (status.waiting && !wasWaiting.current && !isPhone()) setHidden(false)
         wasWaiting.current = !!status.waiting
     }, [status.waiting])
 
@@ -67,5 +76,11 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
 
     const show = useCallback(() => setHidden(false), [])
     const toggle = useCallback(() => setHidden(h => !h), [])
-    return { base, status, hidden, setHidden, show, toggle, refresh }
+    const pick = useCallback(async (tab: object) => {
+        if (!base) return
+        await apiFetch(base + "/tab", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(tab) }).catch(() => {})
+        await refresh()
+        setPicked(n => n + 1)
+    }, [base, refresh])
+    return { base, status, hidden, setHidden, show, toggle, refresh, pick, picked }
 }

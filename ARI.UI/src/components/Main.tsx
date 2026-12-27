@@ -5,7 +5,7 @@ import Messages from "./Messages"
 import InputArea from "./InputArea"
 import ThreadPanel from "./ThreadPanel"
 import DropOverlay from "./DropOverlay"
-import BrowserPane, { BrowserButton, BrowserNeedsYou } from "./BrowserPane"
+import BrowserPane, { BrowserButton, BrowserNeedsYou, PhoneTabs } from "./BrowserPane"
 import { useBrowserSession } from "../hooks/useBrowserSession"
 import Hud, { type HudWindow } from "./Hud"
 import CallBar from "./CallBar"
@@ -250,6 +250,7 @@ export default function Main({
         editsOpen ? "with-windows" : "",
         editsOpen && (browserShown || shownEdits.some(w => w.visual)) ? "with-page" : "",
         editsOpen && browserShown ? "with-browser" : "",
+        browser.status.open ? "with-tabs" : "",
     ].filter(Boolean).join(" ")
 
     return (
@@ -272,6 +273,7 @@ export default function Main({
                     <span className="dev-chip-tip" role="tooltip">Dev mode is on. Conversations in dev mode are not saved and are lost when ARI restarts.</span>
                 </span>
             )}
+            <PhoneTabs session={browser} />
             <div id="chat-col">
                 {/* animated logo header */}
                 <div id="main-header">

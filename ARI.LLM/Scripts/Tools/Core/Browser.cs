@@ -11,6 +11,9 @@ using PuppeteerSharp.BrowserData;
 
 namespace ARI.LLM;
 
+public sealed record BrowserFinger(int Id, double X, double Y);
+public sealed record BrowserTouch(string Type, double T, BrowserFinger[] Points);
+
 internal static class BrowserHost
 {
     private static IBrowser? browser;
@@ -40,6 +43,10 @@ internal static class BrowserHost
         internal IPage? SearchTab;
         // The tab the person picked to look at; null follows hers. Kept apart so their looking around never moves her work.
         internal IPage? Viewed;
+        // Pages told that a finger is used, and when the current touch began, so its speed is kept however late it arrives.
+        internal readonly HashSet<IPage> TouchReady = new();
+        internal double TouchStart;
+        internal (DateTime At, bool SheIsWorking) PersonInput;
         internal IPage? Shown => Viewed is { IsClosed: false } v && Tabs.Contains(v) ? v : Page;
         internal readonly List<IPage> Tabs = new();
         internal int Active;
@@ -297,6 +304,39 @@ internal static class BrowserHost
             try { await oldest.CloseAsync(); } catch { }
         }
         IPage page = await (await Launch()).NewPageAsync();
+        await SetUp(session, page);
+        session.Tabs.Add(page);
+        session.Active = session.Tabs.Count - 1;
+        return page;
+    }
+
+    private const int PERSON_OPENED_MS = 5000;
+
+    // A link or button that opens a new tab. It is listed with the others, and shown if it was the person who pressed it.
+    private static async Task Adopt(Session session, IPage opener, IPage page)
+    {
+        await gate.WaitAsync();
+        try
+        {
+            // The same new tab can be reported twice, as two objects for one page.
+            if (page.IsClosed || session.Tabs.Any(t => t.MainFrame.Id == page.MainFrame.Id))
+                return;
+            await SetUp(session, page);
+            IPage? hers = session.Page;
+            session.Tabs.Insert(session.Tabs.IndexOf(opener) + 1, page);
+            session.Active = hers is null ? 0 : session.Tabs.IndexOf(hers);
+            if ((DateTime.UtcNow - session.PersonInput.At).TotalMilliseconds > PERSON_OPENED_MS)
+                return;
+            if (!session.PersonInput.SheIsWorking)
+                session.Active = session.Tabs.IndexOf(page);
+            session.Viewed = page == session.Page ? null : page;
+        }
+        catch (Exception e) { Shared.Logger.LogWarning(e, "[Browser] Couldn't list a tab a page opened."); }
+        finally { gate.Release(); }
+    }
+
+    private static async Task SetUp(Session session, IPage page)
+    {
         page.DefaultTimeout = 30_000;
         page.DefaultNavigationTimeout = 30_000;
         // Chrome's own downloader stalls in a headless profile.
@@ -315,10 +355,8 @@ internal static class BrowserHost
             try { await e.Dialog.Accept(); }
             catch { }
         };
+        page.Popup += (_, e) => _ = Adopt(session, page, e.PopupPage);
         await page.SetViewportAsync(session.Viewport);
-        session.Tabs.Add(page);
-        session.Active = session.Tabs.Count - 1;
-        return page;
     }
 
     internal static Session? SessionOf(string conversation) => sessions.TryGetValue(conversation, out Session? s) && s.Tabs.Any(t => !t.IsClosed) ? s : null;
@@ -387,7 +425,8 @@ internal static class BrowserHost
     // Chrome sends a frame whenever the page changes, so the pane moves at the page's own pace instead of a poll's.
     private const int TAB_CHECK_MS = 300;
 
-    internal static async Task Stream(string conversation, Func<byte[], Task> onFrame, CancellationToken ct)
+    // onPage gets the address and the boxes in view whenever they change; null for a viewer that doesn't need them.
+    internal static async Task Stream(string conversation, Func<byte[], Task> onFrame, Func<string, Task>? onPage, CancellationToken ct)
     {
         if (SessionOf(conversation)?.Shown is not { } page)
             return;
@@ -405,13 +444,27 @@ internal static class BrowserHost
             _ = cdp.SendAsync("Page.screencastFrameAck", new { sessionId = frame.GetProperty("sessionId").GetInt32() });
         }
         cdp.MessageReceived += OnMessage;
+        bool watching = false;
         try
         {
-            await cdp.SendAsync("Page.startScreencast", new { format = "jpeg", quality = SCREEN_QUALITY });
+            await Watch(page, 1);
+            watching = true;
             // Another tab is shown now, so the client reconnects to that one. A page that never changes sends no frames, so
             // this can't wait for the next frame to find out.
+            string told = "";
+            Task<string>? reading = null;
             while (SessionOf(conversation)?.Shown == page)
             {
+                // Read beside the frames, so a slow page never holds the picture up.
+                if (onPage is not null && reading is null)
+                    reading = PageState(page);
+                if (onPage is not null && reading is { IsCompleted: true })
+                {
+                    string now = await reading;
+                    if (now.Length > 0 && now != told)
+                        await onPage(told = now);
+                    reading = Task.Delay(TAB_CHECK_MS, ct).ContinueWith(_ => PageState(page), ct).Unwrap();
+                }
                 using CancellationTokenSource look = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 look.CancelAfter(TAB_CHECK_MS);
                 try { await onFrame(await frames.Reader.ReadAsync(look.Token)); }
@@ -422,9 +475,172 @@ internal static class BrowserHost
         finally
         {
             cdp.MessageReceived -= OnMessage;
-            try { await cdp.SendAsync("Page.stopScreencast"); }
-            catch { }
+            if (watching)
+                await Watch(page, -1);
         }
+    }
+
+    // Chrome sends one set of frames per page, shared by everyone watching it. A viewer that reconnects arrives before its old
+    // connection has ended, and two devices can watch at once, so only the last to leave turns the frames off.
+    private static readonly Dictionary<IPage, int> watchers = new();
+    private static readonly SemaphoreSlim watchGate = new(1, 1);
+
+    private static async Task Watch(IPage page, int change)
+    {
+        await watchGate.WaitAsync();
+        try
+        {
+            int before = watchers.GetValueOrDefault(page), now = before + change;
+            if (before == 0)
+                await page.Client.SendAsync("Page.startScreencast", new { format = "jpeg", quality = SCREEN_QUALITY });
+            if (now > 0)
+            {
+                watchers[page] = now;
+                return;
+            }
+            watchers.Remove(page);
+            try { await page.Client.SendAsync("Page.stopScreencast"); }
+            // The page was closed, and its frames with it.
+            catch (PuppeteerException) { }
+        }
+        finally { watchGate.Release(); }
+    }
+
+    // What can be typed in or chosen from, and where it is on screen, as shares of the picture. A phone only brings up its
+    // keyboard or its picker during the tap itself, so it has to know what is under the finger before the tap is sent on.
+    private const string FIELDS = """
+        (() => {
+            const kept = window[Symbol.for("ari.fields")] ??= { next: 1, ids: new WeakMap(), byId: new Map() };
+            const buttons = ["button", "submit", "reset", "checkbox", "radio", "range", "file", "image", "hidden"];
+            const pickers = ["date", "time", "month", "week", "datetime-local", "color"];
+            const kinds = ["email", "number", "tel", "url", "search", "password"];
+            const v = window === top && window.visualViewport || { offsetLeft: 0, offsetTop: 0, scale: 1 };
+            const found = [];
+            const look = root => {
+                for (const e of root.querySelectorAll("*")) {
+                    if (e.shadowRoot) look(e.shadowRoot);
+                    const tag = e.tagName;
+                    if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT" && !(e.isContentEditable && !e.parentElement?.isContentEditable)) continue;
+                    if (e.disabled || tag === "INPUT" && buttons.includes(e.type)) continue;
+                    const kind = tag === "SELECT" ? "select" : tag === "INPUT" && pickers.includes(e.type) ? e.type
+                        : kinds.includes(e.inputMode) ? e.inputMode : tag === "INPUT" && kinds.includes(e.type) ? e.type
+                        : e.inputMode === "numeric" || e.inputMode === "decimal" ? "number" : tag === "INPUT" ? "text" : "lines";
+                    const picks = kind === "select" || pickers.includes(kind);
+                    for (const part of picks ? [e] : [e, ...(e.labels ?? [])]) {
+                        const r = part.getBoundingClientRect();
+                        const x = (r.left - v.offsetLeft) * v.scale, y = (r.top - v.offsetTop) * v.scale, w = r.width * v.scale, h = r.height * v.scale;
+                        if (w < 4 || h < 4 || x + w < 0 || y + h < 0 || x > innerWidth || y > innerHeight) continue;
+                        const over = part.getRootNode().elementFromPoint(Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)), Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)));
+                        if (over && over !== part && !part.contains(over) && !part.parentElement?.contains(over)) continue;
+                        if (!kept.ids.has(e)) { kept.ids.set(e, kept.next); kept.byId.set(kept.next++, new WeakRef(e)); }
+                        found.push({ id: String(kept.ids.get(e)), x, y, w, h, kind, ...(picks ? { value: kind === "select" ? "" : e.value } : {}),
+                            ...(kind === "select" ? { many: e.multiple, options: [...e.options].slice(0, 500).map(o => ({ t: o.label || o.text, on: o.selected, off: o.disabled || !!o.parentElement?.disabled })) } : {}) });
+                    }
+                    if (found.length >= 80) return;
+                }
+            };
+            look(document);
+            return JSON.stringify(found);
+        })()
+        """;
+
+    private sealed record FieldOption(string T, bool On, bool Off);
+    private sealed record Field(string Id, double X, double Y, double W, double H, string Kind, string? Value = null, bool Many = false, FieldOption[]? Options = null);
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+
+    private static async Task<string> PageState(IPage page)
+    {
+        List<Field> fields = new();
+        try
+        {
+            foreach (IFrame frame in page.Frames)
+            {
+                try
+                {
+                    double left = 0, top = 0;
+                    bool seen = true;
+                    for (IFrame f = frame; f.ParentFrame is not null && seen; f = f.ParentFrame)
+                    {
+                        await using IElementHandle holder = await f.FrameElementAsync();
+                        double[] at = await holder.EvaluateFunctionAsync<double[]>("e => { const r = e.getBoundingClientRect(); return [r.left + e.clientLeft, r.top + e.clientTop, r.width, r.height]; }");
+                        left += at[0];
+                        top += at[1];
+                        seen = at[2] > 4 && at[3] > 4;
+                    }
+                    if (!seen)
+                        continue;
+                    Field[] here = JsonSerializer.Deserialize<Field[]>(await frame.EvaluateExpressionAsync<string>(FIELDS), Web) ?? [];
+                    double wide = page.Viewport.Width, high = page.Viewport.Height;
+                    fields.AddRange(here.Select(f => f with { Id = $"{frame.Id}:{f.Id}", X = Math.Round((f.X + left) / wide, 4), Y = Math.Round((f.Y + top) / high, 4), W = Math.Round(f.W / wide, 4), H = Math.Round(f.H / high, 4) }));
+                }
+                // The frame went away or is still loading.
+                catch (Exception e) when (e is PuppeteerException or JsonException) { }
+            }
+            return JsonSerializer.Serialize(new { url = page.Url, fields }, Web);
+        }
+        catch (Exception e)
+        {
+            Shared.Logger.LogDebug(e, "[Browser] Couldn't read the boxes on the page.");
+            return "";
+        }
+    }
+
+    /// <summary>Sets a dropdown or a date from the phone's own picker, which stands in for Chrome's: that one is never in the picture.</summary>
+    internal static async Task Choose(string conversation, string field, string value, int[] options)
+    {
+        const string CHOOSE = """
+            (id, value, options) => {
+                const e = window[Symbol.for("ari.fields")]?.byId.get(id)?.deref();
+                if (!e) return false;
+                if (e.tagName === "SELECT") [...e.options].forEach((o, i) => { o.selected = options.includes(i); });
+                else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(e, value);
+                e.dispatchEvent(new Event("input", { bubbles: true }));
+                e.dispatchEvent(new Event("change", { bubbles: true }));
+                return true;
+            }
+            """;
+        int cut = field.LastIndexOf(':');
+        IFrame? frame = cut < 0 ? null : SessionOf(conversation)?.Shown?.Frames.FirstOrDefault(f => f.Id == field[..cut]);
+        if (frame is null || !int.TryParse(field[(cut + 1)..], out int id) || !await frame.EvaluateFunctionAsync<bool>(CHOOSE, id, value, options))
+            throw new InvalidOperationException("That box isn't on the page any more.");
+    }
+
+    // Fingers go to the page as fingers, so Chrome itself decides what is a tap, a scroll, a fling or a pinch. T is the
+    // phone's clock in milliseconds: moves arrive in bunches, and Chrome works out a fling's speed from the times.
+    internal static async Task<bool> Fingers(string conversation, BrowserTouch[] touches, bool tap, bool sheIsWorking)
+    {
+        if (SessionOf(conversation) is not { Shown: { } page } session)
+            throw new InvalidOperationException("No page is open.");
+        session.PersonInput = (DateTime.UtcNow, sheIsWorking);
+        if (session.TouchReady.Add(page))
+            await page.Client.SendAsync("Emulation.setTouchEmulationEnabled", new { enabled = true, maxTouchPoints = 5 });
+        foreach (BrowserTouch t in touches)
+        {
+            double now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (t.Type == "touchStart" && t.Points.Length == 1)
+                session.TouchStart = now - t.T;
+            await page.Client.SendAsync("Input.dispatchTouchEvent", new
+            {
+                type = t.Type,
+                touchPoints = t.Points.Select(p => new { id = p.Id, x = Math.Clamp(p.X, 0, 1) * session.Viewport.Width, y = Math.Clamp(p.Y, 0, 1) * session.Viewport.Height }).ToArray(),
+                timestamp = Math.Min(now, session.TouchStart + t.T) / 1000,
+            });
+        }
+        return tap && await TypingSoon(page);
+    }
+
+    private const int FOCUS_CHECKS = 4, FOCUS_CHECK_MS = 50;
+
+    // The page only moves its cursor a moment after the finger lifts.
+    private static async Task<bool> TypingSoon(IPage page)
+    {
+        for (int i = 0; i < FOCUS_CHECKS; i++)
+        {
+            await Task.Delay(FOCUS_CHECK_MS);
+            if (await IsTyping(page))
+                return true;
+        }
+        return false;
     }
 
     internal static async Task<(byte[] Jpeg, string Url, string Title)?> Snapshot(string conversation)
@@ -438,10 +654,11 @@ internal static class BrowserHost
     // x and y are shares of the picture (0 to 1): the live frames and the screenshots differ in size, so pixels would miss.
     // Returns whether the page is now waiting for typing, so a phone knows when to bring up its keyboard, and the text
     // selected in it, so the person can copy it on their own machine.
-    internal static async Task<(bool Typing, string Selected)> Input(string conversation, string kind, double x, double y, string text, double deltaY, int count)
+    internal static async Task<(bool Typing, string Selected)> Input(string conversation, string kind, double x, double y, string text, double deltaY, int count, bool sheIsWorking)
     {
         if (SessionOf(conversation) is not { Shown: { } page } session)
             throw new InvalidOperationException("No page is open.");
+        session.PersonInput = (DateTime.UtcNow, sheIsWorking);
         x = Math.Clamp(x, 0, 1) * session.Viewport.Width;
         y = Math.Clamp(y, 0, 1) * session.Viewport.Height;
         switch (kind)
@@ -466,11 +683,17 @@ internal static class BrowserHost
             case "scroll": await page.Mouse.MoveAsync((decimal)x, (decimal)y);
             await page.Mouse.WheelAsync(0, (decimal)deltaY);
             break;
-            case "navigate": await page.GoToAsync(AddressFor(text), WaitUntilNavigation.Load);
+            case "navigate": await page.GoToAsync(AddressFor(text), WaitUntilNavigation.DOMContentLoaded);
+            break;
+            case "back": await page.GoBackAsync(new NavigationOptions { WaitUntil = [WaitUntilNavigation.DOMContentLoaded] });
+            break;
+            case "reload": await page.ReloadAsync(new ReloadOptions { WaitUntil = [WaitUntilNavigation.DOMContentLoaded] });
             break;
             default: throw new ArgumentException($"unknown input {kind}");
         }
-        return (kind == "click" && await IsTyping(page), kind is "up" or "selectAll" ? await SelectedText(page) : "");
+        // Enter often sends the form, and the keyboard goes away with it.
+        bool typing = kind == "click" ? await IsTyping(page) : kind == "key" && text is "Enter" or "Tab" && await TypingSoon(page);
+        return (typing, kind is "up" or "selectAll" ? await SelectedText(page) : "");
     }
 
     // As in any address bar: a full address, a bare one, or words to search for. Bing, because it answers without a human check.

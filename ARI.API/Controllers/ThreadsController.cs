@@ -781,9 +781,10 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         catch { return StatusCode(StatusCodes.Status503ServiceUnavailable); }
     }
 
-    // Server-sent events, one JPEG frame per event, for as long as the pane is open.
+    // Server-sent events, one JPEG frame per event, for as long as the pane is open. With fields=true a "page" event also says
+    // the address and which boxes are in view, each time they change.
     [HttpGet("{id}/browser/stream")]
-    public async Task BrowserStream([FromRoute(Name = "id")] string threadKey, CancellationToken cancellationToken)
+    public async Task BrowserStream([FromRoute(Name = "id")] string threadKey, CancellationToken cancellationToken, [FromQuery] bool fields = false)
     {
         if (!CanSeeBrowser(threadKey))
         {
@@ -797,12 +798,19 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         {
             await Response.WriteAsync($"data: {Convert.ToBase64String(jpeg)}\n\n", cancellationToken);
             await Response.Body.FlushAsync(cancellationToken);
+        }, !fields ? null : async page =>
+        {
+            await Response.WriteAsync($"event: page\ndata: {page}\n\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
         }, cancellationToken);
     }
 
-    public record BrowserInput(string Kind, double X = 0, double Y = 0, string? Text = null, double DeltaY = 0, int Count = 1);
+    private bool IsWorking(string key) => Llm!.Threads[key].State == LLM.ThreadState.Streaming;
 
-    // Coordinates are shares of the picture, 0 to 1.
+    public record BrowserInput(string Kind, double X = 0, double Y = 0, string? Text = null, double DeltaY = 0, int Count = 1,
+        BrowserTouch[]? Touches = null, bool Tap = false, string? Field = null, int[]? Options = null);
+
+    // Coordinates are shares of the picture, 0 to 1. Kind "touch" passes fingers on (Touches), "choose" sets a dropdown or date (Field).
     [HttpPost("{id}/browser/input")]
     public async Task<IActionResult> BrowserSend([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserInput body)
     {
@@ -810,7 +818,14 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
             return NotFound();
         try
         {
-            (bool typing, string selected) = await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY, body.Count);
+            if (body.Kind == "touch")
+                return Ok(new { typing = await BrowserHost.Fingers(threadKey, body.Touches ?? [], body.Tap, IsWorking(threadKey)), selected = "" });
+            if (body.Kind == "choose")
+            {
+                await BrowserHost.Choose(threadKey, body.Field ?? "", body.Text ?? "", body.Options ?? []);
+                return Ok(new { typing = false, selected = "" });
+            }
+            (bool typing, string selected) = await BrowserHost.Input(threadKey, body.Kind, body.X, body.Y, body.Text ?? "", body.DeltaY, body.Count, IsWorking(threadKey));
             return Ok(new { typing, selected });
         }
         catch (Exception e)
@@ -839,7 +854,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         if (!CanSeeBrowser(threadKey))
             return NotFound();
         bool done = body.Close ? await BrowserHost.CloseTabAt(threadKey, body.Index)
-                               : await BrowserHost.Show(threadKey, body.Index, body.Url ?? "", Llm!.Threads[threadKey].State == LLM.ThreadState.Streaming);
+                               : await BrowserHost.Show(threadKey, body.Index, body.Url ?? "", IsWorking(threadKey));
         return done ? Ok() : NotFound();
     }
 

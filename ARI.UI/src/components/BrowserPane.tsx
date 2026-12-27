@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { apiFetch } from "../auth"
-import type { BrowserSession } from "../hooks/useBrowserSession"
+import { isPhone, type BrowserSession } from "../hooks/useBrowserSession"
 
 
 const RESIZE_DELAY_MS = 250
@@ -14,7 +14,14 @@ const DOUBLE_CLICK_MS     = 450
 const TAP_SLOP_PX         = 8
 // Always in the hidden field, so a phone's backspace has something to delete and is noticed.
 const PAD = "\u200b"
-const TOUCH = window.matchMedia("(pointer: coarse)").matches
+// The phone keyboard that suits each kind of box.
+const KEYBOARDS: Record<string, string> = { email: "email", number: "decimal", tel: "tel", url: "url", search: "search" }
+
+interface Field { id: string; x: number; y: number; w: number; h: number; kind: string; value?: string; many?: boolean; options?: { t: string; on: boolean; off: boolean }[] }
+interface Finger { id: number; x: number; y: number }
+interface Touches { type: string; t: number; points: Finger[] }
+
+const isPicker = (f: Field) => !!f.options || f.value !== undefined
 const SCALE = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
 
 function siteName(url: string): string {
@@ -25,18 +32,12 @@ function siteName(url: string): string {
 }
 
 // Tabs she has open, then the pages she only read; clicking one of those opens it.
-function TabStrip({ session, onPicked }: { session: BrowserSession; onPicked: () => void }) {
-    const { base, status } = session
+function TabStrip({ session }: { session: BrowserSession }) {
+    const { status, pick } = session
     const tabs = status.tabs ?? [], read = status.read ?? [], shown = status.shown ?? status.active ?? 0
     const currentRef = useRef<HTMLDivElement>(null)
     useEffect(() => { currentRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" }) }, [shown])
     if (tabs.length + read.length < 2) return null
-
-    async function pick(body: object) {
-        await apiFetch(base + "/tab", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => {})
-        await session.refresh()
-        onPicked()
-    }
 
     return (
         <div className="bp-tabs">
@@ -52,6 +53,39 @@ function TabStrip({ session, onPicked }: { session: BrowserSession; onPicked: ()
                 </div>
             ))}
         </div>
+    )
+}
+
+// Across the top of a phone: the chat, then a tab for each page. Only the one being looked at has a close button, so a
+// tap meant for another tab can't close it.
+export function PhoneTabs({ session }: { session: BrowserSession }) {
+    const { status, hidden, pick } = session
+    const tabs = status.tabs ?? [], read = status.read ?? [], shown = hidden ? -1 : status.shown ?? status.active ?? 0
+    const currentRef = useRef<HTMLDivElement>(null)
+    useEffect(() => { currentRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" }) }, [shown])
+    if (!status.open) return null
+
+    function open(tab: { index?: number; url?: string }) {
+        session.show()
+        pick(tab)
+    }
+
+    return (
+        <nav id="phone-tabs" aria-label="Chat and Ari's pages">
+            <div ref={hidden ? currentRef : undefined} className={`pt-tab pt-chat${hidden ? " on" : ""}`}>
+                <button onClick={() => session.setHidden(true)} aria-current={hidden}>Chat</button>
+            </div>
+            {tabs.map((url, i) => (
+                <div key={i + url} ref={i === shown ? currentRef : undefined}
+                     className={`pt-tab${i === shown ? " on" : ""}${status.waiting && i === (status.active ?? 0) ? " waiting" : ""}`}>
+                    <button onClick={() => open({ index: i })} aria-current={i === shown}>{siteName(url)}</button>
+                    {i === shown && <button className="pt-x" onClick={() => pick({ index: i, close: true })} aria-label={`Close ${siteName(url)}`}>×</button>}
+                </div>
+            ))}
+            {read.map(url => (
+                <div key={url} className="pt-tab read"><button onClick={() => open({ url })}>{siteName(url)}</button></div>
+            ))}
+        </nav>
     )
 }
 
@@ -83,13 +117,18 @@ export function BrowserNeedsYou({ session }: { session: BrowserSession }) {
 export default function BrowserPane({ session }: { session: BrowserSession }) {
     const { base, status, hidden } = session
     const [shot, setShot] = useState<string | null>(null)
-    const [address, setAddress] = useState("")
+    const [address, setAddress] = useState<string | null>(null)
     const [full, setFull] = useState(false)
-    const [picked, setPicked] = useState(0)
+    const [page, setPage] = useState<{ url: string; fields: Field[] }>({ url: "", fields: [] })
+    const phone = isPhone()
     const imgRef = useRef<HTMLImageElement>(null)
     const viewRef = useRef<HTMLDivElement>(null)
     const typeRef = useRef<HTMLInputElement>(null)
-    const touchRef = useRef<{ id: number; x: number; y: number; lastY: number; moved: boolean } | null>(null)
+    const fingersRef = useRef(new Map<number, Finger>())
+    // Where a lone finger went down, until it moves or another joins it: then it is no longer a tap.
+    const tapRef = useRef<{ x: number; y: number; at: number } | null>(null)
+    const tappedRef = useRef<Field | null | undefined>(undefined)
+    const touchesRef = useRef<{ waiting: Touches[]; sending: boolean; tap: boolean }>({ waiting: [], sending: false, tap: false })
     const typedRef = useRef(PAD)
     // The text selected in the page, kept here because the clipboard can only be written the moment copy is pressed.
     const selectedRef = useRef("")
@@ -97,7 +136,14 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     const queueRef = useRef<Promise<unknown>>(Promise.resolve())
     const scrollRef = useRef<{ x: number; y: number; deltaY: number; timer?: ReturnType<typeof setTimeout> }>({ x: 0, y: 0, deltaY: 0 })
 
-    useEffect(() => { setShot(null) }, [base])
+    useEffect(() => {
+        setShot(null)
+        setPage({ url: "", fields: [] })
+    }, [base, status.shown, session.picked])
+
+    // The address in the list of tabs is a moment behind.
+    const { refresh } = session
+    useEffect(() => { if (page.url) refresh() }, [page.url, refresh])
 
     // Only while the pane is on screen.
     useEffect(() => {
@@ -119,7 +165,8 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         }
         const connect = () => {
             if (stop) return
-            es = new EventSource(base + "/stream")
+            es = new EventSource(base + "/stream?fields=true")
+            es.addEventListener("page", e => setPage(JSON.parse((e as MessageEvent).data)))
             es.onmessage = e => {
                 clearInterval(poll)
                 poll = undefined
@@ -143,7 +190,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
             clearInterval(poll)
             clearTimeout(retry)
         }
-    }, [base, status.open, hidden, status.shown, picked])
+    }, [base, status.open, hidden, status.shown, session.picked])
 
     // So the picture fills it with no empty strip.
     useEffect(() => {
@@ -167,7 +214,7 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
     }, [base, status.open, hidden])
 
     if (!base || !status.open || hidden) return null
-    const url = status.tabs?.[status.shown ?? status.active ?? 0] ?? ""
+    const url = page.url || (status.tabs?.[status.shown ?? status.active ?? 0] ?? "")
 
     // One at a time: letters sent side by side can arrive out of order.
     function send(body: object): Promise<{ typing?: boolean; selected?: string } | null> {
@@ -181,9 +228,14 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         return next
     }
 
-    function openKeyboard() {
+    function openKeyboard(kind = "text") {
         const field = typeRef.current
         if (!field) return
+        const prose = kind === "text" || kind === "lines"
+        field.inputMode = KEYBOARDS[kind] ?? "text"
+        field.autocapitalize = prose ? "sentences" : "off"
+        field.setAttribute("autocorrect", prose ? "on" : "off")
+        field.enterKeyHint = kind === "search" ? "search" : kind === "lines" ? "enter" : "go"
         field.value = typedRef.current = PAD
         field.focus({ preventScroll: true })
     }
@@ -210,34 +262,79 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         return { x: (e.clientX - r.left) / (img.naturalWidth * scale), y: (e.clientY - r.top) / (img.naturalHeight * scale) }
     }
 
-    // A tap clicks; a finger dragged across the page scrolls it, the way it would on the phone itself.
+    // Fingers are passed on as they are, and Chrome decides what is a tap, a scroll, a fling or a pinch. Moves made while
+    // the last lot is on its way are sent together, keeping only the newest.
+    function passOn(type: string, t: number, tap = false) {
+        const q = touchesRef.current, last = q.waiting[q.waiting.length - 1], next = { type, t, points: [...fingersRef.current.values()] }
+        if (type === "touchMove" && last?.type === "touchMove") q.waiting[q.waiting.length - 1] = next
+        else q.waiting.push(next)
+        q.tap ||= tap
+        if (q.sending) return
+        q.sending = true
+        const flush = async () => {
+            while (q.waiting.length) {
+                const touches = q.waiting.splice(0), wasTap = q.tap
+                q.tap = false
+                const result = await send({ kind: "touch", touches, tap: wasTap })
+                if (!wasTap || !result) continue
+                // The page has the last word: it may have moved the cursor somewhere else, or nowhere.
+                if (!result.typing) typeRef.current?.blur()
+                else if (document.activeElement !== typeRef.current) openKeyboard()
+            }
+            q.sending = false
+        }
+        flush()
+    }
+
     function onPointerDown(e: React.PointerEvent) {
         if (e.pointerType === "mouse") return onMouse(e, "down")
-        touchRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, moved: false }
+        fingersRef.current.set(e.pointerId, { id: e.pointerId, ...point(e) })
+        tapRef.current = fingersRef.current.size === 1 ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null
+        passOn("touchStart", e.timeStamp)
     }
 
     function onPointerMove(e: React.PointerEvent) {
-        const t = touchRef.current
         if (e.pointerType === "mouse") return onMouse(e, "move")
-        if (!t || t.id !== e.pointerId) return
-        if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP_PX) t.moved = true
-        if (!t.moved) return
-        scroll(e, t.lastY - e.clientY)
-        t.lastY = e.clientY
+        if (!fingersRef.current.has(e.pointerId)) return
+        const tap = tapRef.current
+        // A finger always wobbles a little; passing that on could turn a tap into a scroll.
+        if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= TAP_SLOP_PX) return
+        tapRef.current = null
+        fingersRef.current.set(e.pointerId, { id: e.pointerId, ...point(e) })
+        passOn("touchMove", e.timeStamp)
     }
 
     function onPointerUp(e: React.PointerEvent) {
         if (e.pointerType === "mouse") return onMouse(e, "up")
-        const t = touchRef.current
-        touchRef.current = null
-        if (!t || t.id !== e.pointerId || t.moved) return
-        const p = point(e)
-        // The keyboard takes half a phone's screen, so it only comes up for something that can be typed in.
-        send({ kind: "click", x: p.x, y: p.y }).then(result => {
-            if (!result) return
-            if (result.typing) openKeyboard()
-            else typeRef.current?.blur()
-        })
+        if (!fingersRef.current.delete(e.pointerId)) return
+        const tap = tapRef.current
+        tapRef.current = null
+        if (tap) {
+            const p = point(e)
+            tappedRef.current = page.fields.find(f => !isPicker(f) && p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h) ?? null
+        }
+        passOn("touchEnd", e.timeStamp, !!tap)
+    }
+
+    // iPhones only bring up the keyboard from inside the tap itself, so it can't wait to hear back from the page.
+    function onTouchEnd(e: TouchEvent) {
+        if (tappedRef.current === undefined) return
+        // Otherwise the click that follows takes the cursor away again.
+        e.preventDefault()
+        if (tappedRef.current) openKeyboard(tappedRef.current.kind)
+        tappedRef.current = undefined
+    }
+
+    function onPointerCancel(e: React.PointerEvent) {
+        if (e.pointerType === "mouse") return onMouse(e, "up")
+        if (!fingersRef.current.size) return
+        fingersRef.current.clear()
+        tapRef.current = null
+        passOn("touchCancel", e.timeStamp)
+    }
+
+    function choose(field: Field, text: string, options: number[] = []) {
+        send({ kind: "choose", field: field.id, text, options })
     }
 
     // A mouse presses, drags and lets go in the page itself, so text can be selected.
@@ -292,7 +389,10 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
         if (e.target === typeRef.current) {
             e.stopPropagation()
             if (e.key !== "Enter" && e.key !== "Tab") return
+            e.preventDefault()
             typeRef.current!.value = typedRef.current = PAD
+            send({ kind: "key", text: e.key }).then(result => { if (result && !result.typing) typeRef.current?.blur() })
+            return
         }
         if (e.key.length === 1) {
             e.preventDefault()
@@ -320,23 +420,30 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
 
     return (
         <div id="browser-pane" className={`${status.waiting ? "waiting" : ""} ${full ? "full" : ""}`.trim()}>
-            {full && (
+            {full && !phone && (
                 <div className="bp-full-banner">
                     <span>Ari's browser · full screen</span>
                     <button onClick={() => setFull(false)}>Exit full screen</button>
                 </div>
             )}
             <div className="bp-bar">
-                <span className="bp-url" title={url}>{url || "Ari's browser"}</span>
-                <form onSubmit={e => { e.preventDefault(); if (address.trim()) { send({ kind: "navigate", text: address.trim() }); setAddress("") } }}>
-                    <input value={address} onChange={e => setAddress(e.target.value)} placeholder={window.innerWidth <= 640 && url ? url : "Go to…"} spellCheck={false} />
+                <button onClick={() => send({ kind: "back" })} title="Back" aria-label="Back">‹</button>
+                <button onClick={() => send({ kind: "reload" })} title="Reload" aria-label="Reload">↻</button>
+                <form onSubmit={e => {
+                    e.preventDefault()
+                    const to = address?.trim()
+                    if (to && to !== url) send({ kind: "navigate", text: to })
+                    ;(document.activeElement as HTMLElement | null)?.blur()
+                }}>
+                    <input value={address ?? (phone ? siteName(url) : url)} onChange={e => setAddress(e.target.value)} spellCheck={false}
+                           autoCapitalize="off" autoCorrect="off" inputMode="url" enterKeyHint="go" aria-label="Address" placeholder="Search or type an address"
+                           onFocus={e => { const field = e.currentTarget; setAddress(url); requestAnimationFrame(() => { if (document.activeElement === field) field.select() }) }} onBlur={() => setAddress(null)} />
                 </form>
-                {TOUCH && <button onClick={openKeyboard} title="Keyboard" aria-label="Open the keyboard">⌨</button>}
-                {!full && <button onClick={() => setFull(true)} title="Full screen" aria-label="Full screen">⤢</button>}
-                <button onClick={() => session.setHidden(true)} title="Hide (the Browser button in the header brings it back)">Hide ›</button>
-                <button onClick={() => apiFetch(base + "/close", { method: "POST" })} title="Close the browser" aria-label="Close the browser">×</button>
+                {(!full || phone) && <button onClick={() => setFull(!full)} title={full ? "Exit full screen" : "Full screen"} aria-label={full ? "Exit full screen" : "Full screen"}>⤢</button>}
+                {!phone && <button onClick={() => session.setHidden(true)} title="Hide (the Browser button in the header brings it back)">Hide ›</button>}
+                {!phone && <button onClick={() => apiFetch(base + "/close", { method: "POST" })} title="Close the browser" aria-label="Close the browser">×</button>}
             </div>
-            <TabStrip session={session} onPicked={() => setPicked(n => n + 1)} />
+            <TabStrip session={session} />
             {status.waiting && (
                 <div className="bp-ask">
                     <span>{status.prompt || "Ari needs you to do something in the page."}</span>
@@ -347,9 +454,21 @@ export default function BrowserPane({ session }: { session: BrowserSession }) {
                  onWheel={e => scroll(e, e.deltaY)}>
                 {shot ? <img ref={imgRef} src={shot} alt="Ari's browser" draggable={false}
                             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-                            onPointerCancel={e => { touchRef.current = null; if (e.pointerType === "mouse") onMouse(e, "up") }} />
+                            onPointerCancel={onPointerCancel} onTouchEnd={e => onTouchEnd(e.nativeEvent)} />
                       : <div className="bp-loading">Loading…</div>}
-                <input ref={typeRef} className="bp-type" aria-hidden="true" autoCapitalize="off" autoCorrect="off" defaultValue={PAD}
+                {/* Chrome draws its own menus outside the page, so the picture never has them: the phone's picker stands in. */}
+                {shot && page.fields.filter(isPicker).map(f => {
+                    const style = { left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }
+                    if (!f.options) return <input key={f.id} className="bp-pick" style={style} type={f.kind} value={f.value} aria-label="Choose" onKeyDown={e => e.stopPropagation()} onChange={e => choose(f, e.target.value)} />
+                    const on = f.options.flatMap((o, i) => o.on ? [String(i)] : [])
+                    return (
+                        <select key={f.id} className="bp-pick" style={style} aria-label="Choose" multiple={f.many} value={f.many ? on : on[0] ?? ""} onKeyDown={e => e.stopPropagation()}
+                                onChange={e => choose(f, "", [...e.target.selectedOptions].map(o => Number(o.value)))}>
+                            {f.options.map((o, i) => <option key={i} value={i} disabled={o.off}>{o.t}</option>)}
+                        </select>
+                    )
+                })}
+                <input ref={typeRef} className="bp-type" aria-hidden="true" autoComplete="off" defaultValue={PAD}
                        onInput={onTypeInput} onKeyDown={onKeyDown} />
             </div>
         </div>
