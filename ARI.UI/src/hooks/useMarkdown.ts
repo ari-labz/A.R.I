@@ -319,8 +319,11 @@ type BlockLike = {
     report?: string
 }
 
-function hostOf(url: string): string {
-    try { return new URL(url).hostname.replace(/^www\./, "") } catch { return "" }
+function webHref(url: string): string {
+    try {
+        const u = new URL(url)
+        return u.protocol === "http:" || u.protocol === "https:" ? escHtml(u.href).replace(/"/g, "&quot;") : ""
+    } catch { return "" }
 }
 
 const SEARCH_ICON =
@@ -345,17 +348,17 @@ export function webSearchCardHtml(query: string, done: boolean, down: number, no
 }
 
 export function browsingCardHtml(url: string, _title: string, done: boolean, err = false): string {
-    const host = hostOf(url)
-    // No third-party favicon service is called.
-    const icon = host.length > 0
-        // A hidden image still takes up its box.
-        ? `<img class="tool-card-favicon" src="https://${escHtml(host)}/favicon.ico" alt="" onerror="this.remove()" />`
-        : ""
+    // Not the site's own icon: the page's security policy blocks pictures from other sites.
+    const icon = GLOBE_SVG.replace("<svg ", '<svg class="tool-card-icon" aria-hidden="true" ')
     const link = escHtml(trimLink(url))
     const dots = `<div class="typing-dots"><b></b><b></b><b></b></div>`
-    if (err)   return `\n\n<div class="tool-card tool-card--error tool-card--web"><span>Couldn't read</span>${icon}<span>${link}</span></div>\n\n`
-    if (!done) return `\n\n<div class="tool-card tool-card--active tool-card--web"><span>Reading</span>${icon}<span>${link}</span>${dots}</div>\n\n`
-    return `\n\n<div class="tool-card tool-card--done tool-card--web"><span>Read</span>${icon}<span>${link}</span></div>\n\n`
+    const [state, verb, tail] = err ? ["error", "Couldn't read", ""] : done ? ["done", "Read", ""] : ["active", "Reading", dots]
+    const cls  = `tool-card tool-card--${state} tool-card--web`
+    const body = `<span class="tool-card-verb">${verb}</span>${icon}<span>${link}</span>${tail}`
+    const href = webHref(url)
+    if (!href) return `\n\n<div class="${cls}">${body}</div>\n\n`
+    // A real link, so a long press or a middle click still offers the device's own browser.
+    return `\n\n<div><a class="${cls} tool-card--page" href="${href}" target="_blank" rel="noopener" data-open-page title="Open in Ari's browser">${body}</a></div>\n\n`
 }
 
 export function parseWebLabel(raw: string): { head: string; results: number; down: number; none: boolean; title: string } {

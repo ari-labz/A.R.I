@@ -1312,7 +1312,13 @@ button, a, input, select, textarea, label, [role="button"] {
 .tool-card-image-thumb { display: block; max-width: 380px; max-height: 380px; width: 100%; object-fit: contain; border-radius: 6px 6px 0 0; }/* web cards: not italic — a query is a literal string and reads wrong when slanted */
 .tool-card--web { font-style: normal; }
 .tool-card--web span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
-.tool-card-favicon { width: 13px; height: 13px; border-radius: 3px; object-fit: contain; flex-shrink: 0; }
+/* a page she read: opens in her browser */
+a.tool-card--page, #main.code-mode .bubble a.tool-card--page, .bubble a.tool-card--page { color: var(--col-tool-card-colour-3); text-decoration: none; cursor: pointer; max-width: 100%; box-sizing: border-box; }
+a.tool-card--page.tool-card--active, #main .bubble a.tool-card--page.tool-card--active { color: var(--col-tool-card-active-colour); }
+a.tool-card--page.tool-card--error, #main .bubble a.tool-card--page.tool-card--error  { color: var(--col-tool-card-error-colour); }
+.tool-card--page > span { min-width: 0; }
+.tool-card--page > .tool-card-verb, .tool-card--page > .typing-dots { flex-shrink: 0; }
+.tool-card--page:hover, .tool-card--page:active { opacity: 1; filter: brightness(1.12); }
 .tool-card-icon { width: 13px; height: 13px; flex-shrink: 0; }
 /* a search that found nothing is not an error — she did her job, the index had nothing */
 .tool-card--empty    { color: var(--col-tool-card-empty-colour); border-color: var(--col-tool-card-empty-colour-2); background: var(--col-tool-card-empty-colour-3); }

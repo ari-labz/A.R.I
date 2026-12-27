@@ -847,7 +847,7 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
 
     public record BrowserTab(int Index = -1, string? Url = null, bool Close = false);
 
-    // Index picks an open tab; Url opens one of the pages she only read.
+    // Index picks an open tab; Url opens a page she read, or goes to its tab if it has one.
     [HttpPost("{id}/browser/tab")]
     public async Task<IActionResult> BrowserPickTab([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserTab body)
     {

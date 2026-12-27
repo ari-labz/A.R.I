@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -43,6 +44,8 @@ internal static class BrowserHost
         internal IPage? SearchTab;
         // The tab the person picked to look at; null follows hers. Kept apart so their looking around never moves her work.
         internal IPage? Viewed;
+        // So picking a page again finds its tab, even if the site sent it to another address.
+        internal readonly ConditionalWeakTable<IPage, Visit> Asked = new();
         // Pages told that a finger is used, and when the current touch began, so its speed is kept however late it arrives.
         internal readonly HashSet<IPage> TouchReady = new();
         internal double TouchStart;
@@ -255,22 +258,25 @@ internal static class BrowserHost
     /// so "this page" means the same to both.</summary>
     internal static async Task<bool> Show(string conversation, int index, string url, bool sheIsWorking)
     {
-        if (SessionOf(conversation) is not { } s)
+        Uri? address = Uri.TryCreate(url, UriKind.Absolute, out Uri? u) && u.Scheme is "http" or "https" ? u : null;
+        // Her browser may be closed by now, or never opened if she only read pages; an address opens it.
+        Session? s = SessionOf(conversation) ?? (address is null ? null : sessions.GetOrAdd(conversation, _ => new Session()));
+        if (s is null)
             return false;
         await gate.WaitAsync();
         try
         {
             DropClosed(s);
-            IPage? hers = s.Page, wanted = index >= 0 && index < s.Tabs.Count ? s.Tabs[index] : null;
+            IPage? hers = s.Page, wanted = index >= 0 && index < s.Tabs.Count ? s.Tabs[index] : address is null ? null : s.Tabs.Find(t => IsAt(s, t, address));
             if (wanted is null)
             {
-                // Only an address she has already been to: this is a list of her pages, not a way to load anything.
-                if (!ReadPages(s).Contains(url))
+                if (address is null)
                     return false;
                 wanted = await NewTab(s);
                 if (hers is not null)
                     s.Active = s.Tabs.IndexOf(hers);
-                _ = wanted.GoToAsync(url, WaitUntilNavigation.DOMContentLoaded).ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                s.Asked.AddOrUpdate(wanted, new Visit(address.AbsoluteUri));
+                _ = Load(s, wanted, url);
             }
             if (!sheIsWorking)
                 s.Active = s.Tabs.IndexOf(wanted);
@@ -278,6 +284,28 @@ internal static class BrowserHost
             return true;
         }
         finally { gate.Release(); }
+    }
+
+    // The address a tab was opened for, and where the site sent it.
+    internal sealed record Visit(string Asked, string? Landed = null);
+
+    private static bool IsAt(Session s, IPage tab, Uri address)
+        => tab.Url == address.AbsoluteUri
+        || (s.Asked.TryGetValue(tab, out Visit? v) && v.Asked == address.AbsoluteUri && (v.Landed is null || v.Landed == tab.Url));
+
+    private static async Task Load(Session s, IPage tab, string url)
+    {
+        try
+        {
+            await tab.GoToAsync(url, WaitUntilNavigation.DOMContentLoaded);
+            s.Asked.AddOrUpdate(tab, new Visit(new Uri(url).AbsoluteUri, tab.Url));
+        }
+        catch (Exception e)
+        {
+            // Forgotten, so picking it again tries again.
+            s.Asked.Remove(tab);
+            Shared.Logger.LogDebug(e, "[Browser] Couldn't open a page she read.");
+        }
     }
 
     internal static async Task<bool> CloseTabAt(string conversation, int index)

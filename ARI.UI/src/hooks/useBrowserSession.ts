@@ -14,8 +14,8 @@ export interface BrowserSession {
     show: () => void
     toggle: () => void
     refresh: () => Promise<void>
-    // Index picks an open tab, url opens a page she only read. The count goes up each time, so the picture reconnects.
-    pick: (tab: { index?: number; url?: string; close?: boolean }) => Promise<void>
+    // Index picks an open tab, url opens a page she read. The count goes up each time, so the picture reconnects.
+    pick: (tab: { index?: number; url?: string; close?: boolean }) => Promise<boolean>
     picked: number
 }
 
@@ -23,6 +23,7 @@ export interface BrowserSession {
 export function useBrowserSession(activeThread: string | null): BrowserSession {
     const [status, setStatus] = useState<BrowserStatus>({ open: false })
     const [hidden, setHidden] = useState(isPhone)
+    const [allowed, setAllowed] = useState(false)
     const [picked, setPicked] = useState(0)
     const wasWaiting = useRef(false)
 
@@ -39,6 +40,7 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
         if (!base) return
         try {
             const r = await apiFetch(base)
+            if (baseRef.current === base) setAllowed(r.ok)
             const next = r.ok ? await r.json() : { open: false }
             if (baseRef.current === base) setStatus(next)
         } catch { /* server busy */ }
@@ -77,10 +79,36 @@ export function useBrowserSession(activeThread: string | null): BrowserSession {
     const show = useCallback(() => setHidden(false), [])
     const toggle = useCallback(() => setHidden(h => !h), [])
     const pick = useCallback(async (tab: object) => {
-        if (!base) return
-        await apiFetch(base + "/tab", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(tab) }).catch(() => {})
+        if (!base) return false
+        const r = await apiFetch(base + "/tab", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(tab) }).catch(() => null)
         await refresh()
         setPicked(n => n + 1)
+        return !!r?.ok
     }, [base, refresh])
+
+    // The cards for pages she read. Where her browser can't be used they stay ordinary links.
+    const opening = useRef(false)
+    useEffect(() => {
+        if (!base || !allowed) return
+        const onClick = async (e: MouseEvent) => {
+            const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[data-open-page]")
+            if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            e.preventDefault()
+            if (opening.current) return
+            opening.current = true
+            link.setAttribute("aria-busy", "true")
+            try {
+                const opened = await pick({ url: link.href })
+                if (baseRef.current !== base) return
+                if (opened) setHidden(false)
+                else window.open(link.href, "_blank", "noopener")
+            } finally {
+                opening.current = false
+                link.removeAttribute("aria-busy")
+            }
+        }
+        document.addEventListener("click", onClick)
+        return () => document.removeEventListener("click", onClick)
+    }, [base, allowed, pick])
     return { base, status, hidden, setHidden, show, toggle, refresh, pick, picked }
 }
