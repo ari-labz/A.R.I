@@ -7,6 +7,8 @@ namespace ARI.LLM;
 internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSummary, PrivacyMode privacy)
 {
     private const int TOP_LEADS = 3;
+    // Enough to cover where the right note usually lands, few enough to read in a moment.
+    private const int NOTES_WITH_A_LINE = 10;
 
     private const int QUICK_NOTES = 10;
     // About what the model reads in two seconds, most of it while they are still talking.
@@ -125,6 +127,17 @@ internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSum
         bool IsOpen(string name) => recall is not null && Brain.GetNote(name) is { } note && recall.HasInView(note.Content);
         string Mark(string name) => (IsOpen(name) ? $"{name} (already open above)" : name)
                                     + (Brain.GetNote(name)?.HappenedText is { } when ? $" — happened {when}" : "");
+        // By name alone, a note that puts the same thing in other words looks unrelated and is never opened.
+        string FirstLine(string name)
+        {
+            if (Brain.GetNote(name) is not { } note)
+                return "";
+            string content = note.Content;
+            // Opening a private note comes with its warning, which a line on its own would leave out.
+            if (privacy == PrivacyMode.Guarded || note.IsSensitive || content.Contains("[!sensitive]", StringComparison.OrdinalIgnoreCase))
+                return "";
+            return Memory.Snippet(content) is { Length: > 0 } line ? ": " + line : "";
+        }
         // The walker has to open a note to use it.
         StringBuilder text = new();
         if (prep.SpeakerNoteName is { Length: > 0 })
@@ -134,7 +147,8 @@ internal sealed class MemoryApi(Memory memory, Thread thread, string? contextSum
         if (prep.Terms.Count > 0)
             text.AppendLine("WORDS FROM THE MESSAGE THAT WERE SEARCHED FOR: " + string.Join(", ", prep.Terms)).AppendLine();
         text.AppendLine(prep.Offered.Count > 0
-            ? "NOTES THAT MIGHT BE RELEVANT, BEST MATCH FIRST (names only: open a note with recall_memory to read it):\n" + string.Join("\n", prep.Offered.Select(n => "- " + Mark(n)))
+            ? "NOTES THAT MIGHT BE RELEVANT, BEST MATCH FIRST (some with their first line; the message may put the same thing in other words. Open a note with recall_memory to read it):\n"
+              + string.Join("\n", prep.Offered.Select((n, rank) => "- " + Mark(n) + (rank < NOTES_WITH_A_LINE && !IsOpen(n) ? FirstLine(n) : "")))
             : "No note matched those words directly. Search for the people and things the conversation is about.");
         // ARI doesn't know them yet.
         string speaker = thread.History.OfType<Prompt>().Select(p => p.AuthorName).FirstOrDefault(a => !string.IsNullOrWhiteSpace(a)) ?? "";

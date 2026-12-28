@@ -474,7 +474,7 @@ internal class Memory : Agent
     }
 
     // Never during the deciding step, to keep it cheap.
-    private static string Snippet(string content)
+    internal static string Snippet(string content)
     {
         string line = content.Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .FirstOrDefault(l => !l.TrimStart().StartsWith('#'))?.Trim() ?? string.Empty;
