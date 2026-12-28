@@ -1,9 +1,10 @@
-Changes in v0.23.1:
+Changes in v0.24.0:
 
-- Ari's browser on a phone: the chat and each page are now tabs across the top, and a conversation always opens on the chat. A page only fills the screen if you ask it to.
-- Pages in her browser behave the way they do in Chrome: taps land where you touch, scrolling has momentum, you can scroll sideways and pinch to zoom, and a text box brings up the right keyboard. Dropdowns and date boxes open your phone's own picker, and links that open a new tab get one.
-- On a computer you can select and copy text in her browser, and its address bar takes plain addresses or a search. There are back and reload buttons.
-- Her browser keeps a tab for every site she looked at, so you can go back over them.
-- Looking through several pages in a row no longer counts as being stuck in a loop.
-- The live picture of a page no longer freezes after switching tabs quickly, and two devices can watch at once.
-- Reminders can come back in the same chat or in a new one, and Ari can pause herself in a chat and carry on later.
+- Memory: Ari finds notes by when something happened ("what did I do two days ago?"), and by meaning and links as well as words. She also passes over fewer notes that say the same thing in different words.
+- When a fact changes, she keeps the old one as history instead of losing it.
+- On a phone, Ari's pages are now one tab and a number. Tap the number to see every open page as a picture, with the pages she only read listed below.
+- Tap a page Ari read in the chat to open it in her browser.
+- Updates install themselves only if they are signed with ARI's own release key, so a tampered release is refused.
+- Linux: commands that run without asking are now sandboxed, as they are on a Mac. Windows still has no sandbox, and the README says so.
+- Docker: "latest" now follows releases instead of every change. The bundled updater is off unless you switch it on.
+- Plugins can have a page of their own in the control panel, and updating a plugin keeps the files it saved.

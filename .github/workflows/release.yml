@@ -52,6 +52,9 @@ jobs:
       - name: The app must carry the key it checks updates with
         run: grep -q "BEGIN PUBLIC KEY" ARI.Core/release-key.pub.pem
 
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   build:
     needs: [setup, release-key]
     strategy:
@@ -101,7 +104,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [setup, build]
+    needs: [setup, build, tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

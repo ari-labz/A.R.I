@@ -1,6 +1,6 @@
 name: API tests
 
-# Builds the server and runs scripts/api-test on every push and pull request. No model is needed: the tests bring a stand-in.
+# Builds the server and runs scripts/api-test on every push and pull request, and before a release goes out. No model is needed: the tests bring a stand-in.
 
 on:
   push:
@@ -8,10 +8,12 @@ on:
     paths-ignore:
       - "**.md"
   pull_request:
+  # The release and Docker workflows wait for these.
+  workflow_call:
 
 # A newer push to the same branch replaces a run that is still going.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
