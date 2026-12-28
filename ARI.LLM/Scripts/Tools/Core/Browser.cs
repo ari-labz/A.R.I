@@ -210,6 +210,14 @@ internal static class BrowserHost
             return session.Read.Except(session.Tabs.Select(t => t.Url)).ToArray();
     }
 
+    internal static void Forget(string conversation, string url)
+    {
+        if (!sessions.TryGetValue(conversation, out Session? s))
+            return;
+        lock (s.Read)
+            s.Read.RemoveAll(u => u == url);
+    }
+
     // Every site gets a tab of its own, so the person can go back over what she looked at. A page she is building is
     // opened again and again while she checks it, so it keeps one tab.
     internal static async Task<IPage> TabFor(string conversation, Uri address)
@@ -256,7 +264,7 @@ internal static class BrowserHost
 
     /// <summary>Shows the person another tab. Hers stays where it is while she is working, and moves along with them otherwise,
     /// so "this page" means the same to both.</summary>
-    internal static async Task<bool> Show(string conversation, int index, string url, bool sheIsWorking)
+    internal static async Task<bool> Show(string conversation, int index, string id, string url, bool sheIsWorking)
     {
         Uri? address = Uri.TryCreate(url, UriKind.Absolute, out Uri? u) && u.Scheme is "http" or "https" ? u : null;
         // Her browser may be closed by now, or never opened if she only read pages; an address opens it.
@@ -267,6 +275,7 @@ internal static class BrowserHost
         try
         {
             DropClosed(s);
+            index = IndexOf(s, index, id);
             IPage? hers = s.Page, wanted = index >= 0 && index < s.Tabs.Count ? s.Tabs[index] : address is null ? null : s.Tabs.Find(t => IsAt(s, t, address));
             if (wanted is null)
             {
@@ -308,18 +317,58 @@ internal static class BrowserHost
         }
     }
 
-    internal static async Task<bool> CloseTabAt(string conversation, int index)
+    // Tabs move up as others close, so a list the person has had open for a while names them by id.
+    private static int IndexOf(Session s, int index, string id) => id.Length == 0 ? index : s.Tabs.FindIndex(t => t.MainFrame.Id == id);
+
+    internal static async Task<bool> CloseTabAt(string conversation, int index, string id)
     {
-        if (SessionOf(conversation) is not { } s || index < 0 || index >= s.Tabs.Count)
+        if (SessionOf(conversation) is not { } s)
             return false;
-        if (s.Tabs.Count(t => !t.IsClosed) == 1)
+        await gate.WaitAsync();
+        try
         {
-            await Close(conversation);
+            DropClosed(s);
+            index = IndexOf(s, index, id);
+            if (index < 0 || index >= s.Tabs.Count)
+                return false;
+            if (s.Tabs.Count == 1)
+            {
+                await Close(conversation);
+                return true;
+            }
+            try { await s.Tabs[index].CloseAsync(); } catch { }
+            DropClosed(s);
             return true;
         }
-        try { await s.Tabs[index].CloseAsync(); } catch { }
-        DropClosed(s);
-        return true;
+        finally { gate.Release(); }
+    }
+
+    internal sealed record TabInfo(string Id, string Url, string Title, bool Shown, bool Hers);
+
+    private static readonly TimeSpan TITLE_WAIT = TimeSpan.FromSeconds(1), PICTURE_WAIT = TimeSpan.FromSeconds(5);
+    // Seen a few centimetres wide, so it can be rougher than the live picture.
+    private const int PICTURE_QUALITY = 40;
+
+    internal static async Task<TabInfo[]> OpenTabs(string conversation)
+    {
+        if (SessionOf(conversation) is not { } s)
+            return [];
+        return await Task.WhenAll(s.Tabs.Where(t => !t.IsClosed).ToArray().Select(async t =>
+        {
+            string title = "";
+            // A page that is busy or still loading has no answer yet.
+            try { title = await t.GetTitleAsync().WaitAsync(TITLE_WAIT); } catch { }
+            return new TabInfo(t.MainFrame.Id, t.Url, title, t == s.Shown, t == s.Page);
+        }));
+    }
+
+    /// <summary>A picture of any open tab, taken without bringing it to the front, so the one being watched stays there.</summary>
+    internal static async Task<byte[]?> Picture(string conversation, string id)
+    {
+        if (SessionOf(conversation)?.Tabs.ToArray().FirstOrDefault(t => !t.IsClosed && t.MainFrame.Id == id) is not { } tab)
+            return null;
+        JsonElement? shot = await tab.Client.SendAsync("Page.captureScreenshot", new { format = "jpeg", quality = PICTURE_QUALITY }).WaitAsync(PICTURE_WAIT);
+        return shot?.GetProperty("data").GetBytesFromBase64();
     }
 
     private static async Task<IPage> NewTab(Session session)

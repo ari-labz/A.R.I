@@ -3,7 +3,9 @@ import { apiFetch } from "../auth"
 
 export interface BrowserStatus { open: boolean; waiting?: boolean; prompt?: string | null; tabs?: string[]; active?: number; shown?: number; read?: string[] }
 
-// On a phone the chat and each page are tabs across the top, and a conversation always opens on the chat.
+export interface TabChoice { index?: number; id?: string; url?: string; close?: boolean }
+
+// On a phone the chat and Ari's pages are tabs across the top, and a conversation always opens on the chat.
 export const isPhone = () => window.matchMedia("(max-width: 640px)").matches
 
 export interface BrowserSession {
@@ -14,8 +16,8 @@ export interface BrowserSession {
     show: () => void
     toggle: () => void
     refresh: () => Promise<void>
-    // Index picks an open tab, url opens a page she read. The count goes up each time, so the picture reconnects.
-    pick: (tab: { index?: number; url?: string; close?: boolean }) => Promise<boolean>
+    // Index or id picks an open tab, url opens a page she read. The count goes up each time, so the picture reconnects.
+    pick: (tab: TabChoice) => Promise<boolean>
     picked: number
 }
 

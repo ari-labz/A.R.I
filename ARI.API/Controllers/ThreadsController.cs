@@ -845,16 +845,36 @@ public class ThreadsController(ProjectStore projectStore, Auth.UserStore users) 
         return Ok();
     }
 
-    public record BrowserTab(int Index = -1, string? Url = null, bool Close = false);
+    // Every open tab with its title, for the page grid. A tab's id stays the same while others close.
+    [HttpGet("{id}/browser/tabs")]
+    public async Task<IActionResult> BrowserTabs([FromRoute(Name = "id")] string threadKey)
+        => CanSeeBrowser(threadKey) ? Ok(await BrowserHost.OpenTabs(threadKey)) : NotFound();
 
-    // Index picks an open tab; Url opens a page she read, or goes to its tab if it has one.
+    [HttpGet("{id}/browser/tabs/{tab}/picture")]
+    public async Task<IActionResult> BrowserTabPicture([FromRoute(Name = "id")] string threadKey, string tab)
+    {
+        if (!CanSeeBrowser(threadKey))
+            return NotFound();
+        try { return await BrowserHost.Picture(threadKey, tab) is { } jpeg ? File(jpeg, "image/jpeg") : NotFound(); }
+        catch { return StatusCode(StatusCodes.Status503ServiceUnavailable); }
+    }
+
+    public record BrowserTab(int Index = -1, string? Url = null, bool Close = false, string? Id = null);
+
+    // Index or Id picks an open tab; Url opens a page she read, or goes to its tab if it has one. Close with a Url takes it
+    // off the list of pages she read.
     [HttpPost("{id}/browser/tab")]
     public async Task<IActionResult> BrowserPickTab([FromRoute(Name = "id")] string threadKey, [FromBody] BrowserTab body)
     {
         if (!CanSeeBrowser(threadKey))
             return NotFound();
-        bool done = body.Close ? await BrowserHost.CloseTabAt(threadKey, body.Index)
-                               : await BrowserHost.Show(threadKey, body.Index, body.Url ?? "", IsWorking(threadKey));
+        if (body is { Close: true, Url: { } read })
+        {
+            BrowserHost.Forget(threadKey, read);
+            return Ok();
+        }
+        bool done = body.Close ? await BrowserHost.CloseTabAt(threadKey, body.Index, body.Id ?? "")
+                               : await BrowserHost.Show(threadKey, body.Index, body.Id ?? "", body.Url ?? "", IsWorking(threadKey));
         return done ? Ok() : NotFound();
     }
 
