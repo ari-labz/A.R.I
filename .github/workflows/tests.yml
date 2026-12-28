@@ -1,0 +1,48 @@
+name: API tests
+
+# Builds the server and runs scripts/api-test on every push and pull request. No model is needed: the tests bring a stand-in.
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - "**.md"
+  pull_request:
+
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: git submodule update --init --depth 1 Submodules/WebReader
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Install dependencies
+        run: |
+          (cd ARI.UI && bun install)
+          (cd ARI.Console && bun install)
+      # The Console is an Electron app: it wants a screen, and Ubuntu 24.04 blocks the sandbox it starts its windows in.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: xvfb-run -a scripts/api-test/run.sh
+      - name: Keep the log if it failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ari-log
+          path: |
+            /tmp/ari-api-test/console.out
+            /tmp/ari-api-test/data/Server/Logs/SystemLogs/
