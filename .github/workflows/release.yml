@@ -5,6 +5,9 @@ name: Release
 #
 # Before tagging, edit .github/release-notes/app.md — its contents become
 # the release changelog verbatim (no # headings; the release title is the heading).
+#
+# Afterwards, on the maintainer's own machine: scripts/release/sign.sh v<ver>. Installs don't update themselves to a
+# release until it is signed. The key is kept off GitHub on purpose: never add it here as a secret.
 
 on:
   push:
@@ -42,8 +45,15 @@ jobs:
             echo "vfile=manifest.json"
           } >> "$GITHUB_OUTPUT"
 
+  release-key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The app must carry the key it checks updates with
+        run: grep -q "BEGIN PUBLIC KEY" ARI.Core/release-key.pub.pem
+
   build:
-    needs: setup
+    needs: [setup, release-key]
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +114,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mapfile -t FILES < <(find dist -type f -name '${{ needs.setup.outputs.pattern }}')
+          (for f in "${FILES[@]}"; do (cd "$(dirname "$f")" && sha256sum "$(basename "$f")"); done) > SHA256SUMS
+          cat SHA256SUMS
+          FILES+=(SHA256SUMS)
           echo "Uploading: ${FILES[*]}"
           ARGS=()
           [[ "${{ needs.setup.outputs.prerelease }}" == "true" ]] && ARGS+=(--prerelease)

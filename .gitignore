@@ -32,6 +32,7 @@ mono_crash.*
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
+!/scripts/release/
 [Rr]eleases/
 
 [Dd]ebug/x64/

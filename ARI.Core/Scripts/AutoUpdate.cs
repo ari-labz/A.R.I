@@ -97,7 +97,15 @@ internal static class AutoUpdate
         string asset = $"ARI_Server_v{version}_{Platform()}.zip";
         string url = UpdateCheck.AssetUrl(asset) ?? throw new InvalidOperationException($"{version} is out but has no {asset} to download.");
 
-        string versionDir = await Unpack(serverDir, version, url, log, stop);
+        // The maintainer signs a release by hand after GitHub has built it, so it can be out for a while without a signature.
+        if (UpdateCheck.AssetUrl(ReleaseCheck.SUMS) is not { } sumsUrl || UpdateCheck.AssetUrl(ReleaseCheck.SIGNATURE) is not { } signatureUrl)
+        {
+            Record(log, $"{version} is out but isn't signed yet; it installs once it is");
+            return false;
+        }
+        string hash = ReleaseCheck.SignedHash(await http.GetByteArrayAsync(sumsUrl, stop), await http.GetByteArrayAsync(signatureUrl, stop), asset, ReleaseCheck.TrustedKeys());
+
+        await Unpack(serverDir, version, url, hash, log, stop);
 
         if (!await WaitForQuiet(llm, stop))
         {
@@ -124,7 +132,7 @@ internal static class AutoUpdate
     }
 
     // Unpacks into a staging folder first, so a half-finished download is never mistaken for an install.
-    private static async Task<string> Unpack(string serverDir, string version, string url, ILogger log, CancellationToken stop)
+    private static async Task<string> Unpack(string serverDir, string version, string url, string hash, ILogger log, CancellationToken stop)
     {
         string target = Path.Combine(serverDir, version);
         if (File.Exists(Path.Combine(target, OperatingSystem.IsWindows() ? "ARI.Core.exe" : "ARI.Core")))
@@ -142,6 +150,7 @@ internal static class AutoUpdate
             await using (Stream download = await http.GetStreamAsync(url, stop))
             await using (FileStream zipFile = File.Create(zip))
                 await download.CopyToAsync(zipFile, stop);
+            await ReleaseCheck.CheckFile(zip, hash, stop);
 
             if (OperatingSystem.IsWindows())
             {

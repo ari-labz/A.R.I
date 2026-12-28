@@ -50,6 +50,11 @@
     <Message Text="UI built and synced to wwwroot" Importance="high" />
   </Target>
 
+  <!-- What updates are checked against. Made by scripts/release/new-key.sh; a release can't be built without it. -->
+  <ItemGroup Condition="Exists('release-key.pub.pem')">
+    <EmbeddedResource Include="release-key.pub.pem" LogicalName="ARI.Core.release-key.pub.pem" />
+  </ItemGroup>
+
   <ItemGroup>
 	<Content Update="ToolGroups.json">
 		<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
