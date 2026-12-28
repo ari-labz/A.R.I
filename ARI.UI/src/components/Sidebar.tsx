@@ -14,6 +14,7 @@ interface Props {
     onToggleCollapse:    () => void
     serverVersion:       string | null
     outdated:            boolean
+    oldPlugins:          string[]
     userDisplayName?:    string
     onOpenPreferences?:  () => void
     isAdmin?:            boolean
@@ -21,7 +22,16 @@ interface Props {
     onHideThread?:       (t: ThreadEntry) => void
 }
 
-export default function Sidebar({ threads, unreadThreads, activeThread, activeView, onNewChat, onOpenProjects, onSelectThread, onCloseThread, collapsed, onToggleCollapse, serverVersion, outdated, userDisplayName, onOpenPreferences, isAdmin, onRenameThread, onHideThread }: Props) {
+function WarningIcon() {
+    return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+    )
+}
+
+export default function Sidebar({ threads, unreadThreads, activeThread, activeView, onNewChat, onOpenProjects, onSelectThread, onCloseThread, collapsed, onToggleCollapse, serverVersion, outdated, oldPlugins, userDisplayName, onOpenPreferences, isAdmin, onRenameThread, onHideThread }: Props) {
     const [menu, setMenu] = useState<{ key: string; x: number; y: number } | null>(null)
     return (
         <aside id="sidebar" className={collapsed ? "collapsed" : ""}>
@@ -158,13 +168,16 @@ const baseName = t.isInternal
                         Control Panel
                     </a>}
                     {outdated && (
-                        <div id="sidebar-update-banner">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                                <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-                            </svg>
+                        <div className="sidebar-notice">
+                            <WarningIcon />
                             Server outdated — a newer version is available
                         </div>
+                    )}
+                    {oldPlugins.length > 0 && (
+                        <a className="sidebar-notice" href="/controlpanel.html#plugins" title={oldPlugins.join(", ")}>
+                            <WarningIcon />
+                            {oldPlugins.length} plugin{oldPlugins.length === 1 ? "" : "s"} out of date
+                        </a>
                     )}
                 </div>
             </div>

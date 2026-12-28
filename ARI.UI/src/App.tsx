@@ -369,6 +369,7 @@ export default function App() {
 
     const [serverVersion,  setServerVersion]  = useState<string | null>(null)
     const [outdated,       setOutdated]       = useState(false)
+    const [oldPlugins,     setOldPlugins]     = useState<string[]>([])
     const [protocolMismatch, setProtocolMismatch] = useState<number | null>(null)
     // So a slow or failed check never blocks the composer.
     const [serverReady,    setServerReady]    = useState(true)
@@ -638,6 +639,14 @@ export default function App() {
             document.removeEventListener("visibilitychange", handleVisibilityChange)
         }
     }, [authState, connectAndInit, loadThreads, loadProjects])
+
+    const isAdmin = authUser?.role === "Admin"
+    useEffect(() => {
+        if (authState !== "authed" || !isAdmin) return
+        apiFetch("/api/v1/admin/plugins/updates")
+            .then(async r => { if (r.ok) setOldPlugins((await r.json()).updates.map((u: { name: string }) => u.name)) })
+            .catch(() => {})
+    }, [authState, isAdmin])
 
     // ── toast ─────────────────────────────────────────────
     const showToast = useCallback((msg: string) => {
@@ -1850,6 +1859,7 @@ export default function App() {
                 onToggleCollapse={() => setSidebarCollapsed(c => !c)}
                 serverVersion={serverVersion}
                 outdated={outdated}
+                oldPlugins={oldPlugins}
                 userDisplayName={authUser?.displayName || authUser?.username}
                 onOpenPreferences={() => setShowPreferences(true)}
                 isAdmin={authUser?.role === "Admin"}

@@ -13,6 +13,8 @@ public sealed record CatalogFile(string? Name, List<CatalogPlugin> Plugins);
 
 public sealed record CatalogEntry(CatalogPlugin Plugin, string Source, bool Installed, string? InstalledVersion, bool UpdateAvailable);
 
+public sealed record PluginUpdate(string Id, string Name, string From, string To, string? Error = null);
+
 public static class PluginCatalog
 {
     public const string DEFAULT_URL = "https://raw.githubusercontent.com/ari-labz/A.R.I-Plugins/main/catalog.json";
@@ -92,10 +94,57 @@ public static class PluginCatalog
         {
             string? have = PluginRegistry.Find(e.Plugin.Id) is null ? null : (CompiledPlugins.VersionOf(e.Plugin.Id) ?? ScriptPlugins.VersionOf(e.Plugin.Id) ?? "");
             bool installed = PluginRegistry.Find(e.Plugin.Id) is not null;
-            return e with { Installed = installed, InstalledVersion = have, UpdateAvailable = installed && !string.IsNullOrEmpty(have) && have != e.Plugin.Versions[0].Version };
+            return e with { Installed = installed, InstalledVersion = have, UpdateAvailable = installed && !string.IsNullOrEmpty(have) && IsNewer(e.Plugin.Versions[0].Version, have) };
         })
         .OrderByDescending(e => e.Plugin.Featured).ThenBy(e => e.Plugin.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
+
+    // A copy newer than the catalog's (one being worked on) is left alone: "updating" it would put the old one back.
+    private static bool IsNewer(string offered, string have) =>
+        Version.TryParse(offered, out Version? a) && Version.TryParse(have, out Version? b) ? a > b : offered != have;
+
+    public static async Task<List<PluginUpdate>> UpdatesAsync(bool refresh = false) => (await LoadAsync(refresh)).Entries
+        .Where(e => e.UpdateAvailable)
+        .Select(e => new PluginUpdate(e.Plugin.Id, e.Plugin.Name, e.InstalledVersion!, e.Plugin.Versions[0].Version))
+        .ToList();
+
+    private static readonly SemaphoreSlim updating = new(1, 1);
+
+    /// <summary>Updates every plugin that is out of date, one at a time. Each keeps its settings and stays on or off as it was, and one that fails keeps its old version.</summary>
+    public static async Task<List<PluginUpdate>> UpdateAllAsync()
+    {
+        await updating.WaitAsync();
+        try
+        {
+            List<PluginUpdate> done = new();
+            foreach (PluginUpdate u in await UpdatesAsync(refresh: true))
+            {
+                string? error;
+                try { error = await InstallAsync(u.Id, u.To); }
+                catch (Exception e) { error = e.Message; }
+                if (error is null)
+                    Shared.Logger.LogInformation("[PluginCatalog] {Name} updated {From} → {To}.", u.Name, u.From, u.To);
+                else
+                    Shared.Logger.LogWarning("[PluginCatalog] {Name} couldn't be updated to {To}: {Error}", u.Name, u.To, error);
+                done.Add(u with { Error = error });
+            }
+            return done;
+        }
+        finally { updating.Release(); }
+    }
+
+    /// <summary>Says in the log, once ARI is up, which plugins are out of date.</summary>
+    public static async Task WarnIfOutdatedAsync()
+    {
+        try
+        {
+            List<PluginUpdate> old = await UpdatesAsync(refresh: true);
+            if (old.Count > 0)
+                Shared.Logger.LogWarning("[PluginCatalog] {Count} plugin{S} out of date: {Names}. Update them on the Plugins page.",
+                    old.Count, old.Count == 1 ? " is" : "s are", string.Join(", ", old.Select(u => $"{u.Name} {u.From} → {u.To}")));
+        }
+        catch (Exception e) { Shared.Logger.LogInformation("[PluginCatalog] Couldn't check for plugin updates: {Message}", e.Message); }
+    }
 
     public static async Task<string?> InstallAsync(string id, string? version)
     {

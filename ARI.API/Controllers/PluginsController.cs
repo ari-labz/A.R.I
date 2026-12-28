@@ -124,6 +124,16 @@ public class PluginsController : ControllerBase
         return error is null ? Ok(new { ok = true, id = body.Id, plugins = PluginRegistry.All.Select(Card) }) : BadRequest(new { error });
     }
 
+    [HttpGet("updates")]
+    public async Task<IActionResult> Updates([FromQuery] bool refresh = false) => Ok(new { updates = await LLM.PluginCatalog.UpdatesAsync(refresh) });
+
+    [HttpPost("updates")]
+    public async Task<IActionResult> UpdateAll()
+    {
+        List<LLM.PluginUpdate> results = await LLM.PluginCatalog.UpdateAllAsync();
+        return Ok(new { results, plugins = PluginRegistry.All.Select(Card) });
+    }
+
     // Fetched by ARI so the page doesn't depend on where the catalog keeps it.
     [HttpGet("catalog/{id}/icon")]
     public async Task<IActionResult> CatalogIcon(string id)

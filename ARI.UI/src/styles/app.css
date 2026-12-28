@@ -251,7 +251,7 @@ html[data-brand-sidebar-derived] #sidebar-wordmark { filter: brightness(0) inver
     opacity: 0.65; padding-bottom: 2px;
 }
 
-#sidebar-update-banner {
+.sidebar-notice {
     display: flex; align-items: center; gap: 7px;
     margin: 0 8px 6px; padding: 7px 10px;
     background: var(--col-sidebar-update-banner-colour);
@@ -260,7 +260,9 @@ html[data-brand-sidebar-derived] #sidebar-wordmark { filter: brightness(0) inver
     color: var(--col-sidebar-update-banner-colour-3);
     font-size: 11px; line-height: 1.35;
 }
-#sidebar-update-banner svg { flex-shrink: 0; }
+.sidebar-notice svg { flex-shrink: 0; }
+a.sidebar-notice { text-decoration: none; }
+a.sidebar-notice:hover { text-decoration: underline; }
 
 /* ── main ──────────────────────────────────────────────── */
 #main {

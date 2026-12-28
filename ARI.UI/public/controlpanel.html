@@ -1671,6 +1671,11 @@ body.cp-win32 #cp-win-controls { display: flex; }
         .pl-store .pl-getrow .vs-btn-primary { padding: 7px 20px; }
         .pl-store .pl-getrow .vs-btn-outline { padding: 7px 16px; font-size: 13px; }
         .pl-store .pl-link { margin-left: auto; font-size: 12px; color: var(--text-dim); text-decoration: none; } .pl-store .pl-link:hover { color: var(--text); text-decoration: underline; }
+        .pl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 6px; } .pl-top button { white-space: nowrap; }
+        .pl-updates { border: 1px solid rgba(216,90,48,.45); background: rgba(216,90,48,.09); border-radius: 10px; padding: 11px 14px; margin: 0 0 16px; font-size: 13px; line-height: 1.5; }
+        .pl-updates.done { border-color: rgba(29,158,117,.45); background: rgba(29,158,117,.09); }
+        .pl-updates p { margin: 0; } .pl-updates strong { font-weight: 600; }
+        .pl-badge.old { border-color: transparent; background: rgba(216,90,48,.13); color: #d85a30; font-weight: 600; }
         .pl-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-dim); white-space: nowrap; }
         .pl-badge.feat { border-color: transparent; background: rgba(29,111,128,.12); color: #1d6f80; font-weight: 600; }
         .pl-badge.ok { border-color: transparent; background: rgba(29,158,117,.12); color: #1d9e75; font-weight: 600; }
@@ -1684,17 +1689,19 @@ body.cp-win32 #cp-win-controls { display: flex; }
         .pl-src { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font-family: var(--font-mono, monospace); font-size: 12px; line-height: 1.5; max-height: 560px; overflow: auto; white-space: pre; tab-size: 4; }
       </style>
       <div id="pl-grid-view">
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px;">
+        <div class="pl-top">
           <h2 style="margin:0;font-size:18px;font-weight:600;">Plugins</h2>
           <div style="flex:1"></div>
           <button type="button" id="pl-install" class="vs-btn-outline" title="Install a plugin from an .ari file (or drop one on this page)">Install…</button>
           <input type="file" id="pl-file-input" accept=".ari,.zip" style="display:none">
+          <button type="button" id="pl-update-all" class="vs-btn-outline" title="Update every plugin that is out of date">Update all</button>
           <button type="button" id="pl-reload" class="vs-btn-outline" title="Look at the plugins folder again">Reload</button>
           <input type="text" id="pl-search" class="vs-input" style="width:240px;" placeholder="Search plugins">
         </div>
         <p style="color:var(--text-dim);font-size:13px;margin:0 0 18px;">
           A plugin connects Ari to something outside, keeps its own settings, and adds the tools she uses there. Open one to switch it on or off, change its settings and read its code.
         </p>
+        <div id="pl-updates" class="pl-updates" role="status" hidden></div>
         <div class="pl-tabs"><button type="button" id="pl-t-installed" class="on">Installed</button><button type="button" id="pl-t-browse">Browse</button></div>
         <div id="pl-list" class="pl-grid"></div>
         <div id="pl-browse" class="pl-store" style="display:none;"></div>
@@ -2008,6 +2015,8 @@ if (window.electronBridge) {
     document.getElementById('cp-win-close').addEventListener('click', () => window.electronBridge.closeWindow());
 }
 switchTab('overview');
+// After the rest of this script has run, as the Plugins page needs it.
+setTimeout(() => location.hash === '#plugins' ? switchTab('plugins') : plCheckUpdates());
 
 // ── customisation: branding ───────────────────────────────
 document.querySelectorAll('.cu-tab').forEach(t => t.addEventListener('click', () => {
@@ -4251,7 +4260,71 @@ async function loadPlugins() {
         return;
     }
     plRender();
+    plCheckUpdates();
 }
+
+// ── Out-of-date plugins ──
+let plOld = [];
+const plNames = list => list.map(u => u.name + ' ' + u.from + ' → ' + u.to).join(', ');
+
+async function plCheckUpdates() {
+    try {
+        const r = await cpFetch('/api/v1/admin/plugins/updates');
+        if (!r.ok) return;
+        plOld = (await r.json()).updates;
+    } catch { return; }
+    plShowUpdates();
+}
+
+// Lines of [bold, rest]; the results of an update stay up until the page is opened again.
+function plNotice(lines, done) {
+    const box = document.getElementById('pl-updates');
+    box.innerHTML = '';
+    box.classList.toggle('done', !!done);
+    lines.forEach(([bold, rest]) => {
+        const p = plEl('p');
+        p.appendChild(plEl('strong', '', bold));
+        p.appendChild(document.createTextNode(rest));
+        box.appendChild(p);
+    });
+    box.hidden = !lines.length;
+}
+
+function plShowUpdates() {
+    const n = plOld.length;
+    document.getElementById('nav-plugins').textContent = n ? 'Plugins (' + n + ')' : 'Plugins';
+    plNotice(n ? [[n + (n === 1 ? ' plugin is' : ' plugins are') + ' out of date: ', plNames(plOld)]] : []);
+    if (plView === null && plMode === 'installed' && plState.length) plGrid();
+}
+
+document.getElementById('pl-update-all').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    b.textContent = 'Checking…';
+    try {
+        const r = await cpFetch('/api/v1/admin/plugins/updates?refresh=true');
+        if (!r.ok) throw new Error();
+        plOld = (await r.json()).updates;
+        plShowUpdates();
+        if (!plOld.length) plNotice([['Every plugin from the store is up to date.', '']], true);
+        else if (confirm('Update ' + plNames(plOld) + '?\n\nEach plugin keeps its settings and stays on or off as it is now. One that is running restarts.')) {
+            b.textContent = 'Updating…';
+            const u = await cpFetch('/api/v1/admin/plugins/updates', { method: 'POST' });
+            if (!u.ok) throw new Error();
+            const { results, plugins } = await u.json();
+            plState = plugins;
+            plCat = null;
+            const good = results.filter(x => !x.error), bad = results.filter(x => x.error);
+            plOld = bad;
+            plShowUpdates();
+            plNotice([...(good.length ? [['Updated: ', plNames(good)]] : []), ...bad.map(x => [x.name + ' kept its old version. ', x.error])], !bad.length);
+            plRender();
+            if (plMode === 'browse') plLoadCatalog(false);
+        }
+    } catch { plNotice([['The update didn\'t finish. ', 'Try again, or look in the log.']]); }
+    b.disabled = false;
+    b.textContent = 'Update all';
+});
 
 function plAll() { return plState; }
 
@@ -4290,7 +4363,9 @@ function plGrid() {
         row.appendChild(plIcon(p));
         const mid = plEl('div');
         mid.style.cssText = 'flex:1;min-width:0;';
-        mid.appendChild(plEl('p', 'pl-name', p.name));
+        const nm = plEl('p', 'pl-name', p.name);
+        if (plOld.some(u => u.id === p.id)) nm.appendChild(plEl('span', 'pl-badge old', 'Out of date'));
+        mid.appendChild(nm);
         const st = plEl('p', 'pl-status');
         st.appendChild(plEl('span', 'pl-dot ' + p.state));
         st.appendChild(plEl('span', '', p.status || ''));

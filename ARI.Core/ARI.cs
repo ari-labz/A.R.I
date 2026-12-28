@@ -192,6 +192,7 @@ public class ARI : BackgroundService, IModuleLifecycle
         AutoUpdate.Start(() => llmModule, lifetime, config.Modules.API.Port, logger, stoppingToken);
 
         logger.LogInformation("ARI is ready.");
+        _ = PluginCatalog.WarnIfOutdatedAsync();
 
         if (moduleTasks.Count > 0)
             await Task.WhenAny(moduleTasks.Concat(new[] { Task.Delay(Timeout.Infinite, stoppingToken) }));
