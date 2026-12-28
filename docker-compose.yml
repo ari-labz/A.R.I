@@ -55,10 +55,12 @@ services:
       start_period: 90s
       retries: 3
 
-  # Optional auto-update: checks the registry and restarts `ari` on its newer image. Remove this service
-  # (or run `docker compose pull && docker compose up -d` yourself) if you prefer to update by hand.
-  # Portainer Business can do the same from its own stack settings instead.
+  # Optional auto-update, off unless COMPOSE_PROFILES=autoupdate: checks for a newer release and restarts `ari` on it.
+  # It needs the Docker socket, which gives it full control of Docker on this machine, and Watchtower is no longer
+  # maintained. To update by hand instead: docker compose pull && docker compose up -d
+  # Portainer Business can also do it from its own stack settings.
   watchtower:
+    profiles: [autoupdate]
     image: containrrr/watchtower:latest
     container_name: ari-watchtower
     restart: unless-stopped
