@@ -48,7 +48,7 @@ Beyond the core pipelines, A·R·I can reach you on **Discord** (servers or DMs)
 
 - **Plugins** from a built-in catalog add abilities, such as drawing pictures and short videos through ComfyUI, web search through SearXNG, and more. Plugins are written against `ARI.Sdk` and installed in one click.
 - **Her own browser**, which she drives and you can watch or take over, full screen and by touch.
-- **Agent tools**: a sandboxed shell, undo for file changes, subagents that work in their own git branch, skills imported from other agents, and MCP servers with one-click presets for calendar and email.
+- **Agent tools**: a shell that asks before risky commands and sandboxes what runs without asking (macOS, and Linux 6.2 or newer; on Windows and older Linux there is no sandbox), undo for file changes, subagents that work in their own git branch, skills imported from other agents, and MCP servers with one-click presets for calendar and email.
 - **Projects** sync between your server and the desktop app, and **Persistent Threads** can keep conversations across restarts if you want them to.
 - **Personas**: create and rename them in the app.
 - **Docker** images run on NVIDIA, AMD and Intel GPUs.

@@ -7,6 +7,13 @@ using Serilog.Core;
 using Serilog.Events;
 using Serilog.Templates;
 
+// Before anything else: this copy was started only to run one of her commands in the Linux sandbox.
+if (ARI.LLM.LinuxSandbox.IsRequest(args))
+{
+    Environment.ExitCode = ARI.LLM.LinuxSandbox.Exec(args);
+    return;
+}
+
 // One file per run and never pruned: a single ARI.log was wiped by the next launch before anyone could read why it crashed.
 string logPath = Path.Combine(Paths.SystemLogs, $"ARI_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.log");
 Shared.LogPath = logPath;

@@ -45,7 +45,7 @@ public class Shell : Tool
         }
         ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled);
         string output = (CallThread?.DesktopBound == true ? RAN_HERE : "") + ProcessRunner.Format(r);
-        return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.REFUSED_NOTE : output;
+        return fenced ? ShellSandbox.Explain(output) : output;
     }
 }
 
@@ -127,7 +127,7 @@ public class RunCode : Tool
                 psi.Environment["PYTHONPATH"] = dir;
             ProcessRunner.Result r = await ProcessRunner.Run(psi, TimeSpan.FromSeconds(Math.Clamp(TimeoutSeconds, 1, 600)), Cancelled, bridge is null ? null : bridge.Answer);
             string output = ProcessRunner.Format(r) + (bridge is { Calls: > 0 } ? $"\n[{bridge.Calls} tool call{(bridge.Calls == 1 ? "" : "s")} made from the program]" : "");
-            return fenced && output.Contains("Operation not permitted", StringComparison.Ordinal) ? output + ShellSandbox.REFUSED_NOTE : output;
+            return fenced ? ShellSandbox.Explain(output) : output;
         }
         catch (System.ComponentModel.Win32Exception) { return $"[Error: {exe} isn't installed on this machine, so {Language} can't run.]"; }
         finally { try { File.Delete(file); } catch { } }

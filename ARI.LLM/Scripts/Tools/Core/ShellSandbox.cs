@@ -23,7 +23,15 @@ internal static class ShellSandbox
         catch { return (true, true); }
     }
 
-    internal static bool Available => OperatingSystem.IsMacOS() && File.Exists(SANDBOX_EXEC) && Settings().Enabled;
+    internal static bool Available
+    {
+        get
+        {
+            (bool enabled, bool network) = Settings();
+            // Landlock can't cut the network off, so with that asked for Linux counts as having no sandbox.
+            return enabled && (OperatingSystem.IsMacOS() ? File.Exists(SANDBOX_EXEC) : LinuxSandbox.Available && network);
+        }
+    }
 
     private static IEnumerable<string> Writable(string cwd, Thread? thread)
     {
@@ -36,6 +44,8 @@ internal static class ShellSandbox
         yield return "/private/tmp";
         yield return "/private/var/folders";
         yield return "/dev";
+        if (OperatingSystem.IsLinux())
+            yield return "/var/tmp";
         // Package managers and build tools write caches here.
         foreach (string rel in new[] { "Library/Caches", ".cache", ".npm", ".nuget", ".dotnet", ".templateengine", ".cargo", ".rustup", ".gradle", ".m2", ".local/share/pnpm", ".bun", "go/pkg", ".local", ".pyenv", ".nvm", ".volta", ".deno", "Library/Python", "Library/pnpm" })
             yield return Path.Combine(home, rel);
@@ -66,6 +76,18 @@ internal static class ShellSandbox
                (network ? "" : "(deny network*)\n(allow network* (remote ip \"localhost:*\"))\n");
     }
 
+    // On Linux only a folder that exists can be allowed, so the everyday ones are made before a tool first needs them.
+    private static readonly string[] linuxCaches = { ".cache", ".npm", ".nuget", ".local" };
+
+    private static LinuxSandbox.Rules LinuxRules(string cwd, Thread? thread)
+    {
+        foreach (string cache in linuxCaches)
+            try { Directory.CreateDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), cache)); } catch { }
+        string server = Path.Combine(Paths.AppData, "Server");
+        return new(Writable(cwd, thread).Distinct().ToArray(),
+                   [Paths.Keys, Paths.Secrets, Path.Combine(server, "Discord.json"), Path.Combine(server, "GitHub.json"), Paths.UsersDb]);
+    }
+
     // A sandboxed command can still read anything, so a page or message that talks her into running one could
     // otherwise print ARI's own keys and passwords. Nothing she builds needs these; an approved command runs unsandboxed.
     internal static string SecretRules()
@@ -84,6 +106,11 @@ internal static class ShellSandbox
     {
         if (!Available)
             return psi;
+        if (OperatingSystem.IsLinux())
+        {
+            LinuxSandbox.Wrap(psi, LinuxRules(psi.WorkingDirectory, thread));
+            return psi;
+        }
         (_, bool network) = Settings();
         string inner = psi.FileName;
         List<string> args = psi.ArgumentList.ToList();
@@ -98,6 +125,12 @@ internal static class ShellSandbox
     }
 
     // So she knows why a write failed.
-    internal const string REFUSED_NOTE = "\n[System: this command ran in the sandbox, which only lets it write in this conversation's folder, its scratchpad and temp folders. " +
+    private const string REFUSED_NOTE = "\n[System: this command ran in the sandbox, which only lets it write in this conversation's folder, its scratchpad and temp folders. " +
                                         "If it needs to write somewhere else, tell the owner and ask; approving the command when asked runs it outside the sandbox.]";
+
+    internal static string Explain(string output)
+    {
+        string refused = OperatingSystem.IsLinux() ? "Permission denied" : "Operation not permitted";
+        return output.Contains(refused, StringComparison.OrdinalIgnoreCase) ? output + REFUSED_NOTE : output;
+    }
 }
