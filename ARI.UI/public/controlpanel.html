@@ -4570,7 +4570,14 @@ function plPage(p, box) {
         if (!r.ok) return;
         const css = getComputedStyle(document.documentElement);
         const vars = ['--text', '--text-dim', '--border', '--main-bg', '--accent'].map(v => v + ':' + css.getPropertyValue(v)).join(';');
-        frame.srcdoc = '<style>:root{' + vars + '}body{margin:0;color:var(--text);font:13px ' + getComputedStyle(document.body).fontFamily + '}</style>' + await r.text();
+        const page = '<style>:root{' + vars + '}body{margin:0;color:var(--text);font:13px ' + getComputedStyle(document.body).fontFamily + '}</style>' + await r.text();
+        // The frame page's policy lets the plugin's script run, which this page's own doesn't. It says when it is ready.
+        window.addEventListener('message', function ready(e) {
+            if (e.source !== frame.contentWindow || !e.data || !e.data.ariVisualFrameReady) return;
+            window.removeEventListener('message', ready);
+            frame.contentWindow.postMessage({ ariVisualDocument: page }, '*');
+        });
+        frame.src = '/visual-frame.html?v=1';
     });
 }
 window.addEventListener('message', async e => {
