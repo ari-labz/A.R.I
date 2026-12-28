@@ -40,6 +40,22 @@ public class PluginsController : ControllerBase
         return Ok(new { message = await plugin.RunActionAsync(key) });
     }
 
+    [HttpGet("{id}/page")]
+    public IActionResult Page(string id) =>
+        PluginRegistry.Find(id) is LLM.ScriptPlugin { PageHtml: { } html } ? Content(html, "text/plain; charset=utf-8") : NotFound(new { error = "That plugin has no page." });
+
+    // Only while the plugin is switched on: its page manages what the running plugin uses.
+    [HttpPost("{id}/page/{request}")]
+    public async Task<IActionResult> PageRequest(string id, string request, [FromBody] JsonElement body)
+    {
+        if (PluginRegistry.Find(id) is not LLM.ScriptPlugin { HasPage: true } plugin)
+            return NotFound(new { error = "That plugin has no page." });
+        if (plugin.State != PluginState.Running)
+            return BadRequest(new { error = $"Switch {plugin.Name} on to use its page." });
+        try { return Ok(new { data = await plugin.PageRequestAsync(request, body) }); }
+        catch (Exception e) { return BadRequest(new { error = e.Message }); }
+    }
+
     // The ones that ship with ARI can't be removed.
     [HttpDelete("{id}")]
     public async Task<IActionResult> Remove(string id)
@@ -155,6 +171,7 @@ public class PluginsController : ControllerBase
         hasIcon = p.Icon is { Length: > 0 },
         removable = p is LLM.ScriptPlugin || LLM.CompiledPlugins.IsInstalled(p.Id),
         exportable = p is LLM.ScriptPlugin,
+        hasPage = p is LLM.ScriptPlugin { HasPage: true },
         version = LLM.CompiledPlugins.VersionOf(p.Id) ?? LLM.ScriptPlugins.VersionOf(p.Id),
         tools = p is LLM.IToolProvider tp ? tp.Tools.Select(t => new { name = t.Name, description = t.Description }) : [],
         toolsDescription = (p as LLM.IToolProvider)?.ToolsDescription,

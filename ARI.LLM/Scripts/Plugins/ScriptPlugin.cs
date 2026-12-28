@@ -92,6 +92,16 @@ public abstract class ScriptPlugin : IPlugin, IToolProvider
     /// <summary>Runs when the owner presses one of <see cref="Actions"/>. Return what to show them.</summary>
     protected virtual Task<string> OnAction(string key) => Task.FromResult($"{Name} has no action called {key}.");
 
+    /// <summary>A plugin with a page.html in its folder gets its own page in the control panel. The page asks for things by name and
+    /// this answers: return anything that turns into JSON, or throw to show the owner the message. Optional.</summary>
+    protected virtual Task<object?> OnPageRequest(string request, JsonElement body) => throw new Exception($"{Name}'s page has no request called {request}.");
+
+    public Task<object?> PageRequestAsync(string request, JsonElement body) => OnPageRequest(request, body);
+
+    public string? PageHtml => File.Exists(Path.Combine(folder, ScriptPlugins.PAGE_FILE)) ? File.ReadAllText(Path.Combine(folder, ScriptPlugins.PAGE_FILE)) : null;
+
+    public bool HasPage => File.Exists(Path.Combine(folder, ScriptPlugins.PAGE_FILE));
+
     public async Task<string?> StartAsync()
     {
         if (!Enabled || State == PluginState.Running)
