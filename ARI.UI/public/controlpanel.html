@@ -4554,6 +4554,40 @@ async function plPatch(id, body) {
     return { ok: r.ok, data: d };
 }
 
+// A plugin's own page, in a sandboxed frame: it has no token and no way into this page, and asks for things by message.
+let plFrame = null, plFrameId = null;
+function plPage(p, box) {
+    const sec = plEl('div', 'pl-section');
+    const frame = plEl('iframe');
+    frame.sandbox = 'allow-scripts';
+    frame.title = p.name;
+    frame.style.cssText = 'width:100%;height:200px;border:none;display:block;';
+    sec.appendChild(frame);
+    box.appendChild(sec);
+    plFrame = frame;
+    plFrameId = p.id;
+    cpFetch('/api/v1/admin/plugins/' + encodeURIComponent(p.id) + '/page').then(async r => {
+        if (!r.ok) return;
+        const css = getComputedStyle(document.documentElement);
+        const vars = ['--text', '--text-dim', '--border', '--main-bg', '--accent'].map(v => v + ':' + css.getPropertyValue(v)).join(';');
+        frame.srcdoc = '<style>:root{' + vars + '}body{margin:0;color:var(--text);font:13px ' + getComputedStyle(document.body).fontFamily + '}</style>' + await r.text();
+    });
+}
+window.addEventListener('message', async e => {
+    if (!plFrame || e.source !== plFrame.contentWindow || !e.data) return;
+    const m = e.data;
+    if (m.ari === 'height') { plFrame.style.height = Math.min(Math.max(+m.height || 0, 100), 6000) + 'px'; return; }
+    if (m.ari !== 'request') return;
+    let reply = { ari: 'reply', n: m.n, ok: false, error: 'That failed.' };
+    try {
+        const r = await cpFetch('/api/v1/admin/plugins/' + encodeURIComponent(plFrameId) + '/page/' + encodeURIComponent(m.request),
+            { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m.body || {}) });
+        const d = await r.json().catch(() => ({}));
+        reply = { ari: 'reply', n: m.n, ok: r.ok, data: d.data, error: d.error || (r.ok ? '' : 'That failed.') };
+    } catch { }
+    e.source.postMessage(reply, '*');
+});
+
 function plDetail(p, box) {
     const sw = plEl('input', 'pl-switch');
     sw.type = 'checkbox';
@@ -4576,6 +4610,8 @@ function plDetail(p, box) {
     card.style.padding = '20px 22px';
     card.appendChild(plHeader(p, sw));
     box.appendChild(card);
+
+    if (p.hasPage) plPage(p, box);
 
     if (p.actions.length) {
         const sec = plEl('div', 'pl-section');

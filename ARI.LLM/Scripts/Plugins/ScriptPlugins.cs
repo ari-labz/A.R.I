@@ -139,6 +139,7 @@ public static class ScriptPlugins
 
     public const string ICON_FILE = "icon.png";
     public const string MANIFEST_FILE = "manifest.json";
+    public const string PAGE_FILE = "page.html";
     private const int MAX_FILES = 60, MaxPackageBytes = 5_000_000, MaxFilesCompiled = 2000;
 
     public static PluginManifest? ReadManifest(string folder)
@@ -171,6 +172,8 @@ public static class ScriptPlugins
             Add(MANIFEST_FILE, JsonSerializer.SerializeToUtf8Bytes(manifest, new JsonSerializerOptions { WriteIndented = true }));
             if (File.Exists(Path.Combine(dir, ICON_FILE)))
                 Add(ICON_FILE, File.ReadAllBytes(Path.Combine(dir, ICON_FILE)));
+            if (File.Exists(Path.Combine(dir, PAGE_FILE)))
+                Add(PAGE_FILE, File.ReadAllBytes(Path.Combine(dir, PAGE_FILE)));
             foreach (string f in Directory.GetFiles(dir, "*.cs").OrderBy(f => f))
                 Add(Path.GetFileName(f), File.ReadAllBytes(f));
         }
@@ -240,8 +243,8 @@ public static class ScriptPlugins
             if (e.FullName.EndsWith('/'))
                 continue;
             string name = e.FullName;
-            if (name != MANIFEST_FILE && name != ICON_FILE && !fileRx.IsMatch(name))
-                return (null, $"A plugin package holds only manifest.json, icon.png and .cs files. This one has \"{name}\".");
+            if (name != MANIFEST_FILE && name != ICON_FILE && name != PAGE_FILE && !fileRx.IsMatch(name))
+                return (null, $"A plugin package holds only manifest.json, icon.png, page.html and .cs files. This one has \"{name}\".");
             if ((total += e.Length) > MaxPackageBytes)
                 return (null, "That package unpacks to too much.");
             using Stream s = e.Open();
@@ -265,12 +268,12 @@ public static class ScriptPlugins
         if (had)
         {
             Directory.CreateDirectory(backup);
-            foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase)))
+            foreach (string f in PackageFiles(dir))
                 File.Copy(f, Path.Combine(backup, Path.GetFileName(f)));
         }
         try
         {
-            foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase)))
+            foreach (string f in PackageFiles(dir))
                 File.Delete(f);
             foreach ((string name, byte[] data) in files)
                 await File.WriteAllBytesAsync(Path.Combine(dir, name), data);
@@ -281,7 +284,7 @@ public static class ScriptPlugins
             string why = failed.TryGetValue(id, out List<ToolDiagnostic>? d) ? d.FirstOrDefault(x => x.Severity == "Error")?.Message ?? "it didn't compile" : "it didn't load";
             if (had)
             {
-                foreach (string f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("settings.json", StringComparison.OrdinalIgnoreCase)))
+                foreach (string f in PackageFiles(dir))
                     File.Delete(f);
                 foreach (string f in Directory.GetFiles(backup))
                     File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
@@ -296,6 +299,10 @@ public static class ScriptPlugins
         }
         finally { try { if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true); } catch { } }
     }
+
+    // What a package owns, and so what an update replaces. Everything else the plugin or its owner wrote there stays.
+    private static IEnumerable<string> PackageFiles(string dir) => Directory.GetFiles(dir).Where(f =>
+        Path.GetFileName(f) is var n && (n.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || n is MANIFEST_FILE or ICON_FILE or PAGE_FILE));
 
     private static ScriptPluginInfo Info(string id)
     {
