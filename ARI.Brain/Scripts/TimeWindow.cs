@@ -82,7 +82,8 @@ public readonly record struct TimeWindow(DateOnly From, DateOnly To)
                 case "weekend":
                 {
                     DateOnly sat = today.AddDays(-(((int)today.DayOfWeek + 1) % 7));
-                    if (previous && sat.AddDays(1) >= today) sat = sat.AddDays(-7);
+                    if (previous && sat.AddDays(1) >= today)
+                        sat = sat.AddDays(-7);
                     return new(sat, sat.AddDays(1));
                 }
                 case "week":

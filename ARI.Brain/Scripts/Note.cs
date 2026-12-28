@@ -65,12 +65,12 @@ public class Note
     // When the thing the note is about took place (not when it was learned), so "last month" can find it.
     public (DateOnly From, DateOnly To)? Happened => ParseHappened(Parse(File.ReadAllText(AbsolutePath)).Happened);
 
-    // "2026-03-14", "2026-03" (the whole month) or "2026-03-01..2026-03-14".
     /// <summary>When it happened, in words ("12 December 2026", "3–5 October 2026"), or null if undated.</summary>
     public string? HappenedText => Happened is not { } h ? null
         : h.From == h.To ? h.From.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)
         : $"{h.From.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} to {h.To.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
 
+    // "2026-03-14", "2026-03" (the whole month) or "2026-03-01..2026-03-14".
     public static (DateOnly From, DateOnly To)? ParseHappened(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -84,13 +84,13 @@ public class Note
                 return (m, m.AddMonths(1).AddDays(-1));
             return null;
         }
-        var first = One(parts[0]);
+        (DateOnly From, DateOnly To)? first = One(parts[0]);
         if (first is null)
             return null;
         if (parts.Length == 1)
             return first;
-        var last = One(parts[1]);
-        return last is null || last.Value.Item2 < first.Value.Item1 ? first : (first.Value.Item1, last.Value.Item2);
+        (DateOnly From, DateOnly To)? last = One(parts[1]);
+        return last is null || last.Value.To < first.Value.From ? first : (first.Value.From, last.Value.To);
     }
 
     internal Note(long id, string title, string path, IReadOnlyList<string> aliases, IReadOnlyList<string> keywords)

@@ -18,7 +18,7 @@ internal sealed class MemoriesOn : Tool
         function = new
         {
             name        = "memories_on",
-            description = "Everything the brain holds for one calendar day: that day's conversation log, the notes written that day, and notes that mention the date. Use it for questions about a particular day (\"what was I doing on 20 Feb 2025?\").",
+            description = "Everything the brain holds for one calendar day: that day's conversation log, what happened that day, the notes written that day, and notes that mention the date. Use it for questions about a particular day (\"what was I doing on 20 Feb 2025?\").",
             parameters  = new
             {
                 type       = "object",
@@ -43,28 +43,33 @@ internal sealed class MemoriesOn : Tool
             sb.AppendLine("\nCONVERSATION LOG:\n" + log.Content.Trim());
 
         string iso = day.ToString("yyyy-MM-dd");
-        List<string> written = new();
+        List<string> written = new(), happened = new();
+        DateOnly asked = DateOnly.FromDateTime(day);
         foreach (string title in Brain.GetTitles())
         {
             if (Brain.GetNote(title) is not { } note)
                 continue;
+            if (note.Happened is { } when && when.From <= asked && asked <= when.To)
+                happened.Add(note.Name);
             string file = Path.Combine(Brain.VaultRoot, note.Path.EndsWith(".md") ? note.Path : note.Path + ".md");
             if (!File.Exists(file))
                 continue;
             if (created.Match(File.ReadAllText(file)) is { Success: true } m && m.Groups[1].Value == iso)
                 written.Add(note.Name);
         }
+        if (happened.Count > 0)
+            sb.AppendLine("\nHAPPENED THAT DAY:\n" + string.Join("\n", happened.Select(n => "- " + n)));
         if (written.Count > 0)
             sb.AppendLine("\nNOTES WRITTEN THAT DAY:\n" + string.Join("\n", written.Select(n => "- " + n)));
 
         int dd = day.Day;
         string suffix = dd is >= 11 and <= 13 ? "th" : (dd % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
         string[] terms = [iso, $"{dd}{suffix} {day:MMMM yyyy}", $"{dd} {day:MMM yyyy}", $"{dd} {day:MMMM yyyy}"];
-        List<string> mentioning = terms.SelectMany(t => Brain.Search([t], 6)).Select(r => r.Note.Name).Distinct().Except(written).Take(8).ToList();
+        List<string> mentioning = terms.SelectMany(t => Brain.Search([t], 6)).Select(r => r.Note.Name).Distinct().Except(written).Except(happened).Take(8).ToList();
         if (mentioning.Count > 0)
             sb.AppendLine("\nNOTES THAT MENTION THE DATE:\n" + string.Join("\n", mentioning.Select(n => "- " + n)));
 
-        if (written.Count == 0 && mentioning.Count == 0 && sb.ToString().Count(c => c == '\n') <= 1)
+        if (happened.Count == 0 && written.Count == 0 && mentioning.Count == 0 && sb.ToString().Count(c => c == '\n') <= 1)
             sb.AppendLine("\nNothing is stored for that day.");
         return Task.FromResult<ToolResult>(sb.ToString().TrimEnd());
     }

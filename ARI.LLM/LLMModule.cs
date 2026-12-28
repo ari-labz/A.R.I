@@ -1426,8 +1426,16 @@ public class LLMModule : ILLMModule, IDisposable
                     continue;
                 if (Engram.QueuedSnapshots().FirstOrDefault() is not { } file)
                 {
-                    if (Engram.QueuedReplays().FirstOrDefault() is { } replay) { if (!await e.RunReplay(replay, IdleForMemory)) await Task.Delay(TimeSpan.FromMinutes(1)); }
-                    else if (Engram.QueuedReworks().FirstOrDefault() is { } job) { if (!await e.RunRework(job, IdleForMemory)) await Task.Delay(TimeSpan.FromMinutes(1)); }
+                    if (Engram.QueuedReplays().FirstOrDefault() is { } replay)
+                    {
+                        if (!await e.RunReplay(replay, IdleForMemory))
+                            await Task.Delay(TimeSpan.FromMinutes(1));
+                    }
+                    else if (Engram.QueuedReworks().FirstOrDefault() is { } job)
+                    {
+                        if (!await e.RunRework(job, IdleForMemory))
+                            await Task.Delay(TimeSpan.FromMinutes(1));
+                    }
                     // Last in line: answers are rebuilt only once the brain has stopped changing.
                     else if (Memory.Current is { } memory)
                         await StandingAnswers.RefreshOne(memory, IdleForMemory);
