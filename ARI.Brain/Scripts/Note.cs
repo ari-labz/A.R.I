@@ -18,6 +18,9 @@ public class Note
     private static readonly Regex typeLine = new(@"^type: (.+)$", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex sensitiveLine = new(@"^sensitive: true$", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex createdLine = new(@"^created: (\S+)$", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex updatedLine = new(@"^updated: (\S+)$", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex confirmedLine = new(@"^confirmed: (\d+)$", RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex happenedLine = new(@"^happened: (\S+)$", RegexOptions.Multiline | RegexOptions.Compiled);
     private static readonly Regex quotedValue = new(@"""((?:[^""\\]|\\.)*)""", RegexOptions.Compiled);
 
     private static readonly Regex thoughtHeader = new(@"^\s*>\s*\[!ari-thought\]\s*(.*)$", RegexOptions.Compiled);
@@ -52,7 +55,43 @@ public class Note
     private string AbsolutePath => System.IO.Path.Combine(Brain.VaultRoot, Path);
 
     internal record ParsedThought(string Kind, string SpanText, string Comment, string Confidence, string Created);
-    internal record Parsed(string Body, IReadOnlyList<string> AliasList, IReadOnlyList<string> KeywordList, DateTime? Created, string? Type, bool IsSensitive);
+    internal record Parsed(string Body, IReadOnlyList<string> AliasList, IReadOnlyList<string> KeywordList, DateTime? Created, string? Type, bool IsSensitive,
+        DateTime? Updated = null, int Confirmed = 1, string? Happened = null);
+
+    // When the note was last written. Recall leans a little towards fresh notes.
+    public DateTime? UpdatedUtc => Parse(File.ReadAllText(AbsolutePath)).Updated;
+    // How many separate days a sweep wrote to this note again: a fact said once is weaker than one that keeps coming up.
+    public int Confirmed => Parse(File.ReadAllText(AbsolutePath)).Confirmed;
+    // When the thing the note is about took place (not when it was learned), so "last month" can find it.
+    public (DateOnly From, DateOnly To)? Happened => ParseHappened(Parse(File.ReadAllText(AbsolutePath)).Happened);
+
+    // "2026-03-14", "2026-03" (the whole month) or "2026-03-01..2026-03-14".
+    /// <summary>When it happened, in words ("12 December 2026", "3–5 October 2026"), or null if undated.</summary>
+    public string? HappenedText => Happened is not { } h ? null
+        : h.From == h.To ? h.From.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)
+        : $"{h.From.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} to {h.To.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}";
+
+    public static (DateOnly From, DateOnly To)? ParseHappened(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        string[] parts = value.Trim().Split("..", 2);
+        (DateOnly, DateOnly)? One(string v)
+        {
+            if (DateOnly.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly d))
+                return (d, d);
+            if (DateOnly.TryParseExact(v + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly m))
+                return (m, m.AddMonths(1).AddDays(-1));
+            return null;
+        }
+        var first = One(parts[0]);
+        if (first is null)
+            return null;
+        if (parts.Length == 1)
+            return first;
+        var last = One(parts[1]);
+        return last is null || last.Value.Item2 < first.Value.Item1 ? first : (first.Value.Item1, last.Value.Item2);
+    }
 
     internal Note(long id, string title, string path, IReadOnlyList<string> aliases, IReadOnlyList<string> keywords)
     {
@@ -294,6 +333,9 @@ public class Note
         DateTime? created = null;
         string? type = null;
         bool isSensitive = false;
+        DateTime? updated = null;
+        int confirmed = 1;
+        string? happened = null;
 
         Match frontmatter = frontmatterBlock.Match(raw);
         // An unterminated fence would otherwise silently read as "no frontmatter" with no signal — warn instead.
@@ -321,13 +363,23 @@ public class Note
             Match createdMatch = createdLine.Match(head);
             if (createdMatch.Success && DateTime.TryParse(createdMatch.Groups[1].Value, null, DateTimeStyles.AdjustToUniversal, out DateTime parsed))
                 created = parsed;
+            Match updatedMatch = updatedLine.Match(head);
+            if (updatedMatch.Success && DateTime.TryParse(updatedMatch.Groups[1].Value, null, DateTimeStyles.AdjustToUniversal, out DateTime upd))
+                updated = upd;
+            Match confirmedMatch = confirmedLine.Match(head);
+            if (confirmedMatch.Success && int.TryParse(confirmedMatch.Groups[1].Value, out int c) && c > 0)
+                confirmed = c;
+            Match happenedMatch = happenedLine.Match(head);
+            if (happenedMatch.Success && ParseHappened(happenedMatch.Groups[1].Value) is not null)
+                happened = happenedMatch.Groups[1].Value.Trim();
         }
-        return new Parsed(body, aliases, keywords, created, type, isSensitive);
+        return new Parsed(body, aliases, keywords, created, type, isSensitive, updated, confirmed, happened);
     }
 
     // Written to a temp file and renamed, so a crash never leaves a half-written note. Unset type, created, keywords and
     // sensitivity keep the note's existing values, so a rewrite for another reason never strips them.
-    internal static void Write(string relativePath, string body, IReadOnlyList<string> aliases, DateTime? created, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null)
+    internal static void Write(string relativePath, string body, IReadOnlyList<string> aliases, DateTime? created, string? type = null, IReadOnlyList<string>? keywords = null, bool? isSensitive = null,
+        int? confirmed = null, string? happened = null)
     {
         string file = System.IO.Path.Combine(Brain.VaultRoot, relativePath);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
@@ -339,6 +391,8 @@ public class Note
             created ??= existing.Created;
             keywords ??= existing.KeywordList;
             isSensitive ??= existing.IsSensitive;
+            confirmed ??= existing.Confirmed;
+            happened ??= existing.Happened;
         }
 
         StringBuilder content = new();
@@ -353,6 +407,10 @@ public class Note
             content.AppendLine("sensitive: true");
         content.AppendLine($"created: {(created ?? DateTime.UtcNow).ToString(TIMESTAMP_FORMAT)}");
         content.AppendLine($"updated: {DateTime.UtcNow.ToString(TIMESTAMP_FORMAT)}");
+        if (confirmed is > 1)
+            content.AppendLine($"confirmed: {confirmed}");
+        if (!string.IsNullOrWhiteSpace(happened) && ParseHappened(happened) is not null)
+            content.AppendLine($"happened: {happened.Trim()}");
         content.AppendLine("---");
         content.Append(body.TrimEnd());
         content.AppendLine();

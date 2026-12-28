@@ -30,7 +30,7 @@ internal sealed class EditMemory : Tool
         function = new
         {
             name        = "edit_memory",
-            description = "Change lines of an existing brain note by the line numbers recall_memory shows: start_line, end_line, new_string replaces those lines (empty new_string deletes them); insert_after, new_string adds lines after that line (0 = at the top) without replacing any. The result shows the note again with fresh line numbers: use those for your next edit, never numbers from before it. (old_string, an exact unique piece of the text, still works when you have no line numbers.) Optionally rename the note, retype it, or change its alias/keyword/sensitivity fields in the same call — omitted fields are left as they are. Fails with guidance if old_string isn't found, matches more than once, or the note doesn't exist. To keep a picture from this conversation, write ![[its exact file name]] in the text with a line under it saying what it shows: the picture is copied into the brain, and that line is how it is found later. Commits to the brain git repo immediately.",
+            description = "Change lines of an existing brain note by the line numbers recall_memory shows: start_line, end_line, new_string replaces those lines (empty new_string deletes them); insert_after, new_string adds lines after that line (0 = at the top) without replacing any. The result shows the note again with fresh line numbers: use those for your next edit, never numbers from before it. (old_string, an exact unique piece of the text, still works when you have no line numbers.) When a fact that was true has changed (a new job, a plan dropped, a different favourite), don't erase it: write the new fact and keep the old as \"(previously: <old>, until <date>)\" on the same line, so the change stays findable. A fact that was simply wrong is replaced. Optionally rename the note, retype it, or change its alias/keyword/sensitivity fields in the same call — omitted fields are left as they are. Fails with guidance if old_string isn't found, matches more than once, or the note doesn't exist. To keep a picture from this conversation, write ![[its exact file name]] in the text with a line under it saying what it shows: the picture is copied into the brain, and that line is how it is found later. Commits to the brain git repo immediately.",
             parameters  = new
             {
                 type       = "object",
@@ -47,6 +47,7 @@ internal sealed class EditMemory : Tool
                     type           = new { type = "string", description = "Node type, e.g. 'hub', 'person', 'project'. Omit to leave unchanged." },
                     keywords       = new { type = "array", items = new { type = "string" }, description = "Full replacement keyword list. Omit to leave unchanged. Keywords starting with # are mood anchors: the mood or context the note belongs to, e.g. #intimate, #work, #late-night. In a conversation where a mood is active, notes sharing it come up first." },
                     is_sensitive   = new { type = "boolean", description = "True if the note is entirely about a user's private life. For a note that's mostly ordinary with just one sensitive line or section, leave this unchanged and mark that span with a `> [!sensitive]` callout in new_string instead. Omit to leave unchanged." },
+                    happened       = new { type = "string", description = "When the thing this note is about took place, if it's an event or a dated fact: 2026-03-14, 2026-03 for a whole month, or 2026-03-01..2026-03-14. Use the message timestamps to work out dates like \"yesterday\". Not the day you learned it. Omit when it has no date." },
                     commit_message = new { type = "string", description = "One-line summary of what changed and why (e.g. 'Add job change — confirmed new role starts next month')." }
                 },
                 required = new[] { "name", "new_string", "commit_message" }
@@ -164,12 +165,16 @@ internal sealed class EditMemory : Tool
 
         Note existing = Brain.GetNote(name)!;
         string oldPath = existing.Path;
+        DateTime? lastWritten = existing.UpdatedUtc;
 
         Note note;
         List<string> repointed = new();
         try { note = Brain.PatchNote(name, oldString, newString, aliases, newName, type, keywords, isSensitive, repointed); }
         catch (Exception ex) { return Fail($"Failed to edit note: {ex.Message}"); }
 
+        string? happened = root.TryGetProperty("happened", out JsonElement hp) && hp.ValueKind == JsonValueKind.String ? hp.GetString() : null;
+        string dateNote = Brain.Stamp(note.Name, lastWritten, happened) ? "" : $"\n'happened' wasn't a date I could read ({happened}); use 2026-03-14, 2026-03 or 2026-03-01..2026-03-14.";
+        note = Brain.GetNote(note.Name) ?? note;
         // A rename also repoints [[oldTitle]] in every referrer — stage those too, not just the note.
         List<string> touched = new(pictures) { note.Path };
         if (note.Path != oldPath)
@@ -177,7 +182,7 @@ internal sealed class EditMemory : Tool
         touched.AddRange(repointed);
         string commitResult = BrainGit.Commit(Brain.VaultRoot, commitMessage, touched.ToArray());
         string after2 = byLines ? $"\nThe note now reads (line numbers have changed; use these):\n{Numbered(note.Content)}" : "";
-        return Task.FromResult<ToolResult>($"Updated '{note.Title}' at {note.Path}.\n{commitResult}{after2}");
+        return Task.FromResult<ToolResult>($"Updated '{note.Title}' at {note.Path}.\n{commitResult}{dateNote}{after2}");
     }
 
     private static int Occurrences(string body, string part)

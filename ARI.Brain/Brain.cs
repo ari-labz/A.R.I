@@ -50,6 +50,9 @@ public static class Brain
     private static (int Count, DateTime Newest) lastIndexed;
     public static DateTime LastIndexedUtc { get; private set; }
 
+    // When any note was last written; standing answers older than this are out of date.
+    public static DateTime LatestNoteUpdateUtc() => Database.NoteFacts().Values.Select(f => f.Updated).DefaultIfEmpty(DateTime.MinValue).Max();
+
     // Safe at any time, since the index is disposable; an unreadable note is skipped rather than failing the rebuild.
     public static IndexStats Index()
     {
@@ -311,15 +314,63 @@ public static class Brain
         return paths;
     }
 
-    public static RecallResult Recall(IReadOnlyList<string> terms, int hopLimit = 3, int seedNearLimit = 25, int topLimit = 25)
+    // Four searches, each good at a different miss, merged by rank so none drowns the others (reciprocal rank fusion):
+    //   words    — the keyword search, with notes near the best hits and on paths between the terms;
+    //   meaning  — the closest notes by embedding, found by the caller (it is async and may time out);
+    //   links    — notes linked from the top hits of either, so a related note with none of the words still comes up;
+    //   time     — when the message names a time, the day notes and events from then.
+    // Then small nudges: fresher, more often confirmed and closer to the asked time rank a little higher (at most about ±25%).
+    public static RecallResult Recall(IReadOnlyList<string> terms, int hopLimit = 3, int seedNearLimit = 25, int topLimit = 25,
+        IReadOnlyList<(Note Note, double Similarity)>? meaning = null, TimeWindow? window = null, DateTime? nowUtc = null)
     {
-        if (terms.Count == 0)
+        meaning ??= [];
+        if (terms.Count == 0 && meaning.Count == 0 && window is null)
             return new RecallResult(new List<SearchResult>(), new List<RecallPath>());
+        DateTime now = nowUtc ?? DateTime.UtcNow;
+        Dictionary<long, List<long>> links = Database.Links();
 
+        (List<SearchResult> words, List<RecallPath> paths) = terms.Count > 0 ? WordSearch(terms, hopLimit, seedNearLimit, links) : (new(), new());
+        List<Note> byMeaning = meaning.Select(m => m.Note).DistinctBy(n => n.id).ToList();
+        Dictionary<long, Database.Facts> facts = Database.NoteFacts();
+        List<Note> byLinks = LinkedTo(words.Take(LINK_SEEDS).Select(w => w.Note).Concat(byMeaning.Take(LINK_SEEDS)), links);
+        List<Note> byTime = window is { } w0 ? FromThen(w0, facts) : new();
+
+        Dictionary<long, double> fused = new();
+        Dictionary<long, Note> notes = new();
+        void Add(IEnumerable<Note> ranked)
+        {
+            int rank = 0;
+            foreach (Note n in ranked.Take(FUSION_DEPTH))
+            {
+                rank++;
+                fused[n.id] = fused.GetValueOrDefault(n.id) + 1.0 / (RRF_K + rank);
+                notes.TryAdd(n.id, n);
+            }
+        }
+        Add(words.Select(r => r.Note));
+        Add(byMeaning);
+        Add(byLinks);
+        Add(byTime);
+
+        Dictionary<long, int> termsMatched = words.ToDictionary(r => r.Note.id, r => r.TermsMatched);
+        List<SearchResult> ranked = fused
+            .Select(kv => new SearchResult(notes[kv.Key], kv.Value * Nudge(notes[kv.Key], facts.GetValueOrDefault(kv.Key), now, window), termsMatched.GetValueOrDefault(kv.Key)))
+            .OrderByDescending(r => r.Score).ThenByDescending(r => r.TermsMatched)
+            .Take(topLimit)
+            .ToList();
+        return new RecallResult(ranked, paths);
+    }
+
+    private const int RRF_K = 60;
+    private const int FUSION_DEPTH = 50;
+    private const int LINK_SEEDS = 5;
+
+    // The old keyword recall, now one voice of four: direct hits, hits near them, a bonus for lying on a path between terms.
+    private static (List<SearchResult> Words, List<RecallPath> Paths) WordSearch(IReadOnlyList<string> terms, int hopLimit, int seedNearLimit, Dictionary<long, List<long>> links)
+    {
         // A note scores the same wherever the search starts, so it is searched for once and each starting point only filters.
         List<SearchResult> everyHit = Search(terms, int.MaxValue);
         List<SearchResult> directResults = everyHit.Take(seedNearLimit).ToList();
-        Dictionary<long, List<long>> links = Database.Links();
 
         List<SearchResult> indirectResults = new();
         foreach (SearchResult seed in directResults)
@@ -328,15 +379,57 @@ public static class Brain
             indirectResults.AddRange(everyHit.Where(hit => near.ContainsKey(hit.Note.id)).Take(seedNearLimit));
         }
 
-        List<SearchResult> combinedResults = new();
-        combinedResults.AddRange(directResults);
-        combinedResults.AddRange(indirectResults);
-        List<SearchResult> allResults = Dedup(combinedResults);
-
+        List<SearchResult> allResults = Dedup(directResults.Concat(indirectResults));
         (List<SearchResult> boosted, List<RecallPath> paths) = Pathfind(terms, hopLimit, allResults, links);
+        return (boosted.OrderByDescending(c => c.Score).ThenByDescending(c => c.TermsMatched).ToList(), paths);
+    }
 
-        List<SearchResult> ranked = boosted.OrderByDescending(c => c.Score).ThenByDescending(c => c.TermsMatched).Take(topLimit).ToList();
-        return new RecallResult(ranked, paths);
+    // Linked from the most seeds first; a hub linked to everything counts for less (1/sqrt of its link count).
+    private static List<Note> LinkedTo(IEnumerable<Note> seeds, Dictionary<long, List<long>> links)
+    {
+        HashSet<long> seedIds = seeds.Select(n => n.id).ToHashSet();
+        Dictionary<long, double> score = new();
+        foreach (long seed in seedIds)
+            foreach (long next in links.GetValueOrDefault(seed) ?? [])
+                if (!seedIds.Contains(next))
+                    score[next] = score.GetValueOrDefault(next) + 1.0 / Math.Sqrt(Math.Max(1, links.GetValueOrDefault(next)?.Count ?? 1));
+        return score.OrderByDescending(kv => kv.Value).Take(FUSION_DEPTH).Select(kv => Database.NoteById(kv.Key)).ToList();
+    }
+
+    // Day notes inside the window and notes whose subject happened in it, closest first.
+    private static List<Note> FromThen(TimeWindow window, Dictionary<long, Database.Facts> facts)
+    {
+        List<(long Id, double Closeness)> hits = new();
+        foreach ((long id, Database.Facts f) in facts)
+        {
+            if (f.From is { } from && f.To is { } to && window.Closeness(from, to) > 0)
+                hits.Add((id, window.Closeness(from, to)));
+        }
+        for (DateOnly d = window.From; d <= window.To && d.DayNumber - window.From.DayNumber < 62; d = d.AddDays(1))
+            if (GetNote(DailyNoteName(d.ToDateTime(TimeOnly.MinValue))) is { } day)
+                hits.Add((day.id, 1));
+        return hits.OrderByDescending(h => h.Closeness).Select(h => h.Id).Distinct().Take(FUSION_DEPTH).Select(Database.NoteById).ToList();
+    }
+
+    private static readonly Regex dailyTitle = new(@"^(\d{1,2})(?:st|nd|rd|th) ([A-Za-z]+) (\d{4})$", RegexOptions.Compiled);
+
+    // The same nudges as the paper this follows: recency ±10%, time asked about ±10%, confirmations ±5%.
+    internal static double Nudge(Note note, Database.Facts f, DateTime now, TimeWindow? window)
+    {
+        double recency = f.Updated == DateTime.MinValue ? 0.5 : Math.Clamp(1 - (now - f.Updated).TotalDays / 365.0, 0.1, 1.0);
+        double proof = Math.Clamp(0.5 + Math.Log(Math.Max(1, f.Confirmed)) / 10.0, 0, 1);
+        double nudge = (1 + 0.2 * (recency - 0.5)) * (1 + 0.1 * (proof - 0.5));
+        if (window is { } w)
+        {
+            double when = 0.5;
+            if (f.From is { } from && f.To is { } to)
+                when = w.Closeness(from, to);
+            else if (dailyTitle.Match(note.Title) is { Success: true } m
+                && DateOnly.TryParseExact($"{m.Groups[1].Value} {m.Groups[2].Value} {m.Groups[3].Value}", "d MMMM yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly day))
+                when = w.Closeness(day, day);
+            nudge *= 1 + 0.2 * (when - 0.5);
+        }
+        return nudge;
     }
 
     // A note found by several searches counts once, at its best score.
@@ -423,8 +516,12 @@ public static class Brain
         string? mergedType = type;
         IReadOnlyList<string>? mergedKeywords = keywords is { Count: > 0 } ? keywords : null;
         bool? mergedIsSensitive = isSensitive;
+        int? carriedConfirmed = null;
+        string? carriedHappened = null;
         if (old is not null)
         {
+            Note.Parsed oldMeta = Note.Parse(File.ReadAllText(Path.Combine(VaultRoot, old.Path)));
+            (carriedConfirmed, carriedHappened) = (oldMeta.Confirmed, oldMeta.Happened);
             if (!mergedAliases.Contains(old.Title, StringComparer.OrdinalIgnoreCase))
                 mergedAliases.Add(old.Title);
             newContent = Note.CarryThoughtsInto(old.Content, newContent);
@@ -435,7 +532,7 @@ public static class Brain
             File.Delete(Path.Combine(VaultRoot, old.Path));
             renamedFrom = old.Title;
         }
-        Note.Write(PathFor(newName!), newContent, mergedAliases, null, mergedType, mergedKeywords, mergedIsSensitive);
+        Note.Write(PathFor(newName!), newContent, mergedAliases, null, mergedType, mergedKeywords, mergedIsSensitive, carriedConfirmed, carriedHappened);
         // The alias would still resolve them, but repointed links read correctly in Obsidian too.
         if (renamedFrom is not null)
         {
@@ -469,6 +566,23 @@ public static class Brain
             .Where(c => c.Length > 0 && !newString.Contains(c, StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
         patched = Note.RemoveOrphanThoughtMeta(patched);
         return EditNote(name, patched, aliases ?? note.Aliases, newName, type, keywords, isSensitive, repointedPaths, dropped);
+    }
+
+    // After a sweep writes to a note: one more confirmation if it was last written on another day (several edits in one
+    // sitting are one telling, not several), and when its subject happened if the sweep knows. Returns false for a bad date.
+    public static bool Stamp(string name, DateTime? lastWrittenBefore, string? happened)
+    {
+        Note? note = GetNote(StripMdExtension(name));
+        if (note is null)
+            return false;
+        bool badDate = !string.IsNullOrWhiteSpace(happened) && Note.ParseHappened(happened) is null;
+        Note.Parsed meta = Note.Parse(File.ReadAllText(Path.Combine(VaultRoot, note.Path)));
+        bool again = lastWrittenBefore is { } before && before.Date != DateTime.UtcNow.Date;
+        if (!again && (badDate || string.IsNullOrWhiteSpace(happened)))
+            return !badDate;
+        Note.Write(note.Path, meta.Body, meta.AliasList, null, confirmed: again ? meta.Confirmed + 1 : null, happened: badDate ? null : happened);
+        Index();
+        return !badDate;
     }
 
     public static bool MergeNotes(string fromName, string intoName)

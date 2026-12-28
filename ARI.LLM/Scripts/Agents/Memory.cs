@@ -22,8 +22,8 @@ internal class Memory : Agent
     private const int EXTRACT_BUDGET = 300;
     private const int SNIPPET_LENGTH = 160;
     private const int MAX_SEARCH_TERMS = 15;
-    // Notes found by meaning that keywords missed, added after the keyword candidates.
-    private const int MEANING_LIMIT = 4;
+    // The closest notes by meaning, one of the four searches recall merges.
+    private const int MEANING_LIMIT = 15;
     // Measured on a real brain: the right note scored 0.27–0.51, unrelated ones mostly under 0.30.
     // A loose extra costs little, since the Recall model picks from the list.
     private const double MEANING_FLOOR = 0.28;
@@ -79,11 +79,17 @@ internal class Memory : Agent
         string? SpeakerNoteName, IReadOnlyList<string> Terms, int Candidates, int Paths, string ThreadKey, string IncomingPrompt, string? ContextSummary,
         string CandidateText = "", bool Disabled = false);
 
-    internal MemoryPrep Prepare(List<ThreadMessage> chatHistory, string incomingPrompt, string? contextSummary = null, PrivacyMode privacyMode = PrivacyMode.Unrestricted)
+    // A standing answer this close to the message is shown with the recalled notes; this close, it is the whole recall.
+    internal const double STANDING_SHOW = 0.60;
+    internal const double STANDING_ONLY = 0.75;
+
+    internal MemoryPrep Prepare(List<ThreadMessage> chatHistory, string incomingPrompt, string? contextSummary = null, PrivacyMode privacyMode = PrivacyMode.Unrestricted, bool useStanding = true)
     {
         string threadKey = $"memory:{Guid.NewGuid()}";
 
         string? speakerName = chatHistory.LastOrDefault(m => m.Username != "ARI")?.Username;
+        if (privacyMode == PrivacyMode.Unrestricted && useStanding && !string.IsNullOrWhiteSpace(speakerName))
+            StandingAnswers.NoteOwner(speakerName);
         Note? userNote = string.IsNullOrWhiteSpace(speakerName) ? null : Brain.GetNote(speakerName);
         string pinnedBlock = string.Empty;
         if (userNote is not null)
@@ -123,7 +129,30 @@ internal class Memory : Agent
             .Take(MAX_SEARCH_TERMS)
             .ToList();
 
-        if (terms.Count == 0)
+        // Searched before the words so it joins the merge as an equal; a slow embedding server only loses this voice.
+        float[]? asked = EmbedMessage(spoken);
+        List<(Note Note, double Similarity)> byMeaning = asked is null ? new() : MeaningMatches(asked, privacyMode);
+
+        // Never in a guarded conversation: a standing answer is about the owner and isn't filtered note by note.
+        if (useStanding && asked is not null && privacyMode != PrivacyMode.Guarded && StandingMatch(asked) is { } standing && standing.Similarity >= STANDING_SHOW)
+        {
+            string block = $"[What you already know: {standing.Question}]\n{standing.Answer}\n\n";
+            Shared.Logger.LogInformation("[Memory] standing answer \"{Question}\" {Sim:0.00}{Only}", standing.Question, standing.Similarity, standing.Similarity >= STANDING_ONLY ? " — used alone, no recall call" : "");
+            pinnedBlock = block + pinnedBlock;
+            if (standing.Similarity >= STANDING_ONLY)
+            {
+                SessionRecorder.StandaloneNote("Memory", threadKey, "standing", new Dictionary<string, object?>
+                {
+                    ["incoming_prompt"] = incomingPrompt,
+                    ["question"]        = standing.Question,
+                    ["similarity"]      = Math.Round(standing.Similarity, 3),
+                });
+                return Finished(pinnedOnly(), terms);
+            }
+        }
+        TimeWindow? window = TimeWindow.Parse(spoken, DateOnly.FromDateTime(DateTime.Now));
+
+        if (terms.Count == 0 && byMeaning.Count == 0 && window is null)
         {
             Shared.Logger.LogInformation("[Memory] complete 0.0s — no search terms");
             SessionRecorder.StandaloneNote("Memory", threadKey, "no-terms", new Dictionary<string, object?>
@@ -134,17 +163,15 @@ internal class Memory : Agent
             return Finished(pinnedOnly(), terms);
         }
 
-        RecallResult recall = Brain.Recall(terms, HopLimit, SEED_NEAR_LIMIT, TOP_CANDIDATES);
+        RecallResult recall = Brain.Recall(terms, HopLimit, SEED_NEAR_LIMIT, TOP_CANDIDATES, byMeaning, window);
 
         // Private notes never reach anyone but the master user.
         List<SearchResult> candidates = privacyMode == PrivacyMode.Guarded
             ? recall.Candidates.Where(c => !c.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase)).ToList()
             : recall.Candidates.ToList();
 
-        int byMeaning = AddMeaningMatches(candidates, spoken, privacyMode);
-
-        Shared.Logger.LogInformation("[Memory] terms [{Terms}] → {Candidates} candidate(s) ({Meaning} by meaning), {Paths} path(s)",
-            string.Join(", ", terms), candidates.Count, byMeaning, recall.Paths.Count);
+        Shared.Logger.LogInformation("[Memory] terms [{Terms}]{Window} → {Candidates} candidate(s) ({Meaning} near in meaning), {Paths} path(s)",
+            string.Join(", ", terms), window is { } w ? $" from {w.From:yyyy-MM-dd} to {w.To:yyyy-MM-dd}" : "", candidates.Count, byMeaning.Count, recall.Paths.Count);
 
         if (candidates.Count == 0)
         {
@@ -204,35 +231,56 @@ internal class Memory : Agent
             userNote?.Name, terms, candidates.Count, recall.Paths.Count, threadKey, incomingPrompt, contextSummary, candidateBlock + pathBlock);
     }
 
-    // Keywords miss a note that says the same thing in other words; these are the closest by meaning that keywords didn't find.
-    // Bounded, so a slow or missing embedding server only costs keyword recall, never the reply.
-    private static int AddMeaningMatches(List<SearchResult> candidates, string incomingPrompt, PrivacyMode privacyMode)
+    // Bounded, so a slow or missing embedding server only costs meaning search and standing answers, never the reply.
+    private static float[]? EmbedMessage(string text)
     {
-        if (NoteVectors.Embed is null)
-            return 0;
-        List<(Note Note, double Similarity)> near;
+        if (NoteVectors.Embed is null || string.IsNullOrWhiteSpace(text))
+            return null;
         try
         {
             using CancellationTokenSource timeout = new(MEANING_TIMEOUT_MS);
-            near = NoteVectors.NearestAsync(incomingPrompt, MEANING_LIMIT * 2, MEANING_FLOOR, timeout.Token).GetAwaiter().GetResult();
+            return NoteVectors.EmbedQueryAsync(text, timeout.Token).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
             Shared.Logger.LogInformation("[Memory] meaning search skipped: {Error}", ex.Message);
-            return 0;
+            return null;
         }
-        HashSet<string> have = candidates.Select(c => c.Note.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        List<(Note Note, double Similarity)> added = near
-            .Where(n => !have.Contains(n.Note.Name))
-            .Where(n => privacyMode != PrivacyMode.Guarded || !n.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase))
-            .Take(MEANING_LIMIT)
-            .ToList();
-        foreach ((Note note, double sim) in added)
-            candidates.Add(new SearchResult(note, sim, 0));
-        if (near.Count > 0)
-            Shared.Logger.LogInformation("[Memory] by meaning: {Hits}", string.Join(", ", near.Select(n => $"{n.Note.Title} {n.Similarity:0.00}{(have.Contains(n.Note.Name) ? " (already found)" : "")}")));
-        return added.Count;
     }
+
+    // Keywords miss a note that says the same thing in other words.
+    private static List<(Note Note, double Similarity)> MeaningMatches(float[] asked, PrivacyMode privacyMode)
+    {
+        List<(Note Note, double Similarity)> near = NoteVectors.Nearest(asked, MEANING_LIMIT, MEANING_FLOOR)
+            .Where(n => privacyMode != PrivacyMode.Guarded || !n.Note.Path.StartsWith("Private/", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (near.Count > 0)
+            Shared.Logger.LogInformation("[Memory] by meaning: {Hits}", string.Join(", ", near.Select(n => $"{n.Note.Title} {n.Similarity:0.00}")));
+        return near;
+    }
+
+    private static (string Question, string Answer, double Similarity)? StandingMatch(float[] asked)
+    {
+        try
+        {
+            using CancellationTokenSource timeout = new(MEANING_TIMEOUT_MS);
+            return StandingAnswers.BestMatch(asked, timeout.Token).GetAwaiter().GetResult();
+        }
+        catch { return null; }
+    }
+
+    // A standing answer: what the recalled notes say about the question, short and plain, nothing added.
+    internal async Task<string> Summarise(string question, string notes, CancellationToken ct)
+    {
+        Thread t = new Thread(ThreadPipeline.Dialogue, $"standing:{Guid.NewGuid()}") { Internal = true };
+        string prompt = ResolveTemplate("StandingPrompt", STANDING_FALLBACK, ("question", question), ("notes", notes));
+        return await Prompt(t, prompt, new PromptOptions { Ct = ct, ThinkingBudget = EXTRACT_BUDGET });
+    }
+
+    internal const string STANDING_FALLBACK =
+        "Answer the question using only these notes from Ari's memory. Write for Ari, in the third person for the user and " +
+        "\"you\" for Ari, in at most 150 words of plain sentences. Keep names and dates. Leave out anything the notes don't say. " +
+        "Keep any [!sensitive] marking on the sentence it applies to. If the notes say nothing useful, answer with nothing at all.\n\n" +
+        "QUESTION: {question}\n\nNOTES:\n{notes}";
 
     // So the same second half can run on the Memory agent or another.
     internal sealed record MemoryModelSteps(Func<string, string, string, Task<string>> Extract, Func<string, string, Task<string>> FilterPrivacy);
@@ -340,12 +388,12 @@ internal class Memory : Agent
         return combined;
     }
 
-    internal async Task<string?> GetNotes(List<ThreadMessage> chatHistory, string incomingPrompt, string? contextSummary = null, CancellationToken ct = default, PrivacyMode privacyMode = PrivacyMode.Unrestricted)
+    internal async Task<string?> GetNotes(List<ThreadMessage> chatHistory, string incomingPrompt, string? contextSummary = null, CancellationToken ct = default, PrivacyMode privacyMode = PrivacyMode.Unrestricted, bool useStanding = true)
     {
         if (HopLimit <= 0)
             return null;
 
-        MemoryPrep prep = Prepare(chatHistory, incomingPrompt, contextSummary, privacyMode);
+        MemoryPrep prep = Prepare(chatHistory, incomingPrompt, contextSummary, privacyMode, useStanding);
         if (prep.Done)
             return prep.Early;
 
